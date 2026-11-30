@@ -148,17 +148,10 @@ public class JwtAuthenticationHandler: AuthenticationHandler<JwtBearerOptions>
 
                     claims.Add(new Claim(ClaimTypes.Sid, userObj.Value.ToString()));
 
-                    // Scoped Multi-Entity / Multi-Tenant Roles
-                    foreach (var entityId in principal.EntityIds)
-                    {
-                        claims.Add(new System.Security.Claims.Claim("entity_id", entityId.ToString()));
-                    }
-
-                    // Check if the user is a Global Administrator
-                    if (userObj.Admin)
-                    {
-                        claims.Add(new System.Security.Claims.Claim("scope", "global"));
-                    }
+                    // Scoped Multi-Entity / Multi-Tenant Roles, then scope=global for an administrator or a holder of
+                    // the global_scope permission (T410, S58) — the one rule, EntityScopeClaims.GrantsGlobalScope.
+                    claims.AddRange(EntityScopeClaims.ForUser(userObj.Admin, principal.PermissionKeys,
+                        principal.EntityIds));
 
                     var identity = new ClaimsIdentity(claims, "Bearer");
                     var user = new ClaimsPrincipal(identity);

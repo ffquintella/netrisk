@@ -26,9 +26,9 @@ public sealed class BackgroundServiceHttpContextAccessor : IHttpContextAccessor
 
     /// <summary>
     /// The claim <c>DalService.GetCurrentEntityScope</c> already reads as "every entity" — the same one
-    /// the API's authentication handlers issue to a global administrator, and only to one, from the
-    /// user's row in the database. No new way to become unrestricted is introduced: the job host's
-    /// principal carries exactly what an administrator's request does.
+    /// the API's authentication handlers issue from the user's row in the database to an administrator or
+    /// a holder of the <c>global_scope</c> permission (<c>EntityScopeClaims.GrantsGlobalScope</c>, T410).
+    /// The job host's principal carries exactly what an administrator's request does.
     /// </summary>
     public const string ScopeClaimType = "scope";
 

@@ -115,7 +115,7 @@ public class IdentityProvidersServiceInMemoryTest : InMemoryServiceTestBase
             }));
 
     private Task<IdentityProviderView> OidcProviderAsync(bool jit = false, string? groupMapping = null,
-        int? defaultRoleId = 1) =>
+        int? defaultRoleId = 1, int? defaultEntityId = null) =>
         _svc.CreateProviderAsync(new IdentityProvider
         {
             Name = "Acme Entra ID",
@@ -128,6 +128,7 @@ public class IdentityProvidersServiceInMemoryTest : InMemoryServiceTestBase
             GroupMappingJson = groupMapping,
             JitProvisioning = jit,
             DefaultRoleId = defaultRoleId,
+            DefaultEntityId = defaultEntityId,
             ClockSkewSeconds = 120
         }, clientSecret: null);
 
@@ -520,6 +521,48 @@ public class IdentityProvidersServiceInMemoryTest : InMemoryServiceTestBase
             // out of a correctly configured tenant.
             Assert.True(db.Users.Single(u => u.Value == 1).Admin);
         }
+    }
+
+    // A federated user with no active entity assignment reads DenyAll: every dashboard widget is empty, with no error.
+    // The provider's default entity used to be applied only to a brand-new account or when a mapped group matched, so an
+    // existing account signing in through an unmapped group stayed with no entity for good.
+    [Fact]
+    public async Task AnExistingAccountWithNoEntityGetsTheProvidersDefaultEntityOnSignIn()
+    {
+        StubDiscovery();
+        Seed(ctx => ctx.Entities.Add(new Entity { Id = 5, DefinitionName = "company", DefinitionVersion = "1", Status = "active" }));
+
+        var provider = await OidcProviderAsync(defaultEntityId: 5);
+        var request = await _svc.BeginOidcSignInAsync(provider.Id, Redirect);
+        StubTokenExchange(IdToken(subject: "alice@acme.com", email: "alice@acme.com", groups: ["Everyone"]));
+
+        Assert.True((await _svc.CompleteOidcSignInAsync(request.State, "code")).Success);
+
+        await using var db = OpenContext();
+        var assignment = Assert.Single(db.UserEntityRoles.Where(u => u.UserId == 1 && u.RevokedAt == null));
+        Assert.Equal(5, assignment.EntityId);
+    }
+
+    [Fact]
+    public async Task AnExistingAccountThatAlreadyHasAnEntityKeepsItAndIsNotGivenTheDefault()
+    {
+        StubDiscovery();
+        Seed(ctx =>
+        {
+            ctx.Entities.Add(new Entity { Id = 5, DefinitionName = "company", DefinitionVersion = "1", Status = "active" });
+            ctx.Entities.Add(new Entity { Id = 6, DefinitionName = "company", DefinitionVersion = "1", Status = "active" });
+            ctx.UserEntityRoles.Add(new UserEntityRole { UserId = 1, EntityId = 6, RoleId = 1, CreatedAt = DateTime.UtcNow });
+        });
+
+        var provider = await OidcProviderAsync(defaultEntityId: 5);
+        var request = await _svc.BeginOidcSignInAsync(provider.Id, Redirect);
+        StubTokenExchange(IdToken(subject: "alice@acme.com", email: "alice@acme.com", groups: ["Everyone"]));
+
+        Assert.True((await _svc.CompleteOidcSignInAsync(request.State, "code")).Success);
+
+        await using var db = OpenContext();
+        var assignment = Assert.Single(db.UserEntityRoles.Where(u => u.UserId == 1 && u.RevokedAt == null));
+        Assert.Equal(6, assignment.EntityId);
     }
 
     [Fact]

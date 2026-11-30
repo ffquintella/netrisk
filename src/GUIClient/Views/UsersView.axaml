@@ -233,6 +233,14 @@
                                 <TextBlock Classes="hint" Width="250" HorizontalAlignment="Left"
                                            Text="{Binding StrThirdLineMarkerHint}"
                                            IsVisible="{Binding ThirdLineMarkerAvailable}"/>
+                                <!-- T410 (S58): global_scope widens the user to every entity, so it is not in the
+                                     list above either; it is ticked here, on purpose, or not at all (GlobalScopeGrant). -->
+                                <CheckBox Margin="0 6 0 0" Content="{Binding StrGlobalScopeGrant}"
+                                          IsChecked="{Binding UserGrantsGlobalScope}"
+                                          IsVisible="{Binding GlobalScopeAvailable}"/>
+                                <TextBlock Classes="hint" Width="250" HorizontalAlignment="Left"
+                                           Text="{Binding StrGlobalScopeGrantHint}"
+                                           IsVisible="{Binding GlobalScopeAvailable}"/>
                                 <!-- Non-committing list actions (ui-standard §4.2: type2), each with its caption.
                                      Stacked as wide as the list, so the two read as one pair at one size. -->
                                 <StackPanel Orientation="Vertical" Width="250" HorizontalAlignment="Left"
@@ -299,7 +307,7 @@
                     </Grid>
                     <GridSplitter Grid.Column="1" ResizeDirection="Columns"/>
                     <!-- RIGHT SIDE AREA -->
-                    <Grid Grid.Column="2" RowDefinitions="*,Auto,Auto"
+                    <Grid Grid.Column="2" RowDefinitions="*,Auto,Auto,Auto"
                           IsVisible="{Binding !!SelectedProfile}"
                           Margin="3 0 0 0 ">
 
@@ -315,7 +323,13 @@
                             <CheckBox Content="{Binding StrThirdLineMarker}" IsChecked="{Binding ProfileGrantsThirdLine}"/>
                             <TextBlock Classes="hint" Text="{Binding StrThirdLineMarkerHint}"/>
                         </StackPanel>
-                        <Button Name="BtSaveProfile" Classes="dialog1" Grid.Row="2" Margin="15 25 10 0"
+                        <!-- T410 (S58): not a transfer-list entry either; granted to the role here, on purpose
+                             (GlobalScopeGrant). -->
+                        <StackPanel Grid.Row="2" Margin="15 10 10 0" IsVisible="{Binding GlobalScopeAvailable}">
+                            <CheckBox Content="{Binding StrGlobalScopeGrant}" IsChecked="{Binding ProfileGrantsGlobalScope}"/>
+                            <TextBlock Classes="hint" Text="{Binding StrGlobalScopeGrantHint}"/>
+                        </StackPanel>
+                        <Button Name="BtSaveProfile" Classes="dialog1" Grid.Row="3" Margin="15 25 10 0"
                                 Command="{Binding BtSaveProfileClicked}">
                             <StackPanel Orientation="Horizontal">
                                 <material:MaterialIcon Kind="ContentSaveAll" Margin="0 0 5 0"/>

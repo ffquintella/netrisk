@@ -33,6 +33,7 @@ These are placeholder stubs — contributions welcome.
   - [Comment and evidence per answer in an assessment run](assessment-answer-evidence.md)
 - [Authentication](authentication.md)
 - [Enterprise authentication: SSO, SCIM and WebAuthn](enterprise-authentication.md)
+- [Global scope without administration: the `global_scope` permission](global-scope-permission.md)
 - [Notification channels](notification-channels.md)
 - [Issue-tracker synchronization](issue-tracker-sync.md)
 - [Jira Service Management & Assets](jira-service-management.md)

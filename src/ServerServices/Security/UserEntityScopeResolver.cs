@@ -27,7 +27,8 @@ public interface IUserEntityScopeResolver
 
 /// <summary>
 /// Mirrors what the API's authentication handlers grant (<c>JwtAuthenticationHandler</c>,
-/// <c>BasicAuthenticationHandler</c>): <c>users.admin</c> is the Admin role and <c>scope=global</c>, so unrestricted; any
+/// <c>BasicAuthenticationHandler</c>): <c>users.admin</c> is the Admin role and <c>scope=global</c>, so unrestricted, and so
+/// is the <c>global_scope</c> permission (<see cref="EntityScopeClaims.GrantsGlobalScope"/>, T410); any
 /// other user gets one claim per unrevoked <c>user_entity_roles</c> row, expanded through the entity tree (T292), and
 /// <c>DenyAll</c> with none. Enabled and lockout are checked as the Basic and API-token handlers check them. Permissions
 /// are the handlers' own source (<see cref="IPermissionsService"/>), and an administrator passes any, as
@@ -46,9 +47,13 @@ public sealed class UserEntityScopeResolver(IDalService dalService, IPermissions
 
         if (user.Admin) return EntityScope.Unrestricted;
 
-        if (requiredPermission is not null &&
-            !(await permissionsService.GetUserPermissionsAsync(user)).Contains(requiredPermission))
+        var permissions = await permissionsService.GetUserPermissionsAsync(user);
+
+        if (requiredPermission is not null && !permissions.Contains(requiredPermission))
             return null;
+
+        // The handlers' rule (T410, S58): the global_scope permission is global scope, as the admin flag is.
+        if (EntityScopeClaims.GrantsGlobalScope(isAdmin: false, permissions)) return EntityScope.Unrestricted;
 
         var claimed = await db.UserEntityRoles.AsNoTracking()
             .Where(r => r.UserId == userId && r.RevokedAt == null)

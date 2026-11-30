@@ -48,6 +48,24 @@ public class UserCommandPermissionsTest
     public void TestEveryoneElseGetsTheDefaults() =>
         Assert.Equal(new[] { "submit_risks" }, UserCommand.InitialPermissions(admin: false, Permissions()).Select(p => p.Key));
 
+    /// <summary>
+    /// T410 (S58): nor <c>global_scope</c>. The administrator is global already; a direct grant would keep them global
+    /// after the admin flag is taken away.
+    /// </summary>
+    [Fact]
+    public void TestAnAdministratorIsNotGivenGlobalScopeByTheBulkGrant()
+    {
+        var service = Permissions();
+        service.GetAllPermissions().Returns(new List<Permission>
+        {
+            new() { Id = 16, Key = "riskmanagement", Name = "Risk management", Description = "" },
+            new() { Id = 98, Key = Model.Entities.GlobalScopePermission.PermissionKey, Name = "Global", Description = "" },
+            new() { Id = 99, Key = ThirdLineAssurance.PermissionKey, Name = "Third line", Description = "" }
+        });
+
+        Assert.Equal(new[] { "riskmanagement" }, UserCommand.InitialPermissions(admin: true, service).Select(p => p.Key));
+    }
+
     /// <summary>The rule itself: the marker is the only key no bulk grant may include.</summary>
     [Fact]
     public void TestOnlyTheMarkerIsExcludedFromBulkGrants()

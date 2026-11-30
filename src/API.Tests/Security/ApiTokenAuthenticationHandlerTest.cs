@@ -14,6 +14,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore;
+using Model.Entities;
 using Model.Findings;
 using NSubstitute;
 using ServerServices.Interfaces;
@@ -237,8 +239,8 @@ public class ApiTokenAuthenticationHandlerTest
 
     /// <summary>
     /// T237 (S39): <c>scope=global</c> is now also what the job host's principal carries, so the request path must not
-    /// hand it to a user who is not an administrator. A non-administrator's token carries its user's entity
-    /// assignments and no global scope.
+    /// hand it to a user who is neither an administrator nor a holder of <c>global_scope</c> (T410). Such a user's token
+    /// carries its user's entity assignments and no global scope.
     /// </summary>
     [Fact]
     public async Task TestTokenOfANonAdministratorCarriesNoGlobalScope()
@@ -257,6 +259,56 @@ public class ApiTokenAuthenticationHandlerTest
         Assert.False(principal.HasClaim(BackgroundServiceHttpContextAccessor.ScopeClaimType,
             BackgroundServiceHttpContextAccessor.GlobalScope));
         Assert.Contains(principal.FindAll("entity_id"), c => c.Value == "7");
+    }
+
+    /// <summary>Gives the token's owner the <c>global_scope</c> permission directly (T410, S58).</summary>
+    private void GrantGlobalScopeToOwner()
+    {
+        using var db = _dal.GetContext();
+        var global = new Permission
+            { Id = 2, Key = GlobalScopePermission.PermissionKey, Name = "Global scope", Description = "g", Order = 2 };
+        db.Permissions.Add(global);
+        db.Users.Include(u => u.Permissions).Single(u => u.Value == OwnerId).Permissions.Add(global);
+        db.SaveChanges();
+    }
+
+    /// <summary>
+    /// T410 (S58): a token carries no more than its user. An unbound token of a non-administrator holding
+    /// <c>global_scope</c> carries the user's global scope — what an administrator's unbound token carries — and still
+    /// never the Admin role.
+    /// </summary>
+    [Fact]
+    public async Task TestAnUnboundTokenOfAGlobalScopeHolderCarriesGlobalScopeButNotAdmin()
+    {
+        Seed(NewUser(OwnerId, "analyst", "An Analyst"));
+        GrantGlobalScopeToOwner();
+
+        var principal = await AuthenticateAsync();
+
+        Assert.True(principal.HasClaim(BackgroundServiceHttpContextAccessor.ScopeClaimType,
+            BackgroundServiceHttpContextAccessor.GlobalScope));
+        Assert.False(principal.IsInRole("Admin"));
+        Assert.Equal(new[] { ApiTokenScopes.VulnerabilitiesRead },
+            principal.FindAll(ApiTokenAuthenticationHandler.ScopeClaimType).Select(c => c.Value));
+    }
+
+    /// <summary>A token bound to an entity stays bound to it, whatever its user's scope: global_scope does not widen it.</summary>
+    [Fact]
+    public async Task TestATokenBoundToAnEntityNeverCarriesGlobalScope()
+    {
+        Seed(NewUser(OwnerId, "analyst", "An Analyst"));
+        GrantGlobalScopeToOwner();
+        _tokensService.AuthenticateAsync(PresentedToken).Returns(new ApiToken
+        {
+            Id = 6, KeyId = "k1", Name = "pipeline", SecretHash = "h", UserId = OwnerId, EntityId = 7,
+            Scopes = ApiTokenScopes.VulnerabilitiesRead
+        });
+
+        var principal = await AuthenticateAsync();
+
+        Assert.False(principal.HasClaim(BackgroundServiceHttpContextAccessor.ScopeClaimType,
+            BackgroundServiceHttpContextAccessor.GlobalScope));
+        Assert.Equal(new[] { "7" }, principal.FindAll("entity_id").Select(c => c.Value));
     }
 
     /// <summary>Exposes the protected resolution every API controller uses, without picking any one controller.</summary>

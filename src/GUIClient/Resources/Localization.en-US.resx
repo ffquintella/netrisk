@@ -3303,6 +3303,12 @@
     <data name="itService" xml:space="preserve">
         <value>IT service</value>
     </data>
+    <data name="Application" xml:space="preserve">
+        <value>Application</value>
+    </data>
+    <data name="team" xml:space="preserve">
+        <value>team</value>
+    </data>
     <data name="Strategic Objectives" xml:space="preserve">
         <value>Strategic Objectives</value>
     </data>
@@ -4819,6 +4825,8 @@ Save anyway?</value>
   <data name="Track9SbomDocument" xml:space="preserve"><value>SBOM document</value></data>
   <data name="ThirdLineMarkerGrant" xml:space="preserve"><value>Third line (internal audit): read-only</value></data>
   <data name="ThirdLineMarkerGrantHint" xml:space="preserve"><value>A restriction, not a permission: whoever holds it can only read, administrators included. Select all never ticks it.</value></data>
+  <data name="GlobalScopeGrant" xml:space="preserve"><value>Global scope: sees and writes across every entity</value></data>
+  <data name="GlobalScopeGrantHint" xml:space="preserve"><value>Not administration: the user sees every entity and the records with no entity, and the other permissions still decide what they may do. Select all never ticks it.</value></data>
   <data name="UsersThirdLineReadOnlyMSG" xml:space="preserve"><value>Your account is in the third line (internal audit), which is read-only, administrators included: it cannot change users or profiles. Another administrator has to remove the third-line marker from your account.</value></data>
   <data name="UsersThirdLineSelfAppointmentMSG" xml:space="preserve"><value>You cannot put your own account in the third line (internal audit): it would make your account read-only, and it could not undo that. Another administrator has to grant it.</value></data>
   <data name="UsersSaveForbiddenMSG" xml:space="preserve"><value>The server refused this change: your account is not allowed to make it.</value></data>

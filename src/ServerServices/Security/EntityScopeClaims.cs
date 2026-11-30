@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
+using Model.Entities;
 
 namespace ServerServices.Security;
 
@@ -15,11 +17,34 @@ public static class EntityScopeClaims
     public const string EntityIdClaim = "entity_id";
 
     /// <summary>
-    /// Unrestricted: the <c>Admin</c> role, or <c>scope=global</c> — which the handlers issue to an
-    /// administrator only and the job host's principal carries (T237). Global still means every entity.
+    /// Unrestricted: the <c>Admin</c> role, or <c>scope=global</c> — which the handlers issue by
+    /// <see cref="GrantsGlobalScope"/> and the job host's principal carries (T237). Global still means every entity.
     /// </summary>
     public static bool IsUnrestricted(ClaimsPrincipal user) =>
         user.HasClaim("scope", "global") || user.IsInRole("Admin");
+
+    /// <summary>
+    /// Whether a principal that acts as a user is issued <c>scope=global</c>: the user's admin flag, or the
+    /// <see cref="GlobalScopePermission.PermissionKey"/> permission through the role or granted directly (T410, S58).
+    /// The one rule the JWT, Basic and API-token handlers and <c>UserEntityScopeResolver</c> apply.
+    /// </summary>
+    public static bool GrantsGlobalScope(bool isAdmin, IEnumerable<string?> permissionKeys) =>
+        isAdmin || permissionKeys.Any(GlobalScopePermission.IsGlobalScope);
+
+    /// <summary>
+    /// The entity-scope claims of a principal that acts as a user: one <c>entity_id</c> per assignment, in order, then
+    /// <c>scope=global</c> when <see cref="GrantsGlobalScope"/> says so. Never the <c>Admin</c> role claim.
+    /// </summary>
+    public static IEnumerable<Claim> ForUser(bool isAdmin, IReadOnlyCollection<string?> permissionKeys,
+        IEnumerable<int> entityIds)
+    {
+        foreach (var entityId in entityIds)
+            yield return new Claim(EntityIdClaim, entityId.ToString(CultureInfo.InvariantCulture));
+
+        if (GrantsGlobalScope(isAdmin, permissionKeys))
+            yield return new Claim(BackgroundServiceHttpContextAccessor.ScopeClaimType,
+                BackgroundServiceHttpContextAccessor.GlobalScope);
+    }
 
     /// <summary>The entities the claims name, without their descendants. Unparseable values are ignored.</summary>
     public static IReadOnlyList<int> ClaimedEntityIds(ClaimsPrincipal user) =>

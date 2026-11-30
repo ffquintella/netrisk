@@ -15,14 +15,18 @@ namespace DAL.Auditing;
 /// </summary>
 public static class PermissionGrantRecorder
 {
-    /// <summary>The permissions S40 §6.4 names (<c>RiskIndexPermissions</c>, <c>EntityPermissions.RiskContext</c> agree).</summary>
+    /// <summary>
+    /// The permissions S40 §6.4 names (<c>RiskIndexPermissions</c>, <c>EntityPermissions.RiskContext</c> agree), and
+    /// <c>global_scope</c> (<c>GlobalScopePermission.PermissionKey</c>, T410, S58), which widens a user to every entity.
+    /// </summary>
     public static readonly IReadOnlySet<string> WatchedPermissions = new HashSet<string>(StringComparer.Ordinal)
     {
         "risk_index_view",
         "risk_index_configure",
         "risk_index_approve",
         "entity_risk_context",
-        "business_risk_review"
+        "business_risk_review",
+        "global_scope"
     };
 
     /// <summary>The skip-navigation join entities EF tracks for <c>Role.Permissions</c> and <c>User.Permissions</c>.</summary>

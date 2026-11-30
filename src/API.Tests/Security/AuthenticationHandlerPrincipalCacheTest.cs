@@ -20,6 +20,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Model.Entities;
 using NSubstitute;
 using ServerServices.Interfaces;
 using ServerServices.Security;
@@ -38,6 +39,9 @@ namespace API.Tests.Security;
 public class AuthenticationHandlerPrincipalCacheTest
 {
     private const int AdminId = 1, AnalystId = 2, NoRoleId = 3, AnalystRole = 5, ReaderRole = 6;
+
+    // T410 (S58): gina holds global_scope through her role, gus directly; neither is an administrator.
+    private const int GinaId = 4, GusId = 5, GlobalRole = 7, ReportsId = 4, GlobalScopeId = 6;
     private const string Issuer = "test-issuer", Audience = "test-audience", ClientId = "desktop-1";
 
     private static readonly byte[] SigningKey = Encoding.UTF8.GetBytes("a-test-signing-key-of-sufficient-length-for-hs256!");
@@ -54,17 +58,20 @@ public class AuthenticationHandlerPrincipalCacheTest
         _sideDoor = new InMemoryDalService(_database);
 
         using var db = _sideDoor.GetContext();
-        var perms = new[] { "riskmanagement", "hosts", "audit", "reports", "" }
+        var perms = new[] { "riskmanagement", "hosts", "audit", "reports", "", GlobalScopePermission.PermissionKey }
             .Select((key, i) => new Permission { Id = i + 1, Key = key, Name = key, Description = key, Order = i + 1 })
             .ToArray();
         db.Permissions.AddRange(perms);
         // Role permissions added out of id order: the claims must keep the order the legacy queries returned them in.
         db.Roles.Add(new Role { Value = AnalystRole, Name = "analyst", Permissions = { perms[1], perms[0] } });
         db.Roles.Add(new Role { Value = ReaderRole, Name = "reader", Permissions = { perms[3] } });
+        db.Roles.Add(new Role { Value = GlobalRole, Name = "global analyst", Permissions = { perms[0], perms[5] } });
         db.Users.AddRange(
             NewUser(AdminId, "root", AnalystRole, admin: true, perms[2]),
             NewUser(AnalystId, "ana", AnalystRole, admin: false, perms[1], perms[2], perms[4]),
-            NewUser(NoRoleId, "nora", 0, admin: false, perms[3]));
+            NewUser(NoRoleId, "nora", 0, admin: false, perms[3]),
+            NewUser(GinaId, "gina", GlobalRole, admin: false),
+            NewUser(GusId, "gus", ReaderRole, admin: false, perms[5]));
         db.Entities.AddRange(NewEntity(7), NewEntity(8), NewEntity(9));
         db.UserEntityRoles.AddRange(
             new UserEntityRole { Id = 1, UserId = AnalystId, EntityId = 8, RoleId = AnalystRole, CreatedAt = DateTime.UtcNow },
@@ -419,5 +426,81 @@ public class AuthenticationHandlerPrincipalCacheTest
 
         Assert.False(result.Succeeded);
         Assert.False(host.Cache.TryGet(AnalystId, 99, out _));
+    }
+
+    // --- T410 (S58): the global_scope permission ----------------------------------------------------------------
+
+    private static readonly (string, string) GlobalScope = ("scope", "global");
+
+    /// <summary>Regression: scope=global used to follow the admin flag alone, so a non-administrator never got it.</summary>
+    [Theory]
+    [InlineData("gina")] // through the role
+    [InlineData("gus")] // granted directly
+    public async Task TestJwtAndBasicIssueGlobalScopeToANonAdministratorHoldingThePermission(string login)
+    {
+        var host = NewHost();
+
+        foreach (var claims in new[] { Claims(await JwtAsync(host, login)), Claims(await BasicAsync(host, login)) })
+        {
+            Assert.Contains(GlobalScope, claims);
+            Assert.Contains(("Permission", GlobalScopePermission.PermissionKey), claims);
+            Assert.DoesNotContain((ClaimTypes.Role, "Admin"), claims);
+            Assert.DoesNotContain((ClaimTypes.Role, "Administrator"), claims);
+        }
+    }
+
+    [Theory]
+    [InlineData("ana")]
+    [InlineData("nora")]
+    public async Task TestWithoutThePermissionNoGlobalScopeIsIssued(string login)
+    {
+        var host = NewHost();
+
+        Assert.DoesNotContain(GlobalScope, Claims(await JwtAsync(host, login)));
+        Assert.DoesNotContain(GlobalScope, Claims(await BasicAsync(host, login)));
+    }
+
+    /// <summary>The Profiles tab's save (<c>PUT /Roles/{id}/Permissions</c>): granted and revoked on the next request.</summary>
+    [Fact]
+    public async Task TestGrantingGlobalScopeToARoleAppliesOnTheNextRequestAndRevokingItRemovesIt()
+    {
+        var host = NewHost();
+        Assert.DoesNotContain(GlobalScope, Claims(await JwtAsync(host, "ana")));
+
+        await host.Roles.UpdatePermissionsAsync(AnalystRole, ["hosts", "riskmanagement", GlobalScopePermission.PermissionKey]);
+        Assert.Contains(GlobalScope, Claims(await JwtAsync(host, "ana")));
+
+        await host.Roles.UpdatePermissionsAsync(AnalystRole, ["hosts", "riskmanagement"]);
+        Assert.DoesNotContain(GlobalScope, Claims(await JwtAsync(host, "ana")));
+    }
+
+    /// <summary>
+    /// The Users tab's saves: <c>PUT /Users/{id}/with-permissions</c> grants it, and the legacy
+    /// <c>PUT /Users/{id}/permissions</c> — the desktop's fallback on an older server, and a new user's save — revokes it.
+    /// </summary>
+    [Fact]
+    public async Task TestGrantingGlobalScopeToAUserThroughTheDesktopSavesAppliesOnTheNextRequest()
+    {
+        var host = NewHost();
+        Assert.DoesNotContain(GlobalScope, Claims(await JwtAsync(host, "nora")));
+
+        User nora;
+        await using (var db = _sideDoor.GetContext())
+            nora = await db.Users.AsNoTracking().SingleAsync(u => u.Value == NoRoleId);
+        await host.Users.SaveUserWithPermissionsAsync(nora, [ReportsId, GlobalScopeId]);
+        Assert.Contains(GlobalScope, Claims(await JwtAsync(host, "nora")));
+
+        await host.Permissions.SaveUserPermissionsByIdAsync(NoRoleId, [ReportsId]);
+        Assert.DoesNotContain(GlobalScope, Claims(await JwtAsync(host, "nora")));
+    }
+
+    /// <summary>The list both desktop editors are built from (<c>GET /Users/permissions</c>) offers it.</summary>
+    [Fact]
+    public void TestThePermissionListTheEditorsReadOffersGlobalScope()
+    {
+        var host = NewHost();
+
+        Assert.Contains(host.Permissions.GetAllPermissions(),
+            p => p.Id == GlobalScopeId && p.Key == GlobalScopePermission.PermissionKey);
     }
 }

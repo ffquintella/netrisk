@@ -74,6 +74,9 @@
     <Compile Include="..\GUIClient\Tools\FaceIdEnrollmentLoader.cs" LinkBase="Tools" />
     <!-- The requests a save on the Users screen makes: one for an existing user and their permissions. Pure. -->
     <Compile Include="..\GUIClient\Tools\UserSaveSequence.cs" LinkBase="Tools" />
+    <!-- How the user and role editors grant global_scope: out of the bulk-selectable lists, in through its own
+         check box (T410, S58). Pure: permissions and keys in, lists out. -->
+    <Compile Include="..\GUIClient\Tools\GlobalScopeGrant.cs" LinkBase="Tools" />
     <!-- The status → icon table behind IntStatusToMaterialIconkindConverter, and which target types it answers
          (T325). Pure: MaterialIconKind is the Avalonia-free Material.Icons enum referenced above. -->
     <Compile Include="..\GUIClient\Tools\StatusIconMap.cs" LinkBase="Tools" />

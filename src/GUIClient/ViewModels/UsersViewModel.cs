@@ -64,6 +64,8 @@ public class UsersViewModel: ViewModelBase
     public string StrAddUpdateFaceId { get; } = Localizer["AddUpdateFaceId"];
     public string StrThirdLineMarker { get; } = Localizer["ThirdLineMarkerGrant"];
     public string StrThirdLineMarkerHint { get; } = Localizer["ThirdLineMarkerGrantHint"];
+    public string StrGlobalScopeGrant { get; } = Localizer["GlobalScopeGrant"];
+    public string StrGlobalScopeGrantHint { get; } = Localizer["GlobalScopeGrantHint"];
 
     
     #endregion
@@ -111,6 +113,8 @@ public class UsersViewModel: ViewModelBase
 
                 // Permissions holds no third-line marker (Initialize), so neither transfer list does; its own box shows it.
                 ProfileGrantsThirdLine = Track9ThirdLineMarker.IsGranted(selectedPermissionsKeys);
+                // Nor global_scope (T410): its own box shows it.
+                ProfileGrantsGlobalScope = GlobalScopeGrant.IsGranted(selectedPermissionsKeys);
 
                 if (Permissions != null)
                 {
@@ -258,7 +262,10 @@ public class UsersViewModel: ViewModelBase
     }
 
     private ObservableCollection<Permission>? _permissions;
-    /// <summary>Every permission but the third-line marker: what both editors list, and so what a bulk selection reaches.</summary>
+    /// <summary>
+    /// Every permission but the third-line marker and <c>global_scope</c>: what both editors list, and so what a bulk
+    /// selection reaches. Each of the two has its own check box.
+    /// </summary>
     public ObservableCollection<Permission>? Permissions
     {
         get => _permissions;
@@ -282,6 +289,25 @@ public class UsersViewModel: ViewModelBase
     {
         get => _profileGrantsThirdLine;
         set => this.RaiseAndSetIfChanged(ref _profileGrantsThirdLine, value);
+    }
+
+    // T410 (S58): global_scope widens a user to every entity, so it is kept out of the lists too — a bulk selection
+    // must not grant it — and granted only through its own check box on each tab (GlobalScopeGrant).
+    private Permission? _globalScopePermission;
+    public bool GlobalScopeAvailable => _globalScopePermission is not null;
+
+    private bool _userGrantsGlobalScope;
+    public bool UserGrantsGlobalScope
+    {
+        get => _userGrantsGlobalScope;
+        set => this.RaiseAndSetIfChanged(ref _userGrantsGlobalScope, value);
+    }
+
+    private bool _profileGrantsGlobalScope;
+    public bool ProfileGrantsGlobalScope
+    {
+        get => _profileGrantsGlobalScope;
+        set => this.RaiseAndSetIfChanged(ref _profileGrantsGlobalScope, value);
     }
 
     private string? _name;
@@ -426,7 +452,8 @@ public class UsersViewModel: ViewModelBase
             // the filter stays as a second guard should it ever be listed again.
             var source = ((IEnumerable<Permission>?)PermissionSelection.Source)?.ToList() ?? [];
             for (var i = 0; i < source.Count; i++)
-                if (Model.DecisionCycle.ThirdLineAssurance.IsBulkGrantable(source[i].Key))
+                if (Model.DecisionCycle.ThirdLineAssurance.IsBulkGrantable(source[i].Key) &&
+                    Model.Entities.GlobalScopePermission.IsBulkGrantable(source[i].Key))
                     PermissionSelection.Select(i);
         });
         
@@ -553,6 +580,7 @@ public class UsersViewModel: ViewModelBase
                         }
                     }
                     UserGrantsThirdLine = Track9ThirdLineMarker.IsGranted(userPermissions.Select(p => p.Key));
+                    UserGrantsGlobalScope = GlobalScopeGrant.IsGranted(userPermissions.Select(p => p.Key));
 
                 }
                 else
@@ -580,6 +608,7 @@ public class UsersViewModel: ViewModelBase
                     SelectedAuthenticationMethod = null;
                     PermissionSelection.DeselectRange(0, ((IEnumerable<Permission>)PermissionSelection.Source!).Count());
                     UserGrantsThirdLine = false;
+                    UserGrantsGlobalScope = false;
 
                 }
 
@@ -761,7 +790,9 @@ public class UsersViewModel: ViewModelBase
             if(selectedPermissionKeys == null) return;
             
             _rolesService.UpdateRolePermissions(SelectedProfile.Value,
-                Track9ThirdLineMarker.Compose(selectedPermissionKeys, _thirdLineMarker, ProfileGrantsThirdLine));
+                GlobalScopeGrant.Compose(
+                    Track9ThirdLineMarker.Compose(selectedPermissionKeys, _thirdLineMarker, ProfileGrantsThirdLine),
+                    _globalScopePermission, ProfileGrantsGlobalScope));
             
             Toasts.Success(Localizer["ProfileSavedMSG"]);
             
@@ -1036,9 +1067,9 @@ public class UsersViewModel: ViewModelBase
             // An existing user and their permissions go in one request (UserSaveSequence); the FaceID flag only while
             // the plugin is active. A refusal still surfaces here as the same exception.
             var toSave = User;
-            var permissionsToSave = Track9ThirdLineMarker.Compose(
+            var permissionsToSave = GlobalScopeGrant.Compose(Track9ThirdLineMarker.Compose(
                 _permissionSelection.Source != null ? _permissionSelection.SelectedItems : new List<Permission?>(),
-                _thirdLineMarker, UserGrantsThirdLine);
+                _thirdLineMarker, UserGrantsThirdLine), _globalScopePermission, UserGrantsGlobalScope);
             var enableFaceId = SelectedUserHasFaceId;
             var faceIdActive = FaceIDAvailable;
 
@@ -1105,7 +1136,10 @@ public class UsersViewModel: ViewModelBase
         var allPermissions = await _usersService.GetAllPermissionsAsync();
         _thirdLineMarker = Track9ThirdLineMarker.Find(allPermissions);
         this.RaisePropertyChanged(nameof(ThirdLineMarkerAvailable));
-        Permissions = new ObservableCollection<Permission>(Track9ThirdLineMarker.Selectable(allPermissions));
+        _globalScopePermission = GlobalScopeGrant.Find(allPermissions);
+        this.RaisePropertyChanged(nameof(GlobalScopeAvailable));
+        Permissions = new ObservableCollection<Permission>(
+            GlobalScopeGrant.Selectable(Track9ThirdLineMarker.Selectable(allPermissions)));
         Teams = new ObservableCollection<Team>(await TeamsService.GetAllAsync());
         Profiles = new ObservableCollection<Role>(await _rolesService.GetAllRolesAsync());
 

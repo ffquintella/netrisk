@@ -265,10 +265,12 @@ public class UserCommand(IUsersService usersService, IPermissionsService permiss
     /// <summary>
     /// The permissions a user created here starts with: every one for an administrator — except the third-line marker,
     /// which restricts rather than grants and would make the first administrator read-only (Stage 9.9, S50 R10) — and the
-    /// defaults otherwise.
+    /// defaults otherwise. <c>global_scope</c> is left out too (T410, S58): the administrator is global already, and a
+    /// direct grant would keep them global after the admin flag is taken away.
     /// </summary>
     public static List<Permission> InitialPermissions(bool admin, IPermissionsService permissionsService) =>
         admin
             ? Model.DecisionCycle.ThirdLineAssurance.BulkGrantable(permissionsService.GetAllPermissions())
+                .Where(p => Model.Entities.GlobalScopePermission.IsBulkGrantable(p.Key)).ToList()
             : permissionsService.GetDefaultPermissions();
 }

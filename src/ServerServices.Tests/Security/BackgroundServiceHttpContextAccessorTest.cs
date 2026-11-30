@@ -120,8 +120,8 @@ public class BackgroundServiceHttpContextAccessorTest
     /// The grant is the claim and nothing else. A principal that copies the background identity — its sid,
     /// its name, its authentication type — without the claim reads <c>DenyAll</c>, so presenting as the job
     /// host from a request obtains nothing. The API's handlers build every principal from the user's row and
-    /// add <c>scope=global</c> only for an administrator (<c>JwtAuthenticationHandler</c>,
-    /// <c>BasicAuthenticationHandler</c>, <c>ApiTokenAuthenticationHandler</c>).
+    /// add <c>scope=global</c> only for an administrator or a holder of <c>global_scope</c>, by
+    /// <c>EntityScopeClaims.GrantsGlobalScope</c> (JWT, Basic and API-token handlers).
     /// </summary>
     [Fact]
     public void A_principal_impersonating_the_background_identity_without_the_claim_reads_deny_all()

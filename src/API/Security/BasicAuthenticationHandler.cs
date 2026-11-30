@@ -159,17 +159,10 @@ public class BasicAuthenticationHandler: AuthenticationHandler<AuthenticationSch
 
                         var finalClaims = claims.ToList();
 
-                        // Scoped Multi-Entity / Multi-Tenant Roles
-                        foreach (var entityId in principal.EntityIds)
-                        {
-                            finalClaims.Add(new Claim("entity_id", entityId.ToString()));
-                        }
-
-                        // Check if the user is a Global Administrator
-                        if (user.Admin)
-                        {
-                            finalClaims.Add(new Claim("scope", "global"));
-                        }
+                        // Scoped Multi-Entity / Multi-Tenant Roles, then scope=global for an administrator or a holder
+                        // of the global_scope permission (T410, S58): EntityScopeClaims.GrantsGlobalScope.
+                        finalClaims.AddRange(EntityScopeClaims.ForUser(user.Admin, principal.PermissionKeys,
+                            principal.EntityIds));
 
                         var identity = new ClaimsIdentity(finalClaims, "Basic");
                         

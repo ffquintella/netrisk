@@ -3366,6 +3366,12 @@
     <data name="itService" xml:space="preserve">
         <value>serviço de TI</value>
     </data>
+    <data name="Application" xml:space="preserve">
+        <value>Aplicação</value>
+    </data>
+    <data name="team" xml:space="preserve">
+        <value>time</value>
+    </data>
     <data name="Strategic Objectives" xml:space="preserve">
         <value>Objetivos Estratégicos</value>
     </data>
@@ -4882,6 +4888,8 @@ Salvar mesmo assim?</value>
   <data name="Track9SbomDocument" xml:space="preserve"><value>Documento SBOM</value></data>
   <data name="ThirdLineMarkerGrant" xml:space="preserve"><value>Terceira linha (auditoria interna): somente leitura</value></data>
   <data name="ThirdLineMarkerGrantHint" xml:space="preserve"><value>Uma restrição, não uma permissão: quem a recebe só pode ler, inclusive administradores. Selecionar todos nunca a marca.</value></data>
+  <data name="GlobalScopeGrant" xml:space="preserve"><value>Escopo global: vê e altera dados de todas as entidades</value></data>
+  <data name="GlobalScopeGrantHint" xml:space="preserve"><value>Não é administração: o usuário vê todas as entidades e os registros sem entidade, e as demais permissões continuam decidindo o que ele pode fazer. Selecionar todos nunca a marca.</value></data>
   <data name="UsersThirdLineReadOnlyMSG" xml:space="preserve"><value>Sua conta está na terceira linha (auditoria interna), que é somente leitura, inclusive para administradores: ela não pode alterar usuários nem perfis. Outro administrador precisa remover a marca de terceira linha da sua conta.</value></data>
   <data name="UsersThirdLineSelfAppointmentMSG" xml:space="preserve"><value>Você não pode colocar a sua própria conta na terceira linha (auditoria interna): ela ficaria somente leitura e não conseguiria desfazer isso. Outro administrador precisa concedê-la.</value></data>
   <data name="UsersSaveForbiddenMSG" xml:space="preserve"><value>O servidor recusou esta alteração: sua conta não tem permissão para fazê-la.</value></data>

@@ -649,6 +649,14 @@ public class IdentityProvidersService(
 
             await AssignEntitiesAsync(db, user, provider, matched);
         }
+        else if (provider.DefaultEntityId != null
+                 && !await db.UserEntityRoles.AnyAsync(uer => uer.UserId == user.Value && uer.RevokedAt == null))
+        {
+            // No mapped group matched, and the account holds no entity at all. Such an account reads DenyAll — every
+            // dashboard widget empty, no error — so the provider's default entity is what gives it a scope, exactly as it
+            // does for a newly provisioned account. An account that already holds an entity is left as it is.
+            await AssignEntitiesAsync(db, user, provider, matched);
+        }
 
         user.LastLogin = DateTime.UtcNow;
         await db.SaveChangesAsync();

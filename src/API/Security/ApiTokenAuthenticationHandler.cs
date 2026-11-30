@@ -150,10 +150,9 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
         }
         else
         {
-            foreach (var entityId in principal.EntityIds)
-                claims.Add(new Claim("entity_id", entityId.ToString()));
-
-            if (user.Admin) claims.Add(new Claim("scope", "global"));
+            // An unbound token carries its user's scope: scope=global for an administrator or a holder of global_scope
+            // (T410, S58), never for a token bound to an entity above, and never the Admin role.
+            claims.AddRange(EntityScopeClaims.ForUser(user.Admin, principal.PermissionKeys, principal.EntityIds));
         }
 
         return claims;

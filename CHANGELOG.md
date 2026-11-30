@@ -12,6 +12,20 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.53.0] - 2026-11-30
+
+### Added
+
+- Add the `global_scope` permission in database version 119, granted to nobody, which gives a non-administrator the global entity scope an administrator has (every entity, the records with no entity and the writes that need unrestricted scope) without the `Admin` role, with its own check box on the desktop's Users and Profiles tabs (T410, S58)
+
+### Fixed
+
+- Give an existing federated (SAML/OIDC) account that holds no entity the identity provider's default entity at sign-in even when no mapped group matches, so a non-admin federated user no longer sees an all-zero home dashboard
+
+### Security
+
+- Issue `scope=global` from one rule, the admin flag or `global_scope`, in the JWT, Basic and API-token handlers and the job scope resolver, never to an API token bound to an entity, record every grant and revocation of `global_scope` in `permission_grant_events`, and leave it out of every bulk grant (T410, S58)
+
 ## [2.52.0] - 2026-11-30
 
 ### Added

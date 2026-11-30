@@ -53,16 +53,59 @@ public class PermissionGrantRecorderTest
         return db.PermissionGrantEvents.AsNoTracking().Where(e => e.Kind == kind).OrderBy(e => e.Id).ToArray();
     }
 
-    /// <summary>The watched list is the spec's (S40 §6.4), spelled where DAL can read it; the two copies cannot drift.</summary>
+    /// <summary>
+    /// The watched list is the spec's (S40 §6.4) plus <c>global_scope</c> (T410, S58), spelled where DAL can read it; the
+    /// two copies cannot drift.
+    /// </summary>
     [Fact]
     public void TestTheWatchedPermissionsAndTheDefaultApproverRolesAgreeWithTheModel()
     {
         Assert.Equal(new[]
         {
             RiskIndexPermissions.View, RiskIndexPermissions.Configure, RiskIndexPermissions.Approve, EntityPermissions.RiskContext,
-            RiskIndexProfilesService.BusinessRiskReview
+            RiskIndexProfilesService.BusinessRiskReview, GlobalScopePermission.PermissionKey
         }.Order(), PermissionGrantRecorder.WatchedPermissions.Order());
         Assert.Equal(RiskIndexRoles.DefaultApproverRoles, RiskIndexSettingKeys.DefaultApproverRoles);
+    }
+
+    /// <summary>
+    /// T410 (S58): <c>global_scope</c> widens a user to every entity, so granting and revoking it — to a role or to a user —
+    /// leaves a record naming who did it, in the same save.
+    /// </summary>
+    [Fact]
+    public async Task TestAGlobalScopeGrantAndRevocationAreRecordedForRolesAndUsers()
+    {
+        await using (var db = Context())
+        {
+            db.Permissions.Add(new Permission { Id = 3, Key = GlobalScopePermission.PermissionKey, Name = "g", Description = "" });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = Context(7))
+        {
+            var global = await db.Permissions.SingleAsync(p => p.Id == 3);
+            (await db.Roles.Include(r => r.Permissions).SingleAsync(r => r.Value == 11)).Permissions.Add(global);
+            (await db.Users.Include(u => u.Permissions).SingleAsync(u => u.Value == 100)).Permissions.Add(global);
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = Context(8))
+        {
+            (await db.Roles.Include(r => r.Permissions).SingleAsync(r => r.Value == 11)).Permissions.Clear();
+            (await db.Users.Include(u => u.Permissions).SingleAsync(u => u.Value == 100)).Permissions.Clear();
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(new (PermissionGrantAction, int?, int?, string?)[]
+        {
+            (PermissionGrantAction.Grant, 11, 7, GlobalScopePermission.PermissionKey),
+            (PermissionGrantAction.Revoke, 11, 8, GlobalScopePermission.PermissionKey)
+        }, Events(PermissionGrantKind.RolePermission).Select(e => (e.Action, e.RoleId, e.ActorId, e.PermissionKey)).ToArray());
+        Assert.Equal(new (PermissionGrantAction, int?, int?, string?)[]
+        {
+            (PermissionGrantAction.Grant, 100, 7, GlobalScopePermission.PermissionKey),
+            (PermissionGrantAction.Revoke, 100, 8, GlobalScopePermission.PermissionKey)
+        }, Events(PermissionGrantKind.UserPermission).Select(e => (e.Action, e.UserId, e.ActorId, e.PermissionKey)).ToArray());
     }
 
     [Fact]

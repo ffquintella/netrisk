@@ -534,6 +534,14 @@ fixes" rather than quietly corrected. Detailed specifications:
 - [x] T119 Schedule periodic re-audits and track remediation burn-down (S24)
   - note: the release-checklist item is documented, not mechanically enforced in the Nuke release flow
 
+### [M68] Global entity scope without administration
+> outcome: A user who must see the whole organisation gets global entity scope through a permission an
+> administrator grants on purpose, without becoming an administrator, and the grant is recorded.
+> spec: S58
+
+- [x] T410 Add the `global_scope` permission in database version 119 and issue `scope=global` for it in the JWT, Basic and API-token handlers and the job scope resolver, without the `Admin` role, with its own check box on the desktop's Users and Profiles tabs (S58)
+  - note: one rule, `EntityScopeClaims.GrantsGlobalScope`/`ForUser`; an entity-bound API token never gets it and the SCIM principal carries no permissions; recorded by `PermissionGrantRecorder`; left out of every bulk grant (desktop lists, the console's first administrator); granted to nobody by the seed; not observed in a running desktop session against the API, and UI tests not run (S54 §3); MFA on permission changes (FGV NRM §5.3.1) remains the ESI's call
+
 ## Track 8 — Risk Governance & Approval Workflows
 
 Closes the gap between NetRisk's risk lifecycle and what ISO 27001 / SOC 2 / DORA auditors and NIST
@@ -1456,3 +1464,4 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S55 | Agent co-work MCP server: registration, access leases and tool surface | docs/features/agent-mcp-server.md |
 | S56 | Upgrade to .NET 11: inventory, decisions, ordered work and release gate | docs/features/dotnet-11-upgrade.md |
 | S57 | Plugin distribution: the job host syncs its plugins from the API | docs/features/plugin-distribution.md |
+| S58 | Global entity scope without administration: the `global_scope` permission | docs/features/global-scope-permission.md |
