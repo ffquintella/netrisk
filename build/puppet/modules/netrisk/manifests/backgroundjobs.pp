@@ -18,6 +18,11 @@ class netrisk::backgroundjobs (
 
   $user = $netrisk::params::user,
   $uid  = $netrisk::params::uid,
+
+  # S57: plugin sync (T400) and the managed master key (T405). No credential: the API provisions it in the database.
+  $plugin_sync_url             = $netrisk::params::plugin_sync_url,
+  $plugin_sync_api_cert_sha256 = $netrisk::params::plugin_sync_api_cert_sha256,
+  $secret_master_key_managed   = $netrisk::params::secret_master_key_managed,
   
   
 ) inherits netrisk::params  {
@@ -40,11 +45,25 @@ class netrisk::backgroundjobs (
     })
   }
 
+  # A value that could break out of its JSON string is not rendered, and sync stays off. The application checks the
+  # rest (https only, pin format) and names the setting in its own error; a bad pin never falls back to the trust store.
+  if $plugin_sync_url == '' {
+    $plugin_sync_render = false
+  } elsif $plugin_sync_url =~ /\A[^"\\[:cntrl:][:space:]]+\z/ and $plugin_sync_api_cert_sha256 =~ /\A[^"\\[:cntrl:]]*\z/ {
+    $plugin_sync_render = true
+  } else {
+    warning('PluginSync is not rendered: FACTER_PLUGIN_SYNC_URL or FACTER_PLUGIN_SYNC_API_CERT_SHA256 holds a character appsettings.json cannot carry; plugin sync stays off')
+    $plugin_sync_render = false
+  }
+
   file{'/netrisk/appsettings.json':
     ensure  => file,
     owner   => $user,
     content => epp('netrisk/backgroundJobs/appsettings.json.epp', {
-      'server_url'     => $netrisk_url,
-      'server_logging' => $server_logging,})
+      'server_url'                  => $netrisk_url,
+      'server_logging'              => $server_logging,
+      'plugin_sync_url'             => $plugin_sync_render ? { true => $plugin_sync_url, default => '' },
+      'plugin_sync_api_cert_sha256' => $plugin_sync_render ? { true => $plugin_sync_api_cert_sha256, default => '' },
+      'secret_master_key_managed'   => $secret_master_key_managed,})
   }
 }

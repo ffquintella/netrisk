@@ -175,6 +175,11 @@ public class Program
     public static void RunApp(string[] args)
     {
         var host = CreateHostBuilder(args).Build();
+
+        // S57 (T405): with Secrets:MasterKeyManagedExternally, a missing key file is reported as the console starts, with
+        // its key id when present; outside managed mode nothing is resolved until a command needs the key, as before.
+        host.Services.GetService<ServerServices.Security.MasterKey.MasterKeyStatus>()?.CheckAtStartUp();
+
         var app = host.Services.GetRequiredService<CommandApp<RegistrationCommand>>();
         app.Run(args);
     }

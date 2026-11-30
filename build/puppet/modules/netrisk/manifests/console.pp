@@ -13,6 +13,7 @@ class netrisk::console (
   $dbschema   = $netrisk::params::dbschema,
   $user = $netrisk::params::user,
   $uid  = $netrisk::params::uid,
+  $secret_master_key_managed = $netrisk::params::secret_master_key_managed,
   
 
   
@@ -40,7 +41,8 @@ class netrisk::console (
     ensure  => file,
     owner   => $user,
     content => epp('netrisk/console/appsettings.json.epp', {
-      'server_logging' => $server_logging,})
+      'server_logging'            => $server_logging,
+      'secret_master_key_managed' => $secret_master_key_managed,})
   }
   
 

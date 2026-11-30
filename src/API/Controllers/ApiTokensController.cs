@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Model.Exceptions;
 using Model.Findings;
+using Model.Plugins;
 using ServerServices.Interfaces;
 using ILogger = Serilog.ILogger;
 
@@ -28,7 +29,8 @@ public class ApiTokensController(
     ILogger logger,
     IHttpContextAccessor httpContextAccessor,
     IUsersService usersService,
-    IApiTokensService tokensService)
+    IApiTokensService tokensService,
+    IPluginSyncCredentialService pluginSyncCredential)
     : ApiBaseController(logger, httpContextAccessor, usersService)
 {
     /// <summary>
@@ -118,7 +120,16 @@ public class ApiTokensController(
         {
             var revoked = await tokensService.RevokeAsync(id, user.Value);
             Logger.Information("User:{User} revoked API token {KeyId}", user.Value, revoked.KeyId);
-            return Ok(ApiTokenView.From(revoked));
+
+            var view = ApiTokenView.From(revoked);
+            if (await IsCurrentPluginSyncTokenAsync(id))
+            {
+                // S57 Q1: a revocation of the sync token is a forced rotation, and is said so rather than left silent.
+                view.Note = PluginSyncToken.RevokedNote;
+                Logger.Warning("User:{User} revoked API token {KeyId}: {Note}", user.Value, revoked.KeyId, view.Note);
+            }
+
+            return Ok(view);
         }
         catch (DataNotFoundException)
         {
@@ -128,6 +139,21 @@ public class ApiTokensController(
         {
             Logger.Error(ex, "Unknown error revoking API token {Id}", id);
             return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    /// <summary>Whether <paramref name="id"/> is the token <c>plugins_sync_token_state</c> names; false when unreadable.</summary>
+    private async Task<bool> IsCurrentPluginSyncTokenAsync(int id)
+    {
+        try
+        {
+            return (await pluginSyncCredential.ReadStateAsync())?.TokenId == id;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("Could not read the plugin-sync token state after revoking API token {Id}: {Message}", id,
+                ex.Message);
+            return false;
         }
     }
 }
@@ -182,6 +208,9 @@ public class ApiTokenView
     public int? RateLimitPerMinute { get; set; }
 
     public bool IsUsable { get; set; }
+
+    /// <summary>Set when the token is the auto-provisioned plugin-sync token, which the API replaces (S57 Q1).</summary>
+    public string? Note { get; set; }
 
     public static ApiTokenView From(ApiToken token) => new()
     {

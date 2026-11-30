@@ -43,4 +43,16 @@ public static class HashTool
 
         return Convert.ToHexString(hashBytes);
     }
+
+    /// <summary>
+    /// SHA-256 of everything left in <paramref name="input"/>, from its current position, in the same uppercase hex as
+    /// <see cref="CreateSha256(string)"/> (S57: the plugin sync manifest's per-file hashes). Read in chunks, so a file is
+    /// never buffered whole; the stream need not be seekable and is not disposed.
+    /// </summary>
+    public static string CreateSha256(System.IO.Stream input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input));
+    }
 }

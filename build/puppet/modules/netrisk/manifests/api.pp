@@ -41,6 +41,7 @@ class netrisk::api (
   $website_port = $netrisk::params::website_port,
   $user = $netrisk::params::user,
   $uid  = $netrisk::params::uid,
+  $secret_master_key_managed = $netrisk::params::secret_master_key_managed,
   
 ) inherits netrisk::params  {
 
@@ -87,6 +88,7 @@ class netrisk::api (
       'website_protocol'        => $website_protocol,
       'website_host'            => $website_host,
       'website_port'            => $website_port,
+      'secret_master_key_managed' => $secret_master_key_managed,
     })
   }
 

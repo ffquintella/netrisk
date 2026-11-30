@@ -12,6 +12,14 @@ namespace ServerServices.Interfaces;
 public interface IOutboundHttpClient
 {
     Task<OutboundHttpResponse> SendAsync(OutboundHttpRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// GETs a binary body into <see cref="OutboundDownloadRequest.DestinationPath"/> (T397, S57). Same guarantees as
+    /// <see cref="SendAsync"/>: the URL policy before connecting, no redirects, the cap enforced while reading. The body is
+    /// written to an owner-only temporary file beside the destination and renamed into place only when complete, so the
+    /// destination either holds the whole 2xx body or does not exist. Failures are results, never exceptions.
+    /// </summary>
+    Task<OutboundDownloadResponse> DownloadToFileAsync(OutboundDownloadRequest request, CancellationToken ct = default);
 }
 
 /// <summary>One outbound request. Deliberately dumb — no auth logic, no retries, no serialization policy.</summary>
@@ -78,6 +86,56 @@ public class OutboundHttpRequest
     /// it may set this; the SSRF destination policy still applies either way.
     /// </summary>
     public bool AllowInvalidCertificate { get; init; }
+
+    /// <summary>
+    /// When set, the server is authenticated by its leaf certificate's SHA-256 alone (S57 decision 3): a match is
+    /// accepted despite an untrusted chain or a name mismatch, nothing else is. HTTPS only, and never together with
+    /// <see cref="AllowInvalidCertificate"/>; either combination is refused before connecting.
+    /// </summary>
+    public ServerServices.Http.LeafCertificatePins? CertificatePins { get; init; }
+}
+
+/// <summary>One bounded binary download. GET only; there is deliberately no switch that disables validation.</summary>
+public class OutboundDownloadRequest
+{
+    public required string Url { get; init; }
+
+    public Dictionary<string, string> Headers { get; init; } = new();
+
+    /// <summary>Where the complete body lands. Its directory must exist and the file must not.</summary>
+    public required string DestinationPath { get; init; }
+
+    private readonly long _maxBytes;
+
+    /// <summary>Largest body accepted, enforced while reading (and up front from <c>Content-Length</c>). Positive.</summary>
+    public required long MaxBytes
+    {
+        get => _maxBytes;
+        init => _maxBytes = value > 0
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The maximum download size must be positive.");
+    }
+
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>As <see cref="OutboundHttpRequest.CertificatePins"/>.</summary>
+    public ServerServices.Http.LeafCertificatePins? CertificatePins { get; init; }
+}
+
+/// <summary>
+/// A download's outcome. A 2xx status means the whole body is at <see cref="FilePath"/>: a 2xx whose body could not be
+/// kept (over the cap, cut off, unwritable) is reported as status 0, so <see cref="OutboundHttpResponse.IsSuccess"/>
+/// never describes a missing or partial file.
+/// </summary>
+public class OutboundDownloadResponse : OutboundHttpResponse
+{
+    /// <summary>The destination's full path, set only when the body was written.</summary>
+    public string? FilePath { get; init; }
+
+    public long BytesWritten { get; init; }
+
+    /// <summary>The body was larger than <see cref="OutboundDownloadRequest.MaxBytes"/>; nothing was kept.</summary>
+    public bool ExceededSizeLimit { get; init; }
 }
 
 /// <summary>
@@ -100,6 +158,15 @@ public class OutboundHttpResponse
 
     /// <summary>Transport-level failure message when <see cref="StatusCode"/> is 0.</summary>
     public string? TransportError { get; init; }
+
+    /// <summary>The request carried pins and the server's leaf certificate matched none of them.</summary>
+    public bool CertificatePinMismatch { get; init; }
+
+    /// <summary>
+    /// SHA-256 of the leaf certificate the server presented, colon-separated uppercase hex, when the request carried pins.
+    /// A fingerprint is not a secret.
+    /// </summary>
+    public string? PresentedCertificateSha256 { get; init; }
 
     public bool IsSuccess => StatusCode is >= 200 and < 300;
 

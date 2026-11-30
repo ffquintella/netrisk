@@ -1,7 +1,13 @@
 # Plugin distribution: the job host gets its plugins from the API
 
-- Status: **design approved by the product owner, 2026-11-30, pending ESI approval of the
-  integration mechanism; nothing is built** (S57, milestone M67, decision record
+- Status: **design approved by the product owner, 2026-11-30; the API and job-host code is built and
+  tested, and NOT yet observed at runtime** (T404 open). The container-layer Puppet renders
+  `PluginSync:ApiUrl`, `PluginSync:ApiCertificateSha256` and `Secrets:MasterKeyManagedExternally` from
+  `FACTER_PLUGIN_SYNC_URL`, `FACTER_PLUGIN_SYNC_API_CERT_SHA256` and `FACTER_SECRET_MASTER_KEY_MANAGED`
+  (T400, T405). Still open: the host-module hand-off that passes them and mounts the key file (T407),
+  and ESI approval of the integration mechanism. Until T407 lands, no deployment turns sync on, and the
+  job host loads its local folder exactly as before. Where the code differs from this design, see
+  *Where the code differs from this design*, below (S57, milestone M67, decision record
   [ADR 0002](../adr/0002-plugins-distributed-from-the-api.md)). All three decisions are made:
   - **Credential:** auto-provisioned (option A2).
   - **Which plugins:** the job host mirrors **every** plugin the API loaded.
@@ -29,7 +35,7 @@ binaries, or `NETRISK_PLUGINS_PATH`
 ([`PluginsService.PluginsRoot`](../../src/ServerServices/Services/PluginsService.cs)), and the job
 host registers that same class against its own folder
 ([`ConfigurationManager.RegisterServices`](../../src/BackgroundJobs/ConfigurationManager.cs), lines
-61 and 134). The secret-vault guide tells the operator to copy the plugin onto both hosts, because
+61 and 134). Before this feature, the secret-vault guide told the operator to copy the plugin onto both hosts, because
 "a plugin present in only one of them is an integration that works during the day and fails at
 night" ([secret-vaults.md](secret-vaults.md), *What an operator does*, step 1). The upload screen
 installs on the API only, so every upload is half an installation. Removing the second copy step is
@@ -477,6 +483,7 @@ sync.
 | 401 | re-read the credential once; retry once only if it changed; otherwise nothing | Error after the retry: "credential refused" |
 | 403 | nothing | Error: the token lacks `plugins:sync`, or the source address is outside `AllowedClientCidrs` |
 | (no request) credential cannot be decrypted | nothing; the pass stops before the network | Error naming the master-key backing and location |
+| (no request) no credential provisioned: an older API, a new one that has not provisioned yet, or the kill switch | nothing; the pass stops before the network, status `deferred` with `credentialState` `absent`, not counted as a failure | Information, once per distinct reason |
 | TLS refused: the presented certificate matches no pin | nothing; last good copies kept | Error, once per distinct presented fingerprint, with expected and presented SHA-256 |
 | 404 | nothing; sync treated as unsupported by this API (an older version) | Information, once per process |
 | 0 (unreachable), 408, 429, 5xx | nothing; retried next interval, honouring `Retry-After` | Warning, then Error after 3 consecutive failures |
@@ -532,7 +539,7 @@ signature policy on load, as today.
 | API | Job host | Result |
 |---|---|---|
 | old | old | today's behaviour |
-| old | new | manifest 404 → sync unsupported, local folder serves, one Information line |
+| old | new | an older API never provisions the credential, so no request is made; one Information line, status `deferred`, local folder serves (a 404 is the answer only where a credential exists, such as after an API downgrade) |
 | new | old | the endpoint is unused; the old job host loads its local folder |
 | new | new, sync not configured (`PluginSync:ApiUrl` empty) | sync off, local folder serves |
 | new | new, configured | synced copies serve; local copies fill gaps only |
@@ -699,7 +706,7 @@ not in this repository.
     - plugin downloads carry a `sha256`;
     - the plugins directory is never purged.
 
-**Container layer: this repository (T405).**
+**Container layer: this repository (T405; delivered 2026-11-30 with T400, as described here).**
 
 - `build/puppet/{api,backgroundjobs,console}/start.pp` and `modules/netrisk/manifests/{api,backgroundjobs,console}.pp`
   take a `$secret_master_key_managed` fact and render the `Secrets:MasterKeyManagedExternally`
@@ -809,7 +816,7 @@ Mirroring all plugins means there is **no** classification test.
 | | `On401RereadsTheCredentialOnceAndRetriesOnlyIfItChanged` | the 401 rule; never a retry loop |
 | | `PicksUpARotatedTokenOnTheNextPass` | the credential is not cached across passes |
 | | **[R]** `ADecryptFailureFailsClosedToWhatIsOnDisk` (protector under a different key) | no network call, nothing changed on disk, one Error naming `Backing`/`Location` |
-| | **[R]** `NeverLogsTheTokenOrTheCiphertext` (captured Serilog sink, every path including 401 and decrypt failure) | the logging rule |
+| | **[R]** `NeverLogsTheToken` (captured Serilog sink, every path including 401 and decrypt failure) | the logging rule |
 | | `RemovesASyncedPackageOnlyAfterTwoPollsWithoutIt` (one of them a 304) | the debounce, and that a 304 counts |
 | | `DoesNotDownloadARefusedDigestAgainUntilTheCatalogueOrPolicyChanges` | no download loop on a refused package |
 | | `NeverTouchesALocallyProvisionedDirectory` | the local folder keeps working |
@@ -834,7 +841,7 @@ Mirroring all plugins means there is **no** classification test.
 | | `ComparesTheHashInFixedTime` (the comparison goes through `CryptographicOperations.FixedTimeEquals`) | the comparison rule |
 | | `WithoutAPinTheTrustStoreDecides` | other topologies |
 | `BackgroundJobs.Tests/PluginSyncConfigurationTest` | `AnInvalidPinStringIsRejectedAtStartUp` (theory: too short, non-hex, three values, empty element) | sync off with one Error naming the setting; never falls back to trust-store validation |
-| `ServerServices.Tests/Plugins/PluginSyncReceiverTest` | `APinMismatchKeepsTheLastGoodCopiesAndLogsBothFingerprints` | the failure behaviour of decision 3 |
+| `ServerServices.Tests/Plugins/PluginSyncReceiverTest` | `APinMismatchKeepsTheLastGoodCopiesAndRecordsTheFingerprintsOnce` | the failure behaviour of decision 3 |
 | `ServerServices.Tests/Security/MasterKeyProviderTest` | **[R]** `ExternallyManagedWithTheFileMissingFailsClosedNamingThePath` | no key created, no store written, one Error naming `/var/netrisk/NRServer/secrets/master.key` |
 | | `ExternallyManagedWithAnEmptyUnreadableOrMalformedFileFailsClosed` | same rule for a bad file |
 | | `ExternallyManagedReadsTheFileEvenWhenAHardwareStoreHoldsADifferentKey` | the file wins over TPM, keychain and DPAPI |
@@ -851,7 +858,7 @@ Mirroring all plugins means there is **no** classification test.
 | | `StatusIsAdminOnly` | |
 | `API.Tests/Security/ControllerAuthorizationInventoryTest`, `NonUserApprovalInventoryTest` | unchanged, must stay green | no allowlist entry was needed |
 | `ServerServices.Tests/Track3/ApiTokensAndGateTest` | `PluginsSyncIsAKnownScope` | `ApiTokenScopes.Parse` keeps it and a token can be issued with it |
-| `ConsoleClient.Tests/DB` | existing `SchemaUpgradeIdempotenceTest`, `SchemaUpgradeTableReferencesTest` cover `118.sql`; add `PluginsSyncPermissionIsSeeded` | migration contract |
+| `ConsoleClient.Tests/DB` | existing `SchemaUpgradeIdempotenceTest`, `SchemaUpgradeTableReferencesTest` cover `118.sql`; add `TestPluginsSyncPermissionIsSeeded` | migration contract |
 | `BackgroundJobs.Tests` | `RecurringJobsContainerTest` (extended automatically), `StartupSyncNeverBlocksStartBeyondItsCeiling`, `NoApiUrlMeansSyncIsOff`, `HttpApiUrlIsRefused` | wiring and configuration |
 | `Packaging.Tests/DeploymentSecretPlacementTest` | extended:<br>- `PluginSync:ApiUrl` and `PluginSync:ApiCertificateSha256` are rendered into the job-host `appsettings.json` template;<br>- no plugin-sync credential appears in any rendered file;<br>- `TheMasterKeyIsNeverRenderedOrEchoed`: no `SECRET_MASTER_KEY=` and no key value under `build/`, and no entrypoint reads the key path;<br>- `TheManagedFlagIsRenderedForApiJobHostAndConsoleOnly` | the key reaches the process only as the mounted file |
 | `puppet-dockerapp_netrisk` rspec-puppet (T407, external) | **[R]** `hiera value wins over the generated one`, `generated once and never again (exec creates)`, `adopts the existing API key`, `mounted :ro into api, console and backgroundjobs, not website`, `no FACTER_SECRET_MASTER_KEY in any container`, `pin parameter takes one or two values` | the Puppet half of the rule |
@@ -895,6 +902,83 @@ the key → nothing.
   person; here no person creates it). This needs the ESI's reading; it is not settled by this
   design.
 
+## Where the code differs from this design (recorded 2026-11-30)
+
+Each difference is deliberate and tested; none relaxes a rule above.
+
+- **The pass lock** is a `SemaphoreSlim` in `PluginSyncReceiverState`, a singleton beside a scoped
+  receiver, not a field of the receiver (Q3). The effect is the one Q3 states: the start-up pass and
+  `PluginSyncJob` never overlap (`PluginSyncJobHostTest.TheReceiverStateIsOnePerProcess`). The job also
+  carries Hangfire's `DisableConcurrentExecution`.
+- **The archive checks are stricter than Q2.** Besides an unlisted or missing entry, the receiver
+  refuses a repeated entry, a symbolic-link entry and an archive that wraps its files in a folder
+  (`PluginSyncReceiverTest`).
+- **The digest join rule.** Hex is uppercase throughout. A package digest is SHA-256 over
+  `path \n sha256 \n bytes \n` per file in ordinal path order, as Q2 says. A manifest digest is
+  SHA-256 over `packageDigest \n` per package in ordinal order, each digest terminated by a newline;
+  Q2 did not say how the digests are joined (`PluginSyncDigest`).
+- **A `pending` package state** in the status row: listed by the API, not installed yet for a reason
+  retried next pass (package 404, transfer failure, policy unreadable).
+- **`INSERT IGNORE` runs before the transaction, not inside it** (T402). It is idempotent on the
+  primary key either way. Inside the transaction, three instances could each hold the shared lock a
+  duplicate insert takes and then deadlock upgrading it under `FOR UPDATE`. Both settings rows are
+  then read in one `SELECT … FOR UPDATE`. The race is proved on MariaDB by
+  `PluginSyncProvisioningRaceTests.TwoProvisionersRacingIssueOneTokenAndOneServiceUser`, which fails
+  with the `FOR UPDATE` removed (both instances issue).
+- **The kill switch also blanks both settings rows.** Q1 says the job host then gets 401s. It gets no
+  credential instead: the pass stops before the network with one Information line and status `absent`, rather
+  than an Error every interval for a token that cannot work
+  (`PluginSyncCredentialServiceTest.AutoProvisionOffRevokesBothAndIssuesNothing`). The kill switch
+  needs no master key (`AutoProvisionOffRevokesEvenWithoutTheMasterKey`).
+- **What the provisioner revokes** is limited to tokens named `plugin-sync (auto-provisioned)`, so a
+  state row that names another token never gets it revoked (`NeverRevokesATokenThatIsNotASyncToken`).
+  A stored sync token that authenticates but is not the one the state row names, or whose scope or
+  user was edited, is revoked at once with the state's tokens.
+- **A disabled or locked `svc-netrisk-jobs`** is not re-enabled and gets no new token, which would be
+  refused too; the check logs one Warning naming the kill switch. An existing `svc-netrisk-jobs` is
+  adopted as it is: the provisioner creates the user and the role only when absent, and adds
+  `plugins_sync` to the role if it lacks it. A database older than version 118 (no `plugins_sync`
+  permission) gets one Error, and nothing is created.
+- **A failed check is retried after 15 minutes,** not 6 hours, so an API that starts before its
+  database is reachable or upgraded provisions soon after (`PluginSyncCredentialHostedServiceTest`).
+- **The stored value must be ciphertext** on both hosts. The API replaces a plaintext token or a vault
+  reference in `plugins_sync_token` even when it would authenticate; the job host refuses both and
+  says why (status `credential-undecryptable`, `PluginSyncCredentialSourceTest`).
+- **The 14-day expiry warning reads `plugins_sync_token_state`,** carried with the credential on every
+  pass. A 304 replays the cached manifest, whose `credentialExpiresAtUtc` predates a rotation, so it
+  would warn about a token already replaced. The manifest's value is the fallback for an API that
+  records no state (`PluginSyncReceiverTest.TheExpiryWarningReadsTheStoredStateNotACachedManifest`).
+  The warning is logged once per distinct expiry, while a 401 still logs one Error per pass, as Q6
+  says (`RepeatedRefusalsWarnOnceAboutExpiryAndKeepOneStatusRow`).
+- **The decrypt-failure Error** reads "this host cannot use the plugin-sync credential: {detail}". The
+  detail names the backing, location and key id and says the API and this host must mount the same
+  key file, and the same line explains a refused reference. With the managed key file missing, the
+  job host logs two Errors, both naming the path: the provider's at start-up and the receiver's once.
+- **`GET /plugins/sync/status` is also closed to every API token** by a bare `[RequireApiScope]`, as
+  `ApiTokensController` is, besides `RequireAdminOnly` (`PluginSyncAuthorizationTest.StatusIsAdminOnly`,
+  `StatusRefusesTheSyncToken`).
+- **No credential is not a failure.** With an older API (or before the first provisioning, or after
+  the kill switch) the job host has no token and sends no request, so Q5's "manifest 404" is not what
+  it sees. It logs one Information line per distinct reason, records `deferred` with
+  `credentialState` `absent`, and does not raise the failure count
+  (`PluginSyncReceiverTest.AnAbsentCredentialLogsOnceAndIsNotCountedAsAFailure`).
+- **A package whose zip could exceed the 100 MiB package cap** (worst case `total + total/2048 +
+  headers + 4096`) is left out of the catalogue with a Warning and refused by the receiver before any
+  download. Offered, the API cut the stream at the cap and the receiver retried a failed transfer every
+  interval (`PluginSyncCatalogTest.ADirectoryWhoseArchiveCouldExceedThePackageCapIsNotOffered`,
+  `PluginSyncReceiverTest.RefusesAPackageWhoseArchiveCouldExceedThePackageCapWithoutDownloadingIt`).
+- **A manifest package with no plugin list** (`"plugins": null`) refuses the whole manifest, and the
+  status row is written even when a package cannot be described
+  (`RefusesAManifestWhosePackageHasNoPluginList`, `ACachedPackageWithoutAPluginListNeverStopsTheStatusRow`).
+- **The start-up resolve** (`MasterKeyStatus.CheckAtStartUp`, in the API, the job host and the
+  console) runs only in managed mode. Outside it, the key is still resolved at first use, as before.
+- **The container layer reads the variables as `$facts[...]`**, so an absent one is simply off, and
+  `backgroundjobs.pp` does not render a URL or pin holding a character `appsettings.json` cannot carry
+  (a quote, a backslash, a control character, or a space in the URL): Puppet warns and the whole
+  `PluginSync` block is left out, so a bad pin never becomes trust-store validation. With every
+  variable unset, each template renders byte for byte what it did before
+  (`DeploymentSecretPlacementTest.TodaysAppSettingsRenderIsUnchangedWithTheNewSettingsOff`).
+
 ## Residual risks and follow-ups
 
 - **Dependency assemblies are not signature-covered** on either host. The manifest hash protects them
@@ -924,6 +1008,21 @@ the key → nothing.
   finding, reported and not fixed here.
 - **The API is the single source.** If its plugins root is lost, the job host keeps its last copies
   through one debounce window and then converges on the loss, as the API itself already has.
+- **A package that crashes the runtime crashes the job host too** (found while testing T398, not
+  fixed). A stub `deps.json` beside a `*Plugin.dll` the runtime cannot load took the test host down
+  (SIGSEGV) inside `PluginsService.LoadPluginsAsync`. The receiver installs only what the API's
+  catalogue offers, and the catalogue lists only directories the API itself loaded, so such a package
+  would have taken the API down first. There is no cheap in-process guard: the receiver's optional
+  load check (`CheckLoadsAsync`) and every job's load run in the same process. Only an
+  out-of-process loader would contain it.
+- **A status row written every pass is an audit row every pass.** The receiver writes its row through
+  the auditable context, so each host adds one `audits` row per interval (288 a day at 5 minutes),
+  bounded by the audit retention job. A follow-up could skip a write that changes nothing but the
+  attempt time.
+- **`svc-netrisk-jobs` is a real user row,** so it can appear wherever the product lists users. It has
+  no entity scope and only `plugins_sync`, and its token is confined (T406).
+- **No deployment turns sync on yet.** The container-layer Puppet renders the settings from the
+  `FACTER_*` variables above, but the host module does not pass them or mount the shared key (T407).
 
 ## Decisions (all made by the product owner, 2026-11-30)
 

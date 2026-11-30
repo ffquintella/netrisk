@@ -155,45 +155,45 @@
                     <TabControl Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="6" Grid.RowSpan="6"
                                 MinWidth="700" MinHeight="240" Margin="0 5 0 0">
                         <TabItem Header="{Binding StrDescription}">
-                            <TextBox Text="{Binding Incident.Description}" TextWrapping="WrapWithOverflow"
+                            <TextBox Text="{Binding Incident.Description}" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                      AcceptsReturn="True" MinHeight="200" MaxHeight="260"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                         </TabItem>
                         <TabItem Header="{Binding StrReport}">
-                            <TextBox Text="{Binding Incident.Report}" TextWrapping="WrapWithOverflow"
+                            <TextBox Text="{Binding Incident.Report}" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                      AcceptsReturn="True" MinHeight="200" MaxHeight="260"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                         </TabItem>
                         <TabItem Header="{Binding StrCause}">
-                            <TextBox Text="{Binding Incident.Cause}" TextWrapping="WrapWithOverflow"
+                            <TextBox Text="{Binding Incident.Cause}" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                      AcceptsReturn="True" MinHeight="200" MaxHeight="260"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                         </TabItem>
                         <TabItem Header="{Binding StrImpact}">
-                            <TextBox Text="{Binding Incident.Impact}" TextWrapping="WrapWithOverflow"
+                            <TextBox Text="{Binding Incident.Impact}" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                      AcceptsReturn="True" MinHeight="200" MaxHeight="260"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                         </TabItem>
                         <TabItem Header="{Binding StrSolution}">
-                            <TextBox Text="{Binding Incident.Solution}" TextWrapping="WrapWithOverflow"
+                            <TextBox Text="{Binding Incident.Solution}" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                      AcceptsReturn="True" MinHeight="200" MaxHeight="260"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                         </TabItem>
                         <TabItem Header="{Binding StrRecommendations}">
-                            <TextBox Text="{Binding Incident.Recommendations}" TextWrapping="WrapWithOverflow"
+                            <TextBox Text="{Binding Incident.Recommendations}" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                      AcceptsReturn="True" MinHeight="200" MaxHeight="260"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                         </TabItem>
                         <TabItem Header="{Binding StrNotes}">
-                            <TextBox Text="{Binding Incident.Notes}" TextWrapping="WrapWithOverflow"
+                            <TextBox Text="{Binding Incident.Notes}" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                      AcceptsReturn="True" MinHeight="200" MaxHeight="260"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                         </TabItem>
                     </TabControl>

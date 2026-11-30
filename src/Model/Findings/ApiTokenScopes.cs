@@ -21,9 +21,15 @@ public static class ApiTokenScopes
     /// <summary>Read the risk register.</summary>
     public const string RisksRead = "risks:read";
 
+    /// <summary>
+    /// Download the plugins the API loaded, for another NetRisk server host (S57). A token whose only scope is this
+    /// one reaches nothing but the actions that declare it (T406, <c>API.Security.PluginsSyncTokenConfinement</c>).
+    /// </summary>
+    public const string PluginsSync = "plugins:sync";
+
     public static readonly string[] All =
     [
-        VulnerabilitiesImport, VulnerabilitiesRead, VulnerabilitiesWrite, RisksRead
+        VulnerabilitiesImport, VulnerabilitiesRead, VulnerabilitiesWrite, RisksRead, PluginsSync
     ];
 
     /// <summary>

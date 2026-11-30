@@ -2,8 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using JetBrains.Annotations;
+using Microsoft.Extensions.Configuration;
+using Model.Exceptions;
 using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 using ServerServices.Interfaces;
 using ServerServices.Security.MasterKey;
 using Xunit;
@@ -200,6 +205,251 @@ public class MasterKeyProviderTest : IDisposable
         Assert.Equal(1, store.Writes);
     }
 
+    // --- T405 (S57): Secrets:MasterKeyManagedExternally ---------------------------------------------------------
+
+    private static readonly string ManagedKey = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray());
+
+    private string KeyPath => Path.Combine(_folder, "master.key");
+
+    private static IConfiguration Config(string? managed) => new ConfigurationBuilder()
+        .AddInMemoryCollection(managed is null
+            ? new Dictionary<string, string?>()
+            : new Dictionary<string, string?> { ["Secrets:MasterKeyManagedExternally"] = managed })
+        .Build();
+
+    /// <summary>A provider over this test's folder whose store factory is counted, so a test can prove it never ran.</summary>
+    private (MasterKeyProvider Provider, List<int> FactoryCalls) Provider(string? managed, ILogger? logger = null,
+        params IMasterKeyStore[] hardware)
+    {
+        var calls = new List<int>();
+        var provider = new MasterKeyProvider(logger ?? Log, Config(managed), _folder, folder =>
+        {
+            calls.Add(1);
+            return [.. hardware, new ProtectedFileMasterKeyStore(folder)];
+        });
+        return (provider, calls);
+    }
+
+    private void WriteKeyFile(string content, UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite)
+    {
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(KeyPath, content);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(KeyPath, mode);
+    }
+
+    private static (ILogger Logger, List<LogEvent> Events) CapturingLogger()
+    {
+        var events = new List<LogEvent>();
+        return (new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(new CollectingSink(events)).CreateLogger(),
+            events);
+    }
+
+    private static string Everything(IEnumerable<LogEvent> events) =>
+        string.Join("\n", events.Select(e => e.RenderMessage() + " " + e.Exception));
+
+    /// <summary>[R] The trap this closes: a missing mount used to mint a new key and present later as a decryption failure.</summary>
+    [Fact]
+    public void ExternallyManagedWithTheFileMissingFailsClosedNamingThePath()
+    {
+        var (logger, events) = CapturingLogger();
+        var hardware = new FakeStore(MasterKeyBacking.Tpm);
+        var (provider, factoryCalls) = Provider("true", logger, hardware);
+
+        var thrown = Assert.Throws<MasterKeyUnavailableException>(() => provider.GetMasterKey());
+        Assert.Contains(KeyPath, thrown.Message);
+        Assert.Contains("Secrets:MasterKeyManagedExternally", thrown.Message);
+
+        // Resolved once per process: the same failure again, no second attempt, no key created anywhere.
+        Assert.Same(thrown, Assert.Throws<MasterKeyUnavailableException>(() => provider.GetMasterKey()));
+        Assert.False(File.Exists(KeyPath));
+        Assert.False(Directory.Exists(_folder));
+        Assert.Empty(factoryCalls);
+        Assert.Equal(0, hardware.Reads + hardware.Writes);
+
+        var error = Assert.Single(events, e => e.Level == LogEventLevel.Error);
+        Assert.Contains(KeyPath, error.RenderMessage());
+
+        // Not secret, and what the job host's "cannot decrypt" error names (S57 Q1), so they answer without the key.
+        Assert.Equal(MasterKeyBacking.ProtectedFile, provider.Backing);
+        Assert.Equal(KeyPath, provider.Location);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   \n")]
+    [InlineData("not base64 at all!")]
+    [InlineData("AAECAwQFBgcICQoLDA0ODw==")]
+    [InlineData("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g")]
+    public void ExternallyManagedWithAnEmptyUnreadableOrMalformedFileFailsClosed(string content)
+    {
+        var (logger, events) = CapturingLogger();
+        WriteKeyFile(content);
+        var (provider, factoryCalls) = Provider("true", logger);
+
+        var thrown = Assert.Throws<MasterKeyUnavailableException>(() => provider.GetMasterKey());
+
+        Assert.Contains(KeyPath, thrown.Message);
+        Assert.Equal(content, File.ReadAllText(KeyPath));
+        Assert.Empty(factoryCalls);
+        if (content.Trim().Length > 0)
+        {
+            Assert.DoesNotContain(content.Trim(), thrown.Message);
+            Assert.DoesNotContain(content.Trim(), Everything(events));
+        }
+    }
+
+    [Fact]
+    public void ExternallyManagedWithAnUnreadableFileFailsClosed()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+
+        WriteKeyFile(ManagedKey, UnixFileMode.None);
+        var (provider, factoryCalls) = Provider("true");
+
+        var thrown = Assert.Throws<MasterKeyUnavailableException>(() => provider.GetMasterKey());
+
+        Assert.Contains(KeyPath, thrown.Message);
+        Assert.Empty(factoryCalls);
+        File.SetUnixFileMode(KeyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        Assert.Equal(ManagedKey, File.ReadAllText(KeyPath));
+    }
+
+    [Fact]
+    public void ExternallyManagedReadsTheFileEvenWhenAHardwareStoreHoldsADifferentKey()
+    {
+        var hardware = new FakeStore(MasterKeyBacking.Tpm);
+        hardware.Write(Convert.ToBase64String(new byte[32]));
+        WriteKeyFile(ManagedKey + "\n");
+        var (provider, factoryCalls) = Provider("True", hardware: hardware);
+
+        Assert.Equal(ManagedKey, provider.GetMasterKey());
+        Assert.Equal(MasterKeyBacking.ProtectedFile, provider.Backing);
+        Assert.Equal(KeyPath, provider.Location);
+        Assert.Empty(factoryCalls);
+        Assert.Equal(0, hardware.Reads);
+        Assert.Equal(1, hardware.Writes);
+    }
+
+    [Fact]
+    public void ExternallyManagedWithTheEnvironmentVariableAlsoSetFailsClosed()
+    {
+        WriteKeyFile(ManagedKey);
+        var (provider, factoryCalls) = Provider("true");
+
+        Environment.SetEnvironmentVariable("NETRISK_SECRET_MASTER_KEY", ManagedKey);
+        try
+        {
+            var thrown = Assert.Throws<MasterKeyUnavailableException>(() => provider.GetMasterKey());
+
+            Assert.Contains("NETRISK_SECRET_MASTER_KEY", thrown.Message);
+            Assert.Contains(KeyPath, thrown.Message);
+            Assert.DoesNotContain(ManagedKey, thrown.Message);
+            Assert.Empty(factoryCalls);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("NETRISK_SECRET_MASTER_KEY", null);
+        }
+    }
+
+    /// <summary>Reported, not refused: the mode of a read-only bind mount is the host's to fix (S57).</summary>
+    [Theory]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead, true)]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead, true)]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherWrite, true)]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite, false)]
+    [InlineData(UnixFileMode.UserRead, false)]
+    public void ExternallyManagedFlagsAGroupOrWorldReadableFile(UnixFileMode mode, bool flagged)
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var (logger, events) = CapturingLogger();
+        WriteKeyFile(ManagedKey, mode);
+        var (provider, _) = Provider("true", logger);
+
+        Assert.Equal(ManagedKey, provider.GetMasterKey());
+
+        var warnings = events.Where(e => e.Level == LogEventLevel.Warning).ToList();
+        if (!flagged)
+        {
+            Assert.Empty(warnings);
+            return;
+        }
+
+        var warning = Assert.Single(warnings);
+        Assert.Contains(KeyPath, warning.RenderMessage());
+        Assert.Contains(Convert.ToString((int)mode, 8), warning.RenderMessage());
+    }
+
+    /// <summary>Absent, empty or false: exactly today's chain, including creating a key when none exists.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("false")]
+    [InlineData("False")]
+    public void NotManagedKeepsTodaysOrderAndStillCreatesWhenNoneExists(string? managed)
+    {
+        var (created, createCalls) = Provider(managed);
+        var key = created.GetMasterKey();
+
+        Assert.Single(createCalls);
+        Assert.Equal(MasterKeyBacking.ProtectedFile, created.Backing);
+        Assert.Equal(key, File.ReadAllText(KeyPath));
+
+        var hardware = new FakeStore(MasterKeyBacking.Tpm);
+        hardware.Write(ManagedKey);
+        var (preferred, _) = Provider(managed, hardware: hardware);
+
+        Assert.Equal(ManagedKey, preferred.GetMasterKey());
+        Assert.Equal(MasterKeyBacking.Tpm, preferred.Backing);
+    }
+
+    /// <summary>A value that is neither true nor false fails closed rather than quietly meaning "create one".</summary>
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("1")]
+    public void AnUnparseableManagedSettingFailsClosed(string managed)
+    {
+        var (provider, factoryCalls) = Provider(managed);
+
+        var thrown = Assert.Throws<MasterKeyUnavailableException>(() => provider.GetMasterKey());
+
+        Assert.Contains("Secrets:MasterKeyManagedExternally", thrown.Message);
+        Assert.Empty(factoryCalls);
+        Assert.False(Directory.Exists(_folder));
+    }
+
+    /// <summary>
+    /// The key id is the first 12 hex characters of the SHA-256 of the 32 key bytes, which an operator reproduces on a
+    /// host with <c>base64 -d master.key | sha256sum | cut -c1-12</c>; the key itself appears in no log event.
+    /// </summary>
+    [Fact]
+    public void LogsTheKeyIdNeverTheKey()
+    {
+        var (logger, events) = CapturingLogger();
+        WriteKeyFile(ManagedKey);
+        var (provider, _) = Provider("true", logger);
+
+        provider.GetMasterKey();
+
+        var keyId = Convert.ToHexStringLower(SHA256.HashData(Convert.FromBase64String(ManagedKey)))[..12];
+        Assert.Equal(keyId, MasterKeyProvider.KeyIdOf(ManagedKey));
+
+        var information = Assert.Single(events, e => e.Level == LogEventLevel.Information);
+        Assert.Contains(keyId, information.RenderMessage());
+        Assert.Contains(KeyPath, information.RenderMessage());
+
+        var logged = Everything(events);
+        Assert.DoesNotContain(ManagedKey, logged);
+        Assert.DoesNotContain(ManagedKey.TrimEnd('='), logged);
+        Assert.DoesNotContain(Convert.ToHexString(Convert.FromBase64String(ManagedKey)), logged, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class CollectingSink(List<LogEvent> events) : ILogEventSink
+    {
+        public void Emit(LogEvent logEvent) => events.Add(logEvent);
+    }
+
     private sealed class FakeStore(MasterKeyBacking backing) : IMasterKeyStore
     {
         public MasterKeyBacking Backing => backing;
@@ -211,8 +461,13 @@ public class MasterKeyProviderTest : IDisposable
 
         public string? Stored { get; private set; }
         public int Writes { get; private set; }
+        public int Reads { get; private set; }
 
-        public string? TryRead() => Stored is null || !CorruptOnRead ? Stored : Stored + "-tampered";
+        public string? TryRead()
+        {
+            Reads++;
+            return Stored is null || !CorruptOnRead ? Stored : Stored + "-tampered";
+        }
 
         public void Write(string keyBase64)
         {

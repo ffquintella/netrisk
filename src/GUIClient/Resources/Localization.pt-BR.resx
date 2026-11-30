@@ -9198,4 +9198,16 @@ Ligar o co-trabalho com agentes?</value>
     <data name="RiskMonetary_Cvar95FMT" xml:space="preserve">
         <value>CVaR95 {0} [{1}–{2}]</value>
     </data>
+  <data name="NotificationsMarkAllRead" xml:space="preserve">
+    <value>Marcar todas como lidas</value>
+  </data>
+  <data name="NotificationsMarkRead" xml:space="preserve">
+    <value>Marcar como lida</value>
+  </data>
+  <data name="NotificationsEmpty" xml:space="preserve">
+    <value>Nenhuma notificação</value>
+  </data>
+  <data name="NotificationsUnreadFMT" xml:space="preserve">
+    <value>{0} não lidas</value>
+  </data>
 </root>

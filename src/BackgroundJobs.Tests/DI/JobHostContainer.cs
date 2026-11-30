@@ -15,6 +15,7 @@ using Serilog;
 using Serilog.Extensions.Logging;
 using ServerServices.Interfaces;
 using ServerServices.Services;
+using BackgroundJobs.PluginSync;
 using ILogger = Serilog.ILogger;
 
 namespace BackgroundJobs.Tests.DI;
@@ -34,16 +35,20 @@ namespace BackgroundJobs.Tests.DI;
 /// </summary>
 public static class JobHostContainer
 {
-    public static ServiceProvider Build(string databaseName)
+    /// <param name="settings">Extra configuration, such as <c>PluginSync:*</c>.</param>
+    /// <param name="pluginsRoot">The plugins root the plugin sync receiver writes to; a test passes its own.</param>
+    /// <param name="logger">Where the host logs; nowhere unless a test captures it.</param>
+    public static ServiceProvider Build(string databaseName, IDictionary<string, string?>? settings = null,
+        string? pluginsRoot = null, ILogger? logger = null)
     {
-        var logger = new LoggerConfiguration().CreateLogger();
+        logger ??= new LoggerConfiguration().CreateLogger();
 
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Database:ConnectionString"] = "server=localhost;database=netrisk_tests"
-            })
-            .Build();
+        var values = new Dictionary<string, string?>
+        {
+            ["Database:ConnectionString"] = "server=localhost;database=netrisk_tests"
+        };
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>()) values[key] = value;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
         var services = new ServiceCollection();
 
@@ -60,6 +65,10 @@ public static class JobHostContainer
 
         services.Replace(ServiceDescriptor.Singleton(Substitute.For<IOutboundHttpClient>()));
         services.Replace(ServiceDescriptor.Singleton(Substitute.For<ISecretProtector>()));
+        // The provider's production constructor reads, and on a fresh machine creates, the install's master key.
+        services.Replace(ServiceDescriptor.Singleton(Substitute.For<IMasterKeyProvider>()));
+        services.Replace(ServiceDescriptor.Singleton(sp =>
+            PluginSyncSettings.From(configuration, sp.GetRequiredService<ILogger>(), pluginsRoot)));
 
         // As production builds it (ConfigureHangFire): no scope validation, jobs resolved from the root.
         return services.BuildServiceProvider();

@@ -15,7 +15,10 @@ namespace ServerServices.Security.MasterKey;
 /// </summary>
 internal sealed class ProtectedFileMasterKeyStore(string secretsFolder) : IMasterKeyStore
 {
-    private readonly string _path = Path.Combine(secretsFolder, "master.key");
+    /// <summary>The file name in the secrets folder; also the one file an externally managed deployment mounts (T405).</summary>
+    internal const string FileName = "master.key";
+
+    private readonly string _path = Path.Combine(secretsFolder, FileName);
 
     public MasterKeyBacking Backing => MasterKeyBacking.ProtectedFile;
 

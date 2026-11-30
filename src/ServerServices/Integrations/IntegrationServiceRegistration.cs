@@ -52,6 +52,11 @@ public static class IntegrationServiceRegistration
 
         services.TryAddSingleton<ISecretProtector, SecretProtector>();
 
+        // S57 (T400, T402): asked before the protector is resolved, whose constructor throws while a managed key file is
+        // missing; the Lazy lets the plugin-sync services resolve the protector only after the key proved available.
+        services.TryAddSingleton<ServerServices.Security.MasterKey.MasterKeyStatus>();
+        services.TryAddTransient(sp => new Lazy<ISecretProtector>(sp.GetRequiredService<ISecretProtector>));
+
         // External secret vaults. Registered here rather than in a graph of their own because the
         // resolver sits on the credential read path of every service below it: an API that had it and
         // a job host that did not would mean vault-backed connections working when a person clicks and

@@ -1,6 +1,12 @@
-<%- | String  $server_logging
+<%- | String  $server_logging,
+      Boolean $secret_master_key_managed
 | -%>
 {
+<%- if $secret_master_key_managed { -%>
+  "Secrets": {
+    "MasterKeyManagedExternally": true
+  },
+<%- } -%>
   "Logging": {
     "LogLevel": {
       "Default": "<%= $server_logging -%>",

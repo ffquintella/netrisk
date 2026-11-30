@@ -1,3 +1,6 @@
+# S57 (T405): FACTER_SECRET_MASTER_KEY_MANAGED=true reads the master key only from its mounted file; absent is today's chain.
+$secret_master_key_managed_final = "${facts['secret_master_key_managed']}" == 'true'
+
 if $enable_saml == 'true' {
   $samlen = true
   $idp_entity_id_final = $idp_entity_id
@@ -71,6 +74,7 @@ if $server_certificate_file == undef{
     website_port            => Integer($website_port),
     user                    => $netrisk_user,
     uid                     => $netrisk_uid,
+    secret_master_key_managed => $secret_master_key_managed_final,
   }
 }else{
   # This file will do the initial configuration of netrisk and start the service
@@ -102,5 +106,6 @@ if $server_certificate_file == undef{
     website_port            => Integer($website_port),
     user                    => $netrisk_user,
     uid                     => $netrisk_uid,
+    secret_master_key_managed => $secret_master_key_managed_final,
   }
 }

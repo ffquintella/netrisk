@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.Extensions.Configuration;
 using Serilog;
 using ServerServices.Interfaces;
 
@@ -45,13 +46,33 @@ public sealed class MasterKeyProvider : IMasterKeyProvider
     /// <summary>256 bits, to match the AES-256 key <c>AesGcm256</c> derives from it.</summary>
     private const int KeyBytes = 32;
 
+    /// <summary>
+    /// T405 (S57): when true, the key is one externally managed file (Puppet, <c>dockerapp_netrisk</c>) and the provider
+    /// reads only that file, never creates a key and fails closed (<see cref="ExternallyManagedKeyFile"/>). Absent, empty
+    /// or false keeps the chain above exactly as it was.
+    /// </summary>
+    internal const string ManagedSetting = "Secrets:MasterKeyManagedExternally";
+
     private readonly ILogger _logger;
     private readonly IReadOnlyList<IMasterKeyStore> _stores;
     private readonly Lazy<Resolution> _resolution;
 
-    public MasterKeyProvider(ILogger logger, IEnvironmentService environmentService)
-        : this(logger, DefaultStores(Path.Combine(environmentService.ApplicationDataFolder, "secrets")))
+    /// <summary>Set in managed mode, in which <see cref="_stores"/> is empty: no hardware store is even constructed.</summary>
+    private readonly ExternallyManagedKeyFile? _managed;
+
+    public MasterKeyProvider(ILogger logger, IEnvironmentService environmentService, IConfiguration configuration)
+        : this(logger, configuration, Path.Combine(environmentService.ApplicationDataFolder, "secrets"), DefaultStores)
     {
+    }
+
+    /// <summary>Test seam: the configuration and secrets folder a host would pass, and the store chain to build if unmanaged.</summary>
+    internal MasterKeyProvider(ILogger logger, IConfiguration configuration, string secretsFolder,
+        Func<string, IReadOnlyList<IMasterKeyStore>> stores)
+    {
+        _logger = logger;
+        _managed = ExternallyManagedKeyFile.From(configuration[ManagedSetting], secretsFolder);
+        _stores = _managed is null ? stores(secretsFolder) : [];
+        _resolution = new Lazy<Resolution>(Resolve, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>Test seam: an explicit, ordered store list, so a test never touches the install's real key.</summary>
@@ -62,11 +83,26 @@ public sealed class MasterKeyProvider : IMasterKeyProvider
         _resolution = new Lazy<Resolution>(Resolve, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
+    /// <summary>
+    /// The key. In managed mode a missing or bad key file throws <see cref="Model.Exceptions.MasterKeyUnavailableException"/>,
+    /// once per process: the failure is cached like a resolved key, so nothing retries into creating one.
+    /// </summary>
     public string GetMasterKey() => _resolution.Value.Key;
 
-    public MasterKeyBacking Backing => _resolution.Value.Backing;
+    /// <summary>In managed mode always the protected file, known without reading it, so an error can name it.</summary>
+    public MasterKeyBacking Backing => _managed is null ? _resolution.Value.Backing : MasterKeyBacking.ProtectedFile;
 
-    public string Location => _resolution.Value.Location;
+    public string Location => _managed is null ? _resolution.Value.Location : _managed.Path;
+
+    /// <summary>Whether <c>Secrets:MasterKeyManagedExternally</c> put this provider in managed mode (T405).</summary>
+    public bool IsExternallyManaged => _managed is not null;
+
+    /// <summary>
+    /// The non-secret key id (T405): the first 12 lowercase hex characters of the SHA-256 of the 32 key bytes, which an
+    /// operator reproduces with <c>base64 -d master.key | sha256sum | cut -c1-12</c> to compare hosts.
+    /// </summary>
+    internal static string KeyIdOf(string keyBase64) =>
+        ExternallyManagedKeyFile.KeyIdOf(Convert.FromBase64String(keyBase64.Trim()));
 
     /// <summary>
     /// The per-platform chain. Only stores that can exist on the running OS are constructed at all:
@@ -88,6 +124,9 @@ public sealed class MasterKeyProvider : IMasterKeyProvider
 
     private Resolution Resolve()
     {
+        if (_managed is not null)
+            return new Resolution(_managed.Read(_logger), MasterKeyBacking.ProtectedFile, _managed.Path);
+
         var fromEnvironment = System.Environment.GetEnvironmentVariable(EnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(fromEnvironment))
         {

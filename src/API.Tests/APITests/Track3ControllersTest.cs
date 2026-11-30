@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using API.Controllers;
 using API.Tests.Mock;
@@ -8,7 +9,10 @@ using DAL.Entities;
 using DAL.Enums;
 using JetBrains.Annotations;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Model.Findings;
+using Model.Plugins;
+using NSubstitute;
 using ServerServices.Interfaces;
 using Xunit;
 
@@ -464,5 +468,48 @@ public class Track3ControllersTest : BaseControllerTest
             Assert.IsType<OkObjectResult>(controller.GetScopes().Result).Value);
 
         Assert.Contains(ApiTokenScopes.VulnerabilitiesImport, scopes);
+    }
+
+    /// <summary>T394 (S57): the GUI token screen lists what this returns, so the sync scope shows there with no GUI change.</summary>
+    /// <summary>
+    /// T402 (S57 Q1): revoking the auto-provisioned sync token is a forced rotation, and the response and the log say so,
+    /// with the kill switch; revoking any other token says nothing more than before.
+    /// </summary>
+    [Fact]
+    public async Task RevokingThePluginSyncTokenSaysItWillBeReplaced()
+    {
+        var credential = Substitute.For<IPluginSyncCredentialService>();
+        credential.ReadStateAsync(Arg.Any<CancellationToken>())
+            .Returns(new PluginSyncTokenState { TokenId = 1, KeyId = "deadbeefdeadbeef" });
+        var controller = ResolveController<ApiTokensController>(s => s.AddSingleton(credential));
+
+        var view = Ok(await controller.Revoke(1));
+
+        Assert.Equal(PluginSyncToken.RevokedNote, view.Note);
+        Assert.Contains("replacement at its next check", view.Note);
+        Assert.Contains("PluginSync:AutoProvision=false", view.Note);
+    }
+
+    [Fact]
+    public async Task RevokingAnyOtherTokenCarriesNoNote()
+    {
+        var credential = Substitute.For<IPluginSyncCredentialService>();
+        credential.ReadStateAsync(Arg.Any<CancellationToken>())
+            .Returns(new PluginSyncTokenState { TokenId = 2 });
+        var controller = ResolveController<ApiTokensController>(s => s.AddSingleton(credential));
+
+        Assert.Null(Ok(await controller.Revoke(1)).Note);
+        Assert.Null(Ok(await Controller<ApiTokensController>().Revoke(1)).Note);
+    }
+
+    [Fact]
+    public void TestThePluginsSyncScopeIsDiscoverable()
+    {
+        var controller = Controller<ApiTokensController>();
+
+        var scopes = Assert.IsType<string[]>(
+            Assert.IsType<OkObjectResult>(controller.GetScopes().Result).Value);
+
+        Assert.Contains(ApiTokenScopes.PluginsSync, scopes);
     }
 }

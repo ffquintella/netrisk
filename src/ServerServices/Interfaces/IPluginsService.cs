@@ -102,4 +102,16 @@ public interface IPluginsService
     /// plugin is disabled and no longer listed.
     /// </remarks>
     public Task<PluginUninstallResult> UninstallPluginAsync(string pluginName);
+
+    /// <summary>
+    /// The directories whose plugin assembly the last load pass loaded: signature policy passed and every plugin type
+    /// instantiated. A refused, failed, uninstalled-marked or staging directory is never in it (S57 Q2).
+    /// </summary>
+    public IReadOnlyList<ServerServices.Plugins.LoadedPluginDirectory> GetLoadedDirectories();
+
+    /// <summary>
+    /// Moves on every load pass, install, uninstall and enable or disable, so the plugin sync catalogue knows when its
+    /// cached copy is stale (T395).
+    /// </summary>
+    public long CatalogueGeneration { get; }
 }

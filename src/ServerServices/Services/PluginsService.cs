@@ -28,6 +28,11 @@ public class PluginsService: ServiceBase, IPluginsService
     /// <see cref="PluginPackageInstaller.UniqueInstallDirectoryName"/>.
     /// </summary>
     private readonly HashSet<string> _directoriesEverLoaded = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What the last load pass loaded, for the plugin sync catalogue (T395); replaced whole, never mutated.</summary>
+    private IReadOnlyList<LoadedPluginDirectory> _loadedDirectories = [];
+
+    private long _catalogueGeneration;
     private ISettingsService SettingsService { get; }
 
     /// <summary>
@@ -68,19 +73,8 @@ public class PluginsService: ServiceBase, IPluginsService
     {
         try
         {
-            var require = false;
-            if (await SettingsService.ConfigurationKeyExistsAsync(RequireSignatureSetting))
-            {
-                var value = await SettingsService.GetConfigurationKeyValueAsync(RequireSignatureSetting);
-                require = value.Trim().ToLowerInvariant() is "true" or "1" or "yes";
-            }
-
-            var trusted = Array.Empty<string>();
-            if (await SettingsService.ConfigurationKeyExistsAsync(TrustedPublishersSetting))
-                trusted = PluginSignatureVerifier.ParseThumbprints(
-                    await SettingsService.GetConfigurationKeyValueAsync(TrustedPublishersSetting));
-
-            return (require, trusted);
+            var policy = await PluginSignaturePolicy.ReadAsync(SettingsService);
+            return (policy.RequireSignature, policy.TrustedPublishers.ToArray());
         }
         catch (Exception ex)
         {
@@ -93,8 +87,11 @@ public class PluginsService: ServiceBase, IPluginsService
     private List<PluginDll> GetPluginsDlls()
     {
         var dlls = new List<PluginDll>();
-        
+
         var dirs = GetPluginsDirs();
+
+        // S57 Q5: a synced copy of an assembly shadows a local one. No directory on the API carries the marker.
+        var synced = SyncedAssemblies(dirs);
 
         foreach (var dir in dirs)
         {
@@ -119,9 +116,17 @@ public class PluginsService: ServiceBase, IPluginsService
                 }
 
                 var dirPaths = Directory.GetFiles(pluginPath, "*Plugin.dll");
+                var isSynced = PluginSyncMarker.IsPresent(pluginPath);
 
                 foreach (var dirPath in dirPaths)
                 {
+                    if (!isSynced && synced.TryGetValue(Path.GetFileName(dirPath), out var syncedDirectory))
+                    {
+                        Log.Warning("Skipping the local plugin copy in {Local}: the synced copy in {Synced} takes " +
+                                    "precedence for the same assembly", pluginPath, syncedDirectory);
+                        continue;
+                    }
+
                     var pdll = new PluginDll
                     {
                         Name = Path.GetFileNameWithoutExtension(dirPath),
@@ -142,7 +147,27 @@ public class PluginsService: ServiceBase, IPluginsService
 
         return dlls;
     }
-    
+
+    /// <summary>
+    /// The top-level <c>*Plugin.dll</c> file names carried by synced directories (marker present, not marked uninstalled),
+    /// each with the directory that carries it.
+    /// </summary>
+    private static Dictionary<string, string> SyncedAssemblies(IEnumerable<string> directories)
+    {
+        var synced = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var directory in directories)
+        {
+            if (!PluginSyncMarker.IsPresent(directory)) continue;
+            if (File.Exists(Path.Combine(directory, PluginPackageInstaller.UninstalledMarkerFile))) continue;
+
+            foreach (var assembly in SafeEnumerate(directory, d => Directory.GetFiles(d, "*Plugin.dll")))
+                synced.TryAdd(Path.GetFileName(assembly), directory);
+        }
+
+        return synced;
+    }
+
     private string[] GetPluginsDirs()
     {
         var pluginPath = PluginsRoot;
@@ -211,6 +236,7 @@ public class PluginsService: ServiceBase, IPluginsService
         var (requireSignature, trustedPublishers) = await ReadSignaturePolicyAsync();
 
         var pDlls = GetPluginsDlls();
+        var loadedDirectories = new List<LoadedPluginDirectory>();
         _pluginLoaders = new List<LoadedPluginAssembly>();
         _pluginsDirs = new List<string>();
         _plugins = new List<string>();
@@ -266,6 +292,8 @@ public class PluginsService: ServiceBase, IPluginsService
                     .GetTypes()
                     .Where(t => typeof(INetriskPlugin).IsAssignableFrom(t));
 
+                var identities = new List<LoadedPluginIdentity>();
+
                 foreach (var pluginType in pluginTypes)
                 {
                     var plugin = (INetriskPlugin)Activator.CreateInstance(pluginType)! as INetriskPlugin;
@@ -274,9 +302,14 @@ public class PluginsService: ServiceBase, IPluginsService
                     // list is asked "does this plugin exist", and answering it twice served no
                     // caller while making every duplicate installation look like two plugins.
                     if (!_plugins.Contains(plugin.PluginName)) _plugins.Add(plugin.PluginName);
+                    identities.Add(new LoadedPluginIdentity(plugin.PluginName, plugin.PluginVersion));
 
                     Log.Information($"Plugin {plugin.PluginName} loaded");
-                }  
+                }
+
+                // Recorded only once every plugin type instantiated: the sync catalogue offers what actually loaded.
+                loadedDirectories.Add(new LoadedPluginDirectory(Path.GetFullPath(loadedFrom),
+                    Path.GetFileName(pDll.Path), identities, signature.IsSigned, signature.Thumbprint));
 
 
                 
@@ -287,6 +320,8 @@ public class PluginsService: ServiceBase, IPluginsService
             }
         }
     
+        Volatile.Write(ref _loadedDirectories, loadedDirectories);
+        Interlocked.Increment(ref _catalogueGeneration);
         _initialized = true;
     }
     
@@ -320,6 +355,8 @@ public class PluginsService: ServiceBase, IPluginsService
         {
             await SettingsService.SetConfigurationKeyValueAsync("Plugin_" + pluginName + "_Enabled", "false");
         }
+
+        Interlocked.Increment(ref _catalogueGeneration);
     }
 
     public async Task<List<PluginInfo>> GetPluginsAsync()
@@ -465,7 +502,7 @@ public class PluginsService: ServiceBase, IPluginsService
     /// loaded plugin assembly stays locked by this process for its lifetime, so reusing one root
     /// across cases cannot be cleaned up between them.
     /// </remarks>
-    private static string PluginsRoot
+    public static string PluginsRoot
     {
         get
         {
@@ -636,6 +673,7 @@ public class PluginsService: ServiceBase, IPluginsService
         finally
         {
             TryDeleteFile(tempFile);
+            Interlocked.Increment(ref _catalogueGeneration);
         }
     }
 
@@ -759,7 +797,7 @@ public class PluginsService: ServiceBase, IPluginsService
     /// marker is one of them -- so the pass after that saw a directory with a plugin assembly in it
     /// and no marker, and loaded the plugin the operator had deleted straight back.
     /// </remarks>
-    private static void SweepUninstalled(string directory)
+    internal static void SweepUninstalled(string directory)
     {
         var marker = Path.Combine(directory, PluginPackageInstaller.UninstalledMarkerFile);
 
@@ -816,7 +854,7 @@ public class PluginsService: ServiceBase, IPluginsService
     /// again. Best effort: a marker that cannot be written leaves the directory loading, which the
     /// caller reports.
     /// </summary>
-    private static bool MarkUninstalled(string directory)
+    internal static bool MarkUninstalled(string directory)
     {
         try
         {
@@ -831,6 +869,10 @@ public class PluginsService: ServiceBase, IPluginsService
             return false;
         }
     }
+
+    public IReadOnlyList<LoadedPluginDirectory> GetLoadedDirectories() => Volatile.Read(ref _loadedDirectories);
+
+    public long CatalogueGeneration => Interlocked.Read(ref _catalogueGeneration);
 
     public async Task<PluginUninstallResult> UninstallPluginAsync(string pluginName)
     {

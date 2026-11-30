@@ -144,6 +144,10 @@
     <!-- Which window a toast lands on. Deliberately Avalonia-free so the rule that keeps
          Administration's feedback out of the main window can be tested here. -->
     <Compile Include="..\GUIClient\Notifications\NotificationRouting.cs" LinkBase="Notifications" />
+    <!-- The notification list's pure half: message-to-card mapping and the bounded fan-out behind
+         "mark all as read". Avalonia-free so both are tested without a window. -->
+    <Compile Include="..\GUIClient\Notifications\NotificationItem.cs" LinkBase="Notifications" />
+    <Compile Include="..\GUIClient\Notifications\NotificationBatch.cs" LinkBase="Notifications" />
     <!-- The Hosts view's pure half (S38): filter composition, paging, criticality/severity scales,
          the service icon map, history grouping and layout persistence. The converters and the view
          model are thin Avalonia wrappers over these. -->

@@ -1,3 +1,4 @@
+using DAL.Context;
 using DAL.Entities;
 using Model.Findings;
 
@@ -14,6 +15,13 @@ public interface IApiTokensService
     /// </summary>
     Task<IssuedApiToken> IssueAsync(string name, string scopes, int actsAsUserId, int? createdByUserId,
         DateTime? expiresAt = null, int? entityId = null, int? rateLimitPerMinute = null);
+
+    /// <summary>
+    /// As <see cref="IssueAsync(string, string, int, int?, DateTime?, int?, int?)"/>, writing through
+    /// <paramref name="db"/> so the token row joins the caller's transaction (S57, T402).
+    /// </summary>
+    Task<IssuedApiToken> IssueAsync(AuditableContext db, string name, string scopes, int actsAsUserId,
+        int? createdByUserId, DateTime? expiresAt, int? entityId, int? rateLimitPerMinute);
 
     /// <summary>
     /// Resolves a presented <c>nrk_…</c> token to its record, or null when it is malformed, unknown,

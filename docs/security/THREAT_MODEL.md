@@ -18,7 +18,7 @@ Ranked by what an attacker gains, not by how the code is organised.
 |---|---|---|---|
 | A1 | **Open vulnerability findings** (host, port, plugin, CVSS, evidence, remediation status) | `vulnerabilities`, `hosts`, `hosts_services`, `finding_status_history` | A ranked list of what is exploitable on the customer's estate, with the evidence needed to exploit it. Disclosure is the worst outcome in this product. |
 | A2 | **The JWT signing key** | `<AppData>/NRServer/secret_token.txt`, 0600-intent | Forging a token is authentication as anyone, including an administrator. It was also the root of the integration-credential key until 2.22.5; that is now A2b. |
-| A2b | **The credential master key** | A TPM 2.0, the macOS keychain, DPAPI, or `<AppData>/NRServer/secrets/master.key` at 0600 — whichever the host offers first (`MasterKeyProvider`) | Decrypts every stored credential (A5) and every biometric template (A4). Held in hardware where the host has it, which is what makes a stolen disk or a copied application-data folder insufficient. |
+| A2b | **The credential master key** | A TPM 2.0, the macOS keychain, DPAPI, or `<AppData>/NRServer/secrets/master.key` at 0600 — whichever the host offers first (`MasterKeyProvider`) | Decrypts every stored credential (A5) and every biometric template (A4). Held in hardware where the host has it, which is what makes a stolen disk or a copied application-data folder insufficient. In a Puppet-managed deployment (S57) it is instead one key file shared read-only by the API, job host and console, which is what lets the job host decrypt the plugin-sync token (A13); that file, and its backup, are as sensitive as the key ([SECRETS.md](SECRETS.md) §3.7). |
 | A3 | **Password hashes** | `user.password` (bcrypt, work factor 15) | Offline cracking; reuse against other systems. |
 | A4 | **Biometric templates** (FaceID plugin) | `faceid_users`, embeddings | Irrevocable personal data. Unlike a password, a face cannot be rotated. |
 | A5 | **Integration credentials** — Slack/Teams webhooks, Jira and Azure DevOps tokens, Trend Micro and SecurityScorecard API keys, SMTP credentials | `encrypted_*` columns, AES-256-GCM under a key derived from A2b | Lateral movement out of NetRisk into the customer's other systems. A Slack webhook URL is itself a credential. |
@@ -28,6 +28,8 @@ Ranked by what an attacker gains, not by how the code is organised.
 | A9 | **The database connection string** | Environment / user-secrets / `appsettings.json` | Direct access to everything above, bypassing every application-layer control. |
 | A10 | **TLS private keys** | Operator-supplied `.pfx`; **see finding NR-2026-003** | Impersonation of the API, decryption of captured sessions. |
 | A11 | **Audit trail** | `audit_log`, `schema_upgrade_log` | Its integrity is what makes an incident reconstructible. Tampering is the cover-up. |
+| A12 | **Plugin code in transit from the API to the job host** | The API's plugins root → `GET /plugins/sync/packages/{digest}` → the job host's plugins root (`.netrisk-synced` marker) | A plugin is a .NET assembly run in-process with its host's authority (TM-A1). Whoever controls what the job host downloads runs code there. |
+| A13 | **The plugin-sync token** | `api_tokens` (SHA-256); `settings.plugins_sync_token` (`ISecretProtector` ciphertext, readable with the master key A2b) | Lets a holder download the installed plugins. It downloads code, not secrets, and is confined to the sync endpoints (TB7) — but it is a credential the API issues to itself, so its protection is the master key's. |
 
 ---
 
@@ -78,6 +80,7 @@ Ranked by what an attacker gains, not by how the code is organised.
 | **TB4** | Scan file ↔ importer | Attacker-authored XML/JSON/CSV | The importer trusts nothing. The file is authored by whoever ran the scanner — or by whoever persuaded someone to import theirs. |
 | **TB5** | Plugin ↔ host | .NET assembly loaded in-process | **No boundary in practice.** A plugin runs with the API's full authority. See §5. |
 | **TB6** | API ↔ third-party service | Credentials outbound, response bodies inbound | The API trusts the operator's URL but not the response. |
+| **TB7** | API → background-job host (plugin sync) | Plugin packages (code) and a manifest inbound to the job host; a bearer token outbound from it. Not drawn above: the job host is otherwise database-only. | The job host trusts the API **only after** TLS authenticates it (trust store, or a pinned leaf certificate), and verifies every file itself under its own signature policy. The API trusts the token only for the two sync endpoints. |
 
 ### The request flow the spec asks about, annotated
 
@@ -174,6 +177,28 @@ not assumed.
 | **S** | Accept a forged inbound webhook | HMAC over the raw body (GitHub, GitLab) or a shared URL secret (Jira, Azure DevOps), all compared in constant time **[NR-2026-019]** |
 | **T** | Follow a redirect to a blocked destination | `AllowAutoRedirect = false`, so the policy cannot be bypassed with a 302 |
 
+### TB7 — API → background-job host (plugin sync, S57)
+
+Design: [plugin-distribution.md](../features/plugin-distribution.md). Everything below is
+unit- and integration-tested and **not observed on real containers** (task T404 is open); ESI approval
+of the integration mechanism is pending. No deployment renders `PluginSync:ApiUrl` or
+`Secrets:MasterKeyManagedExternally` yet (T405, T407 open), so the hop is off in practice until it does.
+
+| STRIDE | Threat | Status |
+|---|---|---|
+| **S** | Impersonate the API to the job host and serve hostile plugin code | `PluginSync:ApiUrl` must be `https://`; the API's DER leaf certificate can be pinned (`PluginSync:ApiCertificateSha256`, one or two SHA-256 values, compared in fixed time); an invalid pin turns sync off and never falls back to trust-store validation; there is no insecure switch; a mismatch keeps the last good copies and logs both fingerprints. Tests: `CertificatePinTest` (`APinMismatchIsRefused`), `PluginSyncReceiverTest.APinMismatchKeepsTheLastGoodCopiesAndRecordsTheFingerprintsOnce`. **Residual:** with no pin the trust store decides, and a pin renewal leaves two certificates trusted until the old pin is removed (runbook: [SECRETS.md](SECRETS.md) §3.8) |
+| **T** | Alter a package in transit or on the API's disk | The receiver recomputes the manifest digests, compares every file's SHA-256 with `FixedTimeEquals`, requires the archive's file set to equal the manifest's, extracts with a size bound per entry and applies the signature policy from its **own** `settings` read (`plugins_require_signature`, `plugins_trusted_publishers`) before installing. Test: `PluginSyncReceiverTest`. **Residual:** the signature covers `*Plugin.dll` only; dependency assemblies are covered by the manifest hash alone, and with `plugins_require_signature` off (the default) the trust anchor is "the API, authenticated by TLS" |
+| T | Path traversal or a zip bomb in the package | `SafePathTool` on every entry name, `Contracts.dll` and absolute paths refused, entry-count and size caps, extraction bounded by the manifest's byte counts. Test: `PluginSyncReceiverTest` |
+| **I** | Steal the sync token | It is stored only as `ISecretProtector` ciphertext (and a SHA-256 in `api_tokens`), so it needs the database **and** the master key — the same holder who can already decrypt every stored credential. It is never logged and never cached across passes (`PluginSyncCredentialSourceTest`). A stolen token is rate-limited (30 requests per minute), valid 180 days with automatic rotation, and revocable |
+| **E** | Use the stolen token elsewhere in the API | A token whose only scope is `plugins:sync` is refused on every action that does not declare that scope (T406: `PluginsSyncTokenConfinementRequirement`, `PluginSyncTokenConfinementTest`). The service user holds only the `plugins_sync` permission and no entity scope. **Other tokens are not confined** — see NR-2026-038 |
+| E | A CI or other token downloads plugins | Both sync actions need the `plugins_sync` permission and the `plugins:sync` scope (`PluginSyncAuthorizationTest`) |
+| **D** | Flood the sync endpoints | 30 requests per minute on the token; the optional `PluginSync:AllowedClientCidrs` source filter on the API (`PluginSyncClientAddressTest`); the job host's passes are bounded (60 s at start-up) and never block its start |
+| D | Mass-remove the job host's plugins by recreating the API without its volume | A synced package is removed only after two successful polls at least one interval apart; a local directory with no marker is never removed by sync |
+| **R** | Attribute a download | The token acts as the named user `svc-netrisk-jobs`; `last_used` and the audit trail identify it. **Not verified** end to end at runtime |
+| — | Revoke or stop it | Revoking the token in the GUI forces a rotation; `PluginSync:AutoProvision=false` revokes the sync tokens, issues none and blanks the stored credential (`PluginSyncCredentialServiceTest`) |
+| — | Two API instances provision two tokens or two service users | `SELECT … FOR UPDATE` on the `plugins_sync_token` row in one transaction (`DAL.IntegrationTests/PluginSyncProvisioningRaceTests`) |
+| — | The job host cannot decrypt the token (different master key) | The pass stops before any network call and changes nothing on disk; one Error names the key backing and location (`SecretProtector` throws on a wrong key, `SecretProtectorTest`). The master key must be the same file on the API, job host and console ([SECRETS.md](SECRETS.md) §3.7) |
+
 ---
 
 ## 4. Existing controls, mapped
@@ -204,6 +229,7 @@ not assumed.
 | SSRF policy | `OutboundUrlPolicy` | `OutboundUrlPolicyTest` |
 | Transport | TLS 1.2+ floor, validated certificates | `ServerCertificatePolicyTest` |
 | Security headers | `SecurityHeaderPolicy` on API and WebSite | `SecurityHeaderPolicyTest` |
+| Plugin sync confinement and integrity (S57, T406) | `PluginsSyncTokenConfinementRequirement` on every policy; `PluginSyncReceiver` hash, file-set and signature checks; certificate pin | `PluginSyncTokenConfinementTest`, `PluginSyncAuthorizationTest`, `PluginSyncReceiverTest`, `CertificatePinTest`. Not observed at runtime (T404 open) |
 | Supply chain | Dependabot, `dotnet list package --vulnerable` gate, CycloneDX SBOM, submodule-review gate | `ContinuousSecurityConfigurationTest`, `SbomTest` |
 
 ---

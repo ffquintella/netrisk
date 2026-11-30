@@ -3,7 +3,12 @@
 - Date: 2026-11-27; amended 2026-11-30 with the product owner's three decisions and the master-key
   rule
 - Status: **accepted** — by the product owner on 2026-11-30; pending ESI approval of the integration
-  mechanism; nothing is implemented
+  mechanism. Implemented in the API and the job host and tested (M67: T394–T403, T406), **not yet
+  observed at runtime** (T404). The container-layer Puppet renders the settings from
+  `FACTER_PLUGIN_SYNC_URL`, `FACTER_PLUGIN_SYNC_API_CERT_SHA256` and `FACTER_SECRET_MASTER_KEY_MANAGED`
+  (T400, T405); the host-module hand-off that passes them (T407) is open, so no deployment turns sync
+  on yet. Differences from the
+  design are recorded in the specification, *Where the code differs from this design*
 - Scope: `API`, `ServerServices`, `Tools`, `BackgroundJobs`, `ConsoleClient`, `build/puppet`, and
   the external host module `ffquintella/puppet-dockerapp_netrisk`
 - Specification: [docs/features/plugin-distribution.md](../features/plugin-distribution.md) (S57),

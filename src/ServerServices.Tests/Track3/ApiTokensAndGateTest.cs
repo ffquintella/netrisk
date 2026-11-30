@@ -216,6 +216,23 @@ public class ApiTokensAndGateTest : InMemoryServiceTestBase
         Assert.Equal(expected, ApiTokenScopes.Parse(raw).Length);
     }
 
+    /// <summary>T394 (S57): the plugin-sync scope is a known one, so parsing keeps it and a token can be issued with it.</summary>
+    [Fact]
+    public async Task PluginsSyncIsAKnownScope()
+    {
+        Assert.Equal("plugins:sync", ApiTokenScopes.PluginsSync);
+        Assert.Contains(ApiTokenScopes.PluginsSync, ApiTokenScopes.All);
+        Assert.Equal([ApiTokenScopes.PluginsSync], ApiTokenScopes.Parse("PLUGINS:SYNC"));
+        Assert.Empty(ApiTokenScopes.Unknown(ApiTokenScopes.PluginsSync));
+
+        var issued = await _tokens.IssueAsync("plugin-sync", ApiTokenScopes.PluginsSync, actsAsUserId: 1, createdByUserId: 1);
+
+        Assert.Equal([ApiTokenScopes.PluginsSync], issued.Scopes);
+        var authenticated = await _tokens.AuthenticateAsync(issued.Secret);
+        Assert.NotNull(authenticated);
+        Assert.Equal([ApiTokenScopes.PluginsSync], ApiTokenScopes.Parse(authenticated!.Scopes));
+    }
+
     // --- CI gate policy (3.5.4) ---------------------------------------------------------------
 
     private static ScanImport Import(string? bySeverity, int status = (int)ScanImportStatus.Succeeded) => new()

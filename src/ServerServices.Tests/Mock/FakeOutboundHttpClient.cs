@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using ServerServices.Interfaces;
@@ -79,10 +80,74 @@ public class FakeOutboundHttpClient : IOutboundHttpClient
         return this;
     }
 
+    /// <summary>Every download asked for, in order.</summary>
+    public List<OutboundDownloadRequest> Downloads { get; } = new();
+
+    /// <summary>
+    /// Matched against a download request; the first match answers. With none, a download is a 404. A 2xx body is
+    /// written to the destination with the real client's rules: refused over <see cref="OutboundDownloadRequest.MaxBytes"/>
+    /// (nothing written, <see cref="OutboundDownloadResponse.ExceededSizeLimit"/>), refused onto an existing file.
+    /// </summary>
+    public List<(Func<OutboundDownloadRequest, bool> Match, FakeDownload Response)> DownloadRules { get; } = new();
+
+    /// <summary>A scripted download answer.</summary>
+    public sealed record FakeDownload(int StatusCode, byte[]? Body = null, string? TransportError = null,
+        bool CertificatePinMismatch = false, string? PresentedCertificateSha256 = null);
+
+    /// <summary>Answers any download whose URL contains <paramref name="fragment"/> with these bytes.</summary>
+    public FakeOutboundHttpClient DownloadRuleFor(string fragment, byte[] body, int statusCode = 200)
+    {
+        DownloadRules.Add((request => request.Url.Contains(fragment, StringComparison.OrdinalIgnoreCase),
+            new FakeDownload(statusCode, body)));
+        return this;
+    }
+
+    public Task<OutboundDownloadResponse> DownloadToFileAsync(OutboundDownloadRequest request,
+        CancellationToken ct = default)
+    {
+        Downloads.Add(request);
+
+        var answer = new FakeDownload(404);
+        foreach (var (match, response) in DownloadRules)
+            if (match(request)) { answer = response; break; }
+
+        if (answer.StatusCode is < 200 or >= 300)
+            return Task.FromResult(new OutboundDownloadResponse
+            {
+                StatusCode = answer.StatusCode, TransportError = answer.TransportError,
+                CertificatePinMismatch = answer.CertificatePinMismatch,
+                PresentedCertificateSha256 = answer.PresentedCertificateSha256
+            });
+
+        var body = answer.Body ?? [];
+        if (body.Length > request.MaxBytes)
+            return Task.FromResult(new OutboundDownloadResponse
+            {
+                StatusCode = 0, ExceededSizeLimit = true,
+                TransportError = $"The response exceeded the {request.MaxBytes} byte limit for this request."
+            });
+
+        var destination = Path.GetFullPath(request.DestinationPath);
+        if (File.Exists(destination) || Directory.Exists(destination))
+            return Task.FromResult(new OutboundDownloadResponse
+            {
+                StatusCode = 0, TransportError = "The download destination already exists."
+            });
+
+        File.WriteAllBytes(destination, body);
+
+        return Task.FromResult(new OutboundDownloadResponse
+        {
+            StatusCode = answer.StatusCode, FilePath = destination, BytesWritten = body.Length
+        });
+    }
+
     public void Reset()
     {
         Requests.Clear();
         Responses.Clear();
         Rules.Clear();
+        Downloads.Clear();
+        DownloadRules.Clear();
     }
 }

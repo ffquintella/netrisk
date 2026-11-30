@@ -85,6 +85,15 @@ public static class ServicesBootstrapper
         services.AddPersistedLoginThrottling();
         services.AddSingleton<IAssessmentsService, AssessmentsService>();
         services.AddSingleton<IPluginsService, PluginsService>();
+        // T395/T396 (S57): one catalogue per process, over the singleton IPluginsService whose load passes invalidate it.
+        services.AddSingleton<IPluginSyncCatalog, ServerServices.Plugins.PluginSyncCatalog>();
+        services.AddSingleton<PluginSyncClientAddressPolicy>();
+        // T401, T402 (S57): the receivers' status rows, and the credential provisioner (a singleton: it logs some
+        // conditions once per process). Its hosted check runs after the master-key start-up resolve.
+        services.AddTransient<IPluginSyncStatusStore, ServerServices.Plugins.SettingsPluginSyncStatusStore>();
+        services.AddSingleton<IPluginSyncCredentialService, ServerServices.Plugins.PluginSyncCredentialService>();
+        services.AddHostedService<MasterKeyStartupCheck>();
+        services.AddHostedService<PluginSyncCredentialHostedService>();
         services.AddSingleton<JobManager>();
         // The same instance behind the interface: a second JobManager would keep its own list of
         // running jobs, and cancellation would find the wrong one.

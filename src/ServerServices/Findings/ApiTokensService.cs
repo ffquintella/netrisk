@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using DAL.Context;
 using DAL.Entities;
 using Microsoft.EntityFrameworkCore;
 using Model.Exceptions;
@@ -29,6 +30,19 @@ public class ApiTokensService(ILogger logger, IDalService dalService) : ServiceB
     public async Task<IssuedApiToken> IssueAsync(string name, string scopes, int actsAsUserId,
         int? createdByUserId, DateTime? expiresAt = null, int? entityId = null, int? rateLimitPerMinute = null)
     {
+        await using var db = DalService.GetContext();
+        return await IssueAsync(db, name, scopes, actsAsUserId, createdByUserId, expiresAt, entityId, rateLimitPerMinute);
+    }
+
+    /// <summary>
+    /// Issues through the caller's context, so the token row joins the caller's transaction (S57, T402: the plugin-sync
+    /// provisioner writes the token row and its ciphertext together).
+    /// </summary>
+    public async Task<IssuedApiToken> IssueAsync(AuditableContext db, string name, string scopes, int actsAsUserId,
+        int? createdByUserId, DateTime? expiresAt, int? entityId, int? rateLimitPerMinute)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+
         if (string.IsNullOrWhiteSpace(name))
             throw new InvalidParameterException(nameof(name), "An API token requires a name.");
 
@@ -48,8 +62,6 @@ public class ApiTokensService(ILogger logger, IDalService dalService) : ServiceB
 
         var keyId = Convert.ToHexString(RandomNumberGenerator.GetBytes(KeyIdBytes)).ToLowerInvariant();
         var secret = Base64Url(RandomNumberGenerator.GetBytes(SecretBytes));
-
-        await using var db = DalService.GetContext();
 
         var token = new ApiToken
         {

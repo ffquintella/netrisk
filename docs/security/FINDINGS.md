@@ -10,6 +10,9 @@
 > **Updated 2026-10-07:** NR-2026-036 (Medium, racy permission merge) raised and fixed (T301).
 > **Updated 2026-10-13:** NR-2026-037 (High, the website's task report page served and accepted
 > reports by sequential id without authentication) raised and fixed (T340). No finding is open.
+> **Updated 2026-11-30:** NR-2026-038 (Medium, an API token is not confined to the actions that declare
+> its scope) raised and **open**, reported and not fixed. NR-2026-039 (Medium, the same gap for the
+> plugin-sync token) raised and fixed for that one token (T406, S57).
 > Severity by the [OWASP Risk Rating Methodology](https://owasp.org/www-community/OWASP_Risk_Rating_Methodology) — likelihood × impact, stated per finding rather than asserted.
 > Method and boundaries: [THREAT_MODEL.md](THREAT_MODEL.md) · Requirement-by-requirement checklist: [ASVS_L2_CHECKLIST.md](ASVS_L2_CHECKLIST.md) · Burn-down: [BURN_DOWN.md](BURN_DOWN.md)
 
@@ -43,12 +46,12 @@ the reason stated — the same discipline the product's own risk-acceptance feat
 |---|---|---|---|---|
 | Critical | 3 | 3 | 0 | 0 |
 | High | 10 | 10 | 0 | 0 |
-| Medium | 19 | 18 | 0 | 1 |
+| Medium | 21 | 19 | 1 | 1 |
 | Low | 3 | 2 | 0 | 1 |
 | Informational | 2 | 0 | 0 | 2 |
-| **Total** | **37** | **33** | **0** | **4** |
+| **Total** | **39** | **34** | **1** | **4** |
 
-**Open:** none.
+**Open:** NR-2026-038.
 **Accepted:** NR-2026-024, NR-2026-027, NR-2026-029, NR-2026-030.
 
 Track 8 closed the five findings Track 7 left open — 008b, 017, 025, 028 and 032 — each with a
@@ -915,6 +918,23 @@ what the code now does.
 * **Regression tests:** [`WebSite.Tests/Controllers/IRTEReportEnumerationRegressionTest.cs`](../../src/WebSite.Tests/Controllers/IRTEReportEnumerationRegressionTest.cs) — compiles against the pre-fix code and was run there: **9 of 9 failed**; [`IRTEReportControllerTest.cs`](../../src/WebSite.Tests/Controllers/IRTEReportControllerTest.cs), [`WebSite.Tests/Sync/LocalIrpServiceTest.cs`](../../src/WebSite.Tests/Sync/LocalIrpServiceTest.cs), [`ServerServices.Tests/ServiceTests/IrpTaskReportLinkInMemoryTest.cs`](../../src/ServerServices.Tests/ServiceTests/IrpTaskReportLinkInMemoryTest.cs) — its key-issuing and keyless-report assertions were run against the pre-fix code through a scratch probe and both failed.
 * **Consequences:** links e-mailed before the fix no longer open (fail closed). The website has no rate limit; the key's entropy is what stops guessing. **Not observed at runtime** against a running website and API.
 
+### NR-2026-038 — An API token is not confined to the actions that declare its scope *(Medium, open — reported, not fixed)*
+* **Tier:** API · [`src/API/Security/RequireApiScopeAttribute.cs`](../../src/API/Security/RequireApiScopeAttribute.cs), [`src/API/Security/ValidUserRequirementHandler.cs`](../../src/API/Security/ValidUserRequirementHandler.cs) · **Task:** none yet (raised by the S57 design review)
+* **Severity:** Medium, provisional (likelihood: medium — CI tokens are the credentials most likely to leak, and an automation holding one is the normal case; impact: medium — bounded by the permissions of the user the token acts as, and a token is never granted Admin). Not rated by anyone but the author of this entry.
+* **Established by reading the code**, then by the test that shows the one confinement that exists leaves other tokens alone: `PluginSyncTokenConfinementTest.OtherTokensAreUnaffected`. Not observed at runtime.
+* **What is wrong.** `RequireApiScope` restricts only the actions that carry it. No global filter or policy refuses a token elsewhere, and `ValidUserRequirementHandler` has no scheme check. So a token whose scope is `vulnerabilities:import` (a CI token) reaches **every** action that requires only a valid user and that its user's permissions allow, not only the import routes its scope names. Of 83 controllers, 44 declare `RequireValidUser` at class level and 2 use `RequireApiScope` (counted by reading for S57; recount before relying on it).
+* **What closing it requires.** A refusal, applied to every policy the way `PluginsSyncTokenConfinementRequirement` is, that a token reaches only the actions declaring one of its scopes, plus an inventory test (like `ControllerAuthorizationInventoryTest`) that fails on an action reachable by a scoped token without declaring a scope. This changes what existing CI tokens can do, so it needs the product owner's decision and a migration note before it lands. Related and also open: an API token carries its issuer's permissions onto the decision routes (THREAT_MODEL §4, S53 §11).
+* **Consequence until then.** Treat a CI token as holding every permission of the user it acts as, and issue it for a dedicated, minimally-permitted user.
+
+### NR-2026-039 — The plugin-sync token could reach every action that needs only a valid user *(Medium, fixed for that token)*
+* **Tier:** API · [`src/API/Security/PluginsSyncTokenConfinement.cs`](../../src/API/Security/PluginsSyncTokenConfinement.cs), [`PermissionPolicyProvider.cs`](../../src/API/Security/PermissionPolicyProvider.cs), [`DefaultPolicyProvider.cs`](../../src/API/Security/DefaultPolicyProvider.cs) · **Task:** T406 (S57)
+* **Severity:** Medium (likelihood: low — the token is auto-provisioned and stored encrypted; impact: medium — a system-issued token with no entity scope reaching every valid-user action). Raised in the S57 design review, **before** the sync endpoints shipped, so it was never exploitable in a release.
+* **What was wrong.** The same gap as NR-2026-038, applied to the token the API issues to the job host: without a fix it could call actions unrelated to plugin sync, with an empty entity scope.
+* **Fix.** `PluginsSyncTokenConfinementRequirement`, part of every policy `PermissionPolicyProvider` and `DefaultPolicyProvider` build, refuses a token whose only scope is `plugins:sync` on every action that does not declare `[RequireApiScope(ApiTokenScopes.PluginsSync)]`. It fails closed when there is no request, logs the refusal with the token's database id only, and never affects a human request.
+* **Regression tests:** [`API.Tests/Security/PluginSyncTokenConfinementTest.cs`](../../src/API.Tests/Security/PluginSyncTokenConfinementTest.cs) — `APluginsSyncTokenIsRefusedOnAnActionThatDoesNotDeclareTheScope` (every controller action), `APluginsSyncTokenReachesTheSyncActions`, `AHumanRequestIsUnaffected`, `TheConfinementFailsClosedWithoutARequest`, `EveryPolicyTheApiBuildsCarriesTheConfinement`, `ThroughThePipelineEveryRouteRefusesTheSyncTokenAndTheSyncRouteAdmitsIt`. They were written with the change; **a run against pre-fix code is not recorded here.**
+* **Not observed at runtime** against a running API (T404 is open).
+* **Scope of the fix:** that one token only. `OtherTokensAreUnaffected` exists to keep it so; the general gap is NR-2026-038.
+
 ---
 
 ## Triage into milestones 7.2–7.5
@@ -924,7 +944,7 @@ Every finding above is assigned, per §7.1.3.
 | Milestone | Findings |
 |---|---|
 | **7.2** Dependency & supply chain | NR-2026-031 (SBOM). Baseline scan: `dotnet list package --vulnerable --include-transitive` reported **no** vulnerable package across all 33 projects on 2026-08-26 — see [baseline-2026-08-26.md](baseline-2026-08-26.md). |
-| **7.3** AuthN/AuthZ & secrets | NR-2026-001, 002, 003, 007, 008, 008b, 009, 010, 012, 018, 025, 028, 033, 034, 035, 037 |
+| **7.3** AuthN/AuthZ & secrets | NR-2026-001, 002, 003, 007, 008, 008b, 009, 010, 012, 018, 025, 028, 033, 034, 035, 037, 038, 039 |
 | **7.4** Data protection & transport | NR-2026-004, 005, 011, 013, 014, 015, 016, 019, 020, 026, 032 |
 | **7.5** Continuous security | The gates that keep the above from recurring: `security.yml` (CodeQL, gitleaks, vulnerable-dependency, submodule provenance), [SECURITY.md](../../SECURITY.md), [TRIAGE_SLA.md](TRIAGE_SLA.md), [BURN_DOWN.md](BURN_DOWN.md) |
 | **Risk-accepted** | NR-2026-024, 029, 030 (informational/low, reasons stated), NR-2026-027 (documented acceptance; the proposed provenance mitigation was implemented in Track 8 and the acceptance still stands) |

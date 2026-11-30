@@ -1,7 +1,21 @@
 <%- | String  $server_url,
-      String  $server_logging
+      String  $server_logging,
+      String  $plugin_sync_url,
+      String  $plugin_sync_api_cert_sha256,
+      Boolean $secret_master_key_managed
 | -%>
 {
+<%- if $plugin_sync_url != '' { -%>
+  "PluginSync": {
+    "ApiUrl": "<%= $plugin_sync_url -%>"<% if $plugin_sync_api_cert_sha256 != '' { %>,
+    "ApiCertificateSha256": "<%= $plugin_sync_api_cert_sha256 -%>"<% } %>
+  },
+<%- } -%>
+<%- if $secret_master_key_managed { -%>
+  "Secrets": {
+    "MasterKeyManagedExternally": true
+  },
+<%- } -%>
 
   "Logging": {
     "LogLevel": {

@@ -1,4 +1,8 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Serilog;
 using ServerServices.Interfaces;
@@ -29,6 +33,12 @@ public class OutboundHttpClient : IOutboundHttpClient, IDisposable
     /// installation that never turns the option on never has a client that does not validate.
     /// </summary>
     private readonly Lazy<HttpClient> _insecureClient;
+
+    /// <summary>Host and presented fingerprint of every pin mismatch already logged at Error (S57: once per distinct one).</summary>
+    private readonly ConcurrentDictionary<string, byte> _loggedPinMismatches = new(StringComparer.Ordinal);
+
+    /// <summary>The prefix of the owner-only file a download is written through before its rename.</summary>
+    public const string PartialDownloadPrefix = ".netrisk-download-";
 
     public OutboundHttpClient(ILogger logger, Microsoft.Extensions.Configuration.IConfiguration configuration)
         : this(logger, new OutboundUrlPolicy(logger, configuration))
@@ -92,8 +102,16 @@ public class OutboundHttpClient : IOutboundHttpClient, IDisposable
             };
         }
 
+        var misuse = PinMisuse(request.CertificatePins, request.Url, request.AllowInvalidCertificate);
+        if (misuse is not null)
+        {
+            _logger.Warning("Refused an outbound {Method} to {Host}: {Reason}", request.Method, HostOf(request.Url), misuse);
+            return new OutboundHttpResponse { StatusCode = 0, TransportError = misuse };
+        }
+
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(request.Timeout);
+        using var pinned = request.CertificatePins is null ? null : new PinnedConnection(request.CertificatePins);
 
         try
         {
@@ -110,9 +128,9 @@ public class OutboundHttpClient : IOutboundHttpClient, IDisposable
                     message.Content?.Headers.TryAddWithoutValidation(name, value);
             }
 
-            var client = _client;
+            var client = pinned?.Client ?? _client;
 
-            if (request.AllowInvalidCertificate)
+            if (pinned is null && request.AllowInvalidCertificate)
             {
                 // Logged every time, at warning, and naming the host: a connection running without
                 // certificate validation is a security control somebody switched off, and the only
@@ -134,17 +152,12 @@ public class OutboundHttpClient : IOutboundHttpClient, IDisposable
 
             var body = await ReadBoundedAsync(response, request.MaxResponseBytes, timeout.Token);
 
-            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (name, values) in response.Headers)
-                headers[name.ToLowerInvariant()] = string.Join(",", values);
-            foreach (var (name, values) in response.Content.Headers)
-                headers[name.ToLowerInvariant()] = string.Join(",", values);
-
             return new OutboundHttpResponse
             {
                 StatusCode = (int)response.StatusCode,
                 Body = body,
-                Headers = headers
+                Headers = HeadersOf(response),
+                PresentedCertificateSha256 = pinned?.Presented
             };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -165,6 +178,16 @@ public class OutboundHttpClient : IOutboundHttpClient, IDisposable
 
             return new OutboundHttpResponse { StatusCode = 0, TransportError = ex.Message };
         }
+        catch (Exception) when (pinned?.Mismatch == true)
+        {
+            return new OutboundHttpResponse
+            {
+                StatusCode = 0,
+                TransportError = ReportPinMismatch(request.Method, request.Url, request.CertificatePins!, pinned),
+                CertificatePinMismatch = true,
+                PresentedCertificateSha256 = pinned.Presented
+            };
+        }
         catch (Exception ex)
         {
             var reason = Describe(ex);
@@ -175,6 +198,256 @@ public class OutboundHttpClient : IOutboundHttpClient, IDisposable
                 request.Method, HostOf(request.Url), reason);
 
             return new OutboundHttpResponse { StatusCode = 0, TransportError = reason };
+        }
+    }
+
+    public async Task<OutboundDownloadResponse> DownloadToFileAsync(OutboundDownloadRequest request,
+        CancellationToken ct = default)
+    {
+        const string method = "GET";
+
+        var refusal = _urlPolicy.Evaluate(request.Url) is { IsAllowed: false } verdict
+            ? verdict.Reason
+            : PinMisuse(request.CertificatePins, request.Url, allowInvalidCertificate: false);
+        if (refusal is not null)
+        {
+            _logger.Warning("Refused an outbound {Method} to {Host}: {Reason}", method, HostOf(request.Url), refusal);
+            return new OutboundDownloadResponse { StatusCode = 0, TransportError = refusal };
+        }
+
+        string destination;
+        try
+        {
+            destination = Path.GetFullPath(request.DestinationPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return new OutboundDownloadResponse { StatusCode = 0, TransportError = "The download destination is not a valid path." };
+        }
+
+        var directory = Path.GetDirectoryName(destination);
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+            return new OutboundDownloadResponse { StatusCode = 0, TransportError = "The download destination's directory does not exist." };
+        if (File.Exists(destination) || Directory.Exists(destination))
+            return new OutboundDownloadResponse { StatusCode = 0, TransportError = "The download destination already exists." };
+
+        // Same directory, so the final step is a rename; CSPRNG-named and created exclusively, so nothing else's file is
+        // opened or followed.
+        var partial = Path.Combine(directory, PartialDownloadPrefix + RandomNumberGenerator.GetHexString(32, true) + ".part");
+        var kept = false;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(request.Timeout);
+        using var pinned = request.CertificatePins is null ? null : new PinnedConnection(request.CertificatePins);
+
+        try
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Get, request.Url);
+            foreach (var (name, value) in request.Headers) message.Headers.TryAddWithoutValidation(name, value);
+
+            using var response = await (pinned?.Client ?? _client).SendAsync(message,
+                HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+
+            var status = (int)response.StatusCode;
+            var headers = HeadersOf(response);
+
+            // A redirect, a 304 or an error is reported as it came; its body is never written anywhere.
+            if (status is < 200 or >= 300)
+                return new OutboundDownloadResponse
+                {
+                    StatusCode = status, Headers = headers, PresentedCertificateSha256 = pinned?.Presented
+                };
+
+            if (response.Content.Headers.ContentLength is { } declared && declared > request.MaxBytes)
+                throw new ResponseTooLargeException(declared, request.MaxBytes);
+
+            long written;
+            await using (var file = new FileStream(partial, PartialFileOptions()))
+            {
+                await using var body = await response.Content.ReadAsStreamAsync(timeout.Token);
+                written = await CopyBoundedAsync(body, file, request.MaxBytes, timeout.Token);
+                await file.FlushAsync(timeout.Token);
+            }
+
+            File.Move(partial, destination, overwrite: false);
+            kept = true;
+
+            return new OutboundDownloadResponse
+            {
+                StatusCode = status, Headers = headers, FilePath = destination, BytesWritten = written,
+                PresentedCertificateSha256 = pinned?.Presented
+            };
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            _logger.Warning("Outbound {Method} to {Host} timed out after {Seconds}s",
+                method, HostOf(request.Url), request.Timeout.TotalSeconds);
+
+            return new OutboundDownloadResponse
+            {
+                StatusCode = 0, TransportError = $"The request timed out after {request.Timeout.TotalSeconds:0}s."
+            };
+        }
+        catch (ResponseTooLargeException ex)
+        {
+            _logger.Warning("Outbound {Method} to {Host} returned more than the {Limit} byte cap; the download was abandoned",
+                method, HostOf(request.Url), request.MaxBytes);
+
+            return new OutboundDownloadResponse { StatusCode = 0, TransportError = ex.Message, ExceededSizeLimit = true };
+        }
+        catch (Exception) when (pinned?.Mismatch == true)
+        {
+            return new OutboundDownloadResponse
+            {
+                StatusCode = 0,
+                TransportError = ReportPinMismatch(method, request.Url, request.CertificatePins!, pinned),
+                CertificatePinMismatch = true,
+                PresentedCertificateSha256 = pinned.Presented
+            };
+        }
+        catch (Exception ex)
+        {
+            var reason = Describe(ex);
+            _logger.Warning("Outbound {Method} to {Host} failed: {Message}", method, HostOf(request.Url), reason);
+
+            return new OutboundDownloadResponse { StatusCode = 0, TransportError = reason };
+        }
+        finally
+        {
+            if (!kept) TryDeletePartial(partial);
+        }
+    }
+
+    /// <summary>Why a pinned request may not be sent: a pin over plain HTTP authenticates nothing, and no switch may
+    /// relax a pinned request's validation (S57). Null when it may.</summary>
+    private static string? PinMisuse(LeafCertificatePins? pins, string url, bool allowInvalidCertificate)
+    {
+        if (pins is null) return null;
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            return "A request with a certificate pin must use https.";
+
+        return allowInvalidCertificate
+            ? "A request with a certificate pin cannot also skip certificate validation."
+            : null;
+    }
+
+    /// <summary>One Error per distinct host and presented fingerprint, Debug after; returns the caller's error text.</summary>
+    private string ReportPinMismatch(string method, string url, LeafCertificatePins pins, PinnedConnection pinned)
+    {
+        var host = HostOf(url);
+        var presented = pinned.Presented ?? "(no certificate)";
+        var expected = pins.ToString();
+
+        if (_loggedPinMismatches.TryAdd(host + "|" + presented, 0))
+            _logger.Error("Refused the TLS connection for an outbound {Method} to {Host}: the server presented a leaf " +
+                          "certificate with SHA-256 {Presented}; expected {Expected}", method, host, presented, expected);
+        else
+            _logger.Debug("Refused the TLS connection for an outbound {Method} to {Host} again: SHA-256 {Presented}; " +
+                          "expected {Expected}", method, host, presented, expected);
+
+        return $"The server's certificate matches no configured pin (it presented SHA-256 {presented}).";
+    }
+
+    /// <summary>
+    /// A client for one pinned request. Its own handler because validation is a property of the handler: sharing one
+    /// would carry this request's pin to another's connection. Per request, because the callback records what this
+    /// request's server presented; pinned traffic is a few requests per sync pass, so the lost pooling costs nothing.
+    /// </summary>
+    private sealed class PinnedConnection : IDisposable
+    {
+        private readonly LeafCertificatePins _pins;
+
+        public PinnedConnection(LeafCertificatePins pins)
+        {
+            _pins = pins;
+            Client = new HttpClient(new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = Validate }
+            })
+            {
+                Timeout = Timeout.InfiniteTimeSpan
+            };
+            Client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("NetRisk", "1.0"));
+        }
+
+        public HttpClient Client { get; }
+
+        public string? Presented { get; private set; }
+
+        public bool Mismatch { get; private set; }
+
+        // The pin alone decides: chain and name errors are tolerated only here, where a pin is configured.
+        private bool Validate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
+        {
+            if (certificate is null)
+            {
+                Mismatch = true;
+                return false;
+            }
+
+            var sha256 = SHA256.HashData(certificate.GetRawCertData());
+            Presented = LeafCertificatePins.Format(sha256);
+
+            if (_pins.Matches(sha256)) return true;
+
+            Mismatch = true;
+            return false;
+        }
+
+        public void Dispose() => Client.Dispose();
+    }
+
+    private static Dictionary<string, string> HeadersOf(HttpResponseMessage response)
+    {
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, values) in response.Headers)
+            headers[name.ToLowerInvariant()] = string.Join(",", values);
+        foreach (var (name, values) in response.Content.Headers)
+            headers[name.ToLowerInvariant()] = string.Join(",", values);
+        return headers;
+    }
+
+    private static FileStreamOptions PartialFileOptions()
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.Asynchronous
+        };
+
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+        return options;
+    }
+
+    /// <summary>Copies the body, refusing it one read past <paramref name="maxBytes"/>; returns the bytes written.</summary>
+    private static async Task<long> CopyBoundedAsync(Stream source, Stream destination, long maxBytes, CancellationToken ct)
+    {
+        var buffer = new byte[81920];
+        long total = 0;
+
+        while (true)
+        {
+            var read = await source.ReadAsync(buffer, ct);
+            if (read == 0) return total;
+
+            if (total + read > maxBytes) throw new ResponseTooLargeException(null, maxBytes);
+
+            await destination.WriteAsync(buffer.AsMemory(0, read), ct);
+            total += read;
+        }
+    }
+
+    private void TryDeletePartial(string partial)
+    {
+        try
+        {
+            if (File.Exists(partial)) File.Delete(partial);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning("Could not remove the partial download {File}: {Message}", partial, ex.Message);
         }
     }
 

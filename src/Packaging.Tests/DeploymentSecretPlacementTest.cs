@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace Packaging.Tests;
@@ -176,5 +179,151 @@ public class DeploymentSecretPlacementTest
             .ToList();
 
         Assert.Empty(offenders);
+    }
+
+    // --- S57: the plugin-sync URL and pin (T400) and the managed master-key flag (T405) -------------------------------
+
+    /// <summary>The three hosts that use the master key; the website does not.</summary>
+    public static TheoryData<string> KeyHosts => ["api", "backgroundJobs", "console"];
+
+    private static readonly string Pins = new string('a', 64) + "," + new string('B', 64);
+
+    private static Dictionary<string, object> Settings(string url = "", string pin = "", bool managed = false) => new()
+    {
+        ["plugin_sync_url"] = url, ["plugin_sync_api_cert_sha256"] = pin, ["secret_master_key_managed"] = managed
+    };
+
+    private static JsonElement RenderJson(string host, Dictionary<string, object> settings) =>
+        JsonDocument.Parse(EppRenderer.RenderFile(Path.Combine("templates", host, "appsettings.json.epp"), settings))
+            .RootElement;
+
+    private static IEnumerable<string> BuildFiles() =>
+        new[] { Path.Combine(RepositoryPaths.RepositoryRoot, "build", "puppet"), Path.Combine(RepositoryPaths.RepositoryRoot, "build", "Docker") }
+            .SelectMany(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories));
+
+    /// <summary>
+    /// Regression guard: with the new settings off (today's deployments), each template renders byte for byte what it
+    /// rendered before them, captured in <c>Golden/</c> from the templates as they were.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(KeyHosts))]
+    public void TodaysAppSettingsRenderIsUnchangedWithTheNewSettingsOff(string host)
+    {
+        var golden = File.ReadAllText(Path.Combine(RepositoryPaths.RepositoryRoot, "src", "Packaging.Tests", "Golden",
+            $"appsettings.{host}.json"));
+
+        Assert.Equal(golden, EppRenderer.RenderFile(Path.Combine("templates", host, "appsettings.json.epp"), Settings()));
+    }
+
+    /// <summary>T405: the flag is a Boolean parameter of the three key hosts' templates and renders the setting only when on.</summary>
+    [Theory]
+    [MemberData(nameof(KeyHosts))]
+    public void TheManagedFlagIsRenderedForApiJobHostAndConsoleOnly(string host)
+    {
+        var template = Read(Path.Combine("templates", host, "appsettings.json.epp"));
+        Assert.Equal("Boolean", EppRenderer.Parameters(template)["secret_master_key_managed"]);
+
+        var on = RenderJson(host, Settings(managed: true));
+        Assert.True(on.GetProperty("Secrets").GetProperty("MasterKeyManagedExternally").GetBoolean());
+        Assert.False(RenderJson(host, Settings()).TryGetProperty("Secrets", out _));
+
+        var others = Directory.EnumerateFiles(Path.Combine(PuppetRoot, "templates"), "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(PuppetRoot, f))
+            .Where(f => File.ReadAllText(Path.Combine(PuppetRoot, f)).Contains("MasterKeyManagedExternally"))
+            .OrderBy(f => f, StringComparer.Ordinal);
+        Assert.Equal(KeyHosts.Select(h => Path.Combine("templates", h, "appsettings.json.epp")).OrderBy(f => f, StringComparer.Ordinal),
+            others);
+        Assert.DoesNotContain("secret_master_key_managed", Read(Path.Combine("manifests", "website.pp")));
+    }
+
+    /// <summary>T405: each start manifest takes the flag from FACTER_SECRET_MASTER_KEY_MANAGED; the website's does not.</summary>
+    [Theory]
+    [InlineData("api", true)]
+    [InlineData("backgroundjobs", true)]
+    [InlineData("console", true)]
+    [InlineData("website", false)]
+    public void TheManagedFlagComesFromItsFactOnTheKeyHostsOnly(string host, bool reads)
+    {
+        var start = File.ReadAllText(Path.Combine(RepositoryPaths.RepositoryRoot, "build", "puppet", host, "start.pp"));
+
+        Assert.Equal(reads, start.Contains("facts['secret_master_key_managed']", StringComparison.Ordinal));
+        if (reads)
+            Assert.Equal(Regex.Matches(start, @"class \{ 'netrisk::").Count,
+                Regex.Matches(start, @"secret_master_key_managed\s*=>").Count);
+    }
+
+    /// <summary>
+    /// [R] The key reaches a process only as the mounted file: nothing under build/ sets or reads
+    /// <c>NETRISK_SECRET_MASTER_KEY</c>, reads or echoes the key path, or declares a parameter that could carry the key;
+    /// and with the flag on, no rendered file names the variable.
+    /// </summary>
+    [Fact]
+    public void TheMasterKeyIsNeverRenderedOrEchoed()
+    {
+        var offenders = BuildFiles()
+            .Where(f =>
+            {
+                var content = File.ReadAllText(f);
+                return content.Contains("SECRET_MASTER_KEY=", StringComparison.Ordinal)
+                       || content.Contains("NETRISK_SECRET_MASTER_KEY", StringComparison.Ordinal)
+                       || content.Contains("master.key", StringComparison.Ordinal)
+                       || Regex.IsMatch(content, @"\$secret_master_key\b(?!_managed)")
+                       || Regex.IsMatch(content, @"facts\['secret_master_key'\]");
+            })
+            .Select(f => Path.GetRelativePath(RepositoryPaths.RepositoryRoot, f))
+            .ToList();
+        Assert.Empty(offenders);
+
+        foreach (var host in KeyHosts)
+        {
+            var rendered = EppRenderer.RenderFile(Path.Combine("templates", host, "appsettings.json.epp"),
+                Settings("https://netrisk-api:5443", Pins, managed: true));
+            Assert.DoesNotContain("NETRISK_SECRET_MASTER_KEY", rendered);
+            Assert.DoesNotContain("master.key", rendered);
+        }
+
+        Assert.DoesNotContain("SECRET_MASTER_KEY", Read(Path.Combine("templates", "env", "netrisk.env.epp")));
+    }
+
+    /// <summary>T400: the URL and the pin reach the job host's appsettings.json, and only it; empty means sync off.</summary>
+    [Fact]
+    public void PluginSyncUrlAndPinAreRenderedIntoTheJobHostOnly()
+    {
+        var both = RenderJson("backgroundJobs", Settings("https://netrisk-api:5443", Pins)).GetProperty("PluginSync");
+        Assert.Equal("https://netrisk-api:5443", both.GetProperty("ApiUrl").GetString());
+        Assert.Equal(Pins, both.GetProperty("ApiCertificateSha256").GetString());
+        Assert.Equal(["ApiUrl", "ApiCertificateSha256"], both.EnumerateObject().Select(p => p.Name));
+
+        var urlOnly = RenderJson("backgroundJobs", Settings("https://netrisk-api:5443")).GetProperty("PluginSync");
+        Assert.False(urlOnly.TryGetProperty("ApiCertificateSha256", out _));
+
+        Assert.False(RenderJson("backgroundJobs", Settings(pin: Pins)).TryGetProperty("PluginSync", out _));
+        Assert.False(RenderJson("backgroundJobs", Settings()).TryGetProperty("PluginSync", out _));
+
+        foreach (var host in new[] { "api", "console", "website" })
+            Assert.DoesNotContain("PluginSync", Read(Path.Combine("templates", host, "appsettings.json.epp")));
+
+        var start = File.ReadAllText(Path.Combine(RepositoryPaths.RepositoryRoot, "build", "puppet", "backgroundjobs", "start.pp"));
+        Assert.Contains("$facts['plugin_sync_url']", start);
+        Assert.Contains("$facts['plugin_sync_api_cert_sha256']", start);
+    }
+
+    /// <summary>
+    /// [R] No plugin-sync credential anywhere under build/: the token is provisioned in the database (S57 Q1, A2), so no
+    /// template, manifest or entrypoint carries one, and the manifest refuses a value that would break the JSON.
+    /// </summary>
+    [Fact]
+    public void NoPluginSyncCredentialIsRenderedAnywhere()
+    {
+        var offenders = BuildFiles()
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"plugins_sync_token|PLUGIN_SYNC_TOKEN|plugin_sync_token|nrk_",
+                RegexOptions.IgnoreCase))
+            .Select(f => Path.GetRelativePath(RepositoryPaths.RepositoryRoot, f))
+            .ToList();
+        Assert.Empty(offenders);
+
+        var manifest = Read(Path.Combine("manifests", "backgroundjobs.pp"));
+        Assert.Contains("$plugin_sync_render", manifest);
+        Assert.Contains("warning(", manifest);
     }
 }

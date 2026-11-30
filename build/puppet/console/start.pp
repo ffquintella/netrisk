@@ -1,3 +1,6 @@
+# S57 (T405): FACTER_SECRET_MASTER_KEY_MANAGED=true reads the master key only from its mounted file; absent is today's chain.
+$secret_master_key_managed_final = "${facts['secret_master_key_managed']}" == 'true'
+
 
 if $dbserver == undef {
   fail('dbserver is not defined')
@@ -24,6 +27,6 @@ class { 'netrisk::console':
   dbpassword        => $dbpassword,
   dbschema          => $dbschema,
   server_logging    => $server_logging,
-
+  secret_master_key_managed => $secret_master_key_managed_final,
 }
 

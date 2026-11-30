@@ -40,7 +40,10 @@ internal class PermissionPolicyProvider : IAuthorizationPolicyProvider
         // Stage 9.9 (S50 §4.7): on every policy this provider builds — permission, legacy and new alike — so no
         // endpoint can be written without it. The third line is refused any write; nobody else is affected.
         policy.Requirements.Add(ThirdLineReadOnlyRequirement.Instance);
-        
+
+        // T406 (S57): likewise on every policy, so a plugins:sync-only token reaches the sync actions and nothing else.
+        policy.Requirements.Add(PluginsSyncTokenConfinementRequirement.Instance);
+
         if (policyName.StartsWith(POLICY_PREFIX, StringComparison.OrdinalIgnoreCase))
         {
             var permission = policyName.Substring(POLICY_PREFIX.Length);

@@ -22,6 +22,10 @@ using ServerServices.Importers.Dedup;
 using ServerServices.Governance;
 using ServerServices.Integrations;
 using ServerServices.RiskIndex;
+using ServerServices.Plugins;
+using ServerServices.Security.MasterKey;
+using BackgroundJobs.Jobs.Plugins;
+using BackgroundJobs.PluginSync;
 using ILogger = Serilog.ILogger;
 
 namespace BackgroundJobs;
@@ -189,11 +193,63 @@ public static class ConfigurationManager
         services.AddScoped<ServerServices.Filtering.IEntityFilterMapperProvider,
             ServerServices.Filtering.EmptyEntityFilterMapperProvider>();
 
+        RegisterPluginSync(services, config);
+    }
+
+    /// <summary>
+    /// M67, T400 (S57): the receiver that copies the API's plugins into this host. The state is a singleton (it holds the
+    /// pass lock); the receiver, its credential source and status store are per scope, as the settings they read are.
+    /// </summary>
+    private static void RegisterPluginSync(IServiceCollection services, IConfiguration config)
+    {
+        services.AddSingleton(sp => PluginSyncSettings.From(config, sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<PluginSyncReceiverState>();
+        services.AddScoped<IPluginSyncStatusStore, SettingsPluginSyncStatusStore>();
+        services.AddScoped<IPluginSyncCredentialSource, SettingsPluginSyncCredentialSource>();
+        services.AddScoped(sp => new PluginSyncReceiver(
+            sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<IOutboundHttpClient>(),
+            sp.GetRequiredService<IPluginSyncCredentialSource>(),
+            sp.GetRequiredService<ISettingsService>(),
+            sp.GetRequiredService<IPluginSyncStatusStore>(),
+            sp.GetRequiredService<PluginSyncReceiverState>(),
+            sp.GetRequiredService<PluginSyncSettings>().Options
+                ?? throw new InvalidOperationException("Plugin sync is off (PluginSync:ApiUrl)."),
+            TimeProvider.System,
+            sp.GetRequiredService<IPluginsService>()));
+        services.AddScoped<PluginSyncJob>();
+    }
+
+    /// <summary>
+    /// What runs once the container is built and before Hangfire starts (S57): the master-key start-up resolve, which in
+    /// managed mode reports a missing key file now rather than at the first credential read, then the bounded start-up
+    /// sync, so the first job that loads a plugin sees what the API offers. Neither can stop the host from starting.
+    /// </summary>
+    public static void RunStartUpChecks(IServiceProvider sp, TimeSpan? syncCeiling = null)
+    {
+        var logger = sp.GetRequiredService<ILogger>();
+
+        try
+        {
+            sp.GetService<MasterKeyStatus>()?.CheckAtStartUp();
+        }
+        catch (Exception ex)
+        {
+            logger.Error("The credential encryption key could not be checked at start-up: {Message}", ex.Message);
+        }
+
+        var settings = sp.GetRequiredService<PluginSyncSettings>();
+        if (!settings.Enabled) return;
+
+        var job = sp.GetRequiredService<PluginSyncJob>();
+        PluginSyncStartup.RunBounded(ct => job.RunAsync(ct), syncCeiling ?? PluginSyncStartup.Ceiling, logger);
     }
     
     public static void ConfigureHangFire(IServiceCollection services)
     {
         var sp = services.BuildServiceProvider();
+
+        RunStartUpChecks(sp);
         
         GlobalConfiguration.Configuration
             .UseActivator(new HangfireActivator(sp));

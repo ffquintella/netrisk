@@ -1,5 +1,6 @@
 using System;
 using JetBrains.Annotations;
+using Microsoft.Extensions.Configuration;
 using Model.Exceptions;
 using Model.Secrets;
 using Serilog;
@@ -289,6 +290,70 @@ public class SecretProtectorTest
         var protector = new SecretProtector(Log, "new-master-key-root", "old-jwt-derived-root");
 
         Assert.Throws<SecretProtectionException>(() => protector.Unprotect(foreign));
+    }
+
+    // --- T405 (S57): two hosts mounting one externally managed key file --------------------------------------------
+
+    /// <summary>One "host": a provider in managed mode over its own secrets folder holding <paramref name="key"/>.</summary>
+    private static (SecretProtector Protector, string Folder) Host(string key)
+    {
+        var folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "netrisk-host-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(folder);
+        System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "master.key"), key + "\n");
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string?>
+            {
+                ["Secrets:MasterKeyManagedExternally"] = "true"
+            })
+            .Build();
+        var provider = new ServerServices.Security.MasterKey.MasterKeyProvider(Log, configuration, folder,
+            _ => throw new InvalidOperationException("a managed provider must not build the store chain"));
+
+        return (new SecretProtector(Log, provider, NSubstitute.Substitute.For<ServerServices.Interfaces.IEnvironmentService>()),
+            folder);
+    }
+
+    private static string RandomKey() =>
+        Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+
+    /// <summary>[R] What plugin sync depends on: the API encrypts, the job host decrypts, because both mount one file.</summary>
+    [Fact]
+    public void TheSameKeyFileDecryptsOnTwoHosts()
+    {
+        var key = RandomKey();
+        var (api, apiFolder) = Host(key);
+        var (jobHost, jobFolder) = Host(key);
+        try
+        {
+            var ciphertext = api.Protect("nrk_abc_def");
+
+            Assert.Equal("nrk_abc_def", jobHost.Unprotect(ciphertext));
+        }
+        finally
+        {
+            System.IO.Directory.Delete(apiFolder, recursive: true);
+            System.IO.Directory.Delete(jobFolder, recursive: true);
+        }
+    }
+
+    /// <summary>[R] A host holding another key gets a clean failure, never a plausible-looking value.</summary>
+    [Fact]
+    public void ADifferentKeyFileThrowsSecretProtectionException()
+    {
+        var (api, apiFolder) = Host(RandomKey());
+        var (jobHost, jobFolder) = Host(RandomKey());
+        try
+        {
+            var ciphertext = api.Protect("nrk_abc_def");
+
+            Assert.Throws<SecretProtectionException>(() => jobHost.Unprotect(ciphertext));
+        }
+        finally
+        {
+            System.IO.Directory.Delete(apiFolder, recursive: true);
+            System.IO.Directory.Delete(jobFolder, recursive: true);
+        }
     }
 
     /// <summary>

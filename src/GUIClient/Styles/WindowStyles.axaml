@@ -999,6 +999,65 @@
         <Setter Property="Foreground" Value="{DynamicResource NrStatusInfo}"/>
     </Style>
 
+    <!-- Notifications window: stretching card list. Unread cards are emphasised, severity is a
+         left accent stripe; all colours come from tokens. -->
+    <Style Selector="Grid.notificationHeader">
+        <Setter Property="Margin" Value="12 10"/>
+    </Style>
+    <Style Selector="TextBlock.notificationTitle">
+        <Setter Property="FontSize" Value="18"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource NrTextPrimary}"/>
+    </Style>
+    <Style Selector="TextBlock.notificationSummary">
+        <Setter Property="Margin" Value="10 0 0 0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="{DynamicResource NrTextMuted}"/>
+    </Style>
+    <Style Selector="ListBox.notificationList">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Padding" Value="8 0"/>
+    </Style>
+    <Style Selector="ListBox.notificationList > ListBoxItem">
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Margin" Value="0 0 0 6"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Border.notificationCard">
+        <Setter Property="Background" Value="{DynamicResource NrSurfacePanel1}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NrStatusInfo}"/>
+        <Setter Property="BorderThickness" Value="4 0 0 0"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Padding" Value="10 8"/>
+        <Setter Property="Opacity" Value="0.7"/>
+    </Style>
+    <Style Selector="Border.notificationCard.unread">
+        <Setter Property="Background" Value="{DynamicResource NrSurfacePanel2}"/>
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="Border.notificationCard.warning">
+        <Setter Property="BorderBrush" Value="{DynamicResource NrStatusWarning}"/>
+    </Style>
+    <Style Selector="Border.notificationCard.error">
+        <Setter Property="BorderBrush" Value="{DynamicResource NrStatusError}"/>
+    </Style>
+    <Style Selector="Border.notificationCard.unread TextBlock.notificationText">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TextBlock.notificationDate">
+        <Setter Property="Foreground" Value="{DynamicResource NrTextMuted}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Margin" Value="0 0 0 3"/>
+    </Style>
+    <Style Selector="TextBlock.notificationText">
+        <Setter Property="Foreground" Value="{DynamicResource NrTextPrimary}"/>
+    </Style>
+    <Style Selector="TextBlock.notificationEmpty">
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="{DynamicResource NrTextMuted}"/>
+    </Style>
+
     <!-- Content list — ListBox used as the main content list in a view -->
     <Style Selector="ListBox.content-list">
         <Setter Property="MinHeight" Value="100"/>

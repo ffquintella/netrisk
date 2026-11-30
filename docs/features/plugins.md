@@ -137,6 +137,65 @@ the server next restarts". Either way the plugin is disabled and off the list im
 The sweep must never delete the marker before the assembly — that was a bug during development, and
 its symptom is the deleted plugin reappearing on the load pass after the next one.
 
+## Distribution to the background-job host
+
+A plugin is installed **once, on the API**: through the upload above, by copying it into the API's
+plugins root, or by Puppet delivering it to the API's plugins mount. The background-job host mirrors
+**every** plugin the API loaded; there is no per-plugin filter. Design and decisions:
+[Plugin distribution](plugin-distribution.md) (S57) and
+[ADR 0002](../adr/0002-plugins-distributed-from-the-api.md).
+
+- **What the job host does.** It fetches the API's manifest (`GET /plugins/sync/manifest`) and each
+  package (`GET /plugins/sync/packages/{digest}`), verifies each one (manifest digests, every file's
+  SHA-256 compared with `FixedTimeEquals`, the archive's file set equal to the manifest's, bounded
+  extraction, and a signature pre-check under the job host's *own* `plugins_require_signature` and
+  `plugins_trusted_publishers`), and installs it into its own plugins root with a `.netrisk-synced`
+  marker. Code: `ServerServices/Plugins/PluginSyncReceiver.cs`, `PluginSyncCatalog.cs`,
+  `API/Controllers/PluginSyncController.cs`, `BackgroundJobs/PluginSync/PluginSyncSettings.cs`,
+  `BackgroundJobs/Jobs/Plugins/PluginSyncJob.cs`.
+- **When.** One pass at start-up, bounded at 60 seconds and run before Hangfire starts, so it never
+  blocks the host from starting; then `PluginSyncJob` every `PluginSync:IntervalMinutes` (default 5).
+  An install or uninstall on the API reaches the job host within one interval. A synced package that
+  disappears from the API's catalogue is removed only after two successful polls at least one
+  interval apart.
+- **Precedence.** A synced copy takes precedence over a local copy of the same `*Plugin.dll`. A
+  directory with no marker (a local copy) is never removed by sync.
+- **Fallback.** The job host's own `Plugins/` folder keeps working. With `PluginSync:ApiUrl` empty,
+  or against an API older than the sync endpoints (the manifest answers 404), the local folder
+  serves exactly as before (`PluginSyncJobHostTest.NoApiUrlMeansSyncIsOffAndTheLocalFolderServesAsBefore`,
+  `AnOlderApiLeavesTheLocalFolderServing`).
+- **Enabled or disabled** stays one shared `Plugin_<name>_Enabled` row in `settings`; sync moves
+  files only.
+- **Puppet.** Puppet delivers plugins to the API only. The host-module part (`dockerapp_netrisk::plugins`)
+  is task T407 and **is not done**. The job-host container renders `PluginSync:ApiUrl` and
+  `PluginSync:ApiCertificateSha256` from `FACTER_PLUGIN_SYNC_URL` and
+  `FACTER_PLUGIN_SYNC_API_CERT_SHA256` (T400), but the host module does not pass them yet.
+- **Status.** `GET /plugins/sync/status` (administrator only, closed to every API token) returns each
+  receiver's status row (`settings` rows `plugins_sync_status_<hostId>`): no secrets. It is not yet in
+  *Admin → Plugins*.
+- **Credential and trust.** The job host authenticates with an API token the API provisions and
+  rotates itself, decrypted with the master key both hosts must share; it connects over `https://`
+  only, optionally pinned to the API's certificate. See [SECRETS.md](../security/SECRETS.md) §3.8
+  and §3.7.
+
+Job-host configuration (none is secret; they belong in the job host's `appsettings.json`, not
+`netrisk.env`):
+
+| Key | Default | Notes |
+|---|---|---|
+| `PluginSync:ApiUrl` | empty (sync off) | `https://` only; an `http://` URL, user info, query or fragment turns sync off with one Error |
+| `PluginSync:ApiCertificateSha256` | empty (trust-store validation) | one or two SHA-256 fingerprints of the API's DER leaf certificate, comma-separated (current, next) |
+| `PluginSync:IntervalMinutes` | 5 | 1–60; out of range logs a Warning and uses 5 |
+| `PluginSync:HostId` | `backgroundjobs` | names the status row; letters, digits, `-`, `_`, `.` |
+
+API keys: `PluginSync:AutoProvision` (default `true`) and `PluginSync:AllowedClientCidrs` (empty means
+no source filter; a malformed entry refuses every sync request). On every host:
+`Secrets:MasterKeyManagedExternally`.
+
+**Not observed at runtime.** Everything in this section is unit- and integration-tested; it has not
+been run against real containers (task T404 is open), and ESI approval of the integration mechanism
+is pending.
+
 ## Client
 
 [`PluginsRestService`](../../src/ClientServices/Services/PluginsRestService.cs).
@@ -178,6 +237,7 @@ assembly.
 - Package upload and install from the administration screen, without shell access to the API host
 - Install of a new version over the installed one, rather than beside it
 - Delete from the administration screen, including a duplicate installation
+- Install once on the API; the background-job host mirrors every loaded plugin by plugin sync
 - Per-plugin enable/disable without redeploy
 - Generic typed plugin resolution (`GetPluginAsync<T>`)
 - Consumers guard calls with `IsFaceIDPluginEnabled`-style checks and throw `PluginDisabledException` when a dependent feature is disabled
@@ -206,6 +266,10 @@ assembly.
 - `ClientServices.Tests/Services/PluginsRestServiceTest.cs` — including that a 400 refusal reaches
   the caller with its message, that `RemovalPending` survives the round trip, and that a 401 discards
   the token on a client that does not throw
+- `ServerServices.Tests/Plugins/PluginSyncReceiverTest.cs` and
+  `BackgroundJobs.Tests/PluginSync/PluginSyncJobHostTest.cs` — the receiver's verification and the job
+  host's fallback to its local folder; the API side is covered by `API.Tests/APITests/PluginSyncControllerTest.cs`,
+  `API.Tests/Security/PluginSyncAuthorizationTest.cs` and `PluginSyncTokenConfinementTest.cs`
 
 ## Common Exceptions
 

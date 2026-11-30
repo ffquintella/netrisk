@@ -15,10 +15,17 @@ writing one, without touching NetRisk.
 
 ## What an operator does
 
-1. **Install the plugin.** `BastionVaultPlugin.dll` and its `.deps.json` go in `Plugins/Secrets/`
-   under the API **and** under the background-job host, which also resolves credentials — a plugin
-   present in only one of them is an integration that works during the day and fails at night. The
-   plugin is built and released from its own repository, [netrisk-plugin-bastionvault-integration](https://github.com/ffquintella/netrisk-plugin-bastionvault-integration);
+1. **Install the plugin on the API.** `BastionVaultPlugin.dll` and its `.deps.json` go in the API's
+   plugins root (by upload under *Admin → Plugins*, or by copying them in). The background-job
+   host, which also resolves credentials, gets the plugin from the API by plugin sync within one
+   sync interval (5 minutes by default) — see [Plugin distribution](plugin-distribution.md). That
+   holds only when sync is configured on the job host (`PluginSync:ApiUrl`) **and** the API and the
+   job host share one master key file. The containers render both settings from their variables
+   (`FACTER_PLUGIN_SYNC_URL`, `FACTER_SECRET_MASTER_KEY_MANAGED`), but the host module does not pass
+   them or mount the shared key yet (T407 is open), so **until it does, copy the plugin onto both
+   hosts**, because a plugin present in
+   only one of them is an integration that works during the day and fails at night. The plugin is
+   built and released from its own repository, [netrisk-plugin-bastionvault-integration](https://github.com/ffquintella/netrisk-plugin-bastionvault-integration);
    it is not part of a NetRisk build.
 2. **Enable it** under *Admin → Plugins*. Installing is not enabling: a DLL in the directory
    activates nothing on its own.

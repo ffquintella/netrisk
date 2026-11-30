@@ -18,9 +18,15 @@
       Integer $email_port,
       String  $website_protocol,
       String  $website_host,
-      Integer $website_port
+      Integer $website_port,
+      Boolean $secret_master_key_managed
 | -%>
 {
+<%- if $secret_master_key_managed { -%>
+  "Secrets": {
+    "MasterKeyManagedExternally": true
+  },
+<%- } -%>
   "Security": {
     "//AllowDevelopmentCertificate": "Track 7 finding NR-2026-003: a Release build refuses to start with the certificate committed to the NetRisk repository, or with its published placeholder password. This switch turns that guard off, and must stay false anywhere real.",
     "AllowDevelopmentCertificate": <%= $security_allow_development_certificate -%>,

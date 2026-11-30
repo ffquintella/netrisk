@@ -9191,4 +9191,16 @@ Switch agent co-work on?</value>
     <data name="RiskMonetary_Cvar95FMT" xml:space="preserve">
         <value>CVaR95 {0} [{1}–{2}]</value>
     </data>
+  <data name="NotificationsMarkAllRead" xml:space="preserve">
+    <value>Mark all as read</value>
+  </data>
+  <data name="NotificationsMarkRead" xml:space="preserve">
+    <value>Mark as read</value>
+  </data>
+  <data name="NotificationsEmpty" xml:space="preserve">
+    <value>No notifications</value>
+  </data>
+  <data name="NotificationsUnreadFMT" xml:space="preserve">
+    <value>{0} unread</value>
+  </data>
 </root>

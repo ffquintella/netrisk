@@ -59,4 +59,11 @@ class netrisk::params {
   $user = 'netrisk'
   $uid  = 7070
 
+  # S57 (T400): the job host's plugin sync from the API. Empty means sync off; neither value is a secret.
+  $plugin_sync_url             = ''
+  $plugin_sync_api_cert_sha256 = ''
+
+  # S57 (T405): true makes the API, job host and console read the master key only from its mounted file.
+  $secret_master_key_managed = false
+
 }

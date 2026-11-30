@@ -26,6 +26,8 @@ public class DefaultPolicyProvider: IAuthorizationPolicyProvider
         policy.Requirements.Add(new ValidUserRequirement());
         // Stage 9.9 (S50 §4.7): the default and fallback policies carry the third line's read-only rule too.
         policy.Requirements.Add(ThirdLineReadOnlyRequirement.Instance);
+        // T406 (S57): a plugins:sync-only token is confined to the sync actions on the default and fallback policies too.
+        policy.Requirements.Add(PluginsSyncTokenConfinementRequirement.Instance);
         return Task.FromResult(policy.Build())!;
     }
 

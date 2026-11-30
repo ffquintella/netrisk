@@ -16,6 +16,7 @@ reconstructed at release time from memory.
 | 2026-08-26 | pre-2.16.3 | 0 | 0 | 4 | 1 | 0 | **5** | 4 | Same day, after remediation: 25 fixed, 4 accepted |
 | 2026-08-26 | pre-2.17.0 | 0 | 0 | 0 | 0 | 0 | **0** | 4 | Track 8 closes the five deferred findings (008b, 017, 025, 028, 032); 027 stays accepted with its mitigation implemented |
 | 2026-10-07 | after 2.28.0 | 0 | 0 | 0 | 0 | 0 | **0** | 4 | NR-2026-034 and 035 (High, `/Files` write path) raised in review and fixed in the same change (T298); tests in `FilesWriteAuthorizationTest` and `FileWriteAuthorizationInMemoryTest` |
+| 2026-11-30 | after 2.51.1 | 0 | 0 | 1 | 0 | 0 | **1** | 4 | NR-2026-038 (an API token is not confined to the actions that declare its scope) raised and open, reported not fixed; NR-2026-039 (the same gap for the plugin-sync token) raised and fixed by T406 |
 
 ```
 Open findings, by severity

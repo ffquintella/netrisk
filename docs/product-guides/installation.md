@@ -67,6 +67,42 @@ dockerapp_netrisk::enable_website: true
 dockerapp_netrisk::enable_console: true 
 ```
 
+### Plugins reaching the background-job host (planned; not delivered yet)
+
+{% hint style="warning" %}
+The Hiera keys below do not exist yet. They are what the design (S57, [Plugin distribution](../features/plugin-distribution.md)) asks of the `dockerapp_netrisk` module change, task **T407**, which is open; none of this has been run on real containers (T404). The containers themselves are ready: their Puppet renders the settings from three container variables, which the host module does not pass yet (see the table below).
+{% endhint %}
+
+The design installs a plugin once, on the API, and has the background-job host fetch every plugin the API loaded. These are the planned keys:
+
+```yaml
+# Delivered by T407 (host module) — NOT available yet
+dockerapp_netrisk::plugin_sync_api_cert_sha256:       # one value, or two while renewing (current, next)
+  - 'AB12…(64 hex characters)'
+dockerapp_netrisk::secret_master_key: '…'             # optional; see below
+dockerapp_netrisk::plugins:                           # plugins Puppet installs into the API's plugins mount
+  BastionVaultPlugin:
+    source: 'https://…/BastionVaultPlugin-1.8.0.zip'
+    version: '1.8.0'
+    sha256: '…'
+```
+
+* **`plugin_sync_api_cert_sha256`** is the SHA-256 of the API's DER leaf certificate, from `openssl x509 -noout -fingerprint -sha256`. It would be rendered as `PluginSync:ApiCertificateSha256` in the job host's `appsettings.json`, next to `PluginSync:ApiUrl` (built from `api_server` and `api_port`, `https://` only). Renewing the API's certificate: add the new pin next to the current one, deploy the new certificate, remove the old pin within 7 days.
+* **`secret_master_key` and the key file.** The API, the job host and the console must hold the **same** credential master key, as one file at `/var/netrisk/NRServer/secrets/master.key`, mounted read-only into the three containers, with `Secrets:MasterKeyManagedExternally=true`. A value in Hiera would be written to that file; with none, the module would create the file once and adopt the API's existing key on an existing installation (a freshly generated key would orphan every stored credential). Today the Hiera value does **not** reach the application (read, not observed): each container generates and keeps its own key. The file is the one thing to back up, encrypted and apart from the database backups; losing it makes every stored credential unrecoverable. See [SECRETS.md](../security/SECRETS.md) §3.7.
+* **`plugins`** would download each package with checksum verification into the API's plugins mount only. The job host receives no plugin files from Puppet.
+
+The container variables the host module is to pass (T407). The container-layer Puppet renders them today (T400, T405); none is a secret, and the plugin-sync token is never one of them (the API provisions it in the database):
+
+| Container variable | Containers | Rendered as | Unset |
+|---|---|---|---|
+| `FACTER_PLUGIN_SYNC_URL` | backgroundjobs | `PluginSync:ApiUrl` (`https://` only) | sync off; the local `Plugins/` folder serves |
+| `FACTER_PLUGIN_SYNC_API_CERT_SHA256` | backgroundjobs | `PluginSync:ApiCertificateSha256` (one or two pins) | trust-store validation |
+| `FACTER_SECRET_MASTER_KEY_MANAGED` | api, backgroundjobs, console | `Secrets:MasterKeyManagedExternally: true` when `true` | today's key chain |
+
+A value that would break `appsettings.json` (a quote, a backslash, a control character, or a space in the URL) is not rendered: Puppet logs a warning and sync stays off.
+
+**What an operator does by hand until T405 and T407 are delivered.** Install the plugin on the API (*Admin → Plugins → upload*, or copy it into the API's plugins mount) **and also copy it into the background-job host's plugins folder**: the job host's local `Plugins/` folder is the supported fallback and serves exactly as before while `PluginSync:ApiUrl` is empty. Do not set the sync settings by editing a container's rendered `appsettings.json`: the container's entrypoint runs Puppet when it starts, so a hand edit can be overwritten at the next start (not verified); set the container variables above instead. Sync also needs the shared master key file, which the current module does not mount.
+
 
 
 ## Step 3 - Initialize DB

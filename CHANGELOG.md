@@ -12,13 +12,42 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.52.0] - 2026-11-30
+
 ### Added
 
+- Add a "Mark all as read" button, an unread count and an empty state to the desktop Notifications window (T409)
 - Add an optional Auth mount setting to BastionVault connections, so an App ID login posts to `auth/<mount>/login` on a vault that mounts it under another name, and refuse any value that is not a single mount name before a request is sent (T393, S36)
+- Add the `plugins_sync` permission, granted to nobody, in database version 118, and the `plugins:sync` API token scope, which the token screen now lists (T394, S57)
+- Add the `Secrets:MasterKeyManagedExternally` setting, under which the server reads the credential master key only from `<secrets folder>/master.key`, never creates one, fails closed with an error naming the file when it is missing, unreadable or malformed or when `NETRISK_SECRET_MASTER_KEY` is also set, warns on a group- or world-accessible file, and logs a non-secret key id for comparing hosts (T405, S57)
+- Build an in-memory plugin sync catalogue on the API from the plugin directories it actually loaded, with every file's SHA-256 and size and a package and manifest digest, rebuilt after every load, upload, removal, enable and disable, and add a streaming `HashTool.CreateSha256(Stream)` (T395, S57)
+- Add `GET /plugins/sync/manifest`, answered with an `ETag` and a 304 on a matching `If-None-Match`, and `GET /plugins/sync/packages/{digest}`, which streams a zip of exactly the files the manifest lists, both requiring the `plugins_sync` permission and the `plugins:sync` scope and filtered by the optional `PluginSync:AllowedClientCidrs` (T396, S57)
+- Add a bounded binary download to the outbound HTTP client, which applies the URL policy before connecting, follows no redirect, stops at its size cap while reading and writes through an owner-only temporary file, and an optional SHA-256 pin of the server's leaf certificate (one or two values, compared in fixed time, HTTPS only, with no switch that skips validation) that logs both fingerprints on a mismatch (T397, S57)
+- Add the plugin sync receiver, which installs every package the API's manifest lists after checking the manifest's caps and digests before any download, requiring the archive's entries to be exactly the listed files, extracting no more than the listed size of each, comparing every file's SHA-256 in fixed time and applying this host's own reading of the signature policy (refusing everything when it cannot be read); it commits each package by renaming it into a new directory marked `.netrisk-synced`, keeps the last good copy on any failure, removes a synced copy only after two successful polls without it, never touches a directory it did not sync, and records a per-host status row in `settings` (T398, S57)
+- Load a synced plugin directory in preference to a local copy of the same assembly, with one warning naming both directories, so the local `Plugins` folder serves only what sync does not provide; a host with no synced directory, such as the API, loads exactly what it did before (T399, S57)
+- Add the admin-only `GET /plugins/sync/status`, closed to every API token, which returns each job host's last plugin sync status row (T401, S57)
+- Auto-provision the plugin-sync credential on the API: at start-up and every 6 hours, under a row lock, keep one `plugins:sync` token acting as the `svc-netrisk-jobs` service user, stored encrypted beside its non-secret state, rotated 30 days before its 180-day expiry with a 24-hour grace, replaced at once when revoked or undecryptable, issued never while the master key is unavailable, and revoked with `PluginSync:AutoProvision=false` (T402, S57)
+- Sync the background-job host's plugins from the API when `PluginSync:ApiUrl` is set: an https-only URL, one or two certificate pins, an interval and a host id validated at start-up, a bounded start-up pass before Hangfire starts, a recurring `PluginSyncJob`, and the credential decrypted from `settings` on every pass; with sync off or an older API the local `Plugins` folder serves as before (T400, S57)
+- Resolve the credential master key at start-up in the API, the job host and the console when `Secrets:MasterKeyManagedExternally` is set, so a missing key file is reported as the host starts and plugin sync and its provisioning stand down while the host keeps running (T405, S57)
+- Render `PluginSync:ApiUrl` and `PluginSync:ApiCertificateSha256` into the job host's `appsettings.json` from the `FACTER_PLUGIN_SYNC_URL` and `FACTER_PLUGIN_SYNC_API_CERT_SHA256` container variables, leaving them out when unset or when a value would break the file (T400, S57)
+- Render `Secrets:MasterKeyManagedExternally` into the API, job-host and console `appsettings.json` when the `FACTER_SECRET_MASTER_KEY_MANAGED` container variable is `true`, never the key itself, with every template rendering exactly as before while it is unset (T405, S57)
+- Say in the response and the log when an administrator revokes the plugin-sync token that the API replaces it at its next check, and how to stop plugin sync (T402, S57)
+- Document plugin distribution to the job host, the auto-provisioned sync token, the certificate pin renewal, the managed master-key file and its backup, and the new configuration keys (T403, S57)
+
+### Changed
+
+- Make the desktop Notifications window stretch with its width, replace the fixed 200-pixel text column with wrapping cards that mark unread rows and show severity as an accent stripe, and take every colour from the theme tokens (T409)
 
 ### Fixed
 
+- Leave a plugin directory whose archive could exceed the 100 MiB package cap out of the sync catalogue, and refuse such a package on the job host before downloading it, so it is no longer downloaded every interval and never installed (T395, T398)
+- Refuse a sync manifest whose package has no plugin list before any download, and write the job host's status row even when a package cannot be described (T398)
+- Top-align the narrative text boxes of the incident window (Descrição, Relato, Causa, …) and wrap long lines with a vertical scrollbar instead of centring a single overflowing line
 - Log a BastionVault App ID connection in at `auth/appid/login` instead of `auth/approle/login`, and report a login at an unmounted path as a wrong Auth mount instead of a rejected token (T393, S36)
+
+### Security
+
+- Confine an API token whose only scope is `plugins:sync` to the actions that declare that scope, answering 403 on every other action, including those that need only a valid user (T406, S57)
 
 ## [2.51.1] - 2026-11-27
 

@@ -35,6 +35,19 @@ public static class JobsManager
         ConfigureIntegrationJobs(jobs);
         ConfigureGovernanceJobs(jobs);
         ConfigureRiskIndexJobs(jobs);
+        ConfigurePluginSyncJobs(sp, jobs);
+    }
+
+    /// <summary>
+    /// M67, T400 (S57 Q3): the plugin sync from the API, every <c>PluginSync:IntervalMinutes</c>. Not scheduled while sync
+    /// is off, so the local <c>Plugins</c> folder serves exactly as before.
+    /// </summary>
+    private static void ConfigurePluginSyncJobs(IServiceProvider sp, IRecurringJobManager jobs)
+    {
+        if (sp.GetService<BackgroundJobs.PluginSync.PluginSyncSettings>() is not { Enabled: true } settings) return;
+
+        jobs.AddOrUpdate<BackgroundJobs.Jobs.Plugins.PluginSyncJob>(BackgroundJobs.Jobs.Plugins.PluginSyncJob.JobId,
+            x => x.Run(), WebsiteSyncSettings.MinutesToCron(settings.IntervalMinutes));
     }
 
     /// <summary>
