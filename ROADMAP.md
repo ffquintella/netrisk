@@ -1273,7 +1273,57 @@ installers at once, so it is scheduled as its own track and does not ride along 
 - [ ] T386 Run the whole suite on .NET 11 as the release gate: every unit project, `DAL.IntegrationTests` against MariaDB, `./build.sh LintUi`, and `./build.sh TestUi` once (S54), then compare startup and a representative report's time with the .NET 10 build (S56)
   - note: partly done: all 11 unit projects pass on .NET 11 with no assertion edited (the one failure, `ContinuitySettingsTest`, was the decimal conversion in its setup); `LintUi` passes; `TestUi` ran once and 70 of 71 pass, the failure being T387; `DAL.IntegrationTests` pass (196 of 196); the start-up and report timing comparison against .NET 10 was NOT done
 
+## Track 13 — Plugin Distribution
+
+A plugin is installed once, on the API, by Puppet or by upload. The background-job host fetches every
+plugin the API loaded instead of loading them from its own `Plugins/` folder, which stays as a
+fallback. Design, options and trust model:
+[docs/features/plugin-distribution.md](docs/features/plugin-distribution.md) (S57) and
+[ADR 0002](docs/adr/0002-plugins-distributed-from-the-api.md).
+
+**Status: planned. Design approved by the product owner on 2026-11-30; pending ESI approval of the
+integration mechanism.** The decisions:
+
+- the credential is auto-provisioned by the API;
+- the job host mirrors all plugins;
+- the API's leaf certificate is SHA-256 pinned;
+- the master key is one Puppet-managed, backed-up file, shared by the API, job-host and console
+  containers.
+
+Part of the work, T407, is a hand-off to the external host module `ffquintella/puppet-dockerapp_netrisk`.
+
+### [M67] The job host syncs its plugins from the API
+> outcome: A plugin uploaded to the API reaches the background-job host within one sync interval,
+> verified by hash and by the same signature policy, with no manual copy to the job host. The job
+> host keeps its last good copies while the API is unreachable and still loads its local folder when
+> the API is older.
+> spec: S57
+> depends-on: M14
+
+- [ ] T394 Add the `plugins_sync` permission in the next numbered SQL version and the `plugins:sync` API token scope (S57)
+- [ ] T395 Build the API's plugin sync catalogue from the directories it loaded, with per-file SHA-256 and package and manifest digests, and add `HashTool.CreateSha256(Stream)` (S57)
+- [ ] T396 Add `GET /plugins/sync/manifest` with an ETag and `GET /plugins/sync/packages/{digest}`, both under the `plugins_sync` permission and the `plugins:sync` scope, with an optional client CIDR filter (S57)
+- [ ] T397 Add a bounded binary download and a leaf-certificate SHA-256 pin (one or two values, compared with `FixedTimeEquals`) to `IOutboundHttpClient`, keeping its URL policy and no-redirect rule, with no switch that disables validation (S57)
+- [ ] T398 Build the sync receiver, which installs every package the manifest lists: manifest and archive validation, bounded extraction to staging, fixed-time hash checks, a fail-closed signature pre-check, an atomic rename into a unique directory with a sync marker, and debounced two-phase removal, sharing the installer's staging code with the upload path (S57)
+- [ ] T399 Make a synced plugin directory take precedence over a local copy of the same assembly in `PluginsService`, leaving the API's behaviour unchanged (S57)
+- [ ] T400 Wire the job host: `PluginSync:*` configuration, with an invalid pin rejected at start-up; a bounded start-up sync before Hangfire starts; `PluginSyncJob`; reading and decrypting the credential from `settings` on every pass (one re-read on a 401, fail closed to what is on disk when it cannot be decrypted); refusing a pin mismatch while keeping the last good copies; the status row; and `PluginSync:ApiUrl` and `PluginSync:ApiCertificateSha256` rendered into the job host's `appsettings.json` by the container-layer Puppet from `FACTER_PLUGIN_SYNC_URL` and `FACTER_PLUGIN_SYNC_API_CERT_SHA256` (S57)
+- [ ] T401 Add the admin-only `GET /plugins/sync/status`, which reads each receiver's status row (S57)
+- [ ] T402 Auto-provision the plugin-sync credential on the API: a hosted check at start-up and every 6 hours that, under a `FOR UPDATE` lock on its `settings` row, ensures the `svc-netrisk-jobs` user and its role, issues the `plugins:sync` token, stores it as `ISecretProtector` ciphertext in the same transaction as the token row, rotates it 30 days before expiry with a 24-hour grace, replaces a revoked or undecryptable one, issues nothing while the master key is unavailable, and honours the `PluginSync:AutoProvision` kill switch (S57)
+  - note: reworded on 2026-11-30, when the product owner chose an auto-provisioned credential over the operator-issued token this task first described (`netrisk-console plugins sync-token issue`)
+- [ ] T403 Document the feature: replace the copy-to-both-hosts step in `secret-vaults.md`; update `plugins.md` (mirror all, Puppet delivers to the API only); rewrite `docs/security/SECRETS.md` §3.7 for the Puppet-managed key file and its backup, superseding the advice to run on `NETRISK_SECRET_MASTER_KEY`; add the auto-provisioned token and the pin renewal runbook; add the hop to `THREAT_MODEL.md`; and add the new Hiera keys to `docs/product-guides/installation.md` (S57)
+- [ ] T404 Observe the sync at runtime with both containers: 401 without a token; 403 with the wrong scope or on a non-sync action; 304 on a repeat; a tampered file refused; jobs still running on the last good copy with the API stopped; a GUI revocation replaced after an API restart; the same master-key id logged by the API, job host and console; a missing key mount failing closed with the path named; a wrong pin refused with both fingerprints logged; a FaceID package mirrored; and neither the token nor the key in any log (S57)
+- [ ] T405 Make the master key a Puppet-managed shared file and add the fail-closed provider setting: `Secrets:MasterKeyManagedExternally`, under which `MasterKeyProvider` reads only `/var/netrisk/NRServer/secrets/master.key`, never creates or writes a key, ignores the hardware stores, fails closed naming the path when the file is missing, unreadable or malformed (or when `NETRISK_SECRET_MASTER_KEY` is also set), warns on a group- or world-readable file, and logs a non-secret key id; with the container-layer Puppet rendering the setting into the api, backgroundjobs and console `appsettings.json` and never the key, and `DeploymentSecretPlacementTest` asserting it (S57)
+  - note: reworded on 2026-11-30 from "verify and mount the shared key", when the product owner ruled that the key is one Puppet-managed file on disk, backed up, never an environment variable; the host-module half is T407
+  - note: found by reading, not observed: the host module passes Hiera `secret_master_key` as `FACTER_SECRET_MASTER_KEY`, which nothing in `build/` consumes and the entrypoint's `sudo` drops, so production runs a separate self-generated key per container (the API's at `/var/netrisk/NRServer/secrets/master.key`)
+- [ ] T406 Confine a token whose only scope is `plugins:sync` to the actions that declare it, refusing it everywhere else (S57)
+  - note: no global filter confines an API token today, so a token reaches every action its user's permissions allow, including those that need only a valid user; the same gap in CI tokens is a separate finding and is not fixed here
+- [ ] T407 Hand off to `ffquintella/puppet-dockerapp_netrisk`: manage one master key file under `${conf_configdir}/secrets` (0600, owned by the container uid, `show_diff => false`; written from Hiera `secret_master_key` when set, otherwise created once by an `exec` with `creates` that adopts the API's existing key or generates one); mount it read-only at `/var/netrisk/NRServer/secrets/master.key` in the api, console and backgroundjobs containers, never website; stop passing `FACTER_SECRET_MASTER_KEY` and pass `FACTER_SECRET_MASTER_KEY_MANAGED=true`; put the file in the host backup set apart from the database backups; deliver Hiera-declared plugins with checksums into versioned directories of the API plugins mount without purging and restart the API; and pass the sync URL and the `plugin_sync_api_cert_sha256` pin (one or two values) to the job host, with rspec-puppet cases (S57)
+  - note: the host module lives in another repository (`github.com/ffquintella/puppet-dockerapp_netrisk`, v1.5.0 at `3172c6f` when S57 was written), so this task is a specified change for its owner; on an existing installation the adoption step is mandatory, because a newly generated key would orphan every stored credential
+
 ## Backlog
+
+- [ ] T408 Add a master-key re-encryption command that decrypts every stored credential under the old key and re-encrypts it under the new one in one transaction, so rotating the key stops meaning re-entering every credential (S57)
+  - note: found while specifying S57; today `docs/security/SECRETS.md` §3.7 rotates by re-entering every credential
 
 - [x] T393 Let a BastionVault connection name the auth mount its App ID login posts to, defaulting to `appid` (S36)
   - note: delivered as a control the plugin declares on the connection editor (ADR 0001), not as an SDK property, a `secret_vault_connections` column and a host form field: no SDK bump, no schema version and no NetRisk code change; the work is in the plugin repository and ships with its next release; the host side of the round trip is the existing `RoundTripsTheConnectionsDeclaredValuesAndHandsThemToThePlugin`; not run against a live vault
@@ -1385,3 +1435,4 @@ installers at once, so it is scheduled as its own track and does not ride along 
 | S54 | Headless desktop UI tests: tool choice and on-demand/release execution rule | docs/testing/desktop-ui-tests.md |
 | S55 | Agent co-work MCP server: registration, access leases and tool surface | docs/features/agent-mcp-server.md |
 | S56 | Upgrade to .NET 11: inventory, decisions, ordered work and release gate | docs/features/dotnet-11-upgrade.md |
+| S57 | Plugin distribution: the job host syncs its plugins from the API | docs/features/plugin-distribution.md |

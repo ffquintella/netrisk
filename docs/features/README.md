@@ -42,3 +42,4 @@ These are placeholder stubs — contributions welcome.
   - [Planned: moving the BastionVault plugin onto `BastionVault.IntegrationSdk`](bastionvault-integration-sdk-migration.md)
 - [Reports](reports.md)
 - [Plugins](plugins.md)
+  - [Planned: the job host syncs its plugins from the API](plugin-distribution.md) — decision record [ADR 0002](../adr/0002-plugins-distributed-from-the-api.md)

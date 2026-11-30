@@ -76,3 +76,4 @@
 ## Decisions
 
 * [ADR 0001 — Plugin-contributed screens](adr/0001-plugin-contributed-screens.md)
+* [ADR 0002 — Plugins are distributed from the API to the job host (accepted, pending ESI approval)](adr/0002-plugins-distributed-from-the-api.md)
