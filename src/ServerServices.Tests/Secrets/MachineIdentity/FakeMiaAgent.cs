@@ -41,10 +41,78 @@ internal sealed class FakeMiaAgent : IAsyncDisposable
 
     internal string SocketPath { get; }
 
-    /// <summary>The CBOR body of each request received, in order.</summary>
+    /// <summary>The CBOR body of each token request received, in order.</summary>
     internal ConcurrentQueue<byte[]> Requests { get; } = new();
 
+    /// <summary>The CBOR body of each v2 registration frame received, in order.</summary>
+    internal ConcurrentQueue<byte[]> Registrations { get; } = new();
+
     internal Behaviour Mode { get; set; } = Behaviour.Answer;
+
+    /// <summary>What the agent does with a registration frame.</summary>
+    internal Behaviour RegistrationMode { get; set; } = Behaviour.Answer;
+
+    /// <summary>
+    /// The answer to a registration. The default is what production gets from a container: the
+    /// reference crate's <c>Error { code: FileNotEligible }</c>.
+    /// </summary>
+    internal byte[] RegistrationAnswer { get; set; } =
+        Convert.FromHexString("a1654572726f72a264636f64657166696c655f6e6f745f656c696769626c656b72657472795f6166746572f6");
+
+    /// <summary>A v2 frame is a map whose first key is <c>v</c>; a v1 token request is not.</summary>
+    internal static bool IsRegistration(byte[] body)
+    {
+        var reader = new CborReader(body, CborConformanceMode.Lax);
+        reader.ReadStartMap();
+        return reader.ReadTextString() == "v";
+    }
+
+    /// <summary>The operation of a v2 frame: its kind, its request id, its reason, and every key it carries.</summary>
+    internal static (string Kind, byte[] RequestId, string? Reason, List<string> Keys) DecodeRegistration(byte[] body)
+    {
+        var reader = new CborReader(body, CborConformanceMode.Lax);
+        string kind = "";
+        var id = new List<byte>();
+        string? reason = null;
+        var keys = new List<string>();
+
+        reader.ReadStartMap();
+        while (reader.PeekState() != CborReaderState.EndMap)
+        {
+            var key = reader.ReadTextString();
+            keys.Add(key);
+            if (key != "op")
+            {
+                reader.SkipValue();
+                continue;
+            }
+
+            reader.ReadStartMap();
+            while (reader.PeekState() != CborReaderState.EndMap)
+            {
+                var field = reader.ReadTextString();
+                keys.Add("op." + field);
+                switch (field)
+                {
+                    case "kind": kind = reader.ReadTextString(); break;
+                    case "client_request_id":
+                        reader.ReadStartArray();
+                        while (reader.PeekState() != CborReaderState.EndArray) id.Add((byte)reader.ReadUInt32());
+                        reader.ReadEndArray();
+                        break;
+                    case "reason":
+                        if (reader.PeekState() == CborReaderState.Null) reader.ReadNull();
+                        else reason = reader.ReadTextString();
+                        break;
+                    default: reader.SkipValue(); break;
+                }
+            }
+            reader.ReadEndMap();
+        }
+        reader.ReadEndMap();
+
+        return (kind, id.ToArray(), reason, keys);
+    }
 
     /// <summary>The CBOR body to answer with (the length prefix is added here).</summary>
     internal byte[] Answer { get; set; } = TokenAnswer("h.e.s", 1767225600);
@@ -128,9 +196,11 @@ internal sealed class FakeMiaAgent : IAsyncDisposable
         await stream.ReadExactlyAsync(prefix, _stop.Token);
         var body = new byte[BinaryPrimitives.ReadUInt32BigEndian(prefix)];
         await stream.ReadExactlyAsync(body, _stop.Token);
-        Requests.Enqueue(body);
 
-        switch (Mode)
+        var registration = IsRegistration(body);
+        (registration ? Registrations : Requests).Enqueue(body);
+
+        switch (registration ? RegistrationMode : Mode)
         {
             case Behaviour.CloseWithoutAnswer:
                 return;
@@ -139,12 +209,13 @@ internal sealed class FakeMiaAgent : IAsyncDisposable
                 return;
         }
 
-        var frame = RawFrame;
+        var answer = registration ? RegistrationAnswer : Answer;
+        var frame = registration ? null : RawFrame;
         if (frame is null)
         {
-            frame = new byte[4 + Answer.Length];
-            BinaryPrimitives.WriteUInt32BigEndian(frame, (uint)Answer.Length);
-            Answer.CopyTo(frame, 4);
+            frame = new byte[4 + answer.Length];
+            BinaryPrimitives.WriteUInt32BigEndian(frame, (uint)answer.Length);
+            answer.CopyTo(frame, 4);
         }
 
         await stream.WriteAsync(frame, _stop.Token);

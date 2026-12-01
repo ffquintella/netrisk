@@ -24,7 +24,7 @@ namespace ServerServices.Tests.Secrets.MachineIdentity;
 /// unreachable or unwilling. Every failure is a <see cref="MachineIdentityException"/>, never a token.
 /// </summary>
 [TestSubject(typeof(FerroGateMachineIdentityProvider))]
-public class FerroGateMachineIdentityProviderTest
+public partial class FerroGateMachineIdentityProviderTest
 {
     private const string Audience = "https://vault.fgv.example:8200";
     private const string HostSpiffeId = "spiffe://ferrogate.prod/host/0b5d0f1e";
@@ -33,9 +33,12 @@ public class FerroGateMachineIdentityProviderTest
 
     private readonly List<LogEvent> _logs = [];
 
-    private FerroGateMachineIdentityProvider Provider(string socketPath, TimeSpan? timeout = null) =>
+    private readonly FixedTime _clock = new(Now);
+
+    private FerroGateMachineIdentityProvider Provider(string socketPath, TimeSpan? timeout = null,
+        string? executable = null) =>
         new(new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(new CollectingSink(_logs)).CreateLogger(),
-            socketPath, new FixedTime(Now), timeout ?? TimeSpan.FromSeconds(5));
+            socketPath, _clock, timeout ?? TimeSpan.FromSeconds(5), executable);
 
     /// <summary>A child token whose payload names the host, as the agent mints it.</summary>
     private static string ChildToken(string iss = HostSpiffeId)
@@ -182,7 +185,10 @@ public class FerroGateMachineIdentityProviderTest
         Assert.Contains(remedy, ex.Message);
     }
 
-    /// <summary>The production failure: an empty allowlist denies every caller (fail closed).</summary>
+    /// <summary>
+    /// The production failure: an empty allowlist denies every caller (fail closed), and the agent
+    /// refuses to register a container process (the fake's default answer, file_not_eligible).
+    /// </summary>
     [Fact]
     public async Task ANotAllowlistedProcessIsToldHowToRegisterAndDiagnose()
     {
@@ -196,7 +202,7 @@ public class FerroGateMachineIdentityProviderTest
         Assert.IsAssignableFrom<SecretVaultException>(ex);
         Assert.Contains("allowlist", ex.Message);
         Assert.Contains("mia allowlist-diagnose --exe", ex.Message);
-        Assert.Contains("without a path constraint", ex.Message);
+        Assert.Contains("any-path scope", ex.Message);
         Assert.Contains(Environment.ProcessPath!, ex.Message);
     }
 
@@ -387,6 +393,8 @@ public class FerroGateMachineIdentityProviderTest
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }

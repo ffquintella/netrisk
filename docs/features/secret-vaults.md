@@ -134,7 +134,10 @@ Three consequences worth knowing:
   plugin 1.11.0 the connection's **FerroGate machine identity** option does that: the host's FerroGate
   agent proves this server's machine and the login carries the resulting `machine_token` — design,
   verified facts and the operations runbook in
-  [ferrogate-machine-token-appid.md](ferrogate-machine-token-appid.md) (S59). The plugin's message
+  [ferrogate-machine-token-appid.md](ferrogate-machine-token-appid.md) (S59). When the agent's
+  allowlist does not admit NetRisk, the connection test says where NetRisk's own registration request
+  stands — pending, approved but not yet applied, denied — or, from a container the agent cannot
+  register, the one command an administrator runs (2.54.1, S59 §4.5). The plugin's message
   still names the role-side alternatives: `bypass_machine_binding = true` (normally paired with
   `bound_source_ips`), or token mode with a machine-bound token as the API key.
 

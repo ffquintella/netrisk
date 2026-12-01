@@ -106,6 +106,86 @@ public class MiaHelperProtocolTest
             MiaHelperProtocol.ReadFrameLength(new byte[] { 0x00, 0x01, 0x00, 0x00 }));
     }
 
+    // --- protocol v2: RegisterSelf (F19) -----------------------------------------------------------
+
+    // HelperFrame::new(HelperOp::RegisterSelf { client_request_id: [1..=16], reason: Some("NetRisk") }).
+    private const string ReferenceRegisterSelf =
+        "a2617602626f70a3646b696e646c526567697374657253656c6671636c69656e745f726571756573745f6964900102"
+        + "030405060708090a0b0c0d0e0f1066726561736f6e674e65745269736b";
+
+    private const string Rid = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    private const string Lid = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    private const string Aid = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+
+    [Fact]
+    public void EncodesRegisterSelfExactlyAsTheReferenceCrateDoes()
+    {
+        var id = new byte[16];
+        for (var i = 0; i < id.Length; i++) id[i] = (byte)(i + 1);
+
+        var frame = MiaHelperProtocol.EncodeRegisterSelf(id, "NetRisk");
+
+        Assert.Equal(ReferenceRegisterSelf, Convert.ToHexStringLower(frame.AsSpan(4)));
+        Assert.Equal(frame.Length - 4, MiaHelperProtocol.ReadFrameLength(frame.AsSpan(0, 4)));
+    }
+
+    [Fact]
+    public void RefusesARegistrationTheAgentWouldReject()
+    {
+        Assert.Throws<ArgumentException>(() => MiaHelperProtocol.EncodeRegisterSelf(new byte[15], null));
+        Assert.Throws<ArgumentException>(() =>
+            MiaHelperProtocol.EncodeRegisterSelf(new byte[16], new string('x', MiaHelperProtocol.MaxReasonChars + 1)));
+    }
+
+    // RegistrationResp::Submitted for each LocalState, as the reference crate encodes it.
+    [Theory]
+    [InlineData("a1695375626d6974746564a66a726571756573745f6964f6686c6f63616c5f69649018bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb65737461746566717565756564687265766973696f6ef66b617070726f76616c5f6964f66b72657472795f6166746572f6", "queued", null, null, null)]
+    [InlineData("a1695375626d6974746564a66a726571756573745f69649018aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa686c6f63616c5f69649018bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb6573746174656770656e64696e67687265766973696f6ef66b617070726f76616c5f6964f66b72657472795f6166746572f6", "pending", Rid, null, null)]
+    [InlineData("a1695375626d6974746564a66a726571756573745f69649018aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa686c6f63616c5f69649018bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb65737461746568617070726f766564687265766973696f6ef66b617070726f76616c5f69649018cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc6b72657472795f616674657205", "approved", Rid, Aid, 5u)]
+    [InlineData("a1695375626d6974746564a66a726571756573745f69649018aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa18aa686c6f63616c5f69649018bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb18bb6573746174656664656e696564687265766973696f6ef66b617070726f76616c5f6964f66b72657472795f61667465721a00015180", "denied", Rid, null, 86400u)]
+    public void DecodesEveryReferenceSubmission(string hex, string state, string? requestId, string? approvalId,
+        uint? retryAfter)
+    {
+        var s = Assert.IsType<MiaRegistrationResponse.Submitted>(
+            MiaHelperProtocol.DecodeRegistration(Convert.FromHexString(hex)));
+
+        Assert.Equal(state, s.State);
+        Assert.Equal(Lid, s.LocalId);
+        Assert.Equal(requestId, s.RequestId);
+        Assert.Equal(approvalId, s.ApprovalId);
+        Assert.Equal(retryAfter, s.RetryAfterSeconds);
+    }
+
+    [Fact]
+    public void DecodesTheReferenceAlreadyApprovedAndRefusal()
+    {
+        var approved = Assert.IsType<MiaRegistrationResponse.AlreadyApproved>(MiaHelperProtocol.DecodeRegistration(
+            Convert.FromHexString("a16f416c7265616479417070726f766564a16b617070726f76616c5f69649018cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc18cc")));
+        Assert.Equal(Aid, approved.ApprovalId);
+
+        var refused = Assert.IsType<MiaRegistrationResponse.Error>(MiaHelperProtocol.DecodeRegistration(
+            Convert.FromHexString("a1654572726f72a264636f64656c726174655f6c696d697465646b72657472795f6166746572183c")));
+        Assert.Equal("rate_limited", refused.Code);
+        Assert.Equal(60u, refused.RetryAfterSeconds);
+    }
+
+    [Theory]
+    [InlineData("a166537461747573" + "80")]                      // {"Status": []}: not an answer to RegisterSelf
+    [InlineData("a16f416c7265616479417070726f766564a0")]       // an approval with no id
+    [InlineData("a1695375626d6974746564a16573746174656770656e64696e67")] // a submission with no local id
+    public void RefusesARegistrationAnswerThatIsNotOne(string hex)
+    {
+        Assert.Throws<InvalidDataException>(() => MiaHelperProtocol.DecodeRegistration(Convert.FromHexString(hex)));
+    }
+
+    [Fact]
+    public void FormatsAnIdAsCmisDoes()
+    {
+        var id = Convert.FromHexString("0123456789abcdef0123456789abcdef");
+
+        Assert.Equal("01234567-89ab-cdef-0123-456789abcdef", MiaHelperProtocol.FormatId(id));
+    }
+
     [Fact]
     public void QuotesOnlyAShortPlainVersionOfAServerChosenCode()
     {

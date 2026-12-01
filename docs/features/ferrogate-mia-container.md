@@ -67,7 +67,13 @@ docker run -e MIA_MODE=host -v /run/ferrogate:/run/ferrogate-host:ro ffquintella
 Since 2.54.0 the API and job host speak to the agent themselves, through
 `FerroGateMachineIdentityProvider` (it reads `FERROGATE_HELPER_SOCKET`, which this entrypoint exports),
 when a BastionVault connection has **FerroGate machine identity** on. The process must be on the
-agent's allowlist; see [ferrogate-machine-token-appid.md](ferrogate-machine-token-appid.md) §6 (S59).
+agent's allowlist. Since 2.54.1 a denied process asks the agent to register it (`RegisterSelf`) and
+reports the request's state — but in host mode the agent refuses to register a container process
+(it is outside the agent's mount namespace), so **an administrator approves it in CMIS**: enable
+`allowlist.propose` on the host's agent and approve the `observed` request with an any-path scope, or
+run `sudo mia app register --exe /proc/<api-pid>/root/netrisk/API --for-user 7070` on the host and
+approve that; then `sudo mia resync-allowlist --reload`. Full runbook:
+[ferrogate-machine-token-appid.md](ferrogate-machine-token-appid.md) §6 (S59).
 
 ## Operational notes
 

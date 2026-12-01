@@ -12,6 +12,16 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.54.1] - 2026-12-01
+
+### Added
+
+- Ask the FerroGate agent to register NetRisk's executable when its allowlist denies a machine-token request, and report that request as pending, queued, approved but not yet applied, denied or expired on the vault connection test, or the administrator's command when the agent cannot register a container process (T415, S59)
+
+### Security
+
+- Send only the agent's self-registration request, under one idempotency id per binary and inside the same 10-second deadline, never resend a registration the agent refused outright for an hour, and approve nothing (T415, S59)
+
 ## [2.54.0] - 2026-12-01
 
 ### Added

@@ -13,7 +13,7 @@ namespace ServerServices.Secrets.MachineIdentity;
 /// agent identifies this process from the kernel (peer credentials and the executable's SHA-384), so
 /// the request carries no credential of NetRisk's at all.
 /// </summary>
-public sealed class FerroGateMachineIdentityProvider : IMachineIdentityProvider
+public sealed partial class FerroGateMachineIdentityProvider : IMachineIdentityProvider
 {
     /// <summary>The variable the containers' entrypoint exports in host mode (<c>build/Docker/mia-container.sh</c>).</summary>
     public const string HelperSocketVariable = "FERROGATE_HELPER_SOCKET";
@@ -38,12 +38,13 @@ public sealed class FerroGateMachineIdentityProvider : IMachineIdentityProvider
     }
 
     internal FerroGateMachineIdentityProvider(ILogger logger, string socketPath, TimeProvider time,
-        TimeSpan timeout)
+        TimeSpan timeout, string? executablePath = null)
     {
         _logger = logger;
         SocketPath = socketPath;
         _time = time;
         _timeout = timeout;
+        _self = new Lazy<SelfIdentity>(() => SelfIdentity.Of(executablePath ?? Environment.ProcessPath));
     }
 
     /// <summary>The helper address this provider dials.</summary>
@@ -77,10 +78,19 @@ public sealed class FerroGateMachineIdentityProvider : IMachineIdentityProvider
                 "This NetRisk server runs on Windows, where the FerroGate agent listens on a named pipe; "
                 + "NetRisk only speaks to it over a Unix socket (Linux and macOS).");
 
+        // One deadline for everything this call does, a registration included (S59 §4.5): the Test
+        // button and a sync job's credential read must fail fast, never wait on an approval.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(_timeout);
+
         var key = DpopKey.Generate();
         var frame = MiaHelperProtocol.EncodeTokenRequest(audience, key.Thumbprint, TokenLifetimeSeconds);
 
-        var response = await ExchangeAsync(frame, ct);
+        var response = await ExchangeAsync(frame, body => MiaHelperProtocol.DecodeResponse(body), registration: false,
+            deadline.Token, ct);
+
+        if (response is MiaHelperResponse.Error { Code: "permission_denied" })
+            throw await NotAllowlistedAsync(deadline.Token, ct);
 
         if (response is MiaHelperResponse.Error refusal) throw Refused(refusal);
 
@@ -133,8 +143,12 @@ public sealed class FerroGateMachineIdentityProvider : IMachineIdentityProvider
                 "The HTTP method a DPoP proof is bound to must be an upper-case method name such as POST.");
     }
 
-    /// <summary>One request frame out, one answer frame back, all of it under one deadline.</summary>
-    private async Task<MiaHelperResponse> ExchangeAsync(byte[] frame, CancellationToken ct)
+    /// <summary>
+    /// One request frame out, one answer frame back, under the caller's <paramref name="deadline"/>.
+    /// <paramref name="registration"/> only changes what a silent hang-up or a timeout is said to mean.
+    /// </summary>
+    private async Task<T> ExchangeAsync<T>(byte[] frame, Func<byte[], T> decode, bool registration,
+        CancellationToken deadline, CancellationToken ct)
     {
         UnixDomainSocketEndPoint endpoint;
         try
@@ -148,14 +162,11 @@ public sealed class FerroGateMachineIdentityProvider : IMachineIdentityProvider
                 + $"{HelperSocketVariable} at the FerroGate agent's socket.");
         }
 
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(_timeout);
-
         using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
 
         try
         {
-            await socket.ConnectAsync(endpoint, deadline.Token);
+            await socket.ConnectAsync(endpoint, deadline);
         }
         catch (SocketException ex)
         {
@@ -163,26 +174,33 @@ public sealed class FerroGateMachineIdentityProvider : IMachineIdentityProvider
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw TimedOut();
+            throw TimedOut(registration);
         }
 
         await using var stream = new NetworkStream(socket, ownsSocket: false);
 
         try
         {
-            await stream.WriteAsync(frame, deadline.Token);
+            await stream.WriteAsync(frame, deadline);
 
             var prefix = new byte[4];
-            await stream.ReadExactlyAsync(prefix, deadline.Token);
+            await stream.ReadExactlyAsync(prefix, deadline);
 
             var body = new byte[MiaHelperProtocol.ReadFrameLength(prefix)];
-            await stream.ReadExactlyAsync(body, deadline.Token);
+            await stream.ReadExactlyAsync(body, deadline);
 
-            return MiaHelperProtocol.DecodeResponse(body);
+            return decode(body);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw TimedOut();
+            throw TimedOut(registration);
+        }
+        catch (EndOfStreamException ex) when (registration)
+        {
+            // FerroGate's own client reads this the same way (BastionVault mia.rs, frame_io).
+            throw Fail(MachineIdentityFailure.ProtocolError,
+                "The FerroGate agent closed the connection without answering the registration request: it "
+                + "is older than helper protocol v2 (FerroGate MIA 0.29) or could not decode it.", ex);
         }
         catch (EndOfStreamException ex)
         {
@@ -231,17 +249,12 @@ public sealed class FerroGateMachineIdentityProvider : IMachineIdentityProvider
     internal MachineIdentityException Refused(MiaHelperResponse.Error refusal)
     {
         var retry = refusal.RetryAfterSeconds is { } seconds ? $" Retry after {seconds} s." : string.Empty;
-        var exe = Environment.ProcessPath ?? "<this process's executable>";
 
         return refusal.Code switch
         {
+            // Reached only if a caller bypasses NotAllowlistedAsync; the remedy is the administrator's.
             "permission_denied" => Fail(MachineIdentityFailure.NotAllowlisted,
-                "The FerroGate agent refused this process (permission_denied): its executable is not on "
-                + "the host's allowlist, which denies every caller it does not list. Register the binary "
-                + $"with `mia app register --exe <file>` on the host, where <file> is {exe} as the host "
-                + $"sees it (for a container, /proc/<pid>/root{exe}), and have it approved in CMIS by "
-                + "SHA-384 without a path constraint, for this account's uid. Diagnose with "
-                + "`sudo mia allowlist-diagnose --exe <file> --uid <uid>`.", null),
+                NotAllowlistedLead + " " + AdministratorRegisters(), null),
 
             "no_host_svid" => Fail(MachineIdentityFailure.AgentRefused,
                 "The FerroGate agent has no host identity yet (no_host_svid): its attestation to CMIS has "
@@ -265,10 +278,14 @@ public sealed class FerroGateMachineIdentityProvider : IMachineIdentityProvider
         };
     }
 
-    private MachineIdentityException TimedOut() =>
+    private MachineIdentityException TimedOut(bool registration) =>
         Fail(MachineIdentityFailure.ProtocolError,
-            $"The FerroGate agent at {SocketPath} did not answer within {_timeout.TotalSeconds:0} s. Check "
-            + "`mia status` on the host.", null);
+            registration
+                ? "The FerroGate agent did not answer the registration request within NetRisk's "
+                  + $"{_timeout.TotalSeconds:0} s deadline. It may still have recorded it: check "
+                  + "`sudo mia app status` on the host."
+                : $"The FerroGate agent at {SocketPath} did not answer within {_timeout.TotalSeconds:0} s. "
+                  + "Check `mia status` on the host.", null);
 
     private MachineIdentityException Fail(MachineIdentityFailure reason, string message, Exception? inner = null)
     {

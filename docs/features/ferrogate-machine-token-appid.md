@@ -1,6 +1,6 @@
 # FerroGate machine token on BastionVault App ID logins (S59)
 
-> Spec S59 · Milestone M69 · Tasks T411–T414 · NetRisk 2.54.0 · BastionVault plugin 1.11.0
+> Spec S59 · Milestone M69 · Tasks T411–T415 · NetRisk 2.54.0 (2.54.1: §4.5) · BastionVault plugin 1.11.0
 >
 > Status: implemented and unit-tested in both repositories; **not observed against the production
 > vault or a real agent** (T414). Nothing here was run on `apldc1vpr0131`.
@@ -63,7 +63,7 @@ fetches its JWKS through its own `cmis_srv`. There is no per-node setting and no
 | Audience = `expected_audience` from `auth/ferrogate/requirement` | Verified (vault source, §2); plugin test `TheTokenIsMintedForTheAudienceTheVaultAdvertises` |
 | The "(node …)" suffix is NetRisk's, naming the vault node | Verified (NetRisk source, above) |
 | Agent picks the CMIS node via SRV; both nodes share one signing identity | Reported by the coordinator from `mia test` on the host; not observed here |
-| The production vault's `expected_audience` is set, and to what | **Unknown** — not read (no remote access). An empty one fails with a message naming `auth/ferrogate/config` |
+| The production vault's `expected_audience` is set, and to what | Observed by the user on the live Test button (2.54.0): `https://ferrogate`; the socket and the v1 exchange worked end to end, and the agent answered `permission_denied` |
 | The production vault's ferrogate mount is at `ferrogate/` | **Assumed** (required by the App ID gate itself) |
 
 ## 4. Design
@@ -119,13 +119,42 @@ toggle take exactly the old path (`Open`), byte for byte.
 |---|---|
 | No socket / not a socket / nothing listening | the path, `systemctl status mia`, `mia test`, `MIA_MODE=host` + `-v /run/ferrogate:/run/ferrogate-host:ro`, `FERROGATE_HELPER_SOCKET` |
 | `EACCES` on the socket | the account, the 0660 group rule, container restart or `usermod -aG ferrogate-clients`, `ls -ln` vs `id` |
-| `permission_denied` (allowlist) | `mia app register --exe <file>` with the container path via `/proc/<pid>/root`, approval by SHA-384 without a path constraint, `sudo mia allowlist-diagnose --exe <file> --uid <uid>` |
+| `permission_denied` (allowlist) | where NetRisk's own registration request stands (§4.5), or — when the agent cannot register it — `sudo mia app register --exe /proc/<host pid>/root<exe> --for-user <uid>`, approval with an any-path scope, `allowlist.propose`, `sudo mia allowlist-diagnose` |
 | `no_host_svid`, `crl_stale`, `rate_limited`, `internal`, `malformed_request`, timeout, hang-up | `mia status` / `mia test` / the agent log / `mia --version` / retry hint |
 | Option on, no App ID; host without the seam; no `auth/ferrogate`; empty `expected_audience` | the field to fill, "NetRisk 2.54.0 or later", the mount, `auth/ferrogate/config` |
 | `enrolment_pending` / `_rejected` / `machine_revoked` | the machine's SPIFFE ID, `bvault operator ferrogate approve …`, the role binding |
 | App ID refuses the machine (not bound / not approved) | `POST auth/<mount>/role/<role>/machine` with `spiffe_id=<machine>` |
 
 Every message is scrubbed of the secret id, the agent token, the proof and the vault machine token.
+
+### 4.5 Asking for approval when the allowlist denies NetRisk (2.54.1, T415)
+
+**What FerroGate supports — verified in its source (0.30.42):**
+
+| Mechanism | Where | Usable by NetRisk? |
+|---|---|---|
+| (a) Helper protocol v2 `RegisterSelf` on `mia.sock`: any authenticated caller asks for its own running image to be approved; the agent hashes `/proc/<pid>/exe` itself and submits a signed request to CMIS | `crates/mia-helper-proto/src/lib.rs` (`HelperOp::RegisterSelf`, `RegistrationResp`); `crates/mia/src/helper/server/mod.rs` (`serve_registration`, not allowlist-gated); `crates/mia/src/registration/mod.rs` (`handle_op`, `register`) | **Only when NetRisk shares the agent's mount namespace** (`MIA_MODE=embedded`, or NetRisk on the host itself). A caller outside it is refused `file_not_eligible` (`path_unresolved`): `registration/identify.rs` `open_running_image` → `helper/exe_path.rs` `of_running_image` → `shares_view`; `docs/mia.md`: "Applications in containers or other mount namespaces … cannot register". Production runs `MIA_MODE=host` from a container, so it is refused there. |
+| (b) `mia app register --exe` (v2 `RegisterFile`, descriptor passed with `SCM_RIGHTS`, `[registration] assisted`) | `docs/mia.md` "App registration"; `registration/identify.rs` `passed_file` | Not from the container (the descriptor's path is not bound in the agent's namespace). An administrator runs it on the host. |
+| (c) `allowlist.propose` (agent config, off by default): the agent reports every caller it authenticates, **denied ones included**, as `(uid, SHA-384)`; in CMIS approvals mode each new one becomes an `observed` request, approvable with an any-path scope | `crates/mia/src/config.rs` (`propose`), `docs/mia.md` "allowlist.propose" | Yes, with no NetRisk action — it is a setting on the host's agent, and the only path that covers a container today. |
+
+**What NetRisk does (a).** On `permission_denied` from the token request — and only then — it sends
+one `RegisterSelf` under the same deadline, with an idempotency id derived from SHA-256 of its own
+executable's SHA-384 (`SelfIdentity`). The agent answers a repeated id with the request it already
+holds, without a new request or budget (`registration/ledger.rs` `by_caller_id`), so every later
+attempt reports the current state instead of re-submitting; an upgraded binary gets a new id. The
+refusal then says, distinctly: pending (request id, `sudo mia app status <id>`), queued on the host,
+**approved but not yet applied** (sync every 300 s, `sudo mia resync-allowlist --reload`), denied
+(not asked again), expired or refused (the administrator's command). An outright refusal
+(`file_not_eligible`, `registration_disabled`, `server_unsupported`, the agent could not
+authenticate) is not asked again for an hour, and `rate_limited` not before its `retry_after`,
+because each refused ask spends the agent's per-user budget (10 an hour). NetRisk approves nothing:
+the helper protocol has no approving operation, and the only v2 operation NetRisk sends is
+`RegisterSelf` (`ADeniedProcessAsksTheAgentToRegisterItAndReportsThePendingRequest`).
+
+**What FerroGate would need for a container to register itself:** a registration that does not need
+the caller's path — `RegisterSelf` accepting a caller outside the agent's mount namespace as a
+path-less `(uid, SHA-384)` request, flagged as such and approvable only with an any-path scope,
+exactly as the `observed` requests of `allowlist.propose` already are.
 
 ## 5. Options rejected
 
@@ -145,14 +174,18 @@ Every message is scrubbed of the secret id, the agent token, the proof and the v
 
 ## 6. Operations still needed on apldc1vpr0131 (not performed)
 
-1. **Admit NetRisk on the agent's allowlist** (today empty: every caller denied). The caller is the
-   container's apphost `/netrisk/API` running as `netrisk` (uid 7070 in the image — confirm with
-   `docker exec <api> id -u netrisk`); the background-job host's `/netrisk/BackgroundJobs` needs the
-   same if it resolves vault credentials. On the host, as root:
-   `mia app register --exe /proc/<api-pid>/root/netrisk/API`, approve it in CMIS **by SHA-384 without a
-   path constraint** (the container is outside the agent's mount namespace), then check with
-   `sudo mia allowlist-diagnose --exe /proc/<api-pid>/root/netrisk/API --uid 7070`.
-   A new NetRisk image changes the hash: re-register on every upgrade.
+1. **Approve NetRisk's request in CMIS.** The allowlist is empty, so every caller is denied. The
+   caller is the container's apphost `/netrisk/API` as `netrisk` (uid 7070 in the image — confirm with
+   `docker exec <api> id -u netrisk`), and `/netrisk/BackgroundJobs` too if it resolves vault
+   credentials. From the container NetRisk cannot file the request itself (§4.5), so one of:
+   - enable `allowlist.propose` on the host's agent; the denied caller then appears in CMIS as an
+     `observed` request within one propose interval (300 s) — approve it with an any-path scope; or
+   - on the host, as root: `mia app register --exe /proc/<api-pid>/root/netrisk/API --for-user 7070`,
+     then approve that request in CMIS with an any-path scope (a container never matches a path).
+
+   Then `sudo mia resync-allowlist --reload` (or wait one sync, 300 s) and check with
+   `sudo mia allowlist-diagnose --exe /proc/<api-pid>/root/netrisk/API --uid 7070`. A new NetRisk image
+   changes the hash: approve again on every upgrade. The Test button reports the request's state.
 2. **Check the vault's audience:** `GET /v1/auth/ferrogate/requirement` must show a non-empty
    `expected_audience`.
 3. **First login attempt** records the host as `pending`; approve it:
@@ -180,6 +213,8 @@ Every message is scrubbed of the secret id, the agent token, the proof and the v
 | Agent exchange, binding, no caching, no token in logs, each refusal and transport failure, EACCES | `FerroGateMachineIdentityProviderTest` (real Unix socket, fake agent) |
 | The seam reaches every plugin call and the host never uses it | `HandsTheMachineIdentitySeamToThePluginWithoutUsingIt`, `TheMachineIdentityProviderIsTheFerroGateAgentAndASingleton` |
 | Plugin: machine token on the App ID login (fails on 1.10.0), audience, order, revocation, opt-in, every refusal, redaction | `MachineIdentityLoginTest.cs` in the plugin repository |
+| `RegisterSelf` bytes equal the reference crate's; every `RegistrationResp` decodes | `MiaHelperProtocolTest` |
+| A denied process asks once, as `RegisterSelf` only, under one id per binary (fails on 2.54.0); each state reported; refusals and rate limits not resent; one deadline | `FerroGateRegistrationTest.cs` |
 
 Checked once by hand, not in CI: a proof produced by `DpopKey` verified by FerroGate's own
 `verify_dpop_proof` (and refused for another `htu`), and the encoded request decoded by the agent's

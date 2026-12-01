@@ -384,6 +384,8 @@ Detailed specifications: [docs/roadmap/TRACK_4_INTEGRATIONS.md](docs/roadmap/TRA
 - [x] T413 Make the BastionVault plugin's App ID login present a vault machine token from `auth/ferrogate/login`, behind a "FerroGate machine identity" connection option that is off by default (S59)
   - note: in the plugin repository (1.11.0), shipping with its next release; the audience is the vault's advertised `expected_audience`, never a node URL; the machine token is revoked after its one use; not run against a live vault
 - [ ] T414 Observe the machine-token App ID login on `apldc1vpr0131` after the operations in S59 §6: NetRisk on the agent's allowlist, the machine approved and bound to the role, the option on (S59)
+- [x] T415 When the FerroGate agent's allowlist denies NetRisk, ask the agent to register its executable (helper protocol v2 `RegisterSelf`, one idempotency id per binary) and report the request as pending, queued, approved but not yet applied, denied or expired, or the administrator's command when the agent cannot register it (S59)
+  - note: FerroGate refuses `RegisterSelf` from a caller outside its mount namespace (`file_not_eligible`, `path_unresolved`), which is production (`MIA_MODE=host`, a container); there the message names `allowlist.propose` and `mia app register --exe /proc/<pid>/root… --for-user <uid>`, and a self-filed request works only in embedded mode or on the host itself; an outright refusal is not resent for an hour, `rate_limited` not before its hint; no plugin or SDK change; tested against the reference crate's frames and a fake agent, not a real one; what FerroGate would need for containers is in S59 §4.5
 
 ## Track 5 — Native Packaging & Release Engineering
 
