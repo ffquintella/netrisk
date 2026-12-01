@@ -1,6 +1,6 @@
 # FerroGate machine token on BastionVault App ID logins (S59)
 
-> Spec S59 · Milestone M69 · Tasks T411–T418 · NetRisk 2.54.0 (2.54.1: §4.5; §4.6: T418) · BastionVault plugin 1.11.0
+> Spec S59 · Milestone M69 · Tasks T411–T418 · NetRisk 2.54.0 (2.54.1: §4.5; §4.6: T418) · BastionVault plugin 1.13.0 (§4.8)
 >
 > Status: implemented and unit-tested in both repositories; **not observed against the production
 > vault or a real agent** (T414). Nothing here was run on `apldc1vpr0131`.
@@ -237,6 +237,34 @@ application's factor.
 - Regression tests: `AMountThatRequiresAUserTokenNamesTheVaultAdministratorsTwoChanges`,
   `AnyFerroGateLoginRefusedInAnHttp200BodyQuotesTheVaultAndBlamesNoApiKey` and
   `AnUnrecognisedAppIdLoginRefusalSaysTheLoginWasRefused`. All three fail on 1.11.0.
+
+### 4.8 Login refusals by code, the namespace and the exemption (plugin 1.13.0)
+
+Plugin-only; NetRisk code is unchanged. Two connection-editor fields are new, both rendered by the host
+from the plugin's field specs (no NetRisk GUI change; not seen rendered):
+
+| Field | Key | Effect |
+|---|---|---|
+| **Namespace** | `namespace` | Sent as `X-BastionVault-Namespace` on **every** call — the `auth/ferrogate/requirement` read, both logins and the operation itself (for example `dti/esi`). Empty means the root namespace. Validated before any request. |
+| **App ID exempted from machine binding** | `machine_binding_exempt` | Off by default. For a role the vault administrator marked `bypass_machine_binding`: the login goes straight to `POST auth/<mount>/login` with `role_id` + `secret_id` and **no** FerroGate step. It needs an App ID and, when on, wins over "FerroGate machine identity" (a warning is logged). Nothing ever switches to it after an error. |
+
+Login handling:
+
+- A login is a success only with a non-empty `auth.client_token`. A 2xx answer carrying `data.error` is a
+  failure whatever its status, for the FerroGate login and the App ID login alike.
+- The vault's error code (text before the first `:`) picks the message: `user_token_required` names the
+  vault administrator's two changes (§4.7) and blames no API key; `enrolment_pending`,
+  `enrolment_rejected` and `machine_revoked` give the machine's state and say an administrator approves
+  it; `invalid_user_token` has its own text. Only `rate_limited` on the FerroGate login is retried
+  (3 attempts, fresh proof each, `Retry-After` honoured up to 10 s); the App ID login is never retried,
+  because a secret id may be single-use. The others are deterministic and fail once.
+- The `auth/ferrogate/requirement` read logs `expected_audience` and `require_machine_identity` and is
+  non-fatal (the base URL then stands in as the audience). `require_user_token` is not advertised there
+  and is never guessed.
+- Tokens, secret id and proofs appear as `<redacted>`; a vault message is scrubbed before it is cut.
+
+Regression tests: `LoginRefusalTest.cs` in the plugin repository (36 of its cases fail on 1.12.0 code,
+including the four acceptance cases).
 
 ## 5. Options rejected
 

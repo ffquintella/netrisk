@@ -12,6 +12,16 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.55.2] - 2026-12-01
+
+### Added
+
+- Add a Namespace field and an "App ID exempted from machine binding" option to the BastionVault connection editor, the latter skipping the FerroGate steps only when explicitly set (plugin 1.13.0) (T420, S59)
+
+### Fixed
+
+- Treat a BastionVault login answered in an HTTP 200 body with an error or without a client token as a failure, report it by the vault's error code (user token required, machine pending, rejected or revoked, rate limited), and retry only a rate-limited FerroGate login (plugin 1.13.0) (T420, S59)
+
 ## [2.55.1] - 2026-12-01
 
 ### Fixed
