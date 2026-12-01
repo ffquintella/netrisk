@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace Packaging.Tests;
@@ -8,7 +9,7 @@ namespace Packaging.Tests;
 /// <summary>
 /// The container images provision themselves with the <b>OpenVox</b> agent, not Perforce's
 /// <c>puppet-agent</c>. The base image (<c>ffquintella/docker-puppet</c>) installs
-/// <c>openvox-agent</c> from <c>yum.voxpupuli.org</c> on Rocky Linux 9.
+/// <c>openvox-agent</c> from <c>yum.voxpupuli.org</c> on a RHEL-family distribution.
 ///
 /// OpenVox is a drop-in fork: it keeps the <c>puppet</c> command, <c>/opt/puppetlabs/bin/puppet</c>
 /// and the whole <c>/opt/puppetlabs</c> layout, so the entrypoints' <c>puppet apply</c> and every
@@ -90,5 +91,41 @@ public class ConfigurationManagementAgentTest
             Path.Combine(RepositoryPaths.RepositoryRoot, "build", "Docker", script));
 
         Assert.Contains("/opt/puppetlabs/bin/puppet apply", content, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The FerroGate <c>mia</c> baked into every image is linked against glibc 2.38/2.39 and
+    /// refuses to start on anything older ("version `GLIBC_2.38' not found"), which is what the
+    /// 9.x base (EL9, glibc 2.34) did in production. Image 10.x is the first line that carries a new
+    /// enough libc, so the major version is the thing to hold: a revert to 9.x brings the failure
+    /// back with no build error, because the RPM installs fine and only fails when it runs.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(All))]
+    public void TestEveryImageBuildsOnABaseWhoseLibcCanRunMia(string dockerfile)
+    {
+        var from = Read(dockerfile)
+            .Split('\n')
+            .Select(l => l.Trim())
+            .Single(l => l.StartsWith("FROM ", StringComparison.Ordinal));
+
+        var match = Regex.Match(from, @"^FROM (?:docker\.io/)?ffquintella/docker-puppet:(\d+)\.\d+\.\d+$");
+
+        Assert.True(match.Success, $"{dockerfile}: unexpected base image line '{from}'");
+        Assert.True(int.Parse(match.Groups[1].Value) >= 10,
+            $"{dockerfile}: base {from} predates 10.x, whose glibc is too old for the FerroGate mia");
+    }
+
+    /// <summary>The four images are rebuilt together; one stuck on an older base is a half-done upgrade.</summary>
+    [Fact]
+    public void TestAllImagesShareOneBaseImage()
+    {
+        var bases = Dockerfiles
+            .Select(f => Read(f).Split('\n').Select(l => l.Trim())
+                .Single(l => l.StartsWith("FROM ", StringComparison.Ordinal)))
+            .Distinct()
+            .ToList();
+
+        Assert.Single(bases);
     }
 }

@@ -3,7 +3,10 @@
 # `puppet` command and the `/opt/puppetlabs` layout, so the entrypoints and the manifests under
 # build/puppet are unchanged by the switch -- which is exactly why the agent is asserted below rather
 # than assumed. A base image that moved back to puppet-agent would look identical from here.
-FROM ffquintella/docker-puppet:9.8.24
+# The base must carry glibc 2.38 or newer: the FerroGate `mia` shipped in the image is linked against
+# it, and on the previous (EL9, glibc 2.34) base it refused to start. Pinned by
+# Packaging.Tests/ConfigurationManagementAgentTest.
+FROM docker.io/ffquintella/docker-puppet:10.9.5
 
 # Maintained by ffquintella
 LABEL maintainer="ffquintella"

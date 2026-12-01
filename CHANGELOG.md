@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.54.2] - 2026-12-01
+
+### Changed
+
+- Build the API, background-jobs, console and website images on `docker.io/ffquintella/docker-puppet:10.9.5`, whose libc can run the FerroGate `mia` baked into them; on the 9.x base it failed with `GLIBC_2.38 not found` (T416, S59)
+
 ## [2.54.1] - 2026-12-01
 
 ### Added
