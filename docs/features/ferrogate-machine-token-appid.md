@@ -186,6 +186,58 @@ the toggle on. Every value has a copy button:
 The longer-term fix belongs in FerroGate, not in NetRisk:
 [ferrogate-container-registration-proposal.md](ferrogate-container-registration-proposal.md).
 
+### 4.7 A FerroGate mount that requires a user token (T419, plugin 1.12.0)
+
+**Observed on 2.55.0.** The agent minted the token for `https://ferrogate`, and `auth/ferrogate/login`
+answered HTTP 200 with
+`user_token_required: this mount requires a user token bound to the machine login`.
+
+**What the vault requires (BastionVault 0.46.50 source):**
+
+- `auth/ferrogate/config.require_user_token` makes every machine login carry a `user_token` body field
+  (`crates/bv-auth-ferrogate/src/lib.rs:179-186`, `path_machines.rs:312-316`). It is refused at
+  `path_machines.rs:914-919`.
+- That refusal is only reached in the **approved** arm (`path_machines.rs:889`), so the machine is
+  already attested and approved.
+- The user token must be a valid, non-root token. Its policies are intersected with the machine's,
+  and it is **revoked** once bound (`bind_user_token`, `path_machines.rs:618-670`, revoke at `:661-663`).
+- The refusal travels as HTTP 200 with `data.error` (`crates/bv-logical/src/response.rs:71-79`).
+- Requirement endpoint does not advertise the flag (`path_config.rs:296-306`), so it shows only at login.
+
+**Why no NetRisk sequence can satisfy it for an App ID connection:**
+
+- The only user token NetRisk could obtain is the App ID login's own, and that login is refused
+  without a machine token (`bv-auth-approle/src/path_login.rs:371-381`) unless the role bypasses
+  machine binding (`:363-371`). With a bypass, the machine token is moot.
+- An operator-supplied token (token mode) would be revoked on its first bind, so a static API key
+  breaks after one login.
+- A second FerroGate mount for applications would not help: the App ID gate accepts only a machine
+  token issued at `ferrogate/` (`path_login.rs:393`).
+
+**So the change is the vault administrator's, one of:**
+
+1. Turn "Require user token" off: `POST auth/ferrogate/config` with `require_user_token=false` (root or
+   sudo; GUI: Machines (FerroGate) → Config). This drops the *enforced* user factor for every machine
+   login to the vault. GUI operators can still bind voluntarily. With it off, the 2.54.0 flow is the
+   right one and needs no change.
+2. Or exempt NetRisk's role: `POST auth/appid/role/<role>/bypass-machine-binding` with
+   `bypass_machine_binding=true`, paired with `bound_source_ips`
+   (`bv-auth-approle/src/path_role.rs:424,460`), and turn "FerroGate machine identity" off on the
+   connection. NetRisk then presents no machine identity at all.
+
+The proper fix is BastionVault's: a machine login that serves only as an App ID `machine_token`
+(policy-less, short-lived) should not need a user, because the role id and secret id already are the
+application's factor.
+
+**What changed in NetRisk** (plugin 1.12.0; NetRisk code unchanged):
+
+- The test names the two changes above and that the machine is already approved.
+- No login refused in an HTTP 200 body is called "a rejected token (HTTP 200)" or blamed on the API key
+  any more (`BastionVaultErrors.StatusSuffix`, and the login arm of `Reason`).
+- Regression tests: `AMountThatRequiresAUserTokenNamesTheVaultAdministratorsTwoChanges`,
+  `AnyFerroGateLoginRefusedInAnHttp200BodyQuotesTheVaultAndBlamesNoApiKey` and
+  `AnUnrecognisedAppIdLoginRefusalSaysTheLoginWasRefused`. All three fail on 1.11.0.
+
 ## 5. Options rejected
 
 - **Plugin speaks to the socket itself.** It would put a socket client, CBOR, Ed25519 (BouncyCastle,

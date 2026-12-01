@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.55.1] - 2026-12-01
+
+### Fixed
+
+- Explain a BastionVault FerroGate mount that requires a user token as the two changes a vault administrator can make, instead of "rejected this token (HTTP 200). Re-issue the API key", and stop blaming the API key for any login the vault refuses in an HTTP 200 body (plugin 1.12.0) (T419, S59)
+
 ## [2.55.0] - 2026-12-01
 
 ### Added
