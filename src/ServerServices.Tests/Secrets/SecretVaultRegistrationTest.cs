@@ -59,6 +59,18 @@ public class SecretVaultRegistrationTest
         Assert.NotNull(provider.GetRequiredService<Contracts.Secrets.IPluginHttpClient>());
     }
 
+    /// <summary>S59: the vault graph carries the FerroGate agent seam, once per process.</summary>
+    [Fact]
+    public void TheMachineIdentityProviderIsTheFerroGateAgentAndASingleton()
+    {
+        using var provider = Compose();
+
+        var first = provider.GetRequiredService<Contracts.Secrets.IMachineIdentityProvider>();
+
+        Assert.IsType<ServerServices.Secrets.MachineIdentity.FerroGateMachineIdentityProvider>(first);
+        Assert.Same(first, provider.GetRequiredService<Contracts.Secrets.IMachineIdentityProvider>());
+    }
+
     [Fact]
     public void TheObfuscatedCacheIsASingleton()
     {

@@ -40,6 +40,7 @@ These are placeholder stubs — contributions welcome.
 - [Posture integrations: Trend Micro Vision One and SecurityScorecard](posture-integrations.md)
 - [Planned: Cyber Risk Overview dashboard and the ICR configuration screens](risk-overview-dashboard.md) — implements the [ICR methodology](../methodology/icr-indice-consolidado-de-risco.md)
 - [External secret vaults (BastionVault)](secret-vaults.md)
+  - [FerroGate machine token on BastionVault App ID logins](ferrogate-machine-token-appid.md)
   - [Planned: moving the BastionVault plugin onto `BastionVault.IntegrationSdk`](bastionvault-integration-sdk-migration.md)
 - [Reports](reports.md)
 - [Plugins](plugins.md)

@@ -12,6 +12,18 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.54.0] - 2026-12-01
+
+### Added
+
+- Add the optional `IMachineIdentityProvider` seam to the plugin SDK's `SecretVaultContext`, so a secret-vault plugin can ask the host to prove the server's machine identity without holding a key or a socket client itself (T411, S59)
+- Mint a 60-second, DPoP-bound FerroGate machine token through the local agent's helper socket for every plugin request that asks, naming the exact remedy when the agent is absent, the socket is not readable or the allowlist denies NetRisk (T412, S59)
+- Let the BastionVault plugin's App ID login present a FerroGate machine token through its new "FerroGate machine identity" connection option, so a role that requires machine binding accepts NetRisk (plugin 1.11.0) (T413, S59)
+
+### Security
+
+- Keep the DPoP private key in the host, generate it per proof from the operating system's CSPRNG, never log or return the machine token or its proof, and revoke the vault machine token after its one use (T412, T413, S59)
+
 ## [2.53.0] - 2026-11-30
 
 ### Added

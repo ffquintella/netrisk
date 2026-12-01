@@ -84,6 +84,9 @@ public class FakeSecretVaultPlugin : INetriskSecretVaultPlugin
     /// <summary>The credentials of the most recent call, so a test can assert what the host passed.</summary>
     public SecretVaultCredentials? LastCredentials { get; private set; }
 
+    /// <summary>The whole context of the most recent call, for the seams beside the credentials.</summary>
+    public SecretVaultContext? LastContext { get; private set; }
+
     public void Initialize(ILogger? logger) { }
 
     public void Dispose() { }
@@ -107,6 +110,7 @@ public class FakeSecretVaultPlugin : INetriskSecretVaultPlugin
     {
         TestCalls++;
         LastCredentials = context.Credentials;
+        LastContext = context;
 
         if (CallUrl != null)
             await context.Http.SendAsync(new PluginHttpRequest { Method = "GET", Url = CallUrl }, ct);
@@ -123,6 +127,7 @@ public class FakeSecretVaultPlugin : INetriskSecretVaultPlugin
     {
         ListCalls++;
         LastCredentials = context.Credentials;
+        LastContext = context;
 
         if (CallUrl != null)
             await context.Http.SendAsync(new PluginHttpRequest { Method = "GET", Url = CallUrl }, ct);
@@ -154,6 +159,7 @@ public class FakeSecretVaultPlugin : INetriskSecretVaultPlugin
     {
         OptionCalls++;
         LastCredentials = context.Credentials;
+        LastContext = context;
         LastQuery = query;
 
         if (ThrowUnexpected != null) throw ThrowUnexpected;
@@ -173,6 +179,7 @@ public class FakeSecretVaultPlugin : INetriskSecretVaultPlugin
     {
         GetCalls++;
         LastCredentials = context.Credentials;
+        LastContext = context;
         LastReference = reference;
 
         if (CallUrl != null)

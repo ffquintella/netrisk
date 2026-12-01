@@ -370,6 +370,21 @@ Detailed specifications: [docs/roadmap/TRACK_4_INTEGRATIONS.md](docs/roadmap/TRA
   - note: found with T226 — the preview stopped at 700 and 900 objects with "timed out after 30s" while the same page answered in about 1 s from a workstation; 120 s is a ceiling chosen from that, not a measured p99
 - [x] T229 Make the Jira Assets admin tab scrollable so its imported-objects grid is reachable
 
+### [M69] BastionVault App ID logins with a FerroGate machine token
+> outcome: A BastionVault App ID role that requires machine binding accepts NetRisk's login, because
+> the login presents a machine token the server's FerroGate agent proved, and every way that fails
+> tells the operator the exact remedy.
+> spec: S59
+> version: 2.54.0
+
+- [x] T411 Add the optional `IMachineIdentityProvider` seam to the plugin SDK's `SecretVaultContext`, with its proof, request and failure types (S59)
+  - note: additive only (an `init` property defaulting to null and new types); applied identically to `libs/netrisk-plugin-sdk` and the plugin repository's `sdk` checkout and not committed there, so the SDK commit and both submodule bumps are still to do
+- [x] T412 Talk to the FerroGate agent's helper socket from the host — CBOR v1 request, a per-proof Ed25519 DPoP key, a 60-second token, nothing cached — and hand the seam to every secret-vault plugin call (S59)
+  - note: `FerroGateMachineIdentityProvider`, `MiaHelperProtocol`, `DpopKey` in `ServerServices/Secrets/MachineIdentity`; request bytes and every answer are checked against frames from FerroGate's `mia-helper-proto`, and a produced proof was verified once by hand with FerroGate's `verify_dpop_proof`; Unix socket only (Windows reports unsupported); no real agent was contacted
+- [x] T413 Make the BastionVault plugin's App ID login present a vault machine token from `auth/ferrogate/login`, behind a "FerroGate machine identity" connection option that is off by default (S59)
+  - note: in the plugin repository (1.11.0), shipping with its next release; the audience is the vault's advertised `expected_audience`, never a node URL; the machine token is revoked after its one use; not run against a live vault
+- [ ] T414 Observe the machine-token App ID login on `apldc1vpr0131` after the operations in S59 §6: NetRisk on the agent's allowlist, the machine approved and bound to the role, the option on (S59)
+
 ## Track 5 — Native Packaging & Release Engineering
 
 Automates artifact production for secure, seamless software distribution. Detailed specifications:
@@ -1465,3 +1480,4 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S56 | Upgrade to .NET 11: inventory, decisions, ordered work and release gate | docs/features/dotnet-11-upgrade.md |
 | S57 | Plugin distribution: the job host syncs its plugins from the API | docs/features/plugin-distribution.md |
 | S58 | Global entity scope without administration: the `global_scope` permission | docs/features/global-scope-permission.md |
+| S59 | FerroGate machine token on BastionVault App ID logins | docs/features/ferrogate-machine-token-appid.md |

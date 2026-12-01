@@ -10,6 +10,7 @@ using ServerServices.Integrations.TrendMicro;
 using ServerServices.Interfaces;
 using ServerServices.Notifications;
 using ServerServices.Secrets;
+using ServerServices.Secrets.MachineIdentity;
 using ServerServices.Services;
 using ServerServices.Security;
 using ServerServices.Security.MasterKey;
@@ -87,6 +88,10 @@ public static class IntegrationServiceRegistration
         // their TTL, which a transient would also throw away.
         services.TryAddSingleton<IDnsSrvLookup, DnsClientSrvLookup>();
         services.TryAddSingleton<IVaultEndpointResolver, VaultEndpointResolver>();
+
+        // S59: the FerroGate agent seam every vault plugin call is handed. Stateless (one exchange
+        // per proof, nothing cached), so one instance serves the process; TryAdd lets a test supply a fake.
+        services.TryAddSingleton<IMachineIdentityProvider, FerroGateMachineIdentityProvider>();
         services.AddTransient<ISecretVaultService, SecretVaultService>();
         services.AddTransient<ISecretReferenceNormalizer, SecretReferenceNormalizer>();
         services.AddTransient<ISecretResolver, SecretResolver>();

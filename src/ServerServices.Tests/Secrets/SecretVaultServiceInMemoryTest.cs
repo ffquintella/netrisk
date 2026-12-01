@@ -66,8 +66,10 @@ public class SecretVaultServiceInMemoryTest : InMemoryServiceTestBase
         _endpoints = new VaultEndpointResolver(Log, _dns, FakeOutboundHttpClient);
 
         _svc = new SecretVaultService(Log, GetService<IDalService>(), _protector, _plugins, _cache,
-            new PluginHttpClientFactory(FakeOutboundHttpClient), _endpoints);
+            new PluginHttpClientFactory(FakeOutboundHttpClient), _endpoints, _machineIdentity);
     }
+
+    private readonly IMachineIdentityProvider _machineIdentity = Substitute.For<IMachineIdentityProvider>();
 
     /// <summary>
     /// Wires the substituted plugin host. Split out because several tests need to change the answer —
@@ -1382,6 +1384,25 @@ public class SecretVaultServiceInMemoryTest : InMemoryServiceTestBase
         await _svc.ResolveAsync(SecretReference.Create(created.Id, "tm-key"));
 
         Assert.Equal("teams/netrisk", _plugin.LastCredentials!.Options["namespace"]);
+    }
+
+    /// <summary>
+    /// S59: every plugin call carries the host's machine identity seam, and the host itself never
+    /// asks it for anything — only a plugin whose connection opts in does. Fails on the pre-S59 code,
+    /// where the context had no such member set.
+    /// </summary>
+    [Fact]
+    public async Task HandsTheMachineIdentitySeamToThePluginWithoutUsingIt()
+    {
+        var created = await CreateAsync();
+
+        await _svc.ResolveAsync(SecretReference.Create(created.Id, "tm-key"));
+        Assert.Same(_machineIdentity, _plugin.LastContext!.MachineIdentity);
+
+        await _svc.TestConnectionAsync(created.Id);
+        Assert.Same(_machineIdentity, _plugin.LastContext!.MachineIdentity);
+
+        Assert.Empty(_machineIdentity.ReceivedCalls());
     }
 
     /// <summary>

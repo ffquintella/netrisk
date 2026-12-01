@@ -62,6 +62,13 @@ docker run -e MIA_MODE=host -v /run/ferrogate:/run/ferrogate-host:ro ffquintella
 
 `MIA_VERSION` (default `0.30.40`), `MIA_RPM_URL` (mirror or non-x86_64 RPM), `MIA_RPM_SHA256` (verified when set).
 
+## Who uses the socket
+
+Since 2.54.0 the API and job host speak to the agent themselves, through
+`FerroGateMachineIdentityProvider` (it reads `FERROGATE_HELPER_SOCKET`, which this entrypoint exports),
+when a BastionVault connection has **FerroGate machine identity** on. The process must be on the
+agent's allowlist; see [ferrogate-machine-token-appid.md](ferrogate-machine-token-appid.md) §6 (S59).
+
 ## Operational notes
 
 - A container has no TPM; the embedded agent uses its `host-key` backend. Callers must be on the signed

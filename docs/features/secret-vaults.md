@@ -129,11 +129,14 @@ Three consequences worth knowing:
   different mode rather than an error, so the test result is where an operator confirms the mode they
   meant is the mode they got.
 - **The machine gate is what most often blocks app-id mode.** BastionVault's
-  `auth/approle/config.require_machine` defaults to **on**, and NetRisk cannot attest a machine (see
-  *Machine identity is checked, not sent*). So an app-id login against a default-configured role is
-  refused, and the plugin's message gives both remedies: an administrator sets
-  `bypass_machine_binding = true` on the role (normally paired with `bound_source_ips`), or the
-  connection goes back to token mode with a machine-bound token as its API key.
+  `auth/approle/config.require_machine` defaults to **on**, so an app-id login against a
+  default-configured role is refused unless it presents a machine token. From NetRisk 2.54.0 and
+  plugin 1.11.0 the connection's **FerroGate machine identity** option does that: the host's FerroGate
+  agent proves this server's machine and the login carries the resulting `machine_token` — design,
+  verified facts and the operations runbook in
+  [ferrogate-machine-token-appid.md](ferrogate-machine-token-appid.md) (S59). The plugin's message
+  still names the role-side alternatives: `bypass_machine_binding = true` (normally paired with
+  `bound_source_ips`), or token mode with a machine-bound token as the API key.
 
 **A rejected login must not echo the credential back.** The plugin scrubs the connection's API key out
 of every message it produces, thrown or returned, because a login posts the secret in a *request
@@ -493,8 +496,10 @@ a bearer token or a `?list=true` listing.
 
 FerroGate machine authentication is a DPoP-bound attestation flow against `auth/ferrogate/login`
 that requires a local **Machine Identity Agent (MIA)**; there is no header a plugin can add to make a
-request machine-bound. A headless application obtains a machine-bound token on the host and then
-presents it like any other token:
+request machine-bound. Two ways in: in app-id mode, turn on **FerroGate machine identity** and the
+host proves the machine for each login (S59, see
+[ferrogate-machine-token-appid.md](ferrogate-machine-token-appid.md)); in token mode, obtain a
+machine-bound token on the host and present it like any other token:
 
 ```bash
 bvault ferrogate token --field client_token --audience https://vault.example.com

@@ -29,7 +29,8 @@ public class SecretVaultService(
     IPluginsService pluginsService,
     IObfuscatedSecretCache cache,
     IPluginHttpClientFactory httpFactory,
-    IVaultEndpointResolver endpoints)
+    IVaultEndpointResolver endpoints,
+    IMachineIdentityProvider machineIdentity)
     : ServiceBase(logger, dalService), ISecretVaultService
 {
     /// <summary>
@@ -579,7 +580,11 @@ public class SecretVaultService(
                 AppId = string.IsNullOrWhiteSpace(connection.AppId) ? null : connection.AppId,
                 Options = ReadExtraSettings(connection)
             },
-            Http = httpFactory.Create(connection.IgnoreSslErrors)
+            Http = httpFactory.Create(connection.IgnoreSslErrors),
+
+            // Always handed over, never used by the host itself: a plugin asks for a proof only when
+            // its connection opts in, so a connection that does not is unchanged (S59 §4.1).
+            MachineIdentity = machineIdentity
         };
 
         return (plugin, context, selection);
