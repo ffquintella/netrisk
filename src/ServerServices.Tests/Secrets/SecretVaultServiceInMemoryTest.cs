@@ -1405,6 +1405,53 @@ public class SecretVaultServiceInMemoryTest : InMemoryServiceTestBase
         Assert.Empty(_machineIdentity.ReceivedCalls());
     }
 
+    // --- FerroGate registration guide (T418) -------------------------------------------------------
+
+    [Fact]
+    public async Task TheRegistrationGuideOfAnUnknownConnectionIsNotFound()
+    {
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _svc.GetFerroGateRegistrationGuideAsync(999));
+    }
+
+    /// <summary>A seam that is not the FerroGate agent knows no registration: the guide says unsupported.</summary>
+    [Fact]
+    public async Task WithoutTheFerroGateProviderTheGuideIsUnsupportedAndInventsNothing()
+    {
+        var created = await CreateAsync();
+
+        var guide = await _svc.GetFerroGateRegistrationGuideAsync(created.Id);
+
+        Assert.False(guide.Supported);
+        Assert.Null(guide.Sha384);
+        Assert.Null(guide.RegistrationState);
+        Assert.Empty(_machineIdentity.ReceivedCalls());
+    }
+
+    /// <summary>With the real provider: this process's own executable, and the connection's machine id as fallback.</summary>
+    [Fact]
+    public async Task TheGuideHashesTheRunningExecutableAndFallsBackToTheConnectionsMachineId()
+    {
+        var provider = new ServerServices.Secrets.MachineIdentity.FerroGateMachineIdentityProvider(Log);
+        var svc = new SecretVaultService(Log, GetService<IDalService>(), _protector, _plugins, _cache,
+            new PluginHttpClientFactory(FakeOutboundHttpClient), _endpoints, provider);
+
+        var input = Input();
+        input.MachineId = "spiffe://ferrogate.prod/host/typed";
+        var created = await svc.CreateConnectionAsync(input, "bv-api-key");
+
+        var guide = await svc.GetFerroGateRegistrationGuideAsync(created.Id);
+
+        await using var exe = System.IO.File.OpenRead(Environment.ProcessPath!);
+        var expected = Convert.ToHexStringLower(System.Security.Cryptography.SHA384.HashData(exe));
+
+        Assert.Equal(!OperatingSystem.IsWindows(), guide.Supported);
+        Assert.Equal(Environment.ProcessPath, guide.ExecutablePath);
+        Assert.Equal(expected, guide.Sha384);
+        Assert.Equal("spiffe://ferrogate.prod/host/typed", guide.MachineId);
+        Assert.Equal(FerroGateMachineIdSource.Connection, guide.MachineIdSource);
+        Assert.Null(guide.RegistrationState);
+    }
+
     /// <summary>
     /// The same check the form runs, repeated because the form is not the only caller of the API.
     /// </summary>

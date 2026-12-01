@@ -1,6 +1,6 @@
 # FerroGate machine token on BastionVault App ID logins (S59)
 
-> Spec S59 · Milestone M69 · Tasks T411–T415 · NetRisk 2.54.0 (2.54.1: §4.5) · BastionVault plugin 1.11.0
+> Spec S59 · Milestone M69 · Tasks T411–T418 · NetRisk 2.54.0 (2.54.1: §4.5; §4.6: T418) · BastionVault plugin 1.11.0
 >
 > Status: implemented and unit-tested in both repositories; **not observed against the production
 > vault or a real agent** (T414). Nothing here was run on `apldc1vpr0131`.
@@ -156,6 +156,36 @@ the caller's path — `RegisterSelf` accepting a caller outside the agent's moun
 path-less `(uid, SHA-384)` request, flagged as such and approvable only with an any-path scope,
 exactly as the `observed` requests of `allowlist.propose` already are.
 
+### 4.6 The registration helper on the vault connection editor (T418)
+
+Because a containerised NetRisk cannot register itself (§4.5), an administrator registers a
+hash-verified host copy by hand (`scripts/ops/mia-register-container.sh`, T417). The connection editor
+shows what that takes, next to the **FerroGate machine identity** toggle, for a saved connection with
+the toggle on. Every value has a copy button:
+
+| Value | Source |
+|---|---|
+| SHA-384 and path of the executable | `SelfIdentity`: this process's `Environment.ProcessPath` (`/netrisk/API` in the image), hashed once, streamed |
+| uid | `/proc/self/status` (the kernel's real uid) |
+| host-copy path | the script's convention, `/var/lib/ferrogate-registration/<name>-<first 12 hex>` |
+| host command and manual steps | `docker cp`, `sha384sum`, `chown`/`chmod`, `mia app register --exe <copy> --for-user <uid>` (a single `mia app register` line when not in a container) |
+| CMIS approval | scope "any path", that uid and that SHA-384; then `sudo mia resync-allowlist --reload` and `mia allowlist-diagnose` |
+| registration state | the last answer the provider recorded (§4.5): pending, queued, approved-not-applied, denied, expired, refused, not eligible, admitted; "unknown" until a connection test asks |
+| machine ID | the `iss` of the last token the agent minted, if one ever was. Otherwise the connection's Machine ID field, labelled as unverified, because the helper protocol has no identity operation, and the agent's status socket (whose snapshot carries the host SVID) belongs to a group NetRisk's account is not in. |
+
+- **The server computes everything.** The endpoint is `GET /SecretVaults/{id}/ferrogate-registration`,
+  under the `configuration` permission like the rest of the vault administration
+  (`FerroGateRegistrationAuthorizationTest`). It asks the agent nothing and returns no secret: a hash
+  of a public image, a uid, paths, request ids and a SPIFFE id, none of which authenticates.
+- **The values are the API process's.** The background-job host runs `/netrisk/BackgroundJobs`, whose
+  hash differs; the helper says so, and the job host is registered with
+  `--exe /netrisk/BackgroundJobs`.
+- **The container name** is a placeholder (`<container>`, usually `netrisk_api`): the server cannot
+  know it.
+
+The longer-term fix belongs in FerroGate, not in NetRisk:
+[ferrogate-container-registration-proposal.md](ferrogate-container-registration-proposal.md).
+
 ## 5. Options rejected
 
 - **Plugin speaks to the socket itself.** It would put a socket client, CBOR, Ed25519 (BouncyCastle,
@@ -215,6 +245,9 @@ exactly as the `observed` requests of `allowlist.propose` already are.
 | Plugin: machine token on the App ID login (fails on 1.10.0), audience, order, revocation, opt-in, every refusal, redaction | `MachineIdentityLoginTest.cs` in the plugin repository |
 | `RegisterSelf` bytes equal the reference crate's; every `RegistrationResp` decodes | `MiaHelperProtocolTest` |
 | A denied process asks once, as `RegisterSelf` only, under one id per binary (fails on 2.54.0); each state reported; refusals and rate limits not resent; one deadline | `FerroGateRegistrationTest.cs` |
+| Registration helper: hash of a known file, uid, host-copy path, every command, machine-id precedence, state passthrough | `FerroGateRegistrationGuideTest`, `SecretVaultServiceInMemoryTest` (`TheGuide…`, `TheRegistrationGuide…`) |
+| The helper's endpoint: happy path, unknown connection 404, `configuration` permission evaluated (forbidden / admitted) | `SecretVaultsControllerTest`, `FerroGateRegistrationAuthorizationTest`, `ControllerAuthorizationInventoryTest` |
+| The panel: shown only for a saved connection with the toggle on, rows verbatim, every computed key in the three `.resx` | `GUIClient.Tests/Tools/FerroGateRegistrationPanelTest`; not seen rendered, UI tests not run (S54 §3) |
 
 Checked once by hand, not in CI: a proof produced by `DpopKey` verified by FerroGate's own
 `verify_dpop_proof` (and refused for another `htu`), and the encoded request decoded by the agent's

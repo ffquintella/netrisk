@@ -115,6 +115,8 @@ public sealed partial class FerroGateMachineIdentityProvider : IMachineIdentityP
             MachineId = IssuerOf(minted.Jws)
         };
 
+        Record("admitted", machineId: proof.MachineId);
+
         _logger.Debug("FerroGate machine token minted for {Audience} as {MachineId}, valid until {ExpiresAt}",
             audience, proof.MachineId ?? "(unnamed)", expiresAt);
 

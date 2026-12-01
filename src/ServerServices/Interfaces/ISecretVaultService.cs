@@ -103,4 +103,13 @@ public interface ISecretVaultService
     /// secret fields.
     /// </summary>
     Task<bool> IsAvailableAsync();
+
+    /// <summary>
+    /// What an administrator needs to register this API process with the host's FerroGate agent by
+    /// hand, for the connection whose machine-identity option is on (S59 §4.6, T418): the
+    /// executable's SHA-384 and uid, the host-copy path, the commands and the CMIS approval values.
+    /// Identifiers and paths only, and nothing asked of the agent.
+    /// </summary>
+    /// <exception cref="Model.Exceptions.DataNotFoundException">No such connection.</exception>
+    Task<FerroGateRegistrationGuide> GetFerroGateRegistrationGuideAsync(int connectionId);
 }

@@ -11,6 +11,7 @@
              xmlns:enums="clr-namespace:DAL.Enums;assembly=DAL"
              xmlns:controls="clr-namespace:GUIClient.Views.Controls"
              xmlns:admin="clr-namespace:GUIClient.Views.Admin"
+             xmlns:tools="clr-namespace:GUIClient.Tools"
              mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="750"
              x:DataType="vm:IntegrationsViewModel"
              x:Class="GUIClient.Views.Admin.IntegrationsView"
@@ -1344,6 +1345,56 @@
                             <StackPanel>
                                 <TextBlock Text="{Binding StrVaultPluginSettings}" Classes="sectionCaption"/>
                                 <controls:PluginFieldsView Fields="{Binding VaultPluginFields}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- T418: beside the "FerroGate machine identity" toggle, what an administrator
+                             types on the host and in CMIS to register this API by hand. Read-only values
+                             computed by the server; each has a copy button. -->
+                        <Border Classes="formCard" IsVisible="{Binding IsFerroGateHelperVisible}">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0" Text="{Binding StrFerroGateRegistration}"
+                                               Classes="sectionCaption"/>
+                                    <Button Grid.Column="1" Classes="subButton"
+                                            Command="{Binding BtRefreshFerroGateClicked}"
+                                            ToolTip.Tip="{Binding StrFerroGateRefresh}">
+                                        <material:MaterialIcon Kind="Reload" Width="15" Height="15"/>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Text="{Binding StrFerroGateRegistrationHelp}" Classes="hint"
+                                           TextWrapping="Wrap"/>
+
+                                <TextBlock Text="{Binding StrFerroGateStateCaption}" Classes="fieldLabel"
+                                           Margin="0 12 0 3"/>
+                                <TextBlock Text="{Binding FerroGateState}" TextWrapping="Wrap"/>
+
+                                <ItemsControl ItemsSource="{Binding FerroGateRows}" Margin="0 4 0 0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="tools:FerroGateRegistrationRow">
+                                            <StackPanel Margin="0 8 0 0">
+                                                <TextBlock Text="{Binding Label}" Classes="fieldLabel"/>
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBox Grid.Column="0" Text="{Binding Text, Mode=OneWay}"
+                                                             IsReadOnly="True" TextWrapping="Wrap"/>
+                                                    <Button Grid.Column="1" Classes="subButton" Margin="6 0 0 0"
+                                                            Command="{Binding $parent[ItemsControl].((vm:IntegrationsViewModel)DataContext).BtCopyFerroGateValueClicked}"
+                                                            CommandParameter="{Binding Text}"
+                                                            ToolTip.Tip="{Binding $parent[ItemsControl].((vm:IntegrationsViewModel)DataContext).StrFerroGateCopy}">
+                                                        <material:MaterialIcon Kind="ContentCopy" Width="15" Height="15"/>
+                                                    </Button>
+                                                </Grid>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="{Binding FerroGateMachineIdSource}" Classes="hint"
+                                           TextWrapping="Wrap" Margin="0 8 0 0"/>
+                                <TextBlock Text="{Binding StrFerroGateApprovalHint}" Classes="hint"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding StrFerroGateJobHost}" Classes="hint"
+                                           TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
 

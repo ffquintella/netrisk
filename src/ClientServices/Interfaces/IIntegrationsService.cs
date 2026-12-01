@@ -274,6 +274,12 @@ public interface IIntegrationsService
 
     /// <summary>How many credential fields resolve through a connection.</summary>
     Task<int> GetSecretVaultUsageAsync(int connectionId);
+
+    /// <summary>
+    /// The values for registering the API process with the host's FerroGate agent by hand (T418),
+    /// computed on the server: the client hashes nothing itself.
+    /// </summary>
+    Task<FerroGateRegistrationGuide> GetFerroGateRegistrationGuideAsync(int connectionId);
 }
 
 /// <summary>One registered notification provider, as the server reports it.</summary>

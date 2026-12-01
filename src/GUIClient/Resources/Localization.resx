@@ -9211,4 +9211,109 @@ Switch agent co-work on?</value>
   <data name="NotificationsUnreadFMT" xml:space="preserve">
     <value>{0} unread</value>
   </data>
+  <data name="FerroGateRegistration" xml:space="preserve">
+    <value>FerroGate registration</value>
+  </data>
+  <data name="FerroGateRegistrationHelpMSG" xml:space="preserve">
+    <value>The host's FerroGate agent cannot register a containerised NetRisk by itself. An administrator registers a hash-verified host copy of this server's executable, then approves the request in CMIS with the values below.</value>
+  </data>
+  <data name="FerroGateRegistrationJobHostMSG" xml:space="preserve">
+    <value>These values are the API's. The background-job host runs its own executable (/netrisk/BackgroundJobs) with its own hash: register it the same way, with --exe /netrisk/BackgroundJobs.</value>
+  </data>
+  <data name="FerroGateApprovalHintMSG" xml:space="preserve">
+    <value>In CMIS, approve the request with scope = any path, for the uid and SHA-384 above; then run the resync command on the host.</value>
+  </data>
+  <data name="FerroGateStateCaption" xml:space="preserve">
+    <value>Registration state</value>
+  </data>
+  <data name="FerroGateCopy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="FerroGateRefresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="FerroGateCopiedMSG" xml:space="preserve">
+    <value>Copied to the clipboard.</value>
+  </data>
+  <data name="FerroGateValueUnknown" xml:space="preserve">
+    <value>(unknown)</value>
+  </data>
+  <data name="FerroGateMachineIdLabel" xml:space="preserve">
+    <value>Machine ID (host SPIFFE ID)</value>
+  </data>
+  <data name="FerroGateExecutableLabel" xml:space="preserve">
+    <value>Executable</value>
+  </data>
+  <data name="FerroGateSha384Label" xml:space="preserve">
+    <value>SHA-384</value>
+  </data>
+  <data name="FerroGateUidLabel" xml:space="preserve">
+    <value>Runs as uid</value>
+  </data>
+  <data name="FerroGateHostCopyLabel" xml:space="preserve">
+    <value>Host copy path</value>
+  </data>
+  <data name="FerroGateScriptLabel" xml:space="preserve">
+    <value>Host command</value>
+  </data>
+  <data name="FerroGateManualStepLabel" xml:space="preserve">
+    <value>Manual step {0}</value>
+  </data>
+  <data name="FerroGateApprovalScopeLabel" xml:space="preserve">
+    <value>CMIS approval scope</value>
+  </data>
+  <data name="FerroGateResyncLabel" xml:space="preserve">
+    <value>After approval</value>
+  </data>
+  <data name="FerroGateDiagnoseLabel" xml:space="preserve">
+    <value>Check</value>
+  </data>
+  <data name="FerroGateStatePending" xml:space="preserve">
+    <value>Pending approval in CMIS (request {0}).</value>
+  </data>
+  <data name="FerroGateStateQueued" xml:space="preserve">
+    <value>Queued on the host, not yet in CMIS (request {0}).</value>
+  </data>
+  <data name="FerroGateStateApprovedNotApplied" xml:space="preserve">
+    <value>Approved in CMIS ({0}) but not applied by the agent yet: run the resync command.</value>
+  </data>
+  <data name="FerroGateStateDenied" xml:space="preserve">
+    <value>Denied in CMIS (request {0}).</value>
+  </data>
+  <data name="FerroGateStateExpired" xml:space="preserve">
+    <value>Expired in CMIS before a decision (request {0}): register again.</value>
+  </data>
+  <data name="FerroGateStateRefused" xml:space="preserve">
+    <value>Refused by CMIS (request {0}): register again.</value>
+  </data>
+  <data name="FerroGateStateNotEligible" xml:space="preserve">
+    <value>The agent cannot register this container by itself: register it by hand with the values below.</value>
+  </data>
+  <data name="FerroGateStateRegistrationDisabled" xml:space="preserve">
+    <value>Registration is switched off on the host's agent: register it by hand with the values below.</value>
+  </data>
+  <data name="FerroGateStateRateLimited" xml:space="preserve">
+    <value>The agent is rate limiting registrations: try again later.</value>
+  </data>
+  <data name="FerroGateStateNoAnswer" xml:space="preserve">
+    <value>The agent did not answer the registration request.</value>
+  </data>
+  <data name="FerroGateStateAdmitted" xml:space="preserve">
+    <value>Admitted: the agent issued a machine token to this server.</value>
+  </data>
+  <data name="FerroGateStateUnknown" xml:space="preserve">
+    <value>Not known yet: test the connection to ask the agent.</value>
+  </data>
+  <data name="FerroGateUnsupported" xml:space="preserve">
+    <value>This server cannot reach a FerroGate agent.</value>
+  </data>
+  <data name="FerroGateMachineIdFromAgent" xml:space="preserve">
+    <value>Machine ID read from the agent's last machine token.</value>
+  </data>
+  <data name="FerroGateMachineIdFromConnection" xml:space="preserve">
+    <value>Machine ID taken from this connection's Machine ID field, not verified: NetRisk cannot read the agent's status socket.</value>
+  </data>
+  <data name="FerroGateMachineIdUnknown" xml:space="preserve">
+    <value>Machine ID unknown until the agent issues a token: run `mia status` on the host and fill in Machine ID.</value>
+  </data>
 </root>

@@ -9,7 +9,7 @@ namespace ServerServices.Secrets.MachineIdentity;
 /// have it approved (helper protocol v2 <c>RegisterSelf</c>, FerroGate F19), and say where that stands.
 /// NetRisk never approves anything — an approver in CMIS does (S59 §4.5).
 /// </summary>
-public sealed partial class FerroGateMachineIdentityProvider
+public sealed partial class FerroGateMachineIdentityProvider : IFerroGateRegistrationState
 {
     /// <summary>The first sentence of every allowlist refusal.</summary>
     internal const string NotAllowlistedLead =
@@ -34,8 +34,11 @@ public sealed partial class FerroGateMachineIdentityProvider
     /// with the request it already holds — no second request, no budget spent (F19 ledger
     /// <c>by_caller_id</c>). A new binary (an upgrade) gets a new id, hence a new request.
     /// </summary>
-    internal sealed record SelfIdentity(byte[] RequestId, string? Sha384Prefix, string? Path, int? Uid)
+    internal sealed record SelfIdentity(byte[] RequestId, string? Sha384Hex, string? Path, int? Uid)
     {
+        /// <summary>The first 12 hex digits, as <c>mia allowlist-diagnose</c> and the host-copy name show them.</summary>
+        internal string? Sha384Prefix => Sha384Hex?[..12];
+
         internal static SelfIdentity Of(string? path)
         {
             byte[] sha384;
@@ -55,7 +58,7 @@ public sealed partial class FerroGateMachineIdentityProvider
             var id = SHA256.HashData(Encoding.ASCII.GetBytes("netrisk/mia-register-self/v1:" + hex))
                 [..MiaHelperProtocol.IdLength];
 
-            return new SelfIdentity(id, hex[..12], path, CurrentUid());
+            return new SelfIdentity(id, hex, path, CurrentUid());
         }
 
         /// <summary>The real uid from <c>/proc/self/status</c> (Linux); null where there is none.</summary>
@@ -76,6 +79,31 @@ public sealed partial class FerroGateMachineIdentityProvider
 
     /// <summary>The idempotency id this process registers under (tests compare it across attempts).</summary>
     internal byte[] RegistrationRequestId => _self.Value.RequestId;
+
+    private (string State, string? RequestId, DateTimeOffset At)? _lastRegistration;
+    private string? _lastMachineId;
+
+    SelfIdentity IFerroGateRegistrationState.Self => _self.Value;
+
+    (string State, string? RequestId, DateTimeOffset At)? IFerroGateRegistrationState.LastRegistration
+    {
+        get { lock (_memoLock) return _lastRegistration; }
+    }
+
+    string? IFerroGateRegistrationState.LastMachineId
+    {
+        get { lock (_memoLock) return _lastMachineId; }
+    }
+
+    /// <summary>Remembers what the agent last said about this executable, for the registration guide.</summary>
+    private void Record(string state, string? requestId = null, string? machineId = null)
+    {
+        lock (_memoLock)
+        {
+            _lastRegistration = (state, requestId, _time.GetUtcNow());
+            if (machineId is not null) _lastMachineId = machineId;
+        }
+    }
 
     /// <summary>
     /// Asks for approval once per call — free on the agent's side after the first — and returns the
@@ -103,6 +131,7 @@ public sealed partial class FerroGateMachineIdentityProvider
         catch (MachineIdentityException ex)
         {
             // The token request reached the agent, so this is a hang-up, a timeout or an old agent.
+            Record("no_answer");
             outcome = $"NetRisk asked the agent to register it, without an answer: {ex.Message} "
                       + AdministratorRegisters();
         }
@@ -120,6 +149,7 @@ public sealed partial class FerroGateMachineIdentityProvider
         switch (answer)
         {
             case MiaRegistrationResponse.AlreadyApproved approved:
+                Record("approved_not_applied", approved.ApprovalId);
                 return $"Its registration is already approved in CMIS (approval {approved.ApprovalId}), but the "
                        + $"agent has not applied it yet: {Sync}.";
 
@@ -128,6 +158,7 @@ public sealed partial class FerroGateMachineIdentityProvider
                 var id = s.RequestId ?? s.LocalId;
                 var retry = s.RetryAfterSeconds is { } secs ? $" Retry after {secs} s." : string.Empty;
                 var follow = $"Follow it with `sudo mia app status {id}`.";
+                Record(s.State is "approved" or "auto_approved" ? "approved_not_applied" : s.State, id);
 
                 return s.State switch
                 {
@@ -186,6 +217,8 @@ public sealed partial class FerroGateMachineIdentityProvider
             _ => ($"NetRisk asked the agent to register it, and the agent refused ({e.Code}). "
                   + AdministratorRegisters(), TimeSpan.FromMinutes(5))
         };
+
+        Record(e.Code == "file_not_eligible" ? "not_eligible" : e.Code);
 
         lock (_memoLock)
         {

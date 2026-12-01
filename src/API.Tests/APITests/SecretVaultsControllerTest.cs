@@ -277,6 +277,39 @@ public class SecretVaultsControllerTest : BaseControllerTest
         Assert.Equal(3, Ok(await Controller().Usage(MockedSecretVaultService.KnownConnectionId)));
     }
 
+    // --- FerroGate registration guide (T418) -------------------------------------------------------
+
+    [Fact]
+    public async Task ReturnsTheFerroGateRegistrationGuide()
+    {
+        var guide = Ok(await Controller().FerroGateRegistration(MockedSecretVaultService.KnownConnectionId));
+
+        Assert.Equal(MockedSecretVaultService.KnownSha384, guide.Sha384);
+        Assert.Equal(7070, guide.Uid);
+        Assert.Equal("any path", guide.ApprovalScope);
+
+        // A host whose agent never answered still gets the guide: no state, nothing invented.
+        Assert.Null(guide.RegistrationState);
+        Assert.Equal(FerroGateMachineIdSource.None, guide.MachineIdSource);
+    }
+
+    [Fact]
+    public async Task TheFerroGateRegistrationGuideOfAnUnknownConnectionIsA404()
+    {
+        Assert.IsType<NotFoundObjectResult>((await Controller().FerroGateRegistration(999)).Result);
+    }
+
+    /// <summary>T418 is an administrative read: the action repeats the class's configuration permission.</summary>
+    [Fact]
+    public void TheFerroGateRegistrationGuideIsBehindTheConfigurationPermission()
+    {
+        var attribute = typeof(SecretVaultsController)
+            .GetMethod(nameof(SecretVaultsController.FerroGateRegistration))!
+            .GetCustomAttribute<PermissionAuthorizeAttribute>();
+
+        Assert.Equal("configuration", attribute!.Permission);
+    }
+
     // --- writes -----------------------------------------------------------------------------------
 
     [Fact]

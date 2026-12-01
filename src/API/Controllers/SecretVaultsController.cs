@@ -201,6 +201,23 @@ public class SecretVaultsController(
     }
 
     /// <summary>
+    /// The values an administrator needs to register this API process with the host's FerroGate agent
+    /// by hand (S59 §4.6, T418): executable SHA-384, uid, host-copy path, commands, CMIS approval
+    /// values and the last registration state. Hashes, ids and paths only — nothing authenticates.
+    /// </summary>
+    [HttpGet]
+    [Route("{id:int}/ferrogate-registration")]
+    [PermissionAuthorize("configuration")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(FerroGateRegistrationGuide))]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<ActionResult<FerroGateRegistrationGuide>> FerroGateRegistration(int id)
+    {
+        GetUser();
+        return RunAsync(() => service.GetFerroGateRegistrationGuideAsync(id),
+            $"building the FerroGate registration guide for vault connection {id}");
+    }
+
+    /// <summary>
     /// How many credential fields resolve through this connection. Shown before a delete, so the
     /// refusal is not the first time an operator learns the connection is in use.
     /// </summary>

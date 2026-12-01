@@ -487,6 +487,22 @@ public class SecretVaultService(
         return await CountReferencesAsync(db, connectionId);
     }
 
+    public async Task<FerroGateRegistrationGuide> GetFerroGateRegistrationGuideAsync(int connectionId)
+    {
+        await using var db = DalService.GetContext();
+
+        // Only for an existing connection: its machine ID is the fallback for the host's identity.
+        var connection = await LoadAsync(db, connectionId);
+
+        // Only the FerroGate provider knows this process's registration; any other seam (a test's
+        // substitute, a future provider) yields the guide without state and marked unsupported.
+        var state = machineIdentity as MachineIdentity.IFerroGateRegistrationState;
+
+        return MachineIdentity.FerroGateRegistrationGuideBuilder.Build(state?.Self, state?.LastRegistration,
+            state?.LastMachineId, connection.MachineId, MachineIdentity.FerroGateRegistrationGuideBuilder.InContainer(),
+            supported: state is not null && !OperatingSystem.IsWindows());
+    }
+
     public async Task<bool> IsAvailableAsync()
     {
         var plugins = await GetAvailablePluginsAsync();

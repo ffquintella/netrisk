@@ -231,6 +231,30 @@ public class SecretVaultRestServiceTest : BaseServiceTest
     }
 
     [Fact]
+    public async Task FetchesTheFerroGateRegistrationGuideFromTheServer()
+    {
+        _backend.OnGet("/SecretVaults/7/ferrogate-registration", new FerroGateRegistrationGuide
+        {
+            Supported = true, ExecutablePath = "/netrisk/API", Sha384 = new string('a', 96), Uid = 7070,
+            RegistrationState = "pending", RegistrationRequestId = "2b34fe79-0000-0000-0000-000000000000"
+        });
+
+        var guide = await _service.GetFerroGateRegistrationGuideAsync(7);
+
+        Assert.Equal(7070, guide.Uid);
+        Assert.Equal("pending", guide.RegistrationState);
+        Assert.True(_backend.Sent(Method.Get, "/SecretVaults/7/ferrogate-registration"));
+    }
+
+    [Fact]
+    public async Task AnUnknownConnectionsGuideIsARefusalNotAnEmptyGuide()
+    {
+        _backend.OnStatus(Method.Get, "/SecretVaults/9/ferrogate-registration", HttpStatusCode.NotFound);
+
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _service.GetFerroGateRegistrationGuideAsync(9));
+    }
+
+    [Fact]
     public async Task AnEmptyAnswerToAListIsAnEmptyListRatherThanNull()
     {
         _backend.OnStatus(Method.Get, "/SecretVaults", HttpStatusCode.NoContent);

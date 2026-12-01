@@ -143,6 +143,16 @@ public class IntegrationsViewModel : ViewModelBase
     public string StrLastTest { get; } = Localizer["LastTest"];
     public string StrNoSecretVaultPlugins { get; } = Localizer["NoSecretVaultPluginsMSG"];
     public string StrVaultPluginSettings { get; } = Localizer["VaultPluginSettings"];
+
+    // FerroGate registration helper (T418, S59 §4.6).
+    public string StrFerroGateRegistration { get; } = Localizer["FerroGateRegistration"];
+    public string StrFerroGateRegistrationHelp { get; } = Localizer["FerroGateRegistrationHelpMSG"];
+    public string StrFerroGateJobHost { get; } = Localizer["FerroGateRegistrationJobHostMSG"];
+    public string StrFerroGateApprovalHint { get; } = Localizer["FerroGateApprovalHintMSG"];
+    public string StrFerroGateStateCaption { get; } = Localizer["FerroGateStateCaption"];
+    public string StrFerroGateCopy { get; } = Localizer["FerroGateCopy"];
+    public string StrFerroGateRefresh { get; } = Localizer["FerroGateRefresh"];
+    private string MsgFerroGateCopied { get; } = Localizer["FerroGateCopiedMSG"];
     public string StrSecurityScorecard { get; } = Localizer["SecurityScorecard"];
     public string StrAdd { get; } = Localizer["Add"];
     public string StrDelete { get; } = Localizer["Delete"];
@@ -794,6 +804,34 @@ public class IntegrationsViewModel : ViewModelBase
     /// <summary>True when no secret-vault plugin is installed, so the tab can explain itself.</summary>
     public bool HasNoVaultPlugins => VaultPlugins.Count == 0;
 
+    // --- FerroGate registration helper (T418) ---------------------------------------------------
+
+    /// <summary>The values to copy, from the server's guide; empty until it is loaded.</summary>
+    public ObservableCollection<FerroGateRegistrationRow> FerroGateRows { get; } = [];
+
+    private bool _isFerroGateHelperVisible;
+
+    /// <summary>Shown beside the toggle only for a saved connection whose machine-identity toggle is on.</summary>
+    public bool IsFerroGateHelperVisible
+    {
+        get => _isFerroGateHelperVisible;
+        private set => this.RaiseAndSetIfChanged(ref _isFerroGateHelperVisible, value);
+    }
+
+    private string _ferroGateState = string.Empty;
+    public string FerroGateState
+    {
+        get => _ferroGateState;
+        private set => this.RaiseAndSetIfChanged(ref _ferroGateState, value);
+    }
+
+    private string _ferroGateMachineIdSource = string.Empty;
+    public string FerroGateMachineIdSource
+    {
+        get => _ferroGateMachineIdSource;
+        private set => this.RaiseAndSetIfChanged(ref _ferroGateMachineIdSource, value);
+    }
+
     /// <summary>
     /// One state object per credential field on this screen, keyed by the string the view passes as
     /// the picker button's <c>CommandParameter</c>.
@@ -864,6 +902,11 @@ public class IntegrationsViewModel : ViewModelBase
     public ReactiveCommand<RxVoid, RxVoid> BtTestVaultClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtNewVaultClicked { get; }
 
+    /// <summary>Copies the FerroGate registration value given as the parameter (T418).</summary>
+    public ReactiveCommand<string, RxVoid> BtCopyFerroGateValueClicked { get; }
+
+    public ReactiveCommand<RxVoid, RxVoid> BtRefreshFerroGateClicked { get; }
+
     #endregion
 
     public IntegrationsViewModel()
@@ -917,6 +960,8 @@ public class IntegrationsViewModel : ViewModelBase
         BtDeleteVaultClicked = ReactiveCommand.CreateFromTask(DeleteVaultAsync);
         BtTestVaultClicked = ReactiveCommand.CreateFromTask(TestVaultAsync);
         BtNewVaultClicked = ReactiveCommand.Create(NewVaultDraft);
+        BtCopyFerroGateValueClicked = ReactiveCommand.CreateFromTask<string>(CopyFerroGateValueAsync);
+        BtRefreshFerroGateClicked = ReactiveCommand.CreateFromTask(LoadFerroGateGuideAsync);
 
         VaultFields = new Dictionary<string, VaultSecretFieldState>(StringComparer.Ordinal)
         {
@@ -2406,6 +2451,60 @@ public class IntegrationsViewModel : ViewModelBase
         HasVaultPluginFields = VaultPluginFields.Count > 0;
 
         if (VaultDraft.Id > 0 && HasVaultPluginFields) _ = LoadVaultPluginOptionsAsync(VaultDraft.Id);
+
+        // The FerroGate helper follows its toggle as the operator flips it, not only on load.
+        foreach (var toggle in VaultPluginFields.Where(f => f.Key == FerroGateRegistrationPanel.ToggleKey))
+            toggle.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(PluginFieldState.BoolValue)) UpdateFerroGateHelper();
+            };
+
+        UpdateFerroGateHelper();
+    }
+
+    /// <summary>Shows or hides the FerroGate registration helper, loading its values when shown (T418).</summary>
+    private void UpdateFerroGateHelper()
+    {
+        IsFerroGateHelperVisible = FerroGateRegistrationPanel.IsRequested(VaultDraft.Id, VaultPluginFields);
+
+        if (IsFerroGateHelperVisible) _ = LoadFerroGateGuideAsync();
+        else FerroGateRows.Clear();
+    }
+
+    /// <summary>Asks the server — the GUI hashes nothing — and lays the answer out as copyable rows.</summary>
+    private async Task LoadFerroGateGuideAsync()
+    {
+        var connectionId = VaultDraft.Id;
+        if (connectionId <= 0) return;
+
+        try
+        {
+            var guide = await Integrations.GetFerroGateRegistrationGuideAsync(connectionId);
+
+            // A different connection may have been selected while the answer was on its way.
+            if (VaultDraft.Id != connectionId) return;
+
+            FerroGateRows.Clear();
+            foreach (var row in FerroGateRegistrationPanel.Rows(guide, key => Localizer[key]))
+                FerroGateRows.Add(row);
+
+            FerroGateState = FerroGateRegistrationPanel.StateText(guide, key => Localizer[key]);
+            FerroGateMachineIdSource = Localizer[FerroGateRegistrationPanel.SourceKey(guide.MachineIdSource)];
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("Could not load the FerroGate registration values of vault connection {Id}: {Message}",
+                connectionId, ex.Message);
+            FerroGateRows.Clear();
+            FerroGateState = ex.Message;
+        }
+    }
+
+    private async Task CopyFerroGateValueAsync(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+
+        if (await ClipboardAccessor.SetTextAsync(text)) Toasts.Success(MsgFerroGateCopied);
     }
 
     private async Task LoadVaultPluginOptionsAsync(int connectionId)

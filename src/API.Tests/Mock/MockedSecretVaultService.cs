@@ -28,6 +28,10 @@ public static class MockedSecretVaultService
 
     public const string KnownPluginName = "BastionVaultPlugin";
 
+    /// <summary>A 96-hex SHA-384 for the registration guide (T418).</summary>
+    public const string KnownSha384 =
+        "27b2aecf00000000000000000000000000000000000000000000000000000000000000000000000000000000000000ff";
+
     public static ISecretVaultService Create()
     {
         var service = Substitute.For<ISecretVaultService>();
@@ -156,6 +160,20 @@ public static class MockedSecretVaultService
         });
 
         service.CountReferencesAsync(Arg.Any<int>()).Returns(Task.FromResult(3));
+
+        // T418: the known connection has a guide; a host with no agent still answers, with no state.
+        service.GetFerroGateRegistrationGuideAsync(Arg.Any<int>()).Returns(call =>
+        {
+            var id = call.ArgAt<int>(0);
+            if (id != KnownConnectionId) throw NotFound(id);
+
+            return Task.FromResult(new FerroGateRegistrationGuide
+            {
+                Supported = true, RunsInContainer = true, ExecutablePath = "/netrisk/API",
+                Sha384 = KnownSha384, Uid = 7070, HostCopyPath = "/var/lib/ferrogate-registration/API-27b2aecf0000",
+                MachineIdSource = FerroGateMachineIdSource.None, ApprovalScope = "any path"
+            });
+        });
 
         service.ResolveAsync(Arg.Any<SecretReference>(), Arg.Any<CancellationToken>())
             .Returns<string>(_ => throw new InvalidOperationException(

@@ -46,6 +46,10 @@ RUN mkdir -p /usr/share/ferrogate-defaults && cp /etc/ferrogate/* /usr/share/fer
 COPY mia-container.sh /opt/scripts/mia-container.sh
 RUN sed -i 's/\r$//' /opt/scripts/mia-container.sh && chmod 755 /opt/scripts/mia-container.sh
 
+# `mia` on PATH finds the host agent's socket when this container uses it (docker exec ... mia status).
+COPY mia-wrapper.sh /usr/local/bin/mia
+RUN sed -i 's/\r$//' /usr/local/bin/mia && chmod 755 /usr/local/bin/mia
+
 # Make necessary directories
 RUN mkdir -p /netrisk
 RUN mkdir -p /var/log/netrisk

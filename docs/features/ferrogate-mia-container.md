@@ -71,8 +71,15 @@ agent's allowlist. Since 2.54.1 a denied process asks the agent to register it (
 reports the request's state — but in host mode the agent refuses to register a container process
 (it is outside the agent's mount namespace), so **an administrator approves it in CMIS**: enable
 `allowlist.propose` on the host's agent and approve the `observed` request with an any-path scope, or
-run `sudo mia app register --exe /proc/<api-pid>/root/netrisk/API --for-user 7070` on the host and
-approve that; then `sudo mia resync-allowlist --reload`. Full runbook:
+run `sudo scripts/ops/mia-register-container.sh netrisk_api` on the host. (`mia app register --exe
+/proc/<pid>/root/…` does **not** work: the agent answers `path_unresolved` for any path inside another
+mount namespace, observed on apldc1vpr0131.) The script copies the container's executable to
+`/var/lib/ferrogate-registration/API-<sha384 prefix>`, refuses to go on unless the copy hashes exactly
+like the running file, and registers the copy for the application's uid; the allowlist matches on hash
+and uid, so approving that request with an **any-path scope** admits the container's process. Then
+`sudo mia resync-allowlist --reload`. Repeat it after every image whose executable hash changed. The
+image also installs `/usr/local/bin/mia`, a wrapper that points the CLI at the host agent's socket, so
+`docker exec netrisk_api mia status` works without flags (S59, T417). Full runbook:
 [ferrogate-machine-token-appid.md](ferrogate-machine-token-appid.md) §6 (S59).
 
 ## Operational notes

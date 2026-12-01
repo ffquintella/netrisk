@@ -255,6 +255,55 @@ public partial class FerroGateMachineIdentityProviderTest
         Assert.Empty(agent.Registrations);
     }
 
+    // --- what the registration guide reads back (T418) --------------------------------------------
+
+    [Theory]
+    [InlineData(SubmittedPending, "pending", RequestId)]
+    [InlineData(SubmittedApproved, "approved_not_applied", RequestId)]
+    [InlineData(AlreadyApproved, "approved_not_applied", ApprovalId)]
+    [InlineData(SubmittedDenied, "denied", RequestId)]
+    [InlineData(SubmittedQueued, "queued", LocalId)]
+    public async Task TheProviderRemembersTheLastRegistrationState(string answer, string state, string id)
+    {
+        await using var agent = DenyingAgent(answer);
+        var provider = Provider(agent.SocketPath);
+
+        await DeniedAsync(provider);
+
+        var last = ((IFerroGateRegistrationState)provider).LastRegistration;
+        Assert.Equal(state, last?.State);
+        Assert.Equal(id, last?.RequestId);
+        Assert.Equal(Now, last?.At);
+    }
+
+    [Fact]
+    public async Task AContainerRefusalIsRememberedAsNotEligible()
+    {
+        await using var agent = FakeMiaAgent.Start();
+        agent.Answer = Convert.FromHexString(PermissionDenied);
+        var provider = Provider(agent.SocketPath);
+
+        await DeniedAsync(provider);
+
+        Assert.Equal("not_eligible", ((IFerroGateRegistrationState)provider).LastRegistration?.State);
+    }
+
+    [Fact]
+    public async Task AMintedTokenRecordsAdmissionAndTheHostsMachineId()
+    {
+        await using var agent = FakeMiaAgent.Start();
+        agent.Answer = FakeMiaAgent.TokenAnswer(ChildToken(), Now.AddSeconds(60).ToUnixTimeSeconds());
+        var provider = Provider(agent.SocketPath);
+
+        Assert.Null(((IFerroGateRegistrationState)provider).LastRegistration);
+
+        await provider.ProveAsync(new MachineIdentityRequest { Audience = Audience });
+
+        var state = (IFerroGateRegistrationState)provider;
+        Assert.Equal("admitted", state.LastRegistration?.State);
+        Assert.Equal(HostSpiffeId, state.LastMachineId);
+    }
+
     [Fact]
     public async Task AMintedTokenAsksForNothingElse()
     {

@@ -12,6 +12,14 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.55.0] - 2026-12-01
+
+### Added
+
+- Add `scripts/ops/mia-register-container.sh`, which registers a container's executable with the host's FerroGate agent through a hash-verified host copy, since the agent refuses container paths (T417, S59)
+- Install a `mia` wrapper in the API and background-jobs images so `docker exec <container> mia ...` finds the host agent's socket without flags (T417, S59)
+- Show a read-only FerroGate registration helper beside the vault connection's "FerroGate machine identity" toggle, with the API executable's SHA-384, uid, host-copy path, host and manual commands, CMIS approval values and last known registration state, each with a copy button, served by the new `GET /SecretVaults/{id}/ferrogate-registration` (T418, S59)
+
 ## [2.54.2] - 2026-12-01
 
 ### Changed

@@ -379,6 +379,9 @@ public class IntegrationsRestService(IRestService restService)
     public Task<int> GetSecretVaultUsageAsync(int connectionId) =>
         GetAsync($"/SecretVaults/{connectionId}/usage", 0);
 
+    public Task<FerroGateRegistrationGuide> GetFerroGateRegistrationGuideAsync(int connectionId) =>
+        GetAsync($"/SecretVaults/{connectionId}/ferrogate-registration", new FerroGateRegistrationGuide());
+
     // --- plumbing ---------------------------------------------------------------------------
 
     /// <summary>
