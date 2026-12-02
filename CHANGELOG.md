@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Abandoned
+
+- Drop the observation of the machine-token App ID login on `apldc1vpr0131`, removed from scope on request (T414, S59)
+
 ## [2.55.3] - 2026-12-02
 
 ### Fixed
