@@ -139,9 +139,10 @@ docker-release:
 	  docker push "$$tag"; \
 	done
 
-## macos-pkg: build the macOS (Apple Silicon) GUI installer .pkg into output/publish
-# GUI only: wraps the Nuke PackageMacA64GUI target, which publishes GUIClient,
-# assembles NetRisk.app and builds GUIClient-Mac-a64-<version>.pkg (+ .sha256).
+## macos-pkg: build the macOS (Apple Silicon) GUI installer .pkg (with the MCP bridge) into output/publish
+# Wraps the Nuke PackageMacA64GUI target, which publishes GUIClient and the
+# self-contained netrisk-mcp-bridge, assembles NetRisk.app (bridge at
+# Contents/MacOS/netrisk-mcp-bridge) and builds GUIClient-Mac-a64-<version>.pkg (+ .sha256).
 # --skip-dmg leaves out the drag-and-drop DMG that target also makes.
 # Signing/notarization only happen when the NETRISK_* signing variables are
 # set -- otherwise the .pkg is unsigned.

@@ -299,7 +299,7 @@ partial class Build : NukeBuild
             Console.WriteLine("    PackageLinuxFlatpak    Package Linux GUI as a Flatpak bundle");
             Console.WriteLine("    PackageLinuxSnap       Package Linux GUI as a Snap");
             Console.WriteLine("    PackageLinuxInstallers     All Linux packages");
-            Console.WriteLine("    PackageMacA64GUI       Package Mac GUI (Apple Silicon) as .app/.pkg/.dmg");
+            Console.WriteLine("    PackageMacA64GUI       Package Mac GUI (Apple Silicon) + MCP bridge as .app/.pkg/.dmg");
             Console.WriteLine("    PackageAllInstallers   Every desktop installer this host can build");
             Console.WriteLine();
             Console.WriteLine("  Signing (Milestone 5.1 -- see docs/packaging/release-engineering.md):");
@@ -903,8 +903,12 @@ partial class Build : NukeBuild
                     .DisableProcessOutputLogging()
             );
 
+            // The stdio MCP bridge (T345) ships inside NetRisk.app beside the GUI executable.
+            PublishMacMcpBridge(PublishDirectory / "McpBridge-MacA64", "osx-arm64");
+
             CreateMacPkgAndDmg(
                 PublishDirectory / "GUIClient-MacA64",
+                PublishDirectory / "McpBridge-MacA64",
                 "a64",
                 VersionClean
             );

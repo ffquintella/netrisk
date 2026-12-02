@@ -156,6 +156,45 @@ Evidence to name: `AgentClientRegistrarMergeTest` (other servers and keys preser
 untouched, `.bak` written, idempotent on re-run), `AgentClientRegistrarRemoveTest`, and
 `AgentClientDetectionTest` per platform path table.
 
+## The bridge in the installed app (macOS)
+
+The macOS installer (`make macos-pkg` → Nuke `PackageMacA64GUI`) ships `netrisk-mcp-bridge` inside the app, beside the
+GUI executable (T422):
+
+```
+/Applications/NetRisk.app/Contents/MacOS/netrisk-mcp-bridge
+```
+
+It is one self-contained, trimmed `osx-arm64` file, so it starts without .NET installed and needs no `DOTNET_ROOT` from
+the client. *Connect an agent* finds it there by itself (the GUI looks beside its own executable). To register it with
+Claude Code by hand:
+
+```
+claude mcp add netrisk -- /Applications/NetRisk.app/Contents/MacOS/netrisk-mcp-bridge --environment production
+```
+
+Installing the package configures no agent: it writes nothing to `~/.claude.json` or any other client file. The user
+registers through *Connect an agent* or the command above.
+
+How the build guarantees it, and the tests that say so (`src/Packaging.Tests/MacBundleLayoutTest.cs`):
+
+- **No package without the bridge.** The target fails when the bridge publish is missing it or is not a single
+  self-contained file (`AnEmptyPublishFailsInsteadOfPackagingWithoutTheBridge`,
+  `AFrameworkDependentPublishFailsBecauseTheApphostAloneCannotStart`).
+- **Portable.** It is published against Microsoft's NuGet runtime packs, not the SDK's own: Homebrew's source-built SDK
+  links its packs to Homebrew's brotli and zstd. The target runs `otool -L` and fails on any library outside
+  `/usr/lib` and `/System/Library` (`ABridgeLinkingHomebrewLibrariesFailsThePackage`).
+- **Signed as nested code.** When a Developer ID is configured, the bridge is signed with the hardened runtime before the
+  bundle, with its own `build/installers/macos/mcp-bridge.entitlements.plist` holding only `allow-jit` — without it
+  CoreCLR fails at start (`Failed to create CoreCLR, HRESULT: 0x80070008`) (`TheBridgeIsSignedWithItsOwnEntitlements`,
+  `TheBridgeGetsAllowJitAndNothingElse`). Observed ad hoc only: signed that way the bridge answers. Developer ID
+  signing and notarization have not been observed — the bundle's signing step fails earlier, at the GUI executable,
+  for a reason of its own (T423).
+- **One path everywhere.** The path above is `MacBundleLayout.InstalledMcpBridgePath`; tests pin it to the McpBridge
+  `AssemblyName`, to `AgentBridgeLocator.BaseName` and to the command in this document.
+
+Windows and Linux packages do not ship the bridge yet (T373).
+
 ## Co-work experience
 
 - **Activity panel**: live list of calls (time, tool, item, read/edit, result), with *Pause* and *End
@@ -252,7 +291,9 @@ Known limitations and follow-ups:
   agents wait. Accepted for M61; revisit with per-connection accounting if it matters.
 - **Lock** ends leases on Windows only (`SystemEvents.SessionSwitch`); macOS and Linux have no lock signal wired.
 - **Connecting process.** The registration dialog does not name the process behind the connection.
-- **Packaging.** The installers do not ship `netrisk-mcp-bridge` yet.
+- **Packaging.** The macOS `.pkg` ships `netrisk-mcp-bridge` self-contained (T422, see
+  [The bridge in the installed app](#the-bridge-in-the-installed-app-macos)); the Windows and Linux packages do not yet
+  (T373).
 
 ## Implementation notes (M62)
 
@@ -535,7 +576,8 @@ What the run showed beyond the scenario:
 - **The bridge needs `DOTNET_ROOT` from the client.** The SDK starts a stdio server with a minimal environment (PATH,
   HOME…), so the framework-dependent `netrisk-mcp-bridge` failed with "You must install .NET" where .NET is not in its
   default location (Homebrew here). The harness passes `DOTNET_ROOT`; a user must too (`claude mcp add -e DOTNET_ROOT=…`).
-  Follow-up for packaging: ship the bridge self-contained (with the M61 gap "installers do not ship the bridge").
+  Follow-up for packaging: ship the bridge self-contained (with the M61 gap "installers do not ship the bridge") —
+  done for the macOS `.pkg` (T422); Windows and Linux remain (T373).
 - `tools/list` without a key lists the business read tools the signed-in user may run (M62 behaviour; calls still need a
   key and a lease) and no edit tool until the session's agent holds a read-write lease (M63).
 - A withheld read is recorded as `ToolFailed` in the local audit log and as `withheld` in the activity panel.
@@ -983,8 +1025,9 @@ Decisions:
 - **`CLAUDE_CONFIG_DIR` and `COPILOT_HOME` are not read** (OS known folders only); a user who set one uses *Choose file…*.
 - **The Copilot row covers two clients**: Copilot CLI and VS Code's current Copilot harness read the same file.
 
-Gaps and follow-ups: no installer ships the bridge (T373), so a packaged build reports it missing and only Unregister
-works there — the bridge is found beside NetRisk or in the source build tree (`…/McpBridge/bin/<cfg>/<tfm>`); ChatGPT/Codex
+Gaps and follow-ups: only the macOS `.pkg` ships the bridge (T422); in the Windows and Linux packages (T373) Register
+reports it missing and only Unregister works — the bridge is found beside NetRisk or in the source build tree
+(`…/McpBridge/bin/<cfg>/<tfm>`); ChatGPT/Codex
 `config.toml` is not written (T390); VS Code non-default profiles (`User/profiles/<id>/mcp.json`) are not detected —
 *Choose file…* covers them; the view-model is not unit-tested (Avalonia), and GUIClient.UiTests were not run (S54 §3);
 the log line records client, action and outcome only — no path (it names the OS user) and no file content.

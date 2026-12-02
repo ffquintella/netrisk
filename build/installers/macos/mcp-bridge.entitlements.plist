@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime entitlements for Contents/MacOS/netrisk-mcp-bridge (T345), the stdio MCP bridge shipped inside
+  NetRisk.app. The build signs it with these before it signs the bundle (MacBundleLayout.NestedEntitlementsFileName).
+
+  Deliberately smaller than entitlements.plist: the bridge reads a file and talks HTTP to 127.0.0.1, so it gets
+  neither the camera nor allow-unsigned-executable-memory. Observed on Apple silicon with the single-file, trimmed
+  osx-arm64 bridge: with no entitlement it dies at start ("Failed to create CoreCLR, HRESULT: 0x80070008"); with
+  allow-jit alone it answers.
+-->
+<plist version="1.0">
+<dict>
+  <!-- CoreCLR JITs managed code at run time (MAP_JIT under the hardened runtime). -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+</dict>
+</plist>

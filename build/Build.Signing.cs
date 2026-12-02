@@ -386,8 +386,14 @@ partial class Build
 
         foreach (var binary in nested)
         {
+            // Only a nested CoreCLR host (the MCP bridge) carries entitlements of its own; see MacBundleLayout.
+            var entitlements = MacBundleLayout.NestedEntitlementsFileName(Path.GetRelativePath(appBundle, binary));
+            var entitlementsArgument = entitlements is null
+                ? string.Empty
+                : $"--entitlements \"{InstallersDirectory / "macos" / entitlements}\" ";
+
             RunSensitiveProcess("codesign",
-                $"--force --timestamp --options runtime --sign \"{identity}\" \"{binary}\"",
+                $"--force --timestamp --options runtime {entitlementsArgument}--sign \"{identity}\" \"{binary}\"",
                 RootDirectory,
                 TimeSpan.FromMinutes(10));
         }

@@ -76,11 +76,15 @@ also reads) and ChatGPT — with each one's configuration file and its state:
 The entry only tells the client how to start the bridge: it holds **no port, token or key**, and it grants nothing — the
 agent still has to register and you still approve it (below). **Unregister** removes only the `netrisk` entry.
 
-If NetRisk says the bridge was not found, your installation does not include it yet; Unregister still works. Clients
-NetRisk does not configure — and **ChatGPT**, whose desktop app has its own MCP settings — are set up by hand: add a
-"stdio" server whose command is the bridge's path (the ChatGPT steps in the window show the exact command). For Claude
-Code by hand: `claude mcp add netrisk -- <path to>/netrisk-mcp-bridge` (add `-e DOTNET_ROOT=<your .NET folder>` if .NET
-is not installed in its default location; *Connect an agent* adds it for you when needed).
+On a Mac the installer puts the bridge inside the app, at `/Applications/NetRisk.app/Contents/MacOS/netrisk-mcp-bridge`;
+it needs no .NET installed. If NetRisk says the bridge was not found, your installation does not include it yet (the
+Windows and Linux packages do not, for now); Unregister still works. Clients NetRisk does not configure — and
+**ChatGPT**, whose desktop app has its own MCP settings — are set up by hand: add a "stdio" server whose command is the
+bridge's path (the ChatGPT steps in the window show the exact command). For Claude Code by hand on a Mac:
+`claude mcp add netrisk -- /Applications/NetRisk.app/Contents/MacOS/netrisk-mcp-bridge`; elsewhere
+`claude mcp add netrisk -- <path to>/netrisk-mcp-bridge` (add `-e DOTNET_ROOT=<your .NET folder>` if that bridge needs
+.NET and it is not installed in its default location; *Connect an agent* adds it for you when needed). Installing
+NetRisk never registers an agent for you.
 
 Then ask the agent to connect to NetRisk. It calls `register_agent`, shows you a fingerprint such as `AAE5-84D5`, and
 NetRisk opens **An AI agent wants to connect**:

@@ -13,6 +13,9 @@
     <RootNamespace>NetRisk.McpBridge</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
     <IsPackable>false</IsPackable>
+    <!-- The macOS package publishes it single-file and trimmed (T422); these flag an unsafe change at build time. -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\GUIClient\Agents\Core\AgentDiscoveryFile.cs" LinkBase="Shared" />

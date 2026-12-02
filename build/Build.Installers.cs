@@ -391,7 +391,68 @@ partial class Build
     // macOS: signed, notarized app bundle + pkg + drag-and-drop DMG
     // ---------------------------------------------------------------------------------------
 
-    private void CreateMacPkgAndDmg(AbsolutePath publishDirectory, string archLabel, string version)
+    /// <summary>
+    /// Publishes netrisk-mcp-bridge (T345) as one self-contained, trimmed file, so an MCP client that starts it with a
+    /// minimal environment needs no .NET and no DOTNET_ROOT. Same version and configuration as the GUI publish.
+    /// </summary>
+    private void PublishMacMcpBridge(AbsolutePath output, string runtimeIdentifier)
+    {
+        DeleteDirectoryRobust(output);
+
+        // An empty packs root makes the SDK take the runtime and apphost packs from NuGet (Microsoft's builds) instead
+        // of its own packs folder: Homebrew's source-built SDK links those to Homebrew's brotli and zstd, which a
+        // user's Mac need not have and library validation refuses once signed. The bridge has no package references,
+        // so skipping the prune data that lives in that folder changes nothing. MacBundleLayout.RequirePortable checks.
+        var nugetPacksOnly = BuildWorkDirectory / "mcp-bridge-empty-packs";
+        DeleteDirectoryRobust(nugetPacksOnly);
+        Directory.CreateDirectory(nugetPacksOnly);
+
+        DotNetPublish(s => s
+            .SetProject(Solution.GetProject("McpBridge"))
+            .SetVersion(VersionClean)
+            .SetFileVersion(VersionClean)
+            .SetAssemblyVersion(VersionClean)
+            .SetConfiguration(Configuration)
+            .SetRuntime(runtimeIdentifier)
+            .EnableSelfContained()
+            .SetPublishSingleFile(true)
+            .SetPublishTrimmed(true)
+            // A trim warning is a code path that may fail at run time; it fails the package instead.
+            .SetProperty("ILLinkTreatWarningsAsErrors", "true")
+            .SetProperty("NetCoreTargetingPackRoot", nugetPacksOnly.ToString())
+            .SetProperty("AllowMissingPrunePackageData", "true")
+            .SetOutput(output)
+            .SetVerbosity(DotNetVerbosity.minimal)
+            .DisableProcessOutputLogging());
+    }
+
+    /// <summary>
+    /// Copies the published bridge beside the GUI executable — where the GUI's AgentBridgeLocator looks — and refuses a
+    /// missing, multi-file or non-portable one rather than produce a package without a working bridge.
+    /// </summary>
+    private void InstallMcpBridge(AbsolutePath bridgePublishDirectory, AbsolutePath appBundle)
+    {
+        var published = Directory.Exists(bridgePublishDirectory)
+            ? Directory.EnumerateFiles(bridgePublishDirectory, "*", SearchOption.AllDirectories)
+                .Select(file => Path.GetRelativePath(bridgePublishDirectory, file))
+                .ToList()
+            : new List<string>();
+
+        var name = MacBundleLayout.SelectMcpBridgeExecutable(published);
+        var installed = appBundle / MacBundleLayout.McpBridgeBundleRelativePath;
+
+        (bridgePublishDirectory / name).Copy(installed, ExistsPolicy.FileOverwrite);
+        RunProcess("chmod", $"+x \"{installed}\"", RootDirectory);
+
+        MacBundleLayout.RequirePortable(MacBundleLayout.McpBridgeBundleRelativePath,
+            RunSensitiveProcess("otool", $"-L \"{installed}\"", RootDirectory));
+
+        Log.Information("Installed the MCP bridge at {Path}; once installed it is {InstalledPath}.",
+            MacBundleLayout.McpBridgeBundleRelativePath, MacBundleLayout.InstalledMcpBridgePath);
+    }
+
+    private void CreateMacPkgAndDmg(AbsolutePath publishDirectory, AbsolutePath mcpBridgePublishDirectory,
+        string archLabel, string version)
     {
         const string appName = PackageIdentity.ProductName;
         const string executableName = PackageIdentity.ExecutableName;
@@ -399,7 +460,7 @@ partial class Build
         var bundleRoot = PublishDirectory / $"GUIClient-Mac-{archLabel}-{version}-app";
         var appBundle = bundleRoot / $"{appName}.app";
         var contentsDir = appBundle / "Contents";
-        var macosDir = contentsDir / "MacOS";
+        var macosDir = appBundle / MacBundleLayout.ExecutableDirectory;
         var resourcesDir = contentsDir / "Resources";
 
         DeleteDirectoryRobust(bundleRoot);
@@ -407,6 +468,7 @@ partial class Build
         Directory.CreateDirectory(resourcesDir);
 
         RunProcess("cp", $"-R \"{publishDirectory}/.\" \"{macosDir}\"", RootDirectory);
+        InstallMcpBridge(mcpBridgePublishDirectory, appBundle);
         (InstallerAssetsDirectory / PackagingTokens.MacIconFileName)
             .Copy(resourcesDir / PackagingTokens.MacIconFileName, ExistsPolicy.FileOverwrite);
 

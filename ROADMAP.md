@@ -1209,7 +1209,7 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [x] T344 Host a loopback-only Streamable HTTP MCP server in the GUI process, off by default, with Host/Origin guards, a per-launch port and a permission-restricted discovery file (S55)
   - note: the protocol subset is hand-written rather than the ModelContextProtocol SDK, whose HTTP transport needs Kestrel inside the GUI and new packages; every request also needs a launch token that lives only in the owner-only discovery file, because loopback is shared by every OS user
 - [x] T345 Add a stdio bridge executable for MCP clients that cannot speak HTTP (S55)
-  - note: `netrisk-mcp-bridge` builds in the solution but no installer packages it yet
+  - note: `netrisk-mcp-bridge` builds in the solution; the macOS `.pkg` ships it self-contained at `NetRisk.app/Contents/MacOS/netrisk-mcp-bridge` (T422), the Windows and Linux packages do not yet (T373)
 - [x] T346 Implement `register_agent` with pending registrations, rate limiting, request collapsing and the approval dialog showing name, description and fingerprint (S55)
   - note: the dialog does not name the connecting process, which the spec allowed only "where the OS can tell"; the fingerprint is returned to the agent at once so the user can match the two
 - [x] T347 Issue the agent key from a CSPRNG, return it once, store only its SHA-256 and compare in constant time; list, rename and revoke registrations in an Agents window (S55)
@@ -1262,6 +1262,8 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [x] T362 Let item data-classification (S52) exclude classes from agent tools (S55)
   - note: withholds by default sensitive personal data, children's data and sensitive classification, with an unremovable floor of sensitive personal data and children's data; the policy is stored per desktop, not organisation-wide, and an uncatalogued or unreadable item fails closed; response plans have no classification source
   - note: depends on M49 being delivered; until then the lease dialog states that item content reaches the agent's model provider
+- [x] T422 Ship `netrisk-mcp-bridge` inside the macOS `NetRisk.app` as one self-contained, trimmed `osx-arm64` file signed as nested code, so the `.pkg` installs it at `/Applications/NetRisk.app/Contents/MacOS/netrisk-mcp-bridge` with no .NET or `DOTNET_ROOT` needed (S55)
+  - note: published against Microsoft's NuGet runtime packs, because Homebrew's source-built SDK links its own packs to Homebrew's brotli and zstd; the target fails on a missing, multi-file or non-portable bridge; the bridge's own signing (hardened runtime plus `allow-jit`) was observed ad hoc only, and the whole-bundle Developer ID signing and notarization were not, since the GUI executable's signing step fails for its own reason (T423); Windows and Linux remain T373
 
 ### [M65] One-click registration on installed agents
 > outcome: From the Agents window the user can see which AI clients are installed on the machine and
@@ -1274,7 +1276,7 @@ grants, shortens or refuses it. Design, trust model and threat table:
   - note: verified 2026-11-17 — VS Code's profile `mcp.json` (`servers`) belongs to Copilot's Local harness, deprecated for removal in February 2027; the Copilot harness in VS Code reads `~/.copilot/mcp-config.json`, so the Copilot CLI row covers VS Code's current harness too
 - [x] T364 Write and remove the `netrisk` stdio entry in each client's config by merge only, with a diff preview, explicit per-client consent, atomic write and a `.bak` (S55)
   - note: Claude Code is written by JSON merge only, never through `claude mcp add` — the CLI writes the file itself, so no exact diff could be shown before the write, and spawning a `PATH`-resolved binary adds risk; a symbolic-link config file is refused rather than replaced
-  - note: the bridge must be beside NetRisk or in the source build tree; no installer ships it yet (T373), so in a packaged build Register reports the bridge missing; the entry carries `DOTNET_ROOT` when NetRisk runs on a shared .NET (observed-run finding)
+  - note: the bridge must be beside NetRisk or in the source build tree; only the macOS `.pkg` ships it (T422), so in a Windows or Linux packaged build Register reports the bridge missing (T373); the entry carries `DOTNET_ROOT` when NetRisk runs on a shared .NET (observed-run finding)
 - [x] T365 Show ChatGPT as unsupported with guided steps, keeping clients as a detector-and-writer table so a new one is a new row (S55)
   - note: ChatGPT consumes remote HTTPS connectors and has no local config; revisit if a local mechanism ships
   - note: a local mechanism has shipped (verified 2026-11-17): the ChatGPT desktop app runs stdio servers from the Codex `~/.codex/config.toml` (`[mcp_servers.<name>]`); the row stays guided — the steps tell the user to add the bridge in the app's MCP settings — and an automatic row needs a TOML writer (T390)
@@ -1419,6 +1421,11 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 - [ ] T371 Issue agent-scoped server tokens so an agent never needs the user's JWT, and add OS-level sandboxing guidance or enforcement for the agent process (S55)
 - [ ] T372 Add a bulk risk-chain read endpoint so classifying a risk search stops costing one chain read per risk (S55)
 - [ ] T373 Package `netrisk-mcp-bridge` self-contained in the installers so MCP clients that start it with a minimal environment need no `DOTNET_ROOT` (S55)
+  - note: the macOS `.pkg` ships it since T422; still missing from the Windows (Inno Setup, MSI, MSIX) and Linux (zip, Flatpak, Snap) packages
+- [ ] T423 Make macOS code signing of `NetRisk.app` succeed: `codesign` of `Contents/MacOS/GUIClient` fails with "code object is not signed at all — In subcomponent: …/System.Xml.XPath.XDocument.dll", because the GUI's managed assemblies sit in `Contents/MacOS`, where codesign treats every file as nested code (S10)
+  - note: found 2026-12-02 while delivering T422, with an ad-hoc identity and reproduced on a copy of the bundle without the bridge; the identity does not matter, so a Developer ID build fails at the same step (T87 was never run end to end)
+- [ ] T424 Publish the macOS GUI against Microsoft's NuGet runtime packs, as T422 does for the bridge, so its `libSystem.IO.Compression.Native.dylib` stops linking Homebrew's brotli and zstd when the package is built with Homebrew's source-built SDK (S10)
+  - note: observed with `otool -L` on the 2.55.3 GUI publish; on a Mac without those Homebrew libraries, or once signed with library validation, any compressed stream or decompressed HTTP response in the GUI fails to load the library
 - [ ] T374 Store the agent excluded-class policy organisation-wide on the server instead of per desktop (S55)
 - [x] T375 Stamp the authenticated user as the author of every comment in `CommentsController.CreateAsync`, which takes the user id from the request body for risk, vulnerability and fix-request comments, and add permission and entity-scope checks on the commented item
   - note: fixed: `POST /Comments` stamps the signed-in user as author for every type and takes no author, date or name from the client, checks the caller may read the commented record (host `hosts`, risk `riskmanagement`, vulnerability `vulnerabilities`, fix request participants, entity scope for all), validates type, reply target and text, and an anonymous comment stores the real author but never returns it from any read path or the website sync; `GET /Comments/fixrequest/{id}` and `GET /Comments/host/{id}` now check the record and scope; the website fix-report form still supplies its own author through the sync (T388); old desktop builds get a 400 in the fix chat and must upgrade

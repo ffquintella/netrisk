@@ -182,7 +182,9 @@ is never bypassed or relaxed.
 
 The pipeline, in order, per architecture:
 
-1. `codesign` every nested Mach-O (deepest first) with `--options runtime --timestamp`.
+1. `codesign` every nested Mach-O (deepest first) with `--options runtime --timestamp`. The MCP
+   bridge (`Contents/MacOS/netrisk-mcp-bridge`) also gets
+   [`mcp-bridge.entitlements.plist`](../../build/installers/macos/mcp-bridge.entitlements.plist).
 2. `codesign` the `.app` with the same flags plus
    [`entitlements.plist`](../../build/installers/macos/entitlements.plist).
 3. `xcrun notarytool submit --wait` the app (zipped with `ditto`), then `xcrun stapler staple`.
@@ -254,6 +256,15 @@ The hardened runtime is enabled for every binary. Only three entitlements are gr
 the build signs every nested Mach-O with its own Developer ID, so library validation passes on
 its own, and `Packaging.Tests` fails if that entitlement — or any other hardened-runtime
 weakening — is added.
+
+The MCP bridge is a second CoreCLR host in the bundle — one self-contained, trimmed file the
+target publishes beside the GUI executable — and is signed before the bundle with its own
+`mcp-bridge.entitlements.plist`, holding `allow-jit` only: with no entitlement it dies at start
+(`Failed to create CoreCLR, HRESULT: 0x80070008`). It is published against Microsoft's NuGet
+runtime packs rather than the SDK's own, because Homebrew's source-built SDK links its packs to
+Homebrew's brotli and zstd; the target runs `otool -L` on it and fails on any library outside
+`/usr/lib` and `/System/Library`, and fails when the publish lacks the bridge
+(`MacBundleLayoutTest`).
 
 `Info.plist` carries `NSCameraUsageDescription`. Without it a signed build is killed the moment
 FaceID touches the camera instead of prompting.
