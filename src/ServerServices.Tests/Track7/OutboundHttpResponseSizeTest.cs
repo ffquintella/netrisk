@@ -57,6 +57,7 @@ public class OutboundHttpResponseSizeTest
 
         Assert.Equal(200, response.StatusCode);
         Assert.Equal(body, response.Body);
+        Assert.False(response.ResponseTooLarge);
     }
 
     /// <summary>
@@ -111,6 +112,7 @@ public class OutboundHttpResponseSizeTest
         Assert.False(response.IsSuccess);
         Assert.Null(response.Body);
         Assert.Contains(cap.ToString(CultureInfo.InvariantCulture), response.TransportError!);
+        Assert.True(response.ResponseTooLarge);
 
         // The client gave up while reading rather than after: the server never got to write anything
         // close to the body it was offering. A generous multiple of the cap, because the socket and
@@ -145,6 +147,7 @@ public class OutboundHttpResponseSizeTest
         Assert.Null(response.Body);
         Assert.Contains("16384", response.TransportError!);
         Assert.Contains(cap.ToString(CultureInfo.InvariantCulture), response.TransportError!);
+        Assert.True(response.ResponseTooLarge);
     }
 
     /// <summary>

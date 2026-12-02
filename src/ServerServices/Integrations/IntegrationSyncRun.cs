@@ -44,6 +44,13 @@ public interface IIntegrationSyncTracker
     /// it moved to Running, so no second row is written and the operator's "Queued" line becomes the run itself.
     /// </summary>
     Task<IntegrationSyncRun> ResumeAsync(IntegrationSyncLog claimed, string providerLabel, CancellationToken ct = default);
+
+    /// <summary>
+    /// Opens the run of a Running row the caller claimed itself through <see cref="IntegrationSyncLedger.ClaimAsync"/>,
+    /// with <see cref="BeginAsync"/>'s trail line and announcement. For a caller that checks something between the claim
+    /// and the announcement: the connector engines re-read their engine switch there (connector spec S6 §8).
+    /// </summary>
+    Task<IntegrationSyncRun> OpenAsync(IntegrationSyncLog claimed, string providerLabel, CancellationToken ct = default);
 }
 
 /// <inheritdoc />
@@ -110,6 +117,20 @@ public class IntegrationSyncTracker(
             claimed.ConnectionId ?? 0, connectionName, claimed.StartedAt);
 
         await run.StepAsync("started", $"{providerLabel} synchronization requested by hand started in the job host.", ct: ct);
+        await notifier.StartedAsync(claimed.Integration, connectionName, ct);
+
+        return run;
+    }
+
+    public async Task<IntegrationSyncRun> OpenAsync(IntegrationSyncLog claimed, string providerLabel,
+        CancellationToken ct = default)
+    {
+        var connectionName = claimed.ConnectionName ?? providerLabel;
+        var run = new IntegrationSyncRun(logger, dalService, notifier, claimed.Id, claimed.Integration,
+            claimed.ConnectionId ?? 0, connectionName, claimed.StartedAt);
+
+        // BeginAsync's line and order: the row exists, then the trail, then the announcement.
+        await run.StepAsync("started", $"{providerLabel} synchronization started.", ct: ct);
         await notifier.StartedAsync(claimed.Integration, connectionName, ct);
 
         return run;

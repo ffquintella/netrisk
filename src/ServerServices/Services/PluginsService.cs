@@ -369,32 +369,44 @@ public class PluginsService: ServiceBase, IPluginsService
         
         if(!IsInitialized()) await LoadPluginsAsync();
 
+        ConnectorCensus? census = null;
+
         foreach (var loaded in _pluginLoaders)
         {
-            var pluginTypes = loaded.Loader.LoadDefaultAssembly()
-                .GetTypes()
-                .Where(t => typeof(INetriskPlugin).IsAssignableFrom(t));
+            var pluginTypes = LoadableTypes(loaded.Loader).Where(t => typeof(INetriskPlugin).IsAssignableFrom(t));
 
             foreach (var pluginType in pluginTypes)
             {
-                var netriskPlugin = (INetriskPlugin)Activator.CreateInstance(pluginType)!;
-                    
+                var packageName = new DirectoryInfo(loaded.Directory).Name;
 
+                // A plugin whose constructor or identity throws is listed with the reason, never instantiated again.
+                if (!TryCreate(pluginType, loaded.Directory, out var created, out var name, out var version, out var reason))
+                {
+                    pluginInfos.Add(new PluginInfo
+                    {
+                        Name = name ?? pluginType.Name, Version = version ?? string.Empty,
+                        IsEnabled = await PluginIsEnabledAsync(name ?? pluginType.Name), PackageName = packageName,
+                        IncompatibilityReason = reason
+                    });
+                    continue;
+                }
+
+                var netriskPlugin = created!;
                 var pluginInfo = new PluginInfo
                 {
-                    Name = netriskPlugin.PluginName,
-                    Description = netriskPlugin.PluginDescription,
-                    Version = netriskPlugin.PluginVersion,
-                    IsEnabled = await PluginIsEnabledAsync(netriskPlugin.PluginName),
-                    PackageName = new DirectoryInfo(loaded.Directory).Name,
+                    Name = name!,
+                    Description = SafeDescription(netriskPlugin),
+                    Version = version!,
+                    IsEnabled = await PluginIsEnabledAsync(name!),
+                    PackageName = packageName,
                     IncompatibilityReason = (netriskPlugin as INetriskIntegrationConnectorPlugin) is { } connector
-                        ? ConnectorCompatibility.Refusal(connector)
+                        ? ConnectorCompatibility.Refusal(connector) ??
+                          (census ??= TakeConnectorCensus()).KindRefusal(connector, name!)
                         : null
                 };
-                
+
                 pluginInfos.Add(pluginInfo);
-                
-            }  
+            }
         }
 
         return PluginListing.CollapseVersions(pluginInfos);
@@ -439,49 +451,244 @@ public class PluginsService: ServiceBase, IPluginsService
         //
         // Matching the name is not sufficient on its own, because the same name can be on disk
         // twice. Of those, the newest version serves: see PluginListing.PreferNewestPerName.
-        var matches = Candidates<T>()
-            .Where(c => string.Equals(c.Plugin.PluginName, pluginName, StringComparison.Ordinal))
-            .ToList();
+        return Newest(Candidates<T>(), pluginName);
+    }
 
-        return PluginListing
-            .PreferNewestPerName(matches, c => c.Plugin.PluginName, c => c.Plugin.PluginVersion)
-            .Select(c => c.Plugin)
-            .FirstOrDefault();
+    /// <summary>The newest installed version named <paramref name="pluginName"/>, by the identity read once per instance.</summary>
+    private static T? Newest<T>(IEnumerable<PluginCandidate<T>> candidates, string pluginName) where T : INetriskPlugin
+    {
+        var matches = candidates.Where(c => string.Equals(c.Name, pluginName, StringComparison.Ordinal)).ToList();
+        return PluginListing.PreferNewestPerName(matches, c => c.Name, c => c.Version).Select(c => c.Plugin).FirstOrDefault();
     }
 
     public async Task<ConnectorResolution> ResolveConnectorAsync(string pluginName)
     {
-        var plugin = await GetPluginByNameAsync<INetriskIntegrationConnectorPlugin>(pluginName);
+        if (!IsInitialized()) await LoadPluginsAsync();
 
-        if (plugin is null) return new ConnectorResolution(null, null);
+        var broken = new List<BrokenPlugin>();
+        var plugin = Newest(Candidates<INetriskIntegrationConnectorPlugin>(broken), pluginName);
+
+        if (plugin is null)
+        {
+            // Installed but unusable is a refusal, not "not installed": its runs fail at once rather than wait (S4 §4).
+            if (broken.FirstOrDefault(b => string.Equals(b.Name, pluginName, StringComparison.Ordinal)) is not { } unusable)
+                return new ConnectorResolution(null, null);
+            Log.Warning("Connector plugin {Name} refused: {Reason}", pluginName, unusable.Reason);
+            return new ConnectorResolution(null, unusable.Reason, Broken: true);
+        }
 
         var refusal = ConnectorCompatibility.Refusal(plugin);
+        var kindRefused = false;
+
+        if (refusal is null)
+        {
+            refusal = TakeConnectorCensus().KindRefusal(plugin, pluginName);
+            kindRefused = refusal is not null;
+        }
+
+        refusal ??= InitializeWithoutLogger(plugin);
 
         if (refusal is not null)
             Log.Warning("Connector plugin {Name} refused: {Reason}", pluginName, refusal);
 
-        return refusal is null ? new ConnectorResolution(plugin, null) : new ConnectorResolution(null, refusal);
+        return refusal is null
+            ? new ConnectorResolution(plugin, null)
+            : new ConnectorResolution(null, refusal, kindRefused);
+    }
+
+    public async Task<IReadOnlyList<ConnectorCandidate>> GetConnectorsAsync()
+    {
+        if (!IsInitialized()) await LoadPluginsAsync();
+
+        var census = TakeConnectorCensus();
+        var candidates = new List<ConnectorCandidate>();
+
+        foreach (var (plugin, name) in census.Connectors)
+        {
+            var refusal = ConnectorCompatibility.Refusal(plugin);
+            var kindRefused = false;
+
+            if (refusal is null)
+            {
+                refusal = census.KindRefusal(plugin, name);
+                kindRefused = refusal is not null;
+            }
+
+            refusal ??= InitializeWithoutLogger(plugin);
+
+            candidates.Add(new ConnectorCandidate(refusal is null ? plugin : null, name, ConnectorCensus.SafeKind(plugin),
+                await PluginIsEnabledAsync(name), refusal, kindRefused));
+        }
+
+        // One whose constructor or identity threw is listed refused, with no kind; the others are unaffected.
+        foreach (var unusable in census.Broken)
+            candidates.Add(new ConnectorCandidate(null, unusable.Name, null, await PluginIsEnabledAsync(unusable.Name),
+                unusable.Reason, false));
+
+        return candidates;
     }
 
     /// <summary>
-    /// Every instantiable plugin implementing <typeparamref name="T"/>, in loader order, with the
-    /// directory each came from.
+    /// A connector gets no host logger (connector spec S2 §2, SEC-1b): it logs only through the redacting
+    /// <c>ConnectorContext.Logger</c>. A plugin that cannot initialise without one is refused, not run.
     /// </summary>
-    private List<(T Plugin, string Directory)> Candidates<T>() where T : INetriskPlugin
+    private static string? InitializeWithoutLogger(INetriskIntegrationConnectorPlugin plugin)
     {
-        var candidates = new List<(T, string)>();
+        try
+        {
+            plugin.Initialize(null);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return $"The connector plugin failed to initialise without a host logger ({ex.GetType().Name}).";
+        }
+    }
+
+    /// <summary>The loaded connectors and importer names a connector kind is checked against (T34).</summary>
+    private ConnectorCensus TakeConnectorCensus()
+    {
+        var broken = new List<BrokenPlugin>();
+        var connectors = PluginListing
+            .PreferNewestPerName(Candidates<INetriskIntegrationConnectorPlugin>(broken), c => c.Name, c => c.Version)
+            .Select(c => (c.Plugin, c.Name))
+            .ToList();
+
+        var importers = ServerServices.Importers.ImporterRegistry.BuiltInNames
+            .Concat(Candidates<Contracts.Importers.INetriskVulnerabilityImporterPlugin>()
+                .Select(c => ConnectorCensus.SafeImporterName(c.Plugin)))
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .ToList();
+
+        return new ConnectorCensus(connectors, importers, broken);
+    }
+
+    private sealed class ConnectorCensus(
+        List<(INetriskIntegrationConnectorPlugin Plugin, string Name)> connectors,
+        List<string?> importers,
+        List<BrokenPlugin> broken)
+    {
+        public List<(INetriskIntegrationConnectorPlugin Plugin, string Name)> Connectors { get; } = connectors;
+
+        /// <summary>Connector types whose constructor or identity getter threw: refused, with the reason.</summary>
+        public List<BrokenPlugin> Broken { get; } = broken;
+
+        private readonly List<(string PluginName, string? Kind)> _kinds =
+            connectors.Select(c => (c.Name, SafeKind(c.Plugin))).ToList();
+
+        public string? KindRefusal(INetriskIntegrationConnectorPlugin plugin, string pluginName) =>
+            ConnectorKindRules.Refusal(pluginName, SafeKind(plugin), _kinds, importers);
+
+        /// <summary>Third-party code: a getter that throws reads as no kind, which the rules refuse.</summary>
+        public static string? SafeKind(INetriskIntegrationConnectorPlugin plugin)
+        {
+            try
+            {
+                return plugin.ConnectorKind;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        public static string? SafeImporterName(Contracts.Importers.INetriskVulnerabilityImporterPlugin plugin)
+        {
+            try
+            {
+                return plugin.Name;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>One plugin instance with the directory it came from and its identity, read once.</summary>
+    private sealed record PluginCandidate<T>(T Plugin, string Directory, string Name, string Version);
+
+    /// <summary>A plugin type whose constructor or identity getter threw. It is never handed out; it is listed refused.</summary>
+    private sealed record BrokenPlugin(string Name, string Directory, string Reason);
+
+    /// <summary>Types already reported broken, so each is logged once rather than on every listing and lookup.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Type, byte> _reportedBroken = new();
+
+    /// <summary>
+    /// Every instantiable plugin implementing <typeparamref name="T"/>, in loader order, with the
+    /// directory each came from. One that throws is skipped (and added to <paramref name="broken"/>),
+    /// so a single faulty plugin never fails the lookup of the others.
+    /// </summary>
+    private List<PluginCandidate<T>> Candidates<T>(List<BrokenPlugin>? broken = null) where T : INetriskPlugin
+    {
+        var candidates = new List<PluginCandidate<T>>();
 
         foreach (var loaded in _pluginLoaders)
         {
             foreach (var pluginType in LoadableTypes(loaded.Loader).Where(t => typeof(T).IsAssignableFrom(t)))
             {
-                if (Activator.CreateInstance(pluginType) is not T candidate) continue;
+                if (!TryCreate(pluginType, loaded.Directory, out var created, out var name, out var version, out var reason))
+                {
+                    broken?.Add(new BrokenPlugin(name ?? pluginType.Name, loaded.Directory, reason!));
+                    continue;
+                }
 
-                candidates.Add((candidate, loaded.Directory));
+                if (created is not T candidate) continue;
+
+                candidates.Add(new PluginCandidate<T>(candidate, loaded.Directory, name!, version!));
             }
         }
 
         return candidates;
+    }
+
+    /// <summary>
+    /// Third-party code runs here — the constructor and the <c>PluginName</c> and <c>PluginVersion</c>
+    /// getters — inside a guard: a throw refuses that plugin alone, with a reason naming the member and
+    /// the exception type (never its message, which is the plugin's text), logged once per type.
+    /// </summary>
+    private bool TryCreate(Type type, string directory, out INetriskPlugin? plugin, out string? name, out string? version,
+        out string? reason)
+    {
+        plugin = null;
+        name = null;
+        version = null;
+        reason = null;
+        var member = "constructor";
+
+        try
+        {
+            var created = (INetriskPlugin)Activator.CreateInstance(type)!;
+            member = nameof(INetriskPlugin.PluginName);
+            name = created.PluginName;
+            member = nameof(INetriskPlugin.PluginVersion);
+            version = created.PluginVersion;
+            plugin = created;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            var cause = ex is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : ex;
+            reason = member == "constructor"
+                ? $"The plugin could not be created: its constructor threw {cause.GetType().Name}."
+                : $"The plugin cannot be used: reading its {member} threw {cause.GetType().Name}.";
+            if (_reportedBroken.TryAdd(type, 0))
+                Log.Error("Plugin type {Type} in {Directory} is refused: {Reason}", type.FullName, directory, reason);
+            return false;
+        }
+    }
+
+    /// <summary>The description for the administration list; a getter that throws reads as none.</summary>
+    private static string SafeDescription(INetriskPlugin plugin)
+    {
+        try
+        {
+            return plugin.PluginDescription ?? string.Empty;
+        }
+        catch (Exception)
+        {
+            return string.Empty;
+        }
     }
 
     public async Task<List<T>> GetEnabledPluginsAsync<T>() where T : INetriskPlugin
@@ -491,14 +698,13 @@ public class PluginsService: ServiceBase, IPluginsService
         // One entry per plugin name, newest version. A plugin installed twice used to be offered
         // twice here — two rows in the vault connection editor for one plugin, and no way for the
         // caller to tell which of them a later lookup would resolve to.
-        var candidates = PluginListing.PreferNewestPerName(
-            Candidates<T>(), c => c.Plugin.PluginName, c => c.Plugin.PluginVersion);
+        var candidates = PluginListing.PreferNewestPerName(Candidates<T>(), c => c.Name, c => c.Version);
 
         var found = new List<T>();
 
         foreach (var candidate in candidates)
         {
-            if (!await PluginIsEnabledAsync(candidate.Plugin.PluginName)) continue;
+            if (!await PluginIsEnabledAsync(candidate.Name)) continue;
 
             found.Add(candidate.Plugin);
         }

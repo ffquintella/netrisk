@@ -1,4 +1,5 @@
 using Contracts.Secrets;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ServerServices.Auth;
@@ -159,6 +160,25 @@ public static class IntegrationServiceRegistration
         // them, so both must resolve the same graph.
         services.AddTransient<Tenable.ITenableClient, Tenable.TenableClient>();
         services.AddTransient<Tenable.ITenableService, Tenable.TenableService>();
+
+        // T11 (connector spec S4 §4, §6): plugin-hosted connectors. Here for the reason this file exists — the API stores
+        // connections, probes them and queues runs, and the job host runs them; both must resolve the same graph. One
+        // executor instance serves both seams, and the response caps come from Connectors:<kind>:MaxResponseBytes.
+        services.TryAddSingleton(sp => sp.GetService<IConfiguration>() is { } configuration
+            ? Connectors.ConnectorRunOptions.FromConfiguration(configuration)
+            : new Connectors.ConnectorRunOptions());
+        services.AddTransient<Connectors.ConnectorRunExecutor>();
+        services.AddTransient<Connectors.IConnectorRunExecutor>(sp => sp.GetRequiredService<Connectors.ConnectorRunExecutor>());
+        services.AddTransient<Connectors.IConnectorTestRunner>(sp => sp.GetRequiredService<Connectors.ConnectorRunExecutor>());
+        services.AddTransient<Connectors.IConnectorEngineSwitch, Connectors.SettingsConnectorEngineSwitch>();
+        services.AddTransient<Connectors.IConnectorSyncService, Connectors.ConnectorSyncService>();
+        services.AddTransient<Connectors.IConnectorConnectionService, Connectors.ConnectorConnectionService>();
+
+        // T23 (S6 §8): adoption and rollback between the built-in and generic stores, driven by `netrisk-console integrations`.
+        services.TryAddSingleton(sp => sp.GetService<IConfiguration>() is { } adoptionConfiguration
+            ? Adoption.ConnectorAdoptionOptions.FromConfiguration(adoptionConfiguration)
+            : new Adoption.ConnectorAdoptionOptions());
+        services.AddTransient<Adoption.IConnectorAdoptionService, Adoption.ConnectorAdoptionService>();
 
         // Track 9 Stage 9.4 (S45) — exploitation signals. In the shared graph for the reason this file
         // exists: the job host runs the KEV and EPSS syncs, the Vision One sync above records its EPSS

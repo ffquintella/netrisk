@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Model.Exceptions;
 using Model.Integrations;
 using Model.Secrets;
+using ServerServices.Integrations.Connectors;
 using ServerServices.Interfaces;
 using ServerServices.Services;
 using ILogger = Serilog.ILogger;
@@ -12,10 +13,20 @@ using ILogger = Serilog.ILogger;
 namespace ServerServices.Integrations.Tenable;
 
 /// <summary>The Tenable Vulnerability Management integration (M56, T265–T268; S40 §6.8, §8.7, §9.4).</summary>
-public interface ITenableService
+public interface ITenableService : ITenableEndpoints
 {
     IReadOnlyList<TenableProductDto> GetProducts();
 
+    /// <summary>The job host's tick: claims the queued manual requests, then runs the connections that are due.</summary>
+    Task<TenableSyncResult> RunPendingAsync(DateTime nowUtc, CancellationToken ct = default);
+}
+
+/// <summary>
+/// What /Tenable serves per connection (S40 §8.7), implemented by the built-in service and, while the engine switch of
+/// <c>tenable-vm</c> is <c>plugin</c>, by <c>TenableConnectorShim</c> over the generic store (connector spec S4 §6, D4).
+/// </summary>
+public interface ITenableEndpoints
+{
     Task<List<TenableConnectionView>> GetConnectionsAsync(CancellationToken ct = default);
 
     Task<TenableConnectionView> GetConnectionAsync(int id, CancellationToken ct = default);
@@ -33,9 +44,6 @@ public interface ITenableService
     Task<TenableSyncQueuedDto> QueueSyncAsync(int id, CancellationToken ct = default);
 
     Task<List<IntegrationSyncLog>> GetSyncLogAsync(int limit = 50, CancellationToken ct = default);
-
-    /// <summary>The job host's tick: claims the queued manual requests, then runs the connections that are due.</summary>
-    Task<TenableSyncResult> RunPendingAsync(DateTime nowUtc, CancellationToken ct = default);
 }
 
 /// <summary>A refusal of /Tenable with its stable code (S40 §8.7), mapped by the controller to <see cref="Status"/>.</summary>
@@ -68,6 +76,8 @@ public static class TenableErrors
 /// T265: the connection, its probe and its queued manual sync. Keys are written by <see cref="ISecretProtector.Protect"/>
 /// (a vault reference is stored as given) and read only by <see cref="ISecretResolver.ResolveAsync"/> at each run; no view,
 /// log line, sync-log row or connection column ever carries one (<see cref="Redact"/> scrubs every message built here).
+/// Serves only while the <c>tenable-vm</c> engine switch is <c>builtin</c> (connector spec S6 §8; T36): otherwise every
+/// endpoint answers 409 and <see cref="RunPendingAsync"/> claims, runs and reaps nothing.
 /// </summary>
 public partial class TenableService(
     ILogger logger,
@@ -78,7 +88,8 @@ public partial class TenableService(
     IFindingIngestionService ingestion,
     IFindingLifecycleService lifecycle,
     IIntegrationSyncTracker tracker,
-    IExploitationSignalsSyncService exploitationSignals)
+    IExploitationSignalsSyncService exploitationSignals,
+    IConnectorEngineSwitch engineSwitch)
     : ServiceBase(logger, dalService), ITenableService
 {
     /// <summary><c>hosts.external_provider</c> and <c>host_external_ids.provider</c> of a Tenable VM asset.</summary>
@@ -99,6 +110,7 @@ public partial class TenableService(
 
     public async Task<List<TenableConnectionView>> GetConnectionsAsync(CancellationToken ct = default)
     {
+        await RequireBuiltinAsync(ct);
         await using var db = DalService.GetContext();
         var rows = await db.TenableConnections.AsNoTracking().OrderBy(c => c.Name).ToListAsync(ct);
         return rows.Select(ToView).ToList();
@@ -106,6 +118,7 @@ public partial class TenableService(
 
     public async Task<TenableConnectionView> GetConnectionAsync(int id, CancellationToken ct = default)
     {
+        await RequireBuiltinAsync(ct);
         await using var db = DalService.GetContext();
         return ToView(await LoadAsync(db, id, ct));
     }
@@ -113,6 +126,7 @@ public partial class TenableService(
     public async Task<TenableConnectionView> CreateConnectionAsync(TenableConnectionUpsert request,
         CancellationToken ct = default)
     {
+        await RequireBuiltinAsync(ct);
         await using var db = DalService.GetContext();
         var (name, baseUrl) = await ValidateAsync(db, request, null, ct);
 
@@ -125,7 +139,7 @@ public partial class TenableService(
                 "A Tenable connection needs both an access key and a secret key, typed or from a vault.");
 
         db.TenableConnections.Add(row);
-        await db.SaveChangesAsync(ct);
+        await SaveOwnedAsync(db, ct);
 
         Logger.Information("Tenable connection {Id} ({Name}) created", row.Id, row.Name);
         return ToView(row);
@@ -134,6 +148,7 @@ public partial class TenableService(
     public async Task<TenableConnectionView> UpdateConnectionAsync(int id, TenableConnectionUpsert request,
         CancellationToken ct = default)
     {
+        await RequireBuiltinAsync(ct);
         await using var db = DalService.GetContext();
         var row = await LoadAsync(db, id, ct);
         var (name, baseUrl) = await ValidateAsync(db, request, id, ct);
@@ -142,7 +157,7 @@ public partial class TenableService(
         ApplyKeys(request, row);
         row.UpdatedAt = DateTime.UtcNow;
 
-        await db.SaveChangesAsync(ct);
+        await SaveOwnedAsync(db, ct);
 
         Logger.Information("Tenable connection {Id} ({Name}) updated", row.Id, row.Name);
         return ToView(row);
@@ -150,6 +165,7 @@ public partial class TenableService(
 
     public async Task DeleteConnectionAsync(int id, CancellationToken ct = default)
     {
+        await RequireBuiltinAsync(ct);
         await using var db = DalService.GetContext();
         var row = await LoadAsync(db, id, ct);
 
@@ -157,14 +173,27 @@ public partial class TenableService(
         // behind would apply to whichever connection reuses the id. Hosts, findings and readings stay (S40 §6.8).
         db.VendorEntityMappings.RemoveRange(db.VendorEntityMappings.Where(m =>
             m.Provider == IntegrationKind.Tenable && m.ConnectionId == id));
+
+        // The generic shadow a rollback left behind goes in the same save (S6 §5), so a later adoption cannot resurrect it.
+        var shadows = await db.IntegrationConnections
+            .Where(c => c.Id == id && c.Kind == ConnectorIntegrationKinds.TenableVm && c.AdoptedFromId == id)
+            .ToListAsync(ct);
+        if (shadows.Count > 0)
+        {
+            // Explicitly, not only by cascade: the in-memory provider cascades to tracked rows alone (S6 §5).
+            db.IntegrationConnectionSecrets.RemoveRange(db.IntegrationConnectionSecrets.Where(s => s.ConnectionId == id));
+            db.IntegrationConnections.RemoveRange(shadows);
+        }
+
         db.TenableConnections.Remove(row);
-        await db.SaveChangesAsync(ct);
+        await SaveOwnedAsync(db, ct);
 
         Logger.Information("Tenable connection {Id} ({Name}) deleted", id, row.Name);
     }
 
     public async Task<TenableTestResult> TestConnectionAsync(int id, CancellationToken ct = default)
     {
+        await RequireBuiltinAsync(ct);
         TenableConnection connection;
         await using (var db = DalService.GetContext())
         {
@@ -194,6 +223,7 @@ public partial class TenableService(
 
     public async Task<TenableSyncQueuedDto> QueueSyncAsync(int id, CancellationToken ct = default)
     {
+        await RequireBuiltinAsync(ct);
         await using var db = DalService.GetContext();
         var connection = await LoadAsync(db, id, ct);
 
@@ -224,6 +254,7 @@ public partial class TenableService(
 
     public async Task<List<IntegrationSyncLog>> GetSyncLogAsync(int limit = 50, CancellationToken ct = default)
     {
+        await RequireBuiltinAsync(ct);
         await using var db = DalService.GetContext();
         return await db.IntegrationSyncLogs.AsNoTracking()
             .Where(l => l.Integration == IntegrationKind.Tenable)
@@ -233,6 +264,35 @@ public partial class TenableService(
     }
 
     // --- helpers -------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// S6 §8: the built-in store is written and read only while it is authoritative, so a connection is never created in,
+    /// or edited through, a table the generic engine no longer reads. The controller routes first; this holds regardless.
+    /// </summary>
+    private async Task RequireBuiltinAsync(CancellationToken ct) =>
+        RequireBuiltin(await engineSwitch.GetAsync(ConnectorIntegrationKinds.TenableVm, ct));
+
+    /// <summary>
+    /// A write's own save: the early check above is the fast refusal, this re-check under a shared lock in the save's
+    /// transaction is what decides, so an edit never lands after an adoption copied the row (ConnectorEngineWriteLockMariaDbTests).
+    /// </summary>
+    private static Task SaveOwnedAsync(NRDbContext db, CancellationToken ct) =>
+        SettingsConnectorEngineSwitch.SaveOwnedAsync(db, ConnectorIntegrationKinds.TenableVm, RequireBuiltin, ct);
+
+    private static void RequireBuiltin(ConnectorEngine engine)
+    {
+        switch (engine)
+        {
+            case ConnectorEngine.Builtin:
+                return;
+            case ConnectorEngine.Paused:
+                throw TenableException.Conflict(ConnectorErrors.AdoptionInProgress,
+                    "An adoption of the Tenable connections is in progress; try again when it is over.");
+            default:
+                throw TenableException.Conflict(ConnectorErrors.EnginePlugin,
+                    "The Tenable connections are served by the connector plugin, not by the built-in implementation.");
+        }
+    }
 
     private async Task<TenableCredentials> ResolveCredentialsAsync(TenableConnection connection, CancellationToken ct)
     {

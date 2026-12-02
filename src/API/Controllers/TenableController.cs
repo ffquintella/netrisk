@@ -7,6 +7,7 @@ using DAL.Entities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Model.Integrations;
+using ServerServices.Integrations.Connectors;
 using ServerServices.Integrations.Tenable;
 using ServerServices.Interfaces;
 using ILogger = Serilog.ILogger;
@@ -17,6 +18,9 @@ namespace API.Controllers;
 /// Tenable Vulnerability Management (M56, T265; S40 §8.7), under <c>configuration</c> like every integration. A manual sync
 /// is only queued here — the job host runs it under the global background principal, so the identity chain sees every
 /// host whatever the caller's scope. Refusals are <c>{ error, message }</c>; no response ever carries a key.
+/// Routed by the <c>tenable-vm</c> engine switch (connector spec S4 §6, S6 §8; T11): <c>builtin</c> (the default) is the
+/// built-in service, unchanged; <c>plugin</c> is <see cref="TenableConnectorShim"/> over the generic store; <c>paused</c> is
+/// 409 "adoption in progress".
 /// </summary>
 [ApiController]
 [PermissionAuthorize("configuration")]
@@ -25,7 +29,9 @@ public class TenableController(
     ILogger logger,
     IHttpContextAccessor httpContextAccessor,
     IUsersService usersService,
-    ITenableService service)
+    ITenableService service,
+    IConnectorEngineSwitch engineSwitch,
+    IConnectorConnectionService connectors)
     : ApiBaseController(logger, httpContextAccessor, usersService)
 {
     [HttpGet]
@@ -41,14 +47,14 @@ public class TenableController(
     [Route("")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<TenableConnectionView>))]
     public Task<ActionResult<List<TenableConnectionView>>> GetAll(CancellationToken ct = default) =>
-        Run("listing Tenable connections", () => service.GetConnectionsAsync(ct));
+        Run("listing Tenable connections", async () => await (await EndpointsAsync(ct)).GetConnectionsAsync(ct));
 
     [HttpGet]
     [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(TenableConnectionView))]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public Task<ActionResult<TenableConnectionView>> Get(int id, CancellationToken ct = default) =>
-        Run($"reading Tenable connection {id}", () => service.GetConnectionAsync(id, ct));
+        Run($"reading Tenable connection {id}", async () => await (await EndpointsAsync(ct)).GetConnectionAsync(id, ct));
 
     [HttpPost]
     [Route("")]
@@ -57,7 +63,8 @@ public class TenableController(
     public async Task<ActionResult<TenableConnectionView>> Create([FromBody] TenableConnectionUpsert? request,
         CancellationToken ct = default)
     {
-        var result = await Run("creating a Tenable connection", () => service.CreateConnectionAsync(Required(request), ct));
+        var result = await Run("creating a Tenable connection",
+            async () => await (await EndpointsAsync(ct)).CreateConnectionAsync(Required(request), ct));
         if (result.Result is not OkObjectResult { Value: TenableConnectionView created }) return result;
 
         Logger.Information("User:{User} created Tenable connection {Id}", GetUser().Value, created.Id);
@@ -71,7 +78,8 @@ public class TenableController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public Task<ActionResult<TenableConnectionView>> Update(int id, [FromBody] TenableConnectionUpsert? request,
         CancellationToken ct = default) =>
-        Run($"updating Tenable connection {id}", () => service.UpdateConnectionAsync(id, Required(request), ct));
+        Run($"updating Tenable connection {id}",
+            async () => await (await EndpointsAsync(ct)).UpdateConnectionAsync(id, Required(request), ct));
 
     [HttpDelete]
     [Route("{id:int}")]
@@ -81,7 +89,7 @@ public class TenableController(
     {
         var result = await Run($"deleting Tenable connection {id}", async () =>
         {
-            await service.DeleteConnectionAsync(id, ct);
+            await (await EndpointsAsync(ct)).DeleteConnectionAsync(id, ct);
             return true;
         });
         return result.Result is OkObjectResult ? NoContent() : result.Result!;
@@ -93,7 +101,7 @@ public class TenableController(
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(TenableTestResult))]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public Task<ActionResult<TenableTestResult>> Test(int id, CancellationToken ct = default) =>
-        Run($"testing Tenable connection {id}", () => service.TestConnectionAsync(id, ct));
+        Run($"testing Tenable connection {id}", async () => await (await EndpointsAsync(ct)).TestConnectionAsync(id, ct));
 
     /// <summary>Queues a manual sync (202); nothing runs in the API (S40 §8.7).</summary>
     [HttpPost]
@@ -103,7 +111,8 @@ public class TenableController(
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<TenableSyncQueuedDto>> Sync(int id, CancellationToken ct = default)
     {
-        var result = await Run($"queuing a sync of Tenable connection {id}", () => service.QueueSyncAsync(id, ct));
+        var result = await Run($"queuing a sync of Tenable connection {id}",
+            async () => await (await EndpointsAsync(ct)).QueueSyncAsync(id, ct));
         if (result.Result is not OkObjectResult { Value: TenableSyncQueuedDto queued }) return result;
 
         Logger.Information("User:{User} queued a Tenable sync of connection {Connection} (log {Log})", GetUser().Value, id,
@@ -115,7 +124,17 @@ public class TenableController(
     [Route("log")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<IntegrationSyncLog>))]
     public Task<ActionResult<List<IntegrationSyncLog>>> GetLog([FromQuery] int limit = 50, CancellationToken ct = default) =>
-        Run("reading the Tenable sync log", () => service.GetSyncLogAsync(limit, ct));
+        Run("reading the Tenable sync log", async () => await (await EndpointsAsync(ct)).GetSyncLogAsync(limit, ct));
+
+    /// <summary>Which store serves /Tenable now; asked on every request, so a flipped switch takes effect at once.</summary>
+    private async Task<ITenableEndpoints> EndpointsAsync(CancellationToken ct) =>
+        await engineSwitch.GetAsync(ConnectorIntegrationKinds.TenableVm, ct) switch
+        {
+            ConnectorEngine.Plugin => new TenableConnectorShim(connectors),
+            ConnectorEngine.Paused => throw TenableException.Conflict(ConnectorErrors.AdoptionInProgress,
+                "An adoption of the Tenable connections is in progress; try again when it is over."),
+            _ => service
+        };
 
     private async Task<ActionResult<T>> Run<T>(string operation, Func<Task<T>> action)
     {

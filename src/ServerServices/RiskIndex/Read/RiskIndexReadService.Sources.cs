@@ -126,10 +126,8 @@ public sealed partial class RiskIndexReadService
         lines[RiskIndexSources.SscTotal] = FromConnections(ssc);
 
         // M56, T266–T267: Tenable VM feeds TEN-VM (connections syncing findings), TEN-AES and TEN-ACR (syncing assets and
-        // collecting the rating).
-        var tenable = await db.TenableConnections.AsNoTracking().Where(c => c.Enabled)
-            .Select(c => new { c.SyncFindings, c.SyncAssets, c.CollectAes, c.CollectAcr, c.LastSyncAt, c.LastSyncStatus })
-            .ToListAsync(ct);
+        // collecting the rating). Read from the store the engine switch makes authoritative (connector spec S6 §5; T36).
+        var tenable = (await Integrations.Tenable.TenableConnectionStore.ListAsync(db, ct)).Where(c => c.Enabled).ToList();
         lines[RiskIndexSources.TenableVm] = FromConnections(tenable.Where(c => c.SyncFindings)
             .Select(c => new SyncedConnection(false, true, c.LastSyncAt, c.LastSyncStatus)).ToList());
         lines[RiskIndexSources.TenableAes] = FromConnections(tenable.Where(c => c.SyncAssets && c.CollectAes)

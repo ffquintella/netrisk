@@ -363,6 +363,9 @@ public class IntegrationsViewModel : ViewModelBase
     /// </summary>
     public JiraIntegrationViewModel Jira { get; } = new();
 
+    /// <summary>The plugin-hosted connectors tab (T30), split out like <see cref="Jira"/>.</summary>
+    public ConnectorsViewModel Connectors { get; } = new();
+
     #region TEMPLATE PREVIEW
 
     // The rendered title and body for a real finding, without creating anything. The server has had
@@ -1023,6 +1026,7 @@ public class IntegrationsViewModel : ViewModelBase
             await LoadPostureProvidersAsync();
             await LoadSecretVaultsAsync();
             await LoadConnectionEntitiesAsync();
+            await Connectors.InitializeAsync();
         });
     }
 

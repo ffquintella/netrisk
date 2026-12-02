@@ -216,6 +216,10 @@ public class GeneralServicesBootstrapper
         services.AddTransient<IIntegrationsService>(sp => new IntegrationsRestService(
             sp.GetRequiredService<IRestService>()));
 
+        // T30: the plugin-hosted connectors (/Connectors), write-only for secrets.
+        services.AddTransient<IConnectorsService>(sp => new ConnectorsRestService(
+            sp.GetRequiredService<IRestService>()));
+
         services.AddTransient<IIncidentsService>(sp => new IncidentsRestService(
             sp.GetRequiredService<IRestService>()));
 

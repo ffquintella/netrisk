@@ -176,7 +176,7 @@ public class OutboundHttpClient : IOutboundHttpClient, IDisposable
             _logger.Warning("Outbound {Method} to {Host} returned more than the {Limit} byte cap; the read was abandoned",
                 request.Method, HostOf(request.Url), request.MaxResponseBytes);
 
-            return new OutboundHttpResponse { StatusCode = 0, TransportError = ex.Message };
+            return new OutboundHttpResponse { StatusCode = 0, TransportError = ex.Message, ResponseTooLarge = true };
         }
         catch (Exception) when (pinned?.Mismatch == true)
         {

@@ -166,6 +166,7 @@ public class Program
                     config.AddCommand<WebsiteCommand>("website");
                     config.AddCommand<CiCommand>("ci");
                     config.AddCommand<VaultCommand>("vault");
+                    config.AddCommand<IntegrationsCommand>("integrations");
                 });
 
                 services.AddSingleton(app);

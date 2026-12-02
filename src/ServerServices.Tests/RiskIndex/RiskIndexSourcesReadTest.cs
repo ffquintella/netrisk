@@ -98,6 +98,45 @@ public class RiskIndexSourcesReadTest : RiskIndexSeedTestBase
         Assert.Null(sources[RiskIndexSources.Incidents].Connections);
     }
 
+    /// <summary>
+    /// T36 (connector spec S6 §5, §9 "the Risk Index sees the connection before and after"): the Tenable lines read the store
+    /// the engine switch names, so an adopted connection — the same id in both stores — counts once, from its live row.
+    /// </summary>
+    [Fact]
+    public async Task TestTheTenableSourcesFollowTheEngineSwitchAndNeverCountAnAdoptedConnectionTwice()
+    {
+        const int id = 7;
+        SeedUnscoped(ctx => ctx.TenableConnections.Add(new TenableConnection
+        {
+            Id = id, Name = "Tenable", BaseUrl = "https://cloud.tenable.com", Enabled = true, SyncFindings = true,
+            SyncAssets = true, CollectAes = true, LastSyncAt = Now.AddHours(-2), LastSyncStatus = IntegrationSyncStatus.Succeeded,
+            CreatedAt = Pilot
+        }));
+
+        var before = await SourcesAsync();
+        Assert.Equal((1, Now.AddHours(-2)), (before[RiskIndexSources.TenableVm].Connections, before[RiskIndexSources.TenableVm].LastSyncUtc));
+        Assert.Equal((1, 0), (before[RiskIndexSources.TenableAes].Connections, before[RiskIndexSources.TenableAcr].Connections));
+
+        // Adopted: the generic row keeps the id and now owns the state; the built-in row is a frozen copy, left enabled
+        // here on purpose so that reading it would show up as a second connection or a stale sync.
+        SeedUnscoped(ctx =>
+        {
+            ctx.IntegrationConnections.Add(new IntegrationConnection
+            {
+                Id = id, Kind = "tenable-vm", PluginName = "TenablePlugin", Name = "Tenable", Enabled = true, AdoptedFromId = id,
+                SettingsJson = """{"collect_acr":"true","collect_aes":"false","sync_assets":"true","sync_findings":"true"}""",
+                LastSyncAt = Now.AddHours(-1), LastSyncStatus = IntegrationSyncStatus.Failed, CreatedAt = Pilot
+            });
+            ctx.Settings.Add(new Setting { Name = ConnectorEngineSettingKeys.For("tenable-vm"), Value = "plugin" });
+        });
+
+        var after = await SourcesAsync();
+        Assert.Equal((1, Now.AddHours(-1), RiskIndexSourceStatusKeys.Failed),
+            (after[RiskIndexSources.TenableVm].Connections, after[RiskIndexSources.TenableVm].LastSyncUtc,
+                after[RiskIndexSources.TenableVm].LastSyncStatusKey));
+        Assert.Equal((0, 1), (after[RiskIndexSources.TenableAes].Connections, after[RiskIndexSources.TenableAcr].Connections));
+    }
+
     [Fact]
     public async Task TestGlobalScopeReadsTheOrganizationsCountsOfTheLatestSnapshot()
     {

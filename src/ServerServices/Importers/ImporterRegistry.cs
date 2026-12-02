@@ -37,6 +37,9 @@ public class ImporterRegistry(ILogger logger, IPluginsService pluginsService, ID
         new DependabotImporter()
     ];
 
+    /// <summary>The built-in importer names, which no connector kind may take (connector spec S2 §2, T34).</summary>
+    public static IReadOnlyList<string> BuiltInNames { get; } = BuiltIn.Select(i => i.Name).ToArray();
+
     public async Task<List<ImporterDescriptor>> GetImportersAsync()
     {
         var descriptors = new List<ImporterDescriptor>();
