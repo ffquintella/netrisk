@@ -17,6 +17,10 @@ follow [SemVer](http://semver.org/).
 - Prove that a plugin built for .NET 10 still loads in the .NET 11 host, with a `net10.0` build of the fixture vault plugin loaded by the real plugin loader (T385, S56)
 - Ship the stdio MCP bridge inside the macOS app as one self-contained file at `/Applications/NetRisk.app/Contents/MacOS/netrisk-mcp-bridge`, signed as nested code when a Developer ID is configured, so MCP clients start it with no .NET installed and no `DOTNET_ROOT` (T422, S55)
 
+### Added
+
+- Deliver the credential master key as one managed file, the plugins and the sync URL and pin through the `dockerapp_netrisk` host module 1.7.0, tested under Regent only (T407, S57)
+
 ### Abandoned
 
 - Drop the observation of the machine-token App ID login on `apldc1vpr0131`, removed from scope on request (T414, S59)

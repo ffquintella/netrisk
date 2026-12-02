@@ -202,15 +202,16 @@ base64 -d master.key | sha256sum | cut -c1-12
 Three different ids mean three different keys; the job host then cannot decrypt the API's ciphertext
 (`SecretProtector` throws `SecretProtectionException` on a wrong key, `SecretProtectorTest`).
 
-**The container layer renders the setting; the host module does not set it yet.** With the
+**The container layer renders the setting; the host module 1.7.0 sets it (T407).** With the
 container variable `FACTER_SECRET_MASTER_KEY_MANAGED=true`, the container-layer Puppet in this
 repository (`build/puppet`) renders `"Secrets": { "MasterKeyManagedExternally": true }` into the
 API, job-host and console `appsettings.json`, and never the key (T405,
 `Packaging.Tests/DeploymentSecretPlacementTest`). Unset or anything but `true` renders exactly what it
-rendered before. The `ffquintella/puppet-dockerapp_netrisk` host module does not yet pass that variable
-or mount the shared key file (T407), and nothing here has been observed on real containers (T404 is
-open). Until it does, a deployment holds whatever key each container generated for itself, which is
-*not* a shared key.
+rendered before. The `ffquintella/puppet-dockerapp_netrisk` host module 1.7.0 passes that variable and mounts
+the shared key file read-only into the API, job host and console (T407), covered by its rspec-puppet
+cases run under Regent, not real Puppet; nothing here has been observed on real containers (T404 is
+abandoned). A deployment on an older module holds whatever key each container generated for itself,
+which is *not* a shared key.
 
 **Back it up.** The managed key file is **one file to back up**, and it is a credential:
 
@@ -346,7 +347,7 @@ Before an installation is considered production-ready:
       (finding NR-2026-013)
 - [ ] If the job host should receive plugins from the API: the API, job host and console hold **one**
       master key (the same key id in all three logs, §3.7) and `Secrets:MasterKeyManagedExternally` is
-      `true` where the key is a managed file. The Puppet side of this is not done (T405, T407)
+      `true` where the key is a managed file. Delivered by module 1.7.0 (T405, T407), not observed on a real host
 - [ ] `PluginSync:ApiUrl` (job host) is `https://`, `PluginSync:ApiCertificateSha256` is set to the API's
       leaf-certificate pin (one value, or two while renewing), `PluginSync:IntervalMinutes` left at 5 or
       set in 1–60, and `PluginSync:HostId` unique per receiver (§3.8)

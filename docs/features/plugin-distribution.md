@@ -4,9 +4,10 @@
   tested, and NOT yet observed at runtime** (T404 open). The container-layer Puppet renders
   `PluginSync:ApiUrl`, `PluginSync:ApiCertificateSha256` and `Secrets:MasterKeyManagedExternally` from
   `FACTER_PLUGIN_SYNC_URL`, `FACTER_PLUGIN_SYNC_API_CERT_SHA256` and `FACTER_SECRET_MASTER_KEY_MANAGED`
-  (T400, T405). Still open: the host-module hand-off that passes them and mounts the key file (T407),
-  and ESI approval of the integration mechanism. Until T407 lands, no deployment turns sync on, and the
-  job host loads its local folder exactly as before. Where the code differs from this design, see
+  (T400, T405). The host-module hand-off that passes them and mounts the key file (T407) is delivered in
+  `puppet-dockerapp_netrisk` 1.7.0, tested under Regent only. Still open: ESI approval of the integration
+  mechanism. A deployment on an older module, or without a pin, does not turn sync on, and the job host
+  loads its local folder exactly as before. Where the code differs from this design, see
   *Where the code differs from this design*, below (S57, milestone M67, decision record
   [ADR 0002](../adr/0002-plugins-distributed-from-the-api.md)). All three decisions are made:
   - **Credential:** auto-provisioned (option A2).
@@ -1021,8 +1022,10 @@ Each difference is deliberate and tested; none relaxes a rule above.
   attempt time.
 - **`svc-netrisk-jobs` is a real user row,** so it can appear wherever the product lists users. It has
   no entity scope and only `plugins_sync`, and its token is confined (T406).
-- **No deployment turns sync on yet.** The container-layer Puppet renders the settings from the
-  `FACTER_*` variables above, but the host module does not pass them or mount the shared key (T407).
+- **Sync is on only where the host module 1.7.0 is deployed and a pin is set.** The container-layer
+  Puppet renders the settings from the `FACTER_*` variables above and module 1.7.0 passes them and mounts
+  the shared key (T407); with the API and job host on one host and no pin, Puppet warns and sync stays
+  off. Not observed on a real host (T404 abandoned).
 
 ## Decisions (all made by the product owner, 2026-11-30)
 
