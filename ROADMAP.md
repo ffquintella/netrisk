@@ -1113,6 +1113,13 @@ validates and runs, with the gaps recorded on each task (no collegiate profile a
 - [x] T268 Attribute Tenable assets to entities through a tag-to-entity mapping, after T265 and T267 (S40)
   - note: `/Integrations/EntityMappings` accepts provider 7 with kind `TenableTag` (`category: value`, compared as the Vision One tags are), checks the Tenable connection, and offers candidates and a preview from the Tenable rows of `host_external_ids`; the asset sync applies the rules (rule, then the connection's default entity for a new host; `OnlyUnassigned` or `FollowMapping` for an attributed one, through the Host audit with actor "Tenable import"), and deleting a connection deletes its rules. The rules panel in the desktop still lists only Vision One connections
 
+- [x] T427 Load integration connector plugins, store their connections generically and run them through a generic sync engine, sink, controller and job (S40)
+  - note: the specification and the plugin live in `github.com/ffquintella/netrisk-plugin-tenable-integration` (its S2-S6 and ROADMAP T6-T12, T28, T31, T34, T35); database version 120 adds `integration_connections` and `integration_connection_secrets`; the v1 limits of S2 section 2.7 are proposals still to tune; not run against a real Tenable tenant or a real export
+- [x] T428 Move a Tenable connection between the built-in connector and the plugin without losing or duplicating data, with a per-kind engine switch, adoption and rollback (S40)
+  - note: `netrisk-console integrations status|adopt|rollback|abort`; the built-in connector and its table stay until the stability window passes; an accent-only name clash passes the adoption preflight and stops the copy, recover with `abort`; the reaper still reaps the Running rows of a paused kind
+- [x] T429 Add a Connectors tab to the desktop Integrations screen, built from the fields each connector declares, with write-only secrets and the vault picker (S40)
+  - note: not observed against a live API; the desktop now sends its UI culture as `Accept-Language` for the connection test
+
 ### [M57] Vision One and SecurityScorecard posture expansion
 > outcome: Vendor posture is kept per source with history, and Vision One's posture, asset groups,
 > internet-facing assets, identities, cloud assets, apps and alerts reach the index as scored objects
