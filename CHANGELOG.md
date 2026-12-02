@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.55.3] - 2026-12-02
+
+### Fixed
+
+- Restore the Secret and Version columns of the secret vault picker's grid, so the secrets a connection can see are listed instead of an empty grid (T421, S59)
+
 ## [2.55.2] - 2026-12-01
 
 ### Added

@@ -32,6 +32,7 @@ public class SecretVaultPickerViewModel
     public string StrTitle => Localizer["SelectVaultSecret"];
     public string StrVault { get; } = Localizer["SecretVault"];
     public string StrSecret { get; } = Localizer["Secret"];
+    public string StrVersion { get; } = Localizer["Version"];
     public string StrField { get; } = Localizer["Field"];
     public string StrFilter { get; } = Localizer["Filter"];
     public string StrSelect { get; } = Localizer["Select"];

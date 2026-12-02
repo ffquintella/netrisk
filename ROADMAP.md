@@ -396,6 +396,8 @@ Detailed specifications: [docs/roadmap/TRACK_4_INTEGRATIONS.md](docs/roadmap/TRA
   - note: no login sequence can satisfy it for an App ID connection: the user token must be a valid non-root token and is revoked once bound (bv-auth-ferrogate `bind_user_token`), and the only token NetRisk could obtain is the App ID login's, which is what needs the machine token; in the plugin repository (1.12.0), no NetRisk code change; the vault-side change is not made and not observed (S59 §4.7)
 - [x] T420 Refuse a BastionVault login on its answer rather than its status, name each refusal by the vault's error code, send the configured namespace on every call, and offer an explicit "App ID exempted from machine binding" option that skips FerroGate (S59)
   - note: plugin 1.13.0, no NetRisk code change; only `rate_limited` on the FerroGate login is retried; the exemption never engages after an error; the two new connection-editor fields are not seen rendered, and nothing was run against a real vault (S59 §4.8)
+- [x] T421 Show the secrets in the vault picker again: restore the Secret and Version columns of its grid, which an Avalonia `DataGrid` needs declared to draw any row (S59)
+  - note: the layout rewrite in `7b28d0b8` had dropped the column block, so the picker listed nothing while the connection test counted two visible secrets; guarded by `SecretVaultPickerDialogColumnsTest`; the dialog was not opened in a running GUI
 
 ## Track 5 — Native Packaging & Release Engineering
 
