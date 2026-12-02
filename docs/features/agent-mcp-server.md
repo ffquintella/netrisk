@@ -74,7 +74,11 @@ Agent                         MCP server (in GUI)                    User
 
 - A lease is requested in **blocks of 10 minutes**, 1–6 blocks (cap configurable). The user sees agent,
   reason, requested duration and mode, and can approve fewer minutes or downgrade the mode.
-- Modes: **read** and **read-and-edit**. Edit tools are simply absent under a read lease.
+- Modes: **read** and **read-and-edit**. A read lease refuses every edit tool: the call answers `read_only` (with no
+  lease, `access_expired`), names `request_access` with mode `read_write` as the way forward, and writes nothing. Edit
+  tools are nevertheless **listed under any lease** (T425): an MCP client keeps the first `tools/list` it gets — usually
+  before it holds a key — and this server cannot tell it the list changed, so a list that hid them until a read-write
+  lease meant the agent never saw them. The call gate, not the list, is the control (see "Listing" under M63).
 - Leases are in-memory and end at expiry, user logout, session lock, application exit, or revocation.
   No auto-renew: a renewal is a new request. A lease may be *paused* from the GUI (calls refused, lease
   clock keeps running) or *ended* at any time.
@@ -379,7 +383,8 @@ Deviations and known gaps:
   text outside entity properties (descriptions, notes) is only scanned for vault references. Text made entirely of
   characters the encoder must escape can still exceed the cap at the default page size; `items_per_page` lowers it.
 - **The envelope is advisory.** It labels data; it cannot make an agent obey. The prompt-injection exercise is T359.
-- **`tools/list` is not filtered by lease mode** (no edit tool exists yet); M63 should hide edit tools under a read lease.
+- **`tools/list` is not filtered by lease mode** — by decision since T425. M63 (T354) did hide edit tools unless the
+  caller held a read-write lease; clients cache the list, so they never saw them. See "Listing" under M63.
 - Three ClientServices calls are synchronous (`GetRiskMgmtReviews`, `GetAssessmentRuns`, `GetAssessmentRunAnsers`) and
   block a pool thread inside the dispatcher.
 - The GUI composes the tools with `AgentReadToolCatalog.Create(IServiceProvider)`, which the inventory test also builds
@@ -442,11 +447,32 @@ Evidence: `AgentEditToolTest`, `AgentWriteConfirmationTest`, `AgentCoworkExperie
   `comment_assessment_run` inherits the server rule that every run update sets the caller as the run's analyst
   (`AssessmentsController`); when that changes the analyst, the diff carries an `analyst` line, so the user approves it.
   `UpdateAssessmentRun` swallows refusals, so the tool reads the run back and answers `no_answer` when it did not land.
-- **Listing.** `tools/list` shows an edit tool only to a request that identifies an agent — by its key header, or by an
-  MCP session in which it made an authenticated call — holding a read-write lease. Clients that pass the key as an
-  argument cache `tools/list` (no `listChanged`: no server stream), so `get_status` and the `request_access` grant also
-  list `edit_tools` and `confirm_each_write`. The registry refuses a `RequiresEdit` tool that is not an `IAgentEditTool`
-  (one that could write without reaching the confirmation gate).
+- **Listing (T425, replacing T354's lease-filtered list).** `tools/list` lists every tool the signed-in user holds the
+  permission for, edit tools included, whatever the lease and whether or not the caller is a known agent. T354 listed an
+  edit tool only to a request that identified an agent holding a read-write lease; MCP clients (Claude Code among them)
+  call `tools/list` once, before they hold a key, and keep the answer, and the server advertises `listChanged: false`
+  because `LoopbackHttp` serves one bounded request per connection and has no stream for `notifications/tools/list_changed`
+  — so after the user granted a read-write lease the agent still never saw `create_risk`, `update_risk` and the rest.
+  Listing grants nothing; each claim below names its test:
+  - the gate in `CallLeasedToolAsync` (key → lease → read-write for an edit → the registration's user → permission →
+    confirmation) is unchanged and is the only authority: without a lease an edit tool answers `access_expired`, under
+    a read lease `read_only`, both naming `request_access` with mode `read_write`, and no service is called —
+    `AgentLeaseTest.TestAnEditToolIsListedWhateverTheLeaseAndRunsOnlyUnderAReadWriteLease`,
+    `AgentToolsNeverEscalateTest.TestAnEditToolWithoutALeaseIsRefusedWithTheWayForwardAndWritesNothing` and
+    `TestAnEditToolUnderAReadLeaseIsRefusedAndWritesNothing` (every edit tool, real REST services, zero requests),
+    `AgentEditToolTest.TestAnEditWithoutAReadWriteLeaseIsRefusedAndReachesNoService`;
+  - the permission still filters the list — `AgentToolsNeverEscalateTest.TestAnEditToolIsListedForAUserHoldingItsPermissionWhateverTheLease`,
+    `TestNoToolIsListedForAUserTheServerPolicyRefuses` and `TestTheThirdLineIsShownNoEditToolAndRefusedEveryOne`;
+  - the list a client cached before its key becomes usable once the user grants read-write, unchanged —
+    `AgentCoworkExperienceTest.TestASessionsFirstListHoldsTheEditToolsThatOnlyAReadWriteLeaseRuns`, and through the real
+    bridge `AgentStdioBridgeTest.TestTheFirstListThroughTheBridgeAlreadyHoldsTheEditTools`;
+  - every listed edit tool's description ends with `McpDispatcher.EditLeaseNote` ("Runs only under a read_write
+    lease…") and no read tool's does — `AgentToolInventoryTest.TestEveryListedEditToolSaysItNeedsAReadWriteLeaseAndNoReadToolDoes`.
+
+  What the agent learns from the list is the names and schemas of the edits its user may make — what the user's own
+  screens show them. `get_status` and the `request_access` grant still list `edit_tools` (the ones the current lease
+  runs) and `confirm_each_write`. The registry refuses a `RequiresEdit` tool that is not an `IAgentEditTool` (one that
+  could write without reaching the confirmation gate).
 - **Gate order for an edit:** key → lease (read-write) → registration's user signed in → permission → prepare (fresh
   read, version, validation, exact diff) → confirmation when the lease asks → the gate again (a sign-out, another user, a
   lost permission or an ended/paused lease while the dialog was open stops it here) → the write (fresh read, version
@@ -583,7 +609,10 @@ What the run showed beyond the scenario:
   Follow-up for packaging: ship the bridge self-contained (with the M61 gap "installers do not ship the bridge") —
   done for the macOS `.pkg` (T422); Windows and Linux remain (T373).
 - `tools/list` without a key lists the business read tools the signed-in user may run (M62 behaviour; calls still need a
-  key and a lease) and no edit tool until the session's agent holds a read-write lease (M63).
+  key and a lease) and no edit tool until the session's agent holds a read-write lease (M63). **Superseded by T425:** the
+  list now carries the edit tools from the first call (the transcript above predates it); step 11's `read_only` refusal
+  is unchanged. The harness (`observe_mcp_client.py`, `AgentObservedRunTest`) now expects `update_risk` in step 7's list;
+  it has not been re-run since, because it needs the `mcp` package in uv's offline cache.
 - A withheld read is recorded as `ToolFailed` in the local audit log and as `withheld` in the activity panel.
 
 ### Manual checklist — the real GUI and a real agent (T360, still to do)

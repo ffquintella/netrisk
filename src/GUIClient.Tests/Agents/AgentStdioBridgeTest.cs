@@ -59,6 +59,30 @@ public class AgentStdioBridgeTest
     }
 
     [Fact]
+    public async Task TestTheFirstListThroughTheBridgeAlreadyHoldsTheEditTools()
+    {
+        // T425: the bridge sends no key header and a stdio client lists once, before it has a key or a lease, and keeps
+        // that list (no list_changed). The edit tools the user may run are in it; the lease gate still decides each call.
+        var rig = new AgentRig(tools: AgentAllTools.Catalog(), user: AgentReadRig.Everything());
+        await using var server = StartServer(rig);
+        var info = new AgentDiscoveryInfo($"http://127.0.0.1:{server.Port}/mcp", AgentRig.LaunchToken,
+            Environment.ProcessId, DateTimeOffset.UtcNow);
+        var output = new MemoryStream();
+        using var bridge = new StdioBridge(() => (info, null), new StringReader(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"," +
+            "\"capabilities\":{},\"clientInfo\":{\"name\":\"bridge-test\",\"version\":\"1\"}}}\n"), output, TextWriter.Null);
+        await bridge.RunAsync(CancellationToken.None);
+
+        await bridge.ForwardAsync("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}", CancellationToken.None);
+
+        var lines = Lines(output);
+        Assert.False((bool)lines[0]["result"]!["capabilities"]!["tools"]!["listChanged"]!);
+        var listed = lines[1]["result"]!["tools"]!.AsArray().Select(t => (string?)t!["name"]).ToArray();
+        Assert.Contains("create_risk", listed);
+        Assert.Contains("update_risk", listed);
+    }
+
+    [Fact]
     public async Task TestAWrongLaunchTokenIsRefusedAndReportedAsAnError()
     {
         var rig = new AgentRig();

@@ -1245,6 +1245,8 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [x] T357 Add the confirm-each-write option to a lease (S55)
 - [x] T358 Send the agent-context header from the GUI and record "user via agent" in the audit trail, with a test that the header never changes authorization (S55)
   - note: `audit_logs.actor` carries "via agent" only for the audited record types (risks, hosts, entities); every other agent request gets one application-log line, and the legacy JSON audit table records only the user
+- [x] T425 List every edit tool the signed-in user holds the permission for in `tools/list` whatever the lease, and let the call gate alone refuse it without a read-write lease (S55)
+  - note: deviates from T354, which listed an edit tool only to a caller identified as an agent holding a read-write lease; MCP clients cache the first `tools/list`, taken before they hold a key, and the server advertises `listChanged: false` because the loopback transport has no stream, so after a read-write grant the agent never saw `create_risk`, `update_risk` or the rest; the gate is unchanged, the no-lease refusal of an edit tool now names `request_access` with mode `read_write`, and every edit tool's description ends with `McpDispatcher.EditLeaseNote`; the T360 observation harness was updated to the new listing but not re-run, since it needs the `mcp` package in uv's offline cache
 
 ### [M64] Hardening and release
 > outcome: The server is reviewed, observed working with a real MCP client, documented, and can be enabled

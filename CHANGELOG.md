@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- List the agent edit tools the signed-in user may use in the MCP `tools/list` under any lease, because clients cache that list before they hold a key and never saw `create_risk` or `update_risk` after a read-write grant, while a call without a read-write lease is still refused, now naming `request_access` with mode `read_write` (T425, S55)
+
 ## [2.56.0] - 2026-12-02
 
 ### Added

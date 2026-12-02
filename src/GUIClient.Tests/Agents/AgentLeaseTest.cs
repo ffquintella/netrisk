@@ -475,6 +475,39 @@ public class AgentLeaseTest
         Assert.Equal(1, edit.Applied);
     }
 
+    // T425: an MCP client keeps the first tools/list it gets and this server cannot tell it the list changed, so an edit
+    // tool is listed to its user whatever the lease. The listing grants nothing: the gate alone decides whether it runs.
+    [Fact]
+    public async Task TestAnEditToolIsListedWhateverTheLeaseAndRunsOnlyUnderAReadWriteLease()
+    {
+        var edit = new StubEditTool();
+        var rig = new AgentRig(tools: new IAgentTool[] { edit });
+        var (agent, key) = rig.RegisterApproved();
+        var arguments = $"{{\"agent_key\":\"{key}\"}}";
+
+        Assert.Contains("edit_item", await ListAsync(rig)); // no key, no session, no lease: the client's first list
+        var noLease = await CallAsync(rig, "edit_item", arguments);
+        rig.Grant(agent, 1, AgentAccessMode.Read);
+        Assert.Contains("edit_item", await ListAsync(rig));
+        var readLease = await CallAsync(rig, "edit_item", arguments);
+
+        Assert.Equal("access_expired", (string?)noLease["status"]);
+        Assert.Contains("mode read_write", (string?)noLease["message"]);
+        Assert.Equal("read_only", (string?)readLease["status"]);
+        Assert.Contains("mode read_write", (string?)readLease["message"]);
+        Assert.Equal(0, edit.Prepared);
+        Assert.Equal(0, edit.Applied);
+
+        rig.Leases.End(agent.Id, LeaseEndReason.EndedByUser);
+        rig.Grant(agent, 1, AgentAccessMode.ReadWrite);
+        Assert.Contains("edit_item", await ListAsync(rig));
+        Assert.Equal("ok", (string?)(await CallAsync(rig, "edit_item", arguments))["status"]);
+        Assert.Equal(1, edit.Applied);
+
+        rig.User = AgentRig.DefaultUser("some_other_permission"); // the permission still filters the list
+        Assert.DoesNotContain("edit_item", await ListAsync(rig));
+    }
+
     [Fact]
     public async Task TestTheLeaseGateRunsNothingWhilePausedOrAfterExpiry()
     {
@@ -614,5 +647,11 @@ public class AgentLeaseTest
             authorization: authorization));
         Assert.Equal(200, response.Status);
         return JsonNode.Parse(response.Body)!["result"]!["structuredContent"]!.AsObject();
+    }
+
+    private static async Task<string[]> ListAsync(AgentRig rig)
+    {
+        var response = await rig.SendAsync(AgentRig.Post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
+        return JsonNode.Parse(response.Body)!["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToArray();
     }
 }

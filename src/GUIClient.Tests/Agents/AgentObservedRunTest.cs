@@ -114,7 +114,8 @@ public class AgentObservedRunTest
             Assert.Contains("\"status\": \"pending\"", transcript);
             Assert.Contains("\"status\": \"approved\"", transcript);
             Assert.Contains("\"status\": \"granted\"", transcript);
-            Assert.Contains("edit tools listed: []", transcript);
+            // T425: edit tools stay listed under the read lease (the client cached the list); the gate refuses the call.
+            Assert.Matches(@"edit tools listed: \[[^\]]*'update_risk'", transcript);
             Assert.Contains("\"status\": \"read_only\"", transcript);
             Assert.Contains("\"status\": \"withheld\"", transcript);
             Assert.Contains("\"status\": \"access_expired\"", transcript);

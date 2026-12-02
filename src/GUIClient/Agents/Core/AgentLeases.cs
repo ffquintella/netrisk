@@ -7,7 +7,7 @@ using Tools;
 
 namespace GUIClient.Agents;
 
-/// <summary>What a lease lets the agent do. Edit tools are simply absent under <see cref="Read"/>.</summary>
+/// <summary>What a lease lets the agent do. Edit tools are still listed under <see cref="Read"/> but the call gate refuses them (T425).</summary>
 public enum AgentAccessMode { Read, ReadWrite }
 
 /// <summary>Why a lease ended (T348). Every one of these is an audit event.</summary>
