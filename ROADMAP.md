@@ -1438,8 +1438,9 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 - [ ] T388 Bind the website fix-report comment author to the report key and the fix team, so `FixReportController` and `SyncIngestService.ApplyCommentAsync` stop accepting any fixer id and fixer-typed name for a comment
   - note: found by the T375 review; anyone holding a report key can attribute a comment to any NetRisk user
 - [ ] T389 Write comment dates in UTC on the user path to match the website path and the Track 6 convention
-- [ ] T390 Register the bridge in the Codex `config.toml` the ChatGPT desktop app and Codex CLI share, as a new client row with a merge-only TOML writer (S55)
+- [x] T390 Register the bridge in the Codex `config.toml` the ChatGPT desktop app and Codex CLI share, as a new client row with a merge-only TOML writer (S55)
   - note: found by M65 (T365): ChatGPT's desktop app now runs local stdio servers from `~/.codex/config.toml`; until then the row is guided
+  - note: delivered 2026-12-02 (schema re-checked that day): the ChatGPT row is automatic and writes `[mcp_servers.netrisk]` (+ `[mcp_servers.netrisk.env]` only for `DOTNET_ROOT`) through `AgentClientTomlEditor`, proved by parse (Tomlyn 2.11.1, added as a dependency) and by bytes; an entry written as an inline table, dotted keys, split tables or `[[…]]`, or an inline `mcp_servers`, is refused (`UnsupportedLayout`), not rewritten; `CODEX_HOME` and project-scoped `.codex/config.toml` are not read (*Choose file…* covers them); a file without a final line break gains one; GUIClient.UiTests not run (S54 §3)
 
 - [ ] T387 Register `AgentCoworkService` in the headless UI test container so `ViewSmokeTest.TestMainWindowShellLoadsAndNavigates` stops failing with "No service for type AgentCoworkService" (S54, S55)
   - note: found by the M66 `TestUi` run; the test project was last changed before M61 added the service to `MainWindowViewModel`, so it is not a .NET 11 effect

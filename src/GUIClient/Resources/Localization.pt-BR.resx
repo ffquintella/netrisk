@@ -7236,7 +7236,7 @@ Ligar o co-trabalho com agentes?</value>
         <value>O arquivo de configuração não contém um objeto JSON. O NetRisk não o alterou.</value>
     </data>
     <data name="AgentConnectProblemContainerNotAnObject" xml:space="preserve">
-        <value>A seção de servidores do arquivo não é um objeto. O NetRisk não o alterou.</value>
+        <value>A seção de servidores do arquivo não é um objeto (uma tabela, em TOML). O NetRisk não o alterou.</value>
     </data>
     <data name="AgentConnectProblemDuplicateContainer" xml:space="preserve">
         <value>O arquivo declara a seção de servidores duas vezes. O NetRisk não o alterou.</value>
@@ -7259,6 +7259,9 @@ Ligar o co-trabalho com agentes?</value>
     <data name="AgentConnectProblemGuided" xml:space="preserve">
         <value>O NetRisk não altera a configuração deste cliente.</value>
     </data>
+    <data name="AgentConnectProblemUnsupportedLayout" xml:space="preserve">
+        <value>A entrada netrisk, ou a tabela de servidores onde ela fica, está escrita numa forma que o NetRisk não edita (tabela inline, chaves com ponto ou tabela dividida em partes). O NetRisk não alterou o arquivo; ajuste a entrada à mão, ou remova-a e registre de novo.</value>
+    </data>
     <data name="AgentConnectClientClaudeCode" xml:space="preserve">
         <value>Claude Code</value>
     </data>
@@ -7275,10 +7278,7 @@ Ligar o co-trabalho com agentes?</value>
         <value>GitHub Copilot CLI e Copilot no VS Code (mcp-config.json)</value>
     </data>
     <data name="AgentConnectClientChatGpt" xml:space="preserve">
-        <value>ChatGPT</value>
-    </data>
-    <data name="AgentConnectChatGptGuideMSG" xml:space="preserve">
-        <value>O NetRisk não configura o ChatGPT. O ChatGPT na web só alcança servidores MCP como conectores remotos em um endereço HTTPS público, o que o servidor do NetRisk — local a este computador por projeto — não é. O aplicativo ChatGPT para desktop pode executar servidores locais: em Configurações, em servidores MCP, adicione um servidor, escolha STDIO e informe o comando, os argumentos e o ambiente abaixo. Depois peça ao agente que se conecte ao NetRisk e aprove-o como qualquer outro agente.</value>
+        <value>Aplicativo ChatGPT para desktop e Codex (config.toml)</value>
     </data>
     <data name="AdminRiskIndexHintMSG" xml:space="preserve">
         <value>Índice de risco: perfis de pesos, prévia, aprovação, fontes e contexto de risco das entidades</value>

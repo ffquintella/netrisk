@@ -88,6 +88,8 @@
          methods (IndexOf, AddRange). So both are now explicit rather than incidental. -->
     <PackageReference Include="DynamicData" />
     <PackageReference Include="System.Reactive" />
+    <!-- Parses the Codex config.toml the "Connect an agent" window edits (T390); see AgentClientTomlEditor. -->
+    <PackageReference Include="Tomlyn" />
   </ItemGroup>
   <ItemGroup>
     <Compile Update="Views\MainWindow.axaml.cs">

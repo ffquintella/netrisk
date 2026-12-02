@@ -7229,7 +7229,7 @@ Switch agent co-work on?</value>
         <value>The configuration file does not hold a JSON object. NetRisk left it untouched.</value>
     </data>
     <data name="AgentConnectProblemContainerNotAnObject" xml:space="preserve">
-        <value>The servers section of the file is not an object. NetRisk left it untouched.</value>
+        <value>The servers section of the file is not an object (a table, in TOML). NetRisk left it untouched.</value>
     </data>
     <data name="AgentConnectProblemDuplicateContainer" xml:space="preserve">
         <value>The file declares its servers section twice. NetRisk left it untouched.</value>
@@ -7252,6 +7252,9 @@ Switch agent co-work on?</value>
     <data name="AgentConnectProblemGuided" xml:space="preserve">
         <value>NetRisk does not change this client's configuration.</value>
     </data>
+    <data name="AgentConnectProblemUnsupportedLayout" xml:space="preserve">
+        <value>The netrisk entry, or the servers table it belongs in, is written in a form NetRisk does not edit (an inline table, dotted keys or a table split in parts). NetRisk left the file untouched; change the entry by hand, or remove it and register again.</value>
+    </data>
     <data name="AgentConnectClientClaudeCode" xml:space="preserve">
         <value>Claude Code</value>
     </data>
@@ -7268,10 +7271,7 @@ Switch agent co-work on?</value>
         <value>GitHub Copilot CLI and Copilot in VS Code (mcp-config.json)</value>
     </data>
     <data name="AgentConnectClientChatGpt" xml:space="preserve">
-        <value>ChatGPT</value>
-    </data>
-    <data name="AgentConnectChatGptGuideMSG" xml:space="preserve">
-        <value>NetRisk does not configure ChatGPT. ChatGPT on the web reaches MCP servers only as remote connectors at a public HTTPS address, which the NetRisk server — local to this computer by design — is not. The ChatGPT desktop app can run local servers: in its Settings, under MCP servers, add a server, choose STDIO and enter the command, arguments and environment below. Then ask the agent to connect to NetRisk and approve it as any other agent.</value>
+        <value>ChatGPT desktop app and Codex (config.toml)</value>
     </data>
     <data name="AdminRiskIndexHintMSG" xml:space="preserve">
         <value>Risk index: weight profiles, preview, approval, sources and entity risk context</value>

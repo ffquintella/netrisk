@@ -124,7 +124,7 @@ approval dialog, and the key is never written to a config file.
 | Claude Desktop | config dir / app bundle / install dir | `claude_desktop_config.json` → `mcpServers` | stdio bridge |
 | GitHub Copilot (VS Code) | VS Code (stable/Insiders) user dir | user-level `mcp.json` → `servers` (Copilot's Local harness) | stdio bridge |
 | GitHub Copilot CLI (and VS Code's Copilot harness) | `copilot` on `PATH` or `~/.copilot` | `~/.copilot/mcp-config.json` → `mcpServers` | stdio bridge |
-| ChatGPT | desktop app or `~/.codex` present | **not automatic** (see below) | guided |
+| ChatGPT desktop app and Codex (CLI, IDE extension) | `ChatGPT.app` (macOS) or `~/.codex` | `~/.codex/config.toml` → a `[mcp_servers.netrisk]` table, by TOML merge (T390); ChatGPT on the web: not possible (see below) | stdio bridge |
 
 Rules:
 
@@ -146,7 +146,10 @@ Rules:
   URL, which a loopback server deliberately is not, and has no local config file to write. The button
   therefore does not pretend: it shows what is supported and the steps, and the first release treats
   ChatGPT as unsupported until a local mechanism exists. (*Checked at M65, 2026-11-17: the ChatGPT desktop app now runs
-  local stdio servers from the Codex `config.toml`; the row stays guided and an automatic row is T390.*) The client list is data (a table of
+  local stdio servers from the Codex `config.toml`; the row stayed guided and an automatic row was T390.*) **Since T390**
+  the row is automatic: it writes the `[mcp_servers.netrisk]` table in `~/.codex/config.toml`, which the desktop app,
+  the Codex CLI and the IDE extension share, with the same preview, merge-only, `.bak` and atomic-write rules as the
+  JSON clients; ChatGPT on the web is still out of reach for a loopback server. The client list is data (a table of
   detector + writer), so adding one is a new row, not a redesign. **Verify each client's current
   config location and schema at implementation time; they change between releases.**
 - **Paths from the OS only.** Locations come from the platform's known folders, not from caller input,
@@ -154,7 +157,8 @@ Rules:
 
 Evidence to name: `AgentClientRegistrarMergeTest` (other servers and keys preserved, malformed file
 untouched, `.bak` written, idempotent on re-run), `AgentClientRegistrarRemoveTest`, and
-`AgentClientDetectionTest` per platform path table.
+`AgentClientDetectionTest` per platform path table; for the Codex `config.toml` (T390), `AgentClientTomlEditorTest`
+and `AgentClientRegistrarTomlTest`.
 
 ## The bridge in the installed app (macOS)
 
@@ -947,7 +951,8 @@ typing in a field (the panels are read-only).
 ## Implementation notes (M65)
 
 Code: `src/GUIClient/Agents/Core` — `AgentClients.cs` (the client table: known folders, per-platform locations, probes,
-formats; the bridge launch and locator), `AgentClientConfigEditor.cs` (the merge-only JSON editor, the proof, the diff),
+formats; the bridge launch and locator), `AgentClientConfigEditor.cs` (the merge-only JSON editor, the proof, the diff;
+it hands a TOML format to `AgentClientTomlEditor.cs`, the merge-only TOML editor, T390),
 `AgentClientRegistrar.cs` (detection, states, plan, write) — all Avalonia-free and compiled into `GUIClient.Tests` by the
 existing `Agents\Core\*.cs` include; the window is `Views/Agents/AgentConnectWindow` with `ViewModels/Agents/AgentConnectViewModel`,
 opened by **Connect an agent…** in the Agents window. `Tools.Security.SafePathTool` gained `IsSafeFileName`/`FileWithin`
@@ -962,7 +967,7 @@ opened by **Connect an agent…** in the Agents window. `Tools.Security.SafePath
 | Claude Desktop | modelcontextprotocol.io "Connect to local MCP servers" | macOS `~/Library/Application Support/Claude/`, Windows `%APPDATA%\Claude\`, Linux `~/.config/Claude/` `claude_desktop_config.json` → `mcpServers` → `{command, args, env}` |
 | VS Code | code.visualstudio.com `agents/reference/mcp-configuration`, `configure/settings` | profile `mcp.json` → `servers` → `{type: "stdio", command, args, env}`, in the `User` folder beside `settings.json`; it is the **Local harness, deprecated for removal in February 2027** — the Copilot harness reads `$COPILOT_HOME/mcp-config.json` or `~/.copilot/mcp-config.json` (`mcpServers`, `type` `stdio`, `tools`). The `Code - Insiders` folder name is the VS Code convention, not on that page |
 | Copilot CLI | docs.github.com "Add MCP servers" (CLI), Copilot SDK MCP page | `~/.copilot/mcp-config.json` → `mcpServers`; examples use `type: "local"` and `tools: ["*"]`; the SDK documents `local` or `stdio`, VS Code `stdio` for the same file — NetRisk writes `stdio` and reads either as current |
-| ChatGPT | learn.chatgpt.com `docs/extend/mcp` | the desktop app, Codex CLI and IDE extension share `~/.codex/config.toml` (`[mcp_servers.<name>]` with `command`, `args`, `env`); ChatGPT on the web reads no local file and reaches MCP through remote connectors only |
+| ChatGPT | learn.chatgpt.com `docs/extend/mcp` | the desktop app, Codex CLI and IDE extension share `~/.codex/config.toml` (`[mcp_servers.<name>]` with `command`, `args`, `env`); ChatGPT on the web reads no local file and reaches MCP through remote connectors only. **Re-checked 2026-12-02 for T390** (`?surface=cli`, redirected from developers.openai.com/codex/mcp): "Configure each MCP server with a `[mcp_servers.<server-name>]` table"; stdio keys `command` (required), `args`, `env`, `env_vars`, `cwd`, plus `startup_timeout_sec`, `tool_timeout_sec`, `enabled` and tool filters; the example puts `env` in an `[mcp_servers.<name>.env]` table; a trusted project may also have its own `.codex/config.toml`; `CODEX_HOME` is not on that page. A real file confirmed the shape: Codex writes `[mcp_servers.<name>]` plus `[mcp_servers.<name>.env]`, no `[mcp_servers]` parent, and keeps `[projects."<path>"]` and `[hooks.state."…"]` tables after the servers |
 
 Each security claim and the test that establishes it (each guard below was removed once and its test failed, except
 where noted):
@@ -974,6 +979,28 @@ where noted):
   one contiguous insertion), `TestVsCodeCommentsAndTrailingCommasSurvive`, `TestAByteOrderMarkAndWindowsLineEndingsSurvive`,
   `TestTheLastCheckRefusesAPlanThatWouldTouchAnythingButTheEntry` (mutated: caught), and on removal
   `TestUnregisterRemovesOnlyTheNetriskEntryWhereverItIs`, `TestRegisterThenUnregisterRestoresTheOriginalBytes`.
+- **Merge only, for the Codex `config.toml` too (T390).** `AgentClientTomlEditor` splices the `[mcp_servers.netrisk]`
+  table (and its `[mcp_servers.netrisk.env]` table) and nothing else; its proof, `OnlyEntryDiffers`, needs **both** a
+  parse (Tomlyn `SyntaxParser.Parse(validate: true)`, then the model: same top-level keys and servers except
+  `netrisk`, and `netrisk` equal to the entry) **and** a byte comparison with the entry's span taken out of both files —
+  the part a parse cannot see (a comment, a key's spacing, a blank line). It is repeated at the write site on the bytes
+  on disk. Tests (`AgentClientTomlEditorTest`, `AgentClientRegistrarTomlTest`): `TestTheTableGoesAfterTheLastServerAndNothingElseChanges`
+  (exact expected bytes), `TestRegisterThenUnregisterRestoresTheOriginalBytes` (seven files: Codex-shaped, no servers,
+  empty, BOM + CRLF, a `[mcp_servers]` parent, comments around the servers), `TestCommentsWindowsLineEndingsByteOrderMarkAndKeySpacingSurvive`,
+  `TestAnExistingEntryAndItsEnvTableAreReplacedInPlace`, `TestValuesAndStringsThatLookLikeTablesAreSkipped` (multi-line
+  strings holding `[mcp_servers.netrisk]`, comments in arrays, a multi-line inline table), `TestTheProofCatchesAnyChangeOutsideTheEntry`
+  (seven tamperings), `TestTheProofCatchesALostByteOrderMark`, `TestTheLastCheckRefusesATamperedPlan` (a deleted comment,
+  refused by `Apply`). Mutated on 2026-12-02, each caught: the byte comparison removed (six tests fail), the entry-value
+  check, the semantic validation, the duplicate-entry check, and each of the three layout refusals below.
+- **A TOML entry in a form the editor does not change is reported, not guessed at** (`UnsupportedLayout`, "Cannot be
+  changed" with the reason): `netrisk` as an inline table or dotted keys (`[mcp_servers] netrisk.command = …`,
+  `mcp_servers.netrisk.command = …`), a servers table that is itself inline (`mcp_servers = { … }` is closed), a
+  `netrisk` table split around other tables, sub-tables without their `[mcp_servers.netrisk]` header, `[[mcp_servers.netrisk]]`:
+  `TestFormsTheEditorDoesNotChangeAreReportedAndLeftAlone` (eight forms; Status, Register and Unregister all refuse).
+  Malformed TOML — invalid syntax, a redefined key or table, not UTF-8 — is `Unparseable`; two `[mcp_servers.netrisk]`
+  headers `DuplicateEntry`, two `[mcp_servers]` `DuplicateContainer`, a non-table `mcp_servers` `ContainerNotAnObject`:
+  `TestAMalformedFileIsReportedAndNotChanged` (eleven cases), `TestAFileThatIsNotUtf8IsUnparseable`,
+  `TestAMalformedConfigIsLeftUntouchedAndReported`, `TestAFileOverTheSizeCapIsNotRead`.
 - **A file that does not parse is left untouched and reported** — invalid JSON, a comment or trailing comma in a strict
   file, trailing garbage, a non-object root or servers member, a duplicated servers member or `netrisk` entry, a JSONC
   file holding only comments: `TestAMalformedFileIsLeftUntouchedAndReported` (eight cases), `TestAJsoncFileWithOnlyCommentsIsNotReplaced`,
@@ -984,24 +1011,30 @@ where noted):
   `TestTheLaunchAdmitsOnlyAnAbsoluteBridgeAKnownEnvironmentAndDotnetRoot`.
 - **Containment and paths from the OS only.** Locations are a known folder plus reviewed constant segments; every read and
   write goes through `SafePathTool.FileWithin(configDirectory, name)`: `TestEveryPathComesFromAKnownFolderAndStaysInsideIt`,
-  `TestEachClientsConfigPathPerPlatform` (15 rows), `TestAPickedFileWhoseNameIsOutsideTheAllowlistIsRefused`, `SafePathToolTest`'s
+  `TestEachClientsConfigPathPerPlatform` (18 rows), `TestAPickedFileWhoseNameIsOutsideTheAllowlistIsRefused`, `SafePathToolTest`'s
   `FileWithin*`/`FileNames*` cases. A symbolic-link config file is refused (replacing it would turn the user's link into
-  a plain file and write somewhere other than the path shown): `TestASymbolicLinkIsNotFollowed` (mutated: caught; Unix only).
+  a plain file and write somewhere other than the path shown): `TestASymbolicLinkIsNotFollowed` (mutated: caught; Unix only;
+  for `config.toml` too, in `AgentClientRegistrarTomlTest`).
 - **`.bak`, atomic write, permissions.** The original is copied to `<file>.netrisk-<UTC yyyyMMddTHHmmssfffZ>[-n].bak` with
   the original's mode, then the new content goes to a `CreateNew` temporary file beside it with that mode and is renamed
   over the original: `TestABackupOfTheOriginalIsKeptBesideItWithItsPermissions` (0600 stays 0600 — `~/.claude.json` holds
   account details and other servers' tokens), `TestTheWriteLeavesNoTemporaryFileAndKeepsTheModeOfTheOriginal`,
   `TestAMissingFileIsCreatedOwnerOnlyInTheClientsDirectory`, `TestASecondBackupInTheSameMillisecondGetsItsOwnName`. The
   mode is set twice (`UnixCreateMode` at creation, `SetUnixFileMode` after, against a stricter umask), so removing either
-  one alone is not caught — by design. On Windows the files inherit the folder's ACL (the user's own profile).
+  one alone is not caught — by design. On Windows the files inherit the folder's ACL (the user's own profile). The
+  Codex file gets the same: `TestRegisteringWritesTheCodexConfigWithABackupInTheOriginalsMode` (0600 stays 0600),
+  `TestAMissingConfigIsCreatedOwnerOnly`.
 - **Explicit per-client consent; nothing written from a stale preview.** Register/Unregister only build a plan (diff,
   exact bytes); Apply writes only that plan, and only if the file is byte-for-byte what the preview read:
-  `TestAFileChangedAfterThePreviewIsNotWritten` (mutated: caught). **Idempotent:** `TestRegisteringTwiceChangesNothing`,
-  `TestUnregisterWhenNothingIsRegisteredWritesNothing` (no write, no `.bak`).
+  `TestAFileChangedAfterThePreviewIsNotWritten` (mutated: caught), `TestAConfigChangedAfterThePreviewIsNotWritten` (TOML).
+  **Idempotent:** `TestRegisteringTwiceChangesNothing` (both formats), `TestUnregisterWhenNothingIsRegisteredWritesNothing`
+  (no write, no `.bak`). **Stale** works for TOML entries: `TestAStaleEntryIsShownAndReplacedInPlace`,
+  `TestInspectGivesTheRegistrarWhatItComparesWith`.
 - **Detection starts nothing.** Probes check a file, a folder or an executable in an absolute `PATH` entry:
   `TestAClientIsDetectedByItsFileItsFolderOrItsExecutableOnPath`, `TestAnExecutableProbeIgnoresRelativePathEntries`. States:
   `TestTheStatesNotRegisteredRegisteredAndStale`; undetected and picked files: `TestAnUndetectedClientIsListedWithItsReasonAndCanBePointedAtAFile`;
-  `TestAMissingConfigDirectoryIsReportedAndNotCreated`; ChatGPT: `TestChatGptIsGuidedAndNeverWritten`; the table:
+  `TestAMissingConfigDirectoryIsReportedAndNotCreated`; ChatGPT: `TestChatGptIsAnAutomaticRowOnTheCodexConfigAndPreviewWritesNothing`
+  (it replaced `TestChatGptIsGuidedAndNeverWritten` in T390); the table, including that only a guided row has steps:
   `TestTheClientTableIsDataWithADetectorAndAWriterPerRow`; every computed state/problem/client key in all three resource
   files: `TestEveryClientStateProblemAndGuideKeyResolvesIn`.
 
@@ -1024,11 +1057,41 @@ Decisions:
   "Stale" compares command, arguments and environment, so a moved .NET also shows stale.
 - **`CLAUDE_CONFIG_DIR` and `COPILOT_HOME` are not read** (OS known folders only); a user who set one uses *Choose file…*.
 - **The Copilot row covers two clients**: Copilot CLI and VS Code's current Copilot harness read the same file.
+- **T390 — the TOML editor is a generalisation, not a fork.** `AgentClientFormat` gained a `Syntax` (`Json`/`Toml`);
+  `AgentClientConfigEditor`'s four entry points hand a TOML format to `AgentClientTomlEditor`, so the registrar, its
+  plan, `Apply`'s write-site proof, `.bak`, atomic write and Stale/Registered logic are the same code for every client.
+  A new TOML client is still one row.
+- **The proof parser is Tomlyn** (2.11.1, central package version, GUIClient and GUIClient.Tests only; it reads TOML
+  1.1, which accepts every TOML 1.0 document). It is used only to parse — NetRisk never serialises TOML through it. Its
+  deserializer alone was not enough: observed 2026-12-02, `TomlSerializer.Deserialize<TomlTable>` accepts a table
+  defined twice (last one wins) and a dotted key redefined by a header, even with `DuplicateKeyHandling.Error`; so the
+  document first goes through `SyntaxParser.Parse(validate: true)`, which rejects both. The splice locator is a small
+  scanner of our own (headers, dotted/quoted keys, values skipped) — independent of the parser, and the two must agree
+  on whether the entry exists or nothing is edited. The untyped `TomlTable` model needs no reflection (checked with
+  Tomlyn's `IsReflectionEnabledByDefault` switch off), so the trimmed GUI publish is unaffected. `scan-dependencies.sh`
+  on GUIClient: no known-vulnerable package.
+- **Where the table goes:** after the own lines of the last `mcp_servers…` table (so the servers stay together;
+  comment lines right below a table are its own, unless they run straight into the next header), else after the file's
+  last line, preceded by one blank line, in the file's line endings, BOM kept. `env` is written as a
+  `[mcp_servers.netrisk.env]` table, the layout of Codex's documentation and of the files Codex writes. A `[mcp_servers]`
+  parent table is kept on Unregister even when left empty; without one, removing the last server removes `mcp_servers`.
+- **Forms refused rather than handled:** every `netrisk` form other than one `[mcp_servers.netrisk]` table followed
+  directly by its own sub-tables (the list is in the claims above). Rewriting an inline table or dotted keys into a
+  table would change bytes the user wrote in a way the proof cannot separate from tampering; the user changes it by
+  hand. A file whose last line has no line break gains one on Register — the only byte the proof allows outside the
+  entry — so Unregister then gives back the original plus that line break (`TestAFileWithoutAFinalLineBreakGainsOnlyThat`).
+- **`CODEX_HOME` is not read** (OS known folders only, like `CLAUDE_CONFIG_DIR`); *Choose file…* covers a moved Codex
+  home: `TestAPickedConfigOutsideTheDefaultFolderIsWritten`. The ChatGPT row lost its guide (`GuideKey`) and the
+  `AgentConnectChatGptGuideMSG` text, which said NetRisk did not configure it; the guide mechanism stays for future
+  guided rows. Checked read-only against a real `config.toml` (≈200 lines, five `mcp_servers` tables): the table
+  lands after the last server's `env` table, a second Register changes nothing, Unregister restores the exact bytes.
 
 Gaps and follow-ups: only the macOS `.pkg` ships the bridge (T422); in the Windows and Linux packages (T373) Register
 reports it missing and only Unregister works — the bridge is found beside NetRisk or in the source build tree
-(`…/McpBridge/bin/<cfg>/<tfm>`); ChatGPT/Codex
-`config.toml` is not written (T390); VS Code non-default profiles (`User/profiles/<id>/mcp.json`) are not detected —
+(`…/McpBridge/bin/<cfg>/<tfm>`); Codex's project-scoped `.codex/config.toml` is not detected (*Choose file…* covers it),
+and replacing a stale Codex entry replaces the whole `netrisk` table, so keys a user added to it (`startup_timeout_sec`,
+tool filters) go too — the diff shows them; the ChatGPT desktop app rewrites `config.toml` while it runs, so the same
+close-it-first residual as Claude Code applies; VS Code non-default profiles (`User/profiles/<id>/mcp.json`) are not detected —
 *Choose file…* covers them; the view-model is not unit-tested (Avalonia), and GUIClient.UiTests were not run (S54 §3);
 the log line records client, action and outcome only — no path (it names the OS user) and no file content.
 
