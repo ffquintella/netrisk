@@ -812,6 +812,10 @@ public class SecretVaultService(
             count += await db.TenableConnections
                 .CountAsync(c => c.EncryptedSecretKey != null && c.EncryptedSecretKey.StartsWith(prefix));
 
+            // T7 (connector spec S6 §7): every secret field of every plugin connector is this one column.
+            count += await db.IntegrationConnectionSecrets
+                .CountAsync(s => s.EncryptedValue.StartsWith(prefix));
+
             count += await db.IssueTrackerConnections
                 .CountAsync(c => c.EncryptedToken != null && c.EncryptedToken.StartsWith(prefix));
 

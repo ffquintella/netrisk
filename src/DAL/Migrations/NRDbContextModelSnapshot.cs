@@ -4146,6 +4146,148 @@ namespace DAL.Migrations
                     b.ToTable("incident_to_incident_response_plan", (string)null);
                 });
 
+            modelBuilder.Entity("DAL.Entities.IntegrationConnection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AdoptedFromId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("adopted_from_id");
+
+                    b.Property<int>("ConfigVersion")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("config_version");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CursorsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("cursors");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("enabled");
+
+                    b.Property<int?>("EntityId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("entity_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime?>("LastSyncAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("last_sync_at");
+
+                    b.Property<string>("LastSyncError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_sync_error");
+
+                    b.Property<int?>("LastSyncStatus")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("last_sync_status");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime?>("NextDueAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("next_due_at");
+
+                    b.Property<string>("PluginName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("plugin_name");
+
+                    b.Property<string>("SettingsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("settings");
+
+                    b.Property<int>("SyncIntervalHours")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("sync_interval_hours");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "EntityId" }, "idx_integration_connections_entity_id");
+
+                    b.HasIndex(new[] { "AdoptedFromId" }, "uq_integration_connections_adopted_from_id")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "Kind", "Name" }, "uq_integration_connections_kind_name")
+                        .IsUnique();
+
+                    b.ToTable("integration_connections", (string)null);
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
+            modelBuilder.Entity("DAL.Entities.IntegrationConnectionSecret", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ConnectionId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("connection_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("EncryptedValue")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("encrypted_value");
+
+                    b.Property<string>("FieldKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("field_key");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "ConnectionId", "FieldKey" }, "uq_integration_connection_secrets_connection_field")
+                        .IsUnique();
+
+                    b.ToTable("integration_connection_secrets", (string)null);
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
             modelBuilder.Entity("DAL.Entities.IntegrationSyncLog", b =>
                 {
                     b.Property<int>("Id")
@@ -14773,6 +14915,29 @@ namespace DAL.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("DAL.Entities.IntegrationConnection", b =>
+                {
+                    b.HasOne("DAL.Entities.Entity", "Entity")
+                        .WithMany()
+                        .HasForeignKey("EntityId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_integration_connections_entity_id");
+
+                    b.Navigation("Entity");
+                });
+
+            modelBuilder.Entity("DAL.Entities.IntegrationConnectionSecret", b =>
+                {
+                    b.HasOne("DAL.Entities.IntegrationConnection", "Connection")
+                        .WithMany("Secrets")
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_integration_connection_secrets_connection_id");
+
+                    b.Navigation("Connection");
+                });
+
             modelBuilder.Entity("DAL.Entities.IrpTemplateTask", b =>
                 {
                     b.HasOne("DAL.Entities.IrpTemplate", "IrpTemplate")
@@ -17242,6 +17407,11 @@ namespace DAL.Migrations
             modelBuilder.Entity("DAL.Entities.IncidentResponsePlanTaskExecution", b =>
                 {
                     b.Navigation("Attachments");
+                });
+
+            modelBuilder.Entity("DAL.Entities.IntegrationConnection", b =>
+                {
+                    b.Navigation("Secrets");
                 });
 
             modelBuilder.Entity("DAL.Entities.IrpTemplate", b =>

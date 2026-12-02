@@ -61,6 +61,11 @@ public class SecretReferenceNormalizer(
         await WalkAsync(db.TenableConnections, c => c.EncryptedSecretKey, (c, v) => c.EncryptedSecretKey = v,
             c => $"tenable_connections[{c.Id}].encrypted_secret_key");
 
+        // T7 (connector spec S6 §7): every secret field of every plugin connector. Only the secret row is rewritten, so
+        // the connection's ConfigVersion does not move: the reference still resolves to the same secret.
+        await WalkAsync(db.IntegrationConnectionSecrets, s => s.EncryptedValue, (s, v) => s.EncryptedValue = v,
+            s => $"integration_connection_secrets[{s.Id}].{s.FieldKey}");
+
         await WalkAsync(db.IssueTrackerConnections, c => c.EncryptedToken, (c, v) => c.EncryptedToken = v,
             c => $"issue_tracker_connections[{c.Id}].encrypted_token");
 

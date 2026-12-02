@@ -144,6 +144,10 @@ public class AuditTrailService(ILogger logger, IDalService dalService)
             // trail is read with global scope only, like the rules.
             [nameof(TenableConnection)] = UnrestrictedOnly,
 
+            // T7 (connector spec S6 §6) — a connector connection is integration configuration like the Tenable one it
+            // replaces, and its trail is read with global scope only. Its secrets are not an audited type.
+            [nameof(IntegrationConnection)] = UnrestrictedOnly,
+
             // M58, T283 — an SLA policy row is read through its own filter (the global default is everyone's, an override
             // its entity's); the cadence tables are the organization's and carry no scope.
             [nameof(SlaConfiguration)] = Through<SlaConfiguration>(),

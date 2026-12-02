@@ -41,6 +41,8 @@ public class SecretColumnRegistriesAgreeTest
 
         Assert.Contains("TenableConnections.EncryptedAccessKey", counted);
         Assert.Contains("TenableConnections.EncryptedSecretKey", counted);
+        // T7 (connector spec S6 §7): the one column that holds every plugin connector's secrets.
+        Assert.Contains("IntegrationConnectionSecrets.EncryptedValue", counted);
         Assert.Equal(counted, walked);
     }
 }

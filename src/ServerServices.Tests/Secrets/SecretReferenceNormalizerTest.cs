@@ -145,6 +145,44 @@ public class SecretReferenceNormalizerTest : InMemoryServiceTestBase
         Assert.Equal("tenable/netrisk", after.SecretId);
     }
 
+    /// <summary>
+    /// T7 (connector spec S6 §6, §7): a plugin connector's secret row is listed by connection and field and rewritten in
+    /// place. A <c>vault:v2:</c> row already carries its values, so it is walked and left as stored. The rewrite changes how a
+    /// reference is written, not what it resolves to, so the connection's <c>ConfigVersion</c> stays where it was.
+    /// </summary>
+    [Fact]
+    public async Task ListsAndRewritesAPluginConnectorSecret()
+    {
+        var connectionId = ArrangeConnection();
+        var legacy = SecretReference.Create(connectionId, "tenable/netrisk?env=hml", "access").ToString();
+        var v2 = SecretReference.Create(connectionId, "tenable/netrisk", "secret",
+            new Dictionary<string, string> { ["environment"] = "hml" }).ToString();
+        using (var context = GetService<IDalService>().GetContext())
+        {
+            context.IntegrationConnections.Add(new IntegrationConnection
+            {
+                Id = 1001, Kind = "tenable-vm", PluginName = "Fixture", Name = "prod", CreatedAt = DateTime.UtcNow,
+                Secrets =
+                [
+                    new IntegrationConnectionSecret { Id = 1, FieldKey = "access_key", EncryptedValue = legacy, CreatedAt = DateTime.UtcNow },
+                    new IntegrationConnectionSecret { Id = 2, FieldKey = "secret_key", EncryptedValue = v2, CreatedAt = DateTime.UtcNow }
+                ]
+            });
+            context.SaveChanges();
+        }
+
+        var rewrite = Assert.Single(await _normalizer.NormalizeAsync(apply: true));
+
+        Assert.Equal(("integration_connection_secrets[1].access_key", legacy), (rewrite.Location, rewrite.Before));
+        using var check = GetService<IDalService>().GetContext();
+        var stored = check.IntegrationConnectionSecrets.OrderBy(s => s.Id).Select(s => s.EncryptedValue).ToList();
+        Assert.Equal(rewrite.After, stored[0]);
+        Assert.True(SecretReference.TryParse(stored[0], out var after));
+        Assert.Equal(("tenable/netrisk", "hml"), (after.SecretId, after.Options["environment"]));
+        Assert.Equal(v2, stored[1]);
+        Assert.Equal(1, check.IntegrationConnections.Single().ConfigVersion);
+    }
+
     [Fact]
     public async Task WritesTheRewriteWhenAsked()
     {

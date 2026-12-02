@@ -1014,6 +1014,39 @@ public class SecretVaultServiceInMemoryTest : InMemoryServiceTestBase
         await Assert.ThrowsAsync<InvalidParameterException>(() => _svc.DeleteConnectionAsync(created.Id));
     }
 
+    /// <summary>
+    /// T7 (connector spec S6 §7): a plugin connector's secret row may hold a reference of either wire version, and both point
+    /// the vault connection's deletion at a field still in use. Ciphertext in the same column is not a reference. Fails on the
+    /// registry before <c>integration_connection_secrets</c> was added to it.
+    /// </summary>
+    [Fact]
+    public async Task CountsPluginConnectorSecretsInBothReferenceVersions()
+    {
+        var created = await CreateAsync();
+        var v2 = SecretReference.Create(created.Id, "tenable", "secret",
+            new Dictionary<string, string> { ["environment"] = "hml" }).ToString();
+        Assert.StartsWith(SecretReference.PrefixV2, v2);
+
+        Seed(ctx => ctx.IntegrationConnections.Add(new IntegrationConnection
+        {
+            Id = 1001, Kind = "tenable-vm", PluginName = "Fixture", Name = "prod", CreatedAt = DateTime.UtcNow,
+            Secrets =
+            [
+                new IntegrationConnectionSecret
+                {
+                    FieldKey = "access_key", CreatedAt = DateTime.UtcNow,
+                    EncryptedValue = SecretReference.Create(created.Id, "tenable", "access").ToString()
+                },
+                new IntegrationConnectionSecret { FieldKey = "secret_key", EncryptedValue = v2, CreatedAt = DateTime.UtcNow },
+                new IntegrationConnectionSecret { FieldKey = "proxy_password", EncryptedValue = "enc:v2:ciphertext", CreatedAt = DateTime.UtcNow }
+            ]
+        }));
+
+        Assert.Equal(2, await _svc.CountReferencesAsync(created.Id));
+        var refused = await Assert.ThrowsAsync<InvalidParameterException>(() => _svc.DeleteConnectionAsync(created.Id));
+        Assert.Contains("2 credential field", refused.Message);
+    }
+
     [Fact]
     public async Task RefusesToDeleteAConnectionThatFieldsStillResolveThrough()
     {

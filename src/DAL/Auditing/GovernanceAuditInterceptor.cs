@@ -190,7 +190,12 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
 
         // M58, T291 (S39 I8, CMDB-REL): which applications a host runs moves the full-mode attribution and criticality
         // inheritance; who linked or unlinked one is recorded. Its last-seen stamp is churn, in IgnoredFields.
-        nameof(HostApplicationLink)
+        nameof(HostApplicationLink),
+
+        // T7 (connector spec S6 §6): a connector connection, as for Tenable above. ConfigVersion records that an operator
+        // wrote its settings or a secret, never the value. IntegrationConnectionSecret is deliberately absent, so its value
+        // column can never reach the trail; the cursors and the sync state are in IgnoredFields.
+        nameof(IntegrationConnection)
     };
 
     /// <summary>
@@ -269,8 +274,8 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
         nameof(RiskIndexProfile.SensitivityReport),
         nameof(RiskIndexProfile.Revision),
 
-        // A Tenable connection's credentials (S40 §7.5, §11.6) and its per-run sync state; no other audited type has a
-        // property of these names.
+        // A Tenable connection's credentials (S40 §7.5, §11.6) and its per-run sync state. IntegrationConnection reuses the
+        // four sync-state names on purpose (connector spec S6 §2, §6); no other audited type has a property of these names.
         nameof(TenableConnection.EncryptedAccessKey),
         nameof(TenableConnection.EncryptedSecretKey),
         nameof(TenableConnection.FindingsCursor),
@@ -279,6 +284,9 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
         nameof(TenableConnection.LastSyncAt),
         nameof(TenableConnection.LastSyncStatus),
         nameof(TenableConnection.LastSyncError),
+
+        // T7 (connector spec S6 §6): a connector connection's cursors move on every sync: run state, not configuration.
+        nameof(IntegrationConnection.CursorsJson),
 
         // An incident's external reporter, typed as a name (T279): personal data the trail has no purpose for. The system
         // user who reported it (ReportedById) is still recorded. No other audited type has a property of this name.

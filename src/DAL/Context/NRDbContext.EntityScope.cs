@@ -183,6 +183,10 @@ public partial class NRDbContext
         // applications it runs, read through the host like its vendor identities below.
         ConfigureCmdbContext(modelBuilder);
 
+        // T7 (connector spec S6 §2; D3, D11) — the generic connector connections and their secret fields are global
+        // configuration, like the Tenable connections they replace: no filter.
+        ConfigureIntegrationConnections(modelBuilder);
+
         // The predicate is written inline rather than factored into a helper method: EF must be
         // able to translate the whole expression to SQL, and a method call is not translatable.
         modelBuilder.Entity<Risk>().HasQueryFilter(e =>
