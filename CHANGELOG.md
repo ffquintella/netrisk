@@ -15,6 +15,7 @@ follow [SemVer](http://semver.org/).
 ### Abandoned
 
 - Drop the observation of the machine-token App ID login on `apldc1vpr0131`, removed from scope on request (T414, S59)
+- Drop the runtime observation of the API-to-job-host sync with both containers, removed from scope on request (T404, S57)
 
 ## [2.55.3] - 2026-12-02
 
