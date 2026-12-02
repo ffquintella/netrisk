@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
 using GUIClient.Agents;
+using Tomlyn;
+using Tomlyn.Model;
+using Tomlyn.Parsing;
 using Xunit;
 
 namespace GUIClient.Tests.Agents;
@@ -67,6 +71,40 @@ internal sealed class FakeAgentMachine : IDisposable
         return registrar.Apply(plan);
     }
 
+    /// <summary>
+    /// The <c>netrisk</c> entry in a client's file, read back independently of the editor: JSON through System.Text.Json,
+    /// TOML through Tomlyn's parser with validation. Null when there is none.
+    /// </summary>
+    public static JsonObject? EntryOf(AgentClientDefinition client, string path)
+    {
+        var format = client.Format!;
+        if (format.Syntax == AgentConfigSyntax.Json)
+            return Parse(path, format.Jsonc)[format.ContainerKey]?[AgentClientCatalog.EntryName] as JsonObject;
+        var root = ParseToml(File.ReadAllText(path));
+        return root.TryGetValue(format.ContainerKey, out var servers) && servers is TomlTable table
+               && table.TryGetValue(AgentClientCatalog.EntryName, out var entry)
+            ? (JsonObject)TomlToJson(entry)!
+            : null;
+    }
+
+    /// <summary>A TOML document as Codex would have to accept it: semantic validation first, then the model.</summary>
+    public static TomlTable ParseToml(string text)
+    {
+        var syntax = SyntaxParser.Parse(text, sourceName: null, validate: true);
+        Assert.False(syntax.HasErrors, syntax.Diagnostics.ToString());
+        return TomlSerializer.Deserialize<TomlTable>(text)!;
+    }
+
+    public static JsonNode? TomlToJson(object? value) => value switch
+    {
+        TomlTable table => new JsonObject(table.Select(p => KeyValuePair.Create(p.Key, TomlToJson(p.Value)))),
+        TomlArray array => new JsonArray(array.Select(TomlToJson).ToArray()),
+        string s => JsonValue.Create(s),
+        bool b => JsonValue.Create(b),
+        long l => JsonValue.Create(l),
+        _ => JsonValue.Create(value?.ToString())
+    };
+
     public static JsonObject Parse(string path, bool jsonc = false) =>
         (JsonObject)JsonNode.Parse(File.ReadAllText(path), documentOptions: new System.Text.Json.JsonDocumentOptions
         {
@@ -127,6 +165,54 @@ internal static class AgentClientSamples
         }
 
         """;
+
+    /// <summary>
+    /// Shaped like a real Codex <c>config.toml</c> (T390): top-level keys, dotted and quoted table names, servers Codex
+    /// wrote itself (keys in its order, an <c>env</c> table each), comments, and tables after the servers. Values invented.
+    /// </summary>
+    public const string Codex = """
+        notify = ["/usr/local/bin/notify-hook", "--event"]
+        model = "gpt-5-codex"
+        model_reasoning_effort = "high"
+
+        [desktop]
+        followUpQueueMode = "queue"
+        ambient-suggestions-enabled = true
+
+        [marketplaces.example]
+        source_type = "git"
+        source = "https://example.test/marketplace.git"
+
+        [plugins."browser@openai-bundled"]
+        enabled = true
+
+        # Servers Codex started for itself
+        [mcp_servers.node_repl]
+        args = []
+        command = "/Applications/Example.app/Contents/Resources/node_repl"
+        env_vars = ["HOME", "PATH"]
+        startup_timeout_sec = 120
+
+        [mcp_servers.node_repl.env]
+        NODE_REPL_NODE_PATH = "/opt/node"
+
+        [mcp_servers.github]
+        command = "npx"
+        args = ["-y", "@modelcontextprotocol/server-github"]   # pinned by hand
+
+        [mcp_servers.github.env]
+        GITHUB_TOKEN = "ghp_exampleTokenOfAnotherServer0123456789"
+
+        [projects."/work/repo"]
+        trust_level = "trusted"
+
+        [hooks.state."/home/u/.codex/hooks.json:pre_tool_use:0:0"]
+        trusted_hash = "sha256:0000"
+
+        """;
+
+    /// <summary>The line of <see cref="Codex"/> the <c>netrisk</c> table goes after: the end of the last server's tables.</summary>
+    public const string CodexLastServerLine = "GITHUB_TOKEN = \"ghp_exampleTokenOfAnotherServer0123456789\"\n";
 
     public const string VsCodeWithComments = """
         {

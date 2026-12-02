@@ -65,7 +65,7 @@ public class AgentClientRegistrarMergeTest : IDisposable
             foreach (var forbidden in new[] { "127.0.0.1", "45123", "launch_token", "launchTokenThatMustNever", "agent_key", "Bearer" })
                 Assert.DoesNotContain(forbidden, text);
 
-            var entry = (JsonObject)FakeAgentMachine.Parse(path, client.Format!.Jsonc)[client.Format.ContainerKey]!["netrisk"]!;
+            var entry = FakeAgentMachine.EntryOf(client, path)!;
             Assert.All(entry.Select(p => p.Key), k => Assert.Contains(k, new[] { "type", "command", "args", "env", "tools" }));
             Assert.Equal(_machine.BridgePath, (string)entry["command"]!);
             Assert.Equal(["--environment", "homolog"], entry["args"]!.AsArray().Select(a => (string)a!).ToArray());
@@ -80,7 +80,7 @@ public class AgentClientRegistrarMergeTest : IDisposable
         {
             var path = _machine.ConfigOf(client);
             _machine.Run(client, AgentClientAction.Register);
-            return (JsonObject)FakeAgentMachine.Parse(path, client.Format!.Jsonc)[client.Format.ContainerKey]!["netrisk"]!;
+            return FakeAgentMachine.EntryOf(client, path)!;
         }
 
         Assert.Equal("stdio", (string)EntryOf(AgentClientCatalog.ClaudeCode)["type"]!);
@@ -90,6 +90,8 @@ public class AgentClientRegistrarMergeTest : IDisposable
         Assert.Equal("stdio", (string)copilot["type"]!);
         Assert.Equal(["*"], copilot["tools"]!.AsArray().Select(t => (string)t!).ToArray());
         Assert.Empty(EntryOf(AgentClientCatalog.ClaudeDesktop)["args"]!.AsArray());
+        // Codex (T390): a [mcp_servers.netrisk] table with command and args only — no type, no tools list.
+        Assert.Equal(["command", "args"], EntryOf(AgentClientCatalog.ChatGpt).Select(p => p.Key).ToArray());
     }
 
     [Theory]

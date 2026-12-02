@@ -25,6 +25,8 @@
     <PackageReference Include="YamlDotNet" />
     <!-- The agent read tools (M62) wrap ClientServices interfaces; their tests substitute them. -->
     <PackageReference Include="NSubstitute" />
+    <!-- Agents/Core/AgentClientTomlEditor.cs (T390) proves its Codex config.toml edits with this parser. -->
+    <PackageReference Include="Tomlyn" />
   </ItemGroup>
   <ItemGroup>
     <!-- Model, and deliberately not GUIClient. The vault field state below is a GUIClient file that

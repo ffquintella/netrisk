@@ -53,7 +53,8 @@ public enum AgentClientProblem
     BridgeNotFound,
     ChangedSincePreview,
     WriteFailed,
-    Guided
+    Guided,
+    UnsupportedLayout
 }
 
 public enum AgentClientAction
@@ -122,9 +123,9 @@ public sealed record AgentClientWriteResult(AgentClientProblem Problem, bool Wri
 
 /// <summary>
 /// Detects the AI clients installed on this machine and writes or removes the <c>netrisk</c> stdio entry in their
-/// configuration (T363, T364, S55). Paths come only from <see cref="AgentKnownFolders"/> or a file the user picked; every
-/// file is resolved and every write is made through <see cref="SafePathTool.FileWithin"/> in the config directory.
-/// Avalonia-free; the window is in <c>ViewModels/Agents/AgentConnectViewModel</c>.
+/// configuration, JSON or TOML (T363, T364, T390, S55). Paths come only from <see cref="AgentKnownFolders"/> or a file
+/// the user picked; every file is resolved and every write is made through <see cref="SafePathTool.FileWithin"/> in the
+/// config directory. Avalonia-free; the window is in <c>ViewModels/Agents/AgentConnectViewModel</c>.
 /// </summary>
 public sealed class AgentClientRegistrar
 {
@@ -442,6 +443,7 @@ public sealed class AgentClientRegistrar
         AgentConfigProblem.DuplicateEntry => AgentClientProblem.DuplicateEntry,
         AgentConfigProblem.TooLarge => AgentClientProblem.TooLarge,
         AgentConfigProblem.VerificationFailed => AgentClientProblem.VerificationFailed,
+        AgentConfigProblem.UnsupportedLayout => AgentClientProblem.UnsupportedLayout,
         _ => AgentClientProblem.Unparseable
     };
 }

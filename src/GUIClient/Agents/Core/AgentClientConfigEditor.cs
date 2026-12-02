@@ -33,7 +33,14 @@ public enum AgentConfigProblem
     TooLarge,
 
     /// <summary>The edit did not prove to change the <c>netrisk</c> entry alone.</summary>
-    VerificationFailed
+    VerificationFailed,
+
+    /// <summary>
+    /// TOML only: the <c>netrisk</c> entry is not one <c>[container.netrisk]</c> table (with its sub-tables right after
+    /// it) — an inline table, dotted keys, a table split in parts or an array of tables — or the servers table is an
+    /// inline table nothing can be added to. Valid, but not a layout the editor changes without guessing.
+    /// </summary>
+    UnsupportedLayout
 }
 
 public sealed record AgentConfigInspection(AgentConfigProblem Problem, JsonObject? Entry);
@@ -44,7 +51,8 @@ public sealed record AgentConfigEdit(AgentConfigProblem Problem, byte[]? Content
 /// The merge-only writer behind one-click registration (T364, S55). It edits the file as text: it finds the servers
 /// object and the <c>netrisk</c> member with <see cref="Utf8JsonReader"/> and splices only that member, so every other
 /// byte (servers, keys, order, indentation, VS Code comments, a BOM) is kept. Each edit is then proved with
-/// <see cref="OnlyEntryDiffers"/>, and refused if it does not prove out. Pure: bytes in, bytes out.
+/// <see cref="OnlyEntryDiffers"/>, and refused if it does not prove out. Pure: bytes in, bytes out. A TOML format
+/// (<see cref="AgentConfigSyntax.Toml"/>) is handed to <see cref="AgentClientTomlEditor"/>, which keeps the same contract.
 /// </summary>
 public static class AgentClientConfigEditor
 {
@@ -56,6 +64,7 @@ public static class AgentClientConfigEditor
     /// <summary>The <c>netrisk</c> entry the file holds, if any, or why the file cannot be read.</summary>
     public static AgentConfigInspection Inspect(byte[]? content, AgentClientFormat format)
     {
+        if (format.Syntax == AgentConfigSyntax.Toml) return AgentClientTomlEditor.Inspect(content, format);
         if (content is not null && content.Length > MaxFileBytes) return new(AgentConfigProblem.TooLarge, null);
         var document = Load(content, format);
         if (document.Problem != AgentConfigProblem.None) return new(document.Problem, null);
@@ -68,6 +77,7 @@ public static class AgentClientConfigEditor
     /// <summary>Adds the <c>netrisk</c> entry, or replaces its value; unchanged when it already matches.</summary>
     public static AgentConfigEdit Upsert(byte[]? content, AgentClientFormat format, JsonObject entry)
     {
+        if (format.Syntax == AgentConfigSyntax.Toml) return AgentClientTomlEditor.Upsert(content, format, entry);
         if (content is not null && content.Length > MaxFileBytes) return Refused(AgentConfigProblem.TooLarge);
         var document = Load(content, format);
         if (document.Problem != AgentConfigProblem.None) return Refused(document.Problem);
@@ -109,6 +119,7 @@ public static class AgentClientConfigEditor
     /// <summary>Removes the <c>netrisk</c> entry only; the servers object stays, even when left empty.</summary>
     public static AgentConfigEdit Remove(byte[]? content, AgentClientFormat format)
     {
+        if (format.Syntax == AgentConfigSyntax.Toml) return AgentClientTomlEditor.Remove(content, format);
         if (content is not null && content.Length > MaxFileBytes) return Refused(AgentConfigProblem.TooLarge);
         var document = Load(content, format);
         if (document.Problem != AgentConfigProblem.None) return Refused(document.Problem);
@@ -159,6 +170,7 @@ public static class AgentClientConfigEditor
     /// </summary>
     public static bool OnlyEntryDiffers(byte[]? before, byte[]? after, AgentClientFormat format, JsonObject? entry)
     {
+        if (format.Syntax == AgentConfigSyntax.Toml) return AgentClientTomlEditor.OnlyEntryDiffers(before, after, format, entry);
         try
         {
             var oldRoot = (IsBlank(before) ? new JsonObject() : ParseNode(StripBom(before!), format)) as JsonObject;

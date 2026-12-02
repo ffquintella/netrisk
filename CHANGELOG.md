@@ -16,6 +16,7 @@ follow [SemVer](http://semver.org/).
 
 - Prove that a plugin built for .NET 10 still loads in the .NET 11 host, with a `net10.0` build of the fixture vault plugin loaded by the real plugin loader (T385, S56)
 - Ship the stdio MCP bridge inside the macOS app as one self-contained file at `/Applications/NetRisk.app/Contents/MacOS/netrisk-mcp-bridge`, signed as nested code when a Developer ID is configured, so MCP clients start it with no .NET installed and no `DOTNET_ROOT` (T422, S55)
+- Register the MCP bridge for the ChatGPT desktop app, the Codex CLI and the Codex IDE extension from "Connect an agent", which merges a `[mcp_servers.netrisk]` table into `~/.codex/config.toml` with the same preview, backup and touch-nothing-else proof as the JSON clients (T390, S55)
 
 ### Added
 

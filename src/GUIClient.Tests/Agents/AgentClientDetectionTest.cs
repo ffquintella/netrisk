@@ -10,9 +10,10 @@ using Xunit;
 namespace GUIClient.Tests.Agents;
 
 /// <summary>
-/// T363, T365, T366 (S55 "Detect, then show", "Paths from the OS only"): the per-platform path table, every path built
-/// from a known folder and contained in it, detection by file, folder or executable without starting anything, the four
-/// states, undetected clients listed with a reason and still writable through a picked file, and ChatGPT as a guided row.
+/// T363, T365, T366, T390 (S55 "Detect, then show", "Paths from the OS only"): the per-platform path table, every path
+/// built from a known folder and contained in it, detection by file, folder or executable without starting anything, the
+/// four states, undetected clients listed with a reason and still writable through a picked file, and ChatGPT as an
+/// automatic row on the Codex config.toml.
 /// </summary>
 [TestSubject(typeof(AgentClientRegistrar))]
 public class AgentClientDetectionTest : IDisposable
@@ -41,7 +42,10 @@ public class AgentClientDetectionTest : IDisposable
         { "vscode-insiders", AgentPlatform.Linux, Path.Combine(Fake.XdgConfig, "Code - Insiders", "User", "mcp.json") },
         { "copilot", AgentPlatform.MacOS, Path.Combine(Fake.Home, ".copilot", "mcp-config.json") },
         { "copilot", AgentPlatform.Windows, Path.Combine(Fake.Home, ".copilot", "mcp-config.json") },
-        { "copilot", AgentPlatform.Linux, Path.Combine(Fake.Home, ".copilot", "mcp-config.json") }
+        { "copilot", AgentPlatform.Linux, Path.Combine(Fake.Home, ".copilot", "mcp-config.json") },
+        { "chatgpt", AgentPlatform.MacOS, Path.Combine(Fake.Home, ".codex", "config.toml") },
+        { "chatgpt", AgentPlatform.Windows, Path.Combine(Fake.Home, ".codex", "config.toml") },
+        { "chatgpt", AgentPlatform.Linux, Path.Combine(Fake.Home, ".codex", "config.toml") }
     };
 
     [Theory]
@@ -89,6 +93,8 @@ public class AgentClientDetectionTest : IDisposable
         foreach (var platform in Enum.GetValues<AgentPlatform>())
         {
             Assert.NotEmpty(client.Probes[platform]);
+            // Steps are shown only for a row NetRisk does not write (T390: ChatGPT lost its guide when it became automatic).
+            Assert.Equal(client.Support == AgentClientSupport.Guided, client.GuideKey is not null);
             if (client.Support == AgentClientSupport.Automatic)
             {
                 Assert.NotNull(client.Format);
@@ -203,21 +209,30 @@ public class AgentClientDetectionTest : IDisposable
     }
 
     [Fact]
-    public void TestChatGptIsGuidedAndNeverWritten()
+    public void TestChatGptIsAnAutomaticRowOnTheCodexConfigAndPreviewWritesNothing()
     {
-        Directory.CreateDirectory(Path.Combine(_machine.Folders.Home, ".codex"));
+        // T390 (was TestChatGptIsGuidedAndNeverWritten, T365): detected by ~/.codex, written to ~/.codex/config.toml.
+        var codex = Path.Combine(_machine.Folders.Home, ".codex");
+        Directory.CreateDirectory(codex);
         var registrar = _machine.Registrar();
 
         var status = registrar.Status(AgentClientCatalog.ChatGpt, _machine.Launch);
         var plan = registrar.Plan(AgentClientCatalog.ChatGpt, AgentClientAction.Register, _machine.Launch);
 
-        Assert.Equal(AgentClientState.Guided, status.State);
-        Assert.NotNull(status.DetectedBy);
-        Assert.Null(status.ConfigPath);
-        Assert.False(status.CanRegister);
-        Assert.Equal(AgentClientProblem.Guided, plan.Problem);
-        Assert.False(registrar.Apply(plan).Written);
-        Assert.Empty(Directory.GetFiles(Path.Combine(_machine.Folders.Home, ".codex")));
+        Assert.Equal(AgentClientState.NotRegistered, status.State);
+        Assert.Equal(AgentClientProblem.None, status.Problem);
+        Assert.Equal(AgentProbeKind.Directory, status.DetectedBy!.Kind);
+        Assert.Equal(Path.Combine(codex, "config.toml"), status.ConfigPath);
+        Assert.True(status.CanRegister);
+        Assert.False(status.CanUnregister);
+        Assert.Equal(AgentClientProblem.None, plan.Problem);
+        Assert.True(plan.HasChanges);
+        Assert.Contains("+[mcp_servers.netrisk]", plan.Diff);
+        Assert.Empty(Directory.GetFiles(codex));
+
+        Assert.True(registrar.Apply(plan).Written);
+        Assert.Equal(AgentClientState.Registered, registrar.Status(AgentClientCatalog.ChatGpt, _machine.Launch).State);
+        Assert.True(registrar.Status(AgentClientCatalog.ChatGpt, _machine.Launch).CanUnregister);
     }
 
     [Theory]

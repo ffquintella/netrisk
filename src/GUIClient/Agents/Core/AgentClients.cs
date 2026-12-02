@@ -114,11 +114,22 @@ public sealed record AgentClientProbe(AgentProbeKind Kind, AgentPathSpec? Path, 
     public static AgentClientProbe OnPath(string executable) => new(AgentProbeKind.Executable, null, executable);
 }
 
+/// <summary>The syntax of a client's configuration file; it picks the merge-only editor that changes it.</summary>
+public enum AgentConfigSyntax
+{
+    /// <summary>JSON (or JSON with comments, see <see cref="AgentClientFormat.Jsonc"/>): <see cref="AgentClientConfigEditor"/>.</summary>
+    Json,
+
+    /// <summary>TOML, servers as <c>[container.name]</c> tables: <see cref="AgentClientTomlEditor"/> (T390).</summary>
+    Toml
+}
+
 /// <summary>
-/// How a client's file declares stdio MCP servers: the object the servers live in, whether the file is JSON with
-/// comments, the <c>type</c> it expects, and whether it wants a <c>tools</c> list.
+/// How a client's file declares stdio MCP servers: the object (TOML: table) the servers live in, whether the file is
+/// JSON with comments, the <c>type</c> it expects, whether it wants a <c>tools</c> list, and the file's syntax.
 /// </summary>
-public sealed record AgentClientFormat(string ContainerKey, bool Jsonc, string? TypeValue, bool AllTools)
+public sealed record AgentClientFormat(string ContainerKey, bool Jsonc, string? TypeValue, bool AllTools,
+    AgentConfigSyntax Syntax = AgentConfigSyntax.Json)
 {
     /// <summary>The <c>netrisk</c> entry for this format: the bridge, its arguments and environment, nothing else.</summary>
     public JsonObject Entry(AgentBridgeLaunch launch)
@@ -160,9 +171,9 @@ public sealed record AgentClientDefinition(
     string? GuideKey = null);
 
 /// <summary>
-/// The AI clients the "Connect an agent" window knows (T363, T365, S55). Locations and formats were checked against each
-/// vendor's documentation on 2026-11-17 — see docs/features/agent-mcp-server.md, "Implementation notes (M65)". They
-/// change between releases; re-check before changing a row.
+/// The AI clients the "Connect an agent" window knows (T363, T365, T390, S55). Locations and formats were checked against
+/// each vendor's documentation on 2026-11-17, ChatGPT/Codex again on 2026-12-02 — see docs/features/agent-mcp-server.md,
+/// "Implementation notes (M65)". They change between releases; re-check before changing a row.
 /// </summary>
 public static class AgentClientCatalog
 {
@@ -225,13 +236,15 @@ public static class AgentClientCatalog
             AgentClientProbe.OnPath("copilot"))));
 
     /// <summary>
-    /// ChatGPT (T365): shown, never written. ChatGPT on the web reaches MCP servers only as remote connectors, which a
-    /// loopback server deliberately is not; the desktop app runs local servers from the Codex <c>config.toml</c>, which
-    /// this release does not edit (a TOML writer is a follow-up row). The guide gives the steps.
+    /// The ChatGPT desktop app, the Codex CLI and the Codex IDE extension, which share one file (T390; guided until then,
+    /// T365): <c>~/.codex/config.toml</c> → a <c>[mcp_servers.netrisk]</c> table with <c>command</c>, <c>args</c> and,
+    /// when needed, an <c>[mcp_servers.netrisk.env]</c> table. <c>CODEX_HOME</c> is not read, like the other overrides.
+    /// ChatGPT on the web reaches MCP servers only as remote connectors, which a loopback server deliberately is not.
     /// </summary>
     public static readonly AgentClientDefinition ChatGpt = new(
-        "chatgpt", "AgentConnectClientChatGpt", AgentClientSupport.Guided, null,
-        new Dictionary<AgentPlatform, AgentConfigLocation>(),
+        "chatgpt", "AgentConnectClientChatGpt", AgentClientSupport.Automatic,
+        new AgentClientFormat("mcp_servers", Jsonc: false, TypeValue: null, AllTools: false, AgentConfigSyntax.Toml),
+        AllPlatforms(new AgentConfigLocation(AgentPathSpec.Under(AgentKnownFolder.Home, ".codex"), "config.toml")),
         new Dictionary<AgentPlatform, IReadOnlyList<AgentClientProbe>>
         {
             [AgentPlatform.MacOS] = Probes(
@@ -239,8 +252,7 @@ public static class AgentClientCatalog
                 AgentClientProbe.DirectoryAt(AgentKnownFolder.Home, ".codex")),
             [AgentPlatform.Windows] = Probes(AgentClientProbe.DirectoryAt(AgentKnownFolder.Home, ".codex")),
             [AgentPlatform.Linux] = Probes(AgentClientProbe.DirectoryAt(AgentKnownFolder.Home, ".codex"))
-        },
-        GuideKey: "AgentConnectChatGptGuideMSG");
+        });
 
     public static readonly IReadOnlyList<AgentClientDefinition> All =
         [ClaudeCode, ClaudeDesktop, VsCode, VsCodeInsiders, Copilot, ChatGpt];
