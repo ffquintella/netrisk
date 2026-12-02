@@ -120,7 +120,13 @@
          whatever the cell below them holds. Combine with `header2`. -->
     <Style Selector="TextBlock.header2.dashSub">
         <Setter Property="Height" Value="24"/>
-        <Setter Property="Padding" Value="2 3"/>
+        <!-- A TextBlock has no vertical content alignment: it draws its text from the top, so with
+             vertical padding the text sat above the middle and moved with the font's metrics.
+             A line box exactly as tall as the band centres the text in it, every time. -->
+        <Setter Property="LineHeight" Value="24"/>
+        <Setter Property="Padding" Value="2 0"/>
+        <Setter Property="TextWrapping" Value="NoWrap"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         <Setter Property="VerticalAlignment" Value="Top"/>
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
         <Setter Property="TextAlignment" Value="Center"/>

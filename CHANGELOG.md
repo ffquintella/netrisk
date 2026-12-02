@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.56.1] - 2026-12-02
+
+### Fixed
+
+- Centre the text of the dashboard sub-header bands vertically, so Numbers, Groups, Business process, Verified, Imports and SLA line up across the four quadrants.
+
 ## [2.56.0] - 2026-12-02
 
 ### Added
