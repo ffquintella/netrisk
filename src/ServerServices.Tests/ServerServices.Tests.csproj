@@ -52,6 +52,10 @@
     <ProjectReference Include="..\Plugins\Net10Compat\FixtureVaultPluginNet10\FixtureVaultPluginNet10.csproj"
                       ReferenceOutputAssembly="false"
                       Private="false" />
+    <!-- The integration-connector fixture (T6). Build order only, as above. -->
+    <ProjectReference Include="..\Plugins\FixtureConnectorPlugin\FixtureConnectorPlugin.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false" />
   </ItemGroup>
   <!--
     Stages the built plugin beside the test binaries, where SecretVaultPluginLoadingTest copies it
@@ -74,5 +78,13 @@
           DestinationFolder="$(OutDir)PluginFixtures.Net10"
           SkipUnchangedFiles="true"
           Condition="Exists('%(VaultPluginFixtureNet10.FullPath)')" />
+    <ItemGroup>
+      <ConnectorPluginFixture
+        Include="$(MSBuildThisFileDirectory)..\Plugins\FixtureConnectorPlugin\bin\$(Configuration)\$(TargetFramework)\FixtureConnectorPlugin.dll;$(MSBuildThisFileDirectory)..\Plugins\FixtureConnectorPlugin\bin\$(Configuration)\$(TargetFramework)\FixtureConnectorPlugin.deps.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ConnectorPluginFixture)"
+          DestinationFolder="$(OutDir)PluginFixtures.Connector"
+          SkipUnchangedFiles="true"
+          Condition="Exists('%(ConnectorPluginFixture.FullPath)')" />
   </Target>
 </Project>

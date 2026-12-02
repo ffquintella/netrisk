@@ -1,4 +1,5 @@
 using Contracts;
+using Contracts.Connectors;
 using Contracts.Secrets;
 using System.IO.Compression;
 using McMaster.NETCore.Plugins;
@@ -282,7 +283,9 @@ public class PluginsService: ServiceBase, IPluginsService
                     // shares the whole assembly — but the next capability may not, and a plugin
                     // whose interface is loaded twice fails an IsAssignableFrom check with no
                     // message that says why.
-                    typeof(INetriskSecretVaultPlugin), typeof(IPluginHttpClient)
+                    typeof(INetriskSecretVaultPlugin), typeof(IPluginHttpClient),
+                    // Integration-connector capability (T6).
+                    typeof(INetriskIntegrationConnectorPlugin)
                 });
                 var loadedFrom = Path.GetDirectoryName(pDll.Path) ?? string.Empty;
                 _pluginLoaders.Add(new LoadedPluginAssembly(pluginLoader, loadedFrom));
@@ -383,7 +386,10 @@ public class PluginsService: ServiceBase, IPluginsService
                     Description = netriskPlugin.PluginDescription,
                     Version = netriskPlugin.PluginVersion,
                     IsEnabled = await PluginIsEnabledAsync(netriskPlugin.PluginName),
-                    PackageName = new DirectoryInfo(loaded.Directory).Name
+                    PackageName = new DirectoryInfo(loaded.Directory).Name,
+                    IncompatibilityReason = (netriskPlugin as INetriskIntegrationConnectorPlugin) is { } connector
+                        ? ConnectorCompatibility.Refusal(connector)
+                        : null
                 };
                 
                 pluginInfos.Add(pluginInfo);
@@ -441,6 +447,20 @@ public class PluginsService: ServiceBase, IPluginsService
             .PreferNewestPerName(matches, c => c.Plugin.PluginName, c => c.Plugin.PluginVersion)
             .Select(c => c.Plugin)
             .FirstOrDefault();
+    }
+
+    public async Task<ConnectorResolution> ResolveConnectorAsync(string pluginName)
+    {
+        var plugin = await GetPluginByNameAsync<INetriskIntegrationConnectorPlugin>(pluginName);
+
+        if (plugin is null) return new ConnectorResolution(null, null);
+
+        var refusal = ConnectorCompatibility.Refusal(plugin);
+
+        if (refusal is not null)
+            Log.Warning("Connector plugin {Name} refused: {Reason}", pluginName, refusal);
+
+        return refusal is null ? new ConnectorResolution(plugin, null) : new ConnectorResolution(null, refusal);
     }
 
     /// <summary>

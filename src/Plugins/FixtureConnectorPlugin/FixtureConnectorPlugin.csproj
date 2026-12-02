@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    An integration-connector plugin that talks to nothing, built so ServerServices.Tests can load a
+    real connector off disk through the real PluginsService (T6). Same reasoning as
+    FixtureVaultPlugin: a substitute cannot prove that the connector interface is shared across the
+    load-context boundary. Test scaffolding, not a feature.
+  -->
+
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>13</LangVersion>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>FixtureConnectorPlugin</AssemblyName>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Shared with the host, never copied beside the plugin: see FixtureVaultPlugin.csproj. -->
+    <ProjectReference Include="..\..\..\libs\netrisk-plugin-sdk\Contracts\Contracts.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+  </ItemGroup>
+
+</Project>

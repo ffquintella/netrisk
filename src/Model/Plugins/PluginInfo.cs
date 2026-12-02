@@ -16,4 +16,10 @@ public class PluginInfo
     /// </summary>
     public string PackageName { get; set; } = String.Empty;
 
+    /// <summary>
+    /// Why this plugin cannot run on this host, or null when nothing prevents it. Set for a
+    /// connector plugin built for a contract version the host refuses.
+    /// </summary>
+    public string? IncompatibilityReason { get; set; }
+
 }

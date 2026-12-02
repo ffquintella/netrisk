@@ -79,6 +79,13 @@ public interface IPluginsService
     public Task<List<T>> GetEnabledPluginsAsync<T>() where T : INetriskPlugin;
 
     /// <summary>
+    /// The integration-connector plugin called <paramref name="pluginName"/>. Null plugin and null
+    /// refusal: not installed. Null plugin and a refusal: installed but built for a contract
+    /// version this host will not run, with the sentence an operator needs.
+    /// </summary>
+    public Task<ServerServices.Plugins.ConnectorResolution> ResolveConnectorAsync(string pluginName);
+
+    /// <summary>
     /// Installs an uploaded plugin package (a .zip) into the host's <c>Plugins</c> directory and
     /// reloads, so the plugin becomes available without a redeploy.
     /// </summary>
