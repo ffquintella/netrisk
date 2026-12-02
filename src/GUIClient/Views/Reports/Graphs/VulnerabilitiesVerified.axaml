@@ -11,7 +11,7 @@
     </Design.DataContext>
     
     <Grid  RowDefinitions="Auto,*">
-        <TextBlock Grid.Row="0" Classes="header2" Text="{Binding StrVerified}" TextAlignment="Center"/>
+        <TextBlock Grid.Row="0" Classes="header2 dashSub" Text="{Binding StrVerified}" TextAlignment="Center"/>
         <avalonia:PieChart Margin="10"
             Grid.Row="1"
             Series="{Binding Series}"

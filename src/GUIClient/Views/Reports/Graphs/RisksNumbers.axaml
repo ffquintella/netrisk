@@ -10,7 +10,7 @@
     </Design.DataContext>
     
     <Grid  RowDefinitions="Auto,*">
-        <TextBlock Grid.Row="0" Classes="header2" Text="{Binding StrNumbers}" TextAlignment="Center"/>
+        <TextBlock Grid.Row="0" Classes="header2 dashSub" Text="{Binding StrNumbers}" TextAlignment="Center"/>
         <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="Auto, *">
             <TextBlock Grid.Row="0" Grid.Column="0" Classes="header3" Text="{Binding StrByScore}" TextAlignment="Center"/>
             <TextBlock Grid.Row="0" Grid.Column="1" Classes="header3" Text="{Binding StrByStatus}" TextAlignment="Center"/>

@@ -11,7 +11,7 @@
     </Design.DataContext>
     
     <Grid  RowDefinitions="Auto,*">
-        <TextBlock Grid.Row="0" Classes="header2" Text="{Binding StrBussinessProcess}" TextAlignment="Center"/>
+        <TextBlock Grid.Row="0" Classes="header2 dashSub" Text="{Binding StrBussinessProcess}" TextAlignment="Center"/>
         <Grid Grid.Row="1" ColumnDefinitions="*">
             <lvc:CartesianChart LegendPosition="Hidden" Series="{Binding Series}" XAxes="{Binding XAxis}" />
         </Grid>

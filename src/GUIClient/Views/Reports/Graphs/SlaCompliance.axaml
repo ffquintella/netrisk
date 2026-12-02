@@ -19,7 +19,7 @@
         <TextBlock Grid.Row="0" Classes="header" Text="{Binding StrSlaCompliance}" TextAlignment="Center"/>
 
         <Grid Grid.Row="1" RowDefinitions="Auto,*" Classes="Graph">
-            <TextBlock Grid.Row="0" Classes="header2" Text="{Binding Summary}" TextAlignment="Center"/>
+            <TextBlock Grid.Row="0" Classes="header2 dashSub" Text="{Binding Summary}" TextAlignment="Center"/>
 
             <!-- A table rather than a chart: "how many criticals are overdue" is a number, and four
                  numbers read faster than four bars. -->

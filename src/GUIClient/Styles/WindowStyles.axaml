@@ -116,6 +116,16 @@
         <Setter Property="Padding" Value="2"/>
     </Style>
     
+    <!-- Dashboard sub-header band: one fixed height so the bands of the four quadrants line up
+         whatever the cell below them holds. Combine with `header2`. -->
+    <Style Selector="TextBlock.header2.dashSub">
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="Padding" Value="2 3"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="TextAlignment" Value="Center"/>
+    </Style>
+
     <Style Selector="TextBlock.header3">
         <Setter Property="Foreground" Value="{DynamicResource NrTextSecondary}"/>
         <Setter Property="FontStyle" Value="Italic"/>
