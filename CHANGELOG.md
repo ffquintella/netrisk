@@ -12,14 +12,14 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.56.0] - 2026-12-02
+
 ### Added
 
+- Run the .NET 11 release gate: the 11 unit projects, `DAL.IntegrationTests` against MariaDB, `LintUi` and `TestUi` once, with the start-up and report timing comparison against .NET 10 dropped because no .NET 10 runtime is available (T386, S56)
 - Prove that a plugin built for .NET 10 still loads in the .NET 11 host, with a `net10.0` build of the fixture vault plugin loaded by the real plugin loader (T385, S56)
 - Ship the stdio MCP bridge inside the macOS app as one self-contained file at `/Applications/NetRisk.app/Contents/MacOS/netrisk-mcp-bridge`, signed as nested code when a Developer ID is configured, so MCP clients start it with no .NET installed and no `DOTNET_ROOT` (T422, S55)
 - Register the MCP bridge for the ChatGPT desktop app, the Codex CLI and the Codex IDE extension from "Connect an agent", which merges a `[mcp_servers.netrisk]` table into `~/.codex/config.toml` with the same preview, backup and touch-nothing-else proof as the JSON clients (T390, S55)
-
-### Added
-
 - Deliver the credential master key as one managed file, the plugins and the sync URL and pin through the `dockerapp_netrisk` host module 1.7.0, tested under Regent only (T407, S57)
 
 ### Abandoned
