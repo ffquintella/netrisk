@@ -7,7 +7,8 @@
         xmlns:material="using:Material.Icons.Avalonia"
         xmlns:vm="using:GUIClient.ViewModels"
         xmlns:convertes="clr-namespace:GUIClient.Converters"
-        Width="350" Height="280"
+        Width="480" SizeToContent="Height" MinWidth="400" CanResize="False"
+        WindowStartupLocation="CenterOwner"
         Name="WinCreateEntityDialog"
         Title="{Binding StrTitle}">
     
@@ -21,11 +22,11 @@
     
     <Grid RowDefinitions="Auto,*,Auto">
         <TextBlock Grid.Row="0" Text="{Binding StrTitle}" TextAlignment="Center" Classes="header"/>
-        <StackPanel Grid.Row="1" Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="{Binding StrName, Mode=OneTime}"/>
-            <TextBox Text="{Binding Name, Mode=TwoWay}" MinWidth="200" TabIndex="1"/>
-            <TextBlock Text="{Binding StrType , Mode=OneTime}"/>
-            <ComboBox Name="CmbType" MinWidth="200" TabIndex="2"
+        <StackPanel Grid.Row="1" Orientation="Vertical" Spacing="4" Margin="24 16 24 8">
+            <TextBlock Text="{Binding StrName, Mode=OneTime}" Classes="form_label"/>
+            <TextBox Text="{Binding Name, Mode=TwoWay}" HorizontalAlignment="Stretch" TabIndex="1"/>
+            <TextBlock Text="{Binding StrType , Mode=OneTime}" Classes="form_label" Margin="0 8 0 0"/>
+            <ComboBox Name="CmbType" HorizontalAlignment="Stretch" TabIndex="2"
                       ItemsSource="{Binding EntityTypes}"
                       SelectedItem="{Binding SelectedEntityType, Mode=TwoWay}" IsEnabled="{Binding IsNew}">
                 <ComboBox.ItemTemplate>
@@ -34,8 +35,8 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <TextBlock Text="{Binding StrParent , Mode=OneTime}"/>
-            <ComboBox Name="CmbParent" MinWidth="200" TabIndex="3"
+            <TextBlock Text="{Binding StrParent , Mode=OneTime}" Classes="form_label" Margin="0 8 0 0"/>
+            <ComboBox Name="CmbParent" HorizontalAlignment="Stretch" TabIndex="3"
                       IsEnabled="{Binding SelectedEntityType, Converter={x:Static ObjectConverters.IsNotNull}}"
                       ItemsSource="{Binding FilteredEntities, Converter={StaticResource EntityListToStringListConverter} }"
                       SelectedItem="{Binding SelectedEntity, Mode=TwoWay}"

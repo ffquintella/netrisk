@@ -24,11 +24,13 @@
 
         <TabControl>
             <!-- USERS TAB -->
-            <TabItem Header="{Binding StrUsers}"  VerticalContentAlignment="Center" Margin="0 2">
+            <TabItem VerticalContentAlignment="Center" IsVisible="True" Header="{Binding StrUsers}" Margin="0 0" >
                 <Grid ColumnDefinitions="250, 2, *">
                     <!-- LEFT SIDE AREA -->
                     <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" ColumnDefinitions="*">
-                        <TextBlock Grid.Row="0" Classes="header2" Text="{Binding StrUsers}" HorizontalAlignment="Stretch"/>
+                        <Panel Grid.Row="0">
+                            <TextBlock Classes="header2" Text="{Binding StrUsers}" HorizontalAlignment="Stretch" TextAlignment="Center"/>
+                        </Panel>
                         <!-- User List -->
                         <ListBox Grid.Row="1" Grid.Column="0" Name="LstUsers"
                                  ItemsSource="{Binding Users, Mode=TwoWay}" SelectionMode="Single"
@@ -68,7 +70,7 @@
                     <GridSplitter Grid.Column="1" ResizeDirection="Columns"/>
                     <!-- RIGHT SIDE AREA -->
                     <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto" IsVisible="{Binding !!SelectedUser}">
-                        <TextBlock Grid.Row="0" Classes="header2" Text="{Binding StrDetails}" HorizontalAlignment="Stretch"/>
+                        <TextBlock Grid.Row="0" Classes="header2" Text="{Binding StrDetails}" HorizontalAlignment="Stretch" TextAlignment="Center"/>
                         <Grid Grid.Row="1" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" 
                               ColumnDefinitions="Auto, *, 250" Margin="5 5 0 0">
                             

@@ -12,8 +12,8 @@
         x:DataType="viewModels:RestorationTestsDialogViewModel"
         x:Class="GUIClient.Views.RestorationTestsDialog"
         Title="{Binding StrTitle}"
-        Width="900" SizeToContent="Height"
-        MinWidth="760"
+        Width="1040" SizeToContent="Height"
+        MinWidth="900"
         WindowStartupLocation="CenterOwner">
 
     <Design.DataContext>
@@ -46,36 +46,36 @@
                       GridLinesVisibility="Horizontal">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="{Binding StrTestedAt, Mode=OneTime}"
-                                        Binding="{Binding TestedAt, StringFormat={}{0:g}}" Width="*" MinWidth="130"/>
+                                        Binding="{Binding TestedAt, StringFormat={}{0:g}}" Width="Auto" MinWidth="150"/>
                     <DataGridTextColumn Header="{Binding StrOutcome, Mode=OneTime}"
-                                        Binding="{Binding OutcomeText}" Width="*" MinWidth="90"/>
+                                        Binding="{Binding OutcomeText}" Width="Auto" MinWidth="120"/>
                     <DataGridTextColumn Header="{Binding StrAchievedRto, Mode=OneTime}"
-                                        Binding="{Binding AchievedRtoText}" Width="*" MinWidth="90"/>
+                                        Binding="{Binding AchievedRtoText}" Width="Auto" MinWidth="130"/>
                     <DataGridTextColumn Header="{Binding StrAchievedRpo, Mode=OneTime}"
-                                        Binding="{Binding AchievedRpoText}" Width="*" MinWidth="90"/>
+                                        Binding="{Binding AchievedRpoText}" Width="Auto" MinWidth="130"/>
                     <DataGridTextColumn Header="{Binding StrDeclaredAtRecord, Mode=OneTime}"
-                                        Binding="{Binding DeclaredText}" Width="*" MinWidth="120"/>
+                                        Binding="{Binding DeclaredText}" Width="Auto" MinWidth="170"/>
                     <DataGridTextColumn Header="{Binding StrEvidenceReference, Mode=OneTime}"
-                                        Binding="{Binding Evidence}" Width="*" MinWidth="120"/>
+                                        Binding="{Binding Evidence}" Width="*" MinWidth="140"/>
                     <DataGridTextColumn Header="{Binding StrRecordedBy, Mode=OneTime}"
                                         Binding="{Binding RecordedBy}" Width="Auto"/>
                     <DataGridTextColumn Header="{Binding StrVoided, Mode=OneTime}"
-                                        Binding="{Binding VoidedText}" Width="2*" MinWidth="150"/>
+                                        Binding="{Binding VoidedText}" Width="*" MinWidth="130"/>
                 </DataGrid.Columns>
             </DataGrid>
 
             <!-- Record a test: only for restoration_test_record with global scope. -->
             <Grid Grid.Row="4" IsVisible="{Binding CanRecordTests}" Margin="0 10 0 0"
-                  ColumnDefinitions="Auto,*,Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                  ColumnDefinitions="140,*,110,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                 <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="5" Classes="header2" Text="{Binding StrRecordTest}"/>
 
-                <TextBlock Grid.Row="1" Grid.Column="0" Classes="form_label" Text="{Binding StrTestedAt}" VerticalAlignment="Center"/>
-                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                <TextBlock Grid.Row="1" Grid.Column="0" Classes="form_label" Text="{Binding StrTestedAt}" VerticalAlignment="Top" Margin="0 12 0 0"/>
+                <WrapPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
                     <DatePicker Margin="5" SelectedDate="{Binding TestedOn}"/>
                     <TimePicker Margin="5" SelectedTime="{Binding TestedTime}"/>
-                </StackPanel>
-                <TextBlock Grid.Row="1" Grid.Column="2" Classes="form_label" Text="{Binding StrOutcome}" VerticalAlignment="Center"/>
-                <ComboBox Grid.Row="1" Grid.Column="3" MinWidth="140" Margin="5" ItemsSource="{Binding Outcomes}"
+                </WrapPanel>
+                <TextBlock Grid.Row="1" Grid.Column="2" Classes="form_label" Text="{Binding StrOutcome}" VerticalAlignment="Top" Margin="0 12 0 0"/>
+                <ComboBox Grid.Row="1" Grid.Column="3" MinWidth="180" VerticalAlignment="Top" Margin="5" ItemsSource="{Binding Outcomes}"
                           SelectedItem="{Binding Outcome, Mode=TwoWay}">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="viewModels:RestorationOutcomeOption">
