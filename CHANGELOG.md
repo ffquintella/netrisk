@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Prove that a plugin built for .NET 10 still loads in the .NET 11 host, with a `net10.0` build of the fixture vault plugin loaded by the real plugin loader (T385, S56)
+
 ### Abandoned
 
 - Drop the observation of the machine-token App ID login on `apldc1vpr0131`, removed from scope on request (T414, S59)

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FixtureVaultPlugin compiled for net10.0 against a net10.0 Contracts: a plugin built for the previous
+    runtime, as one already installed in the field is (T385, S56). The source is the net11 fixture's own file,
+    linked, so the two cannot drift. The assembly keeps the name FixtureVaultPlugin because the host discovers
+    by file name and the loading tests look the plugin up by it.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>FixtureVaultPlugin</AssemblyName>
+    <RootNamespace>FixtureVaultPlugin</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>13</LangVersion>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\FixtureVaultPlugin\FixtureVaultPlugin.cs" Link="FixtureVaultPlugin.cs" />
+    <ProjectReference Include="..\Contracts.Net10\Contracts.Net10.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+  </ItemGroup>
+
+</Project>

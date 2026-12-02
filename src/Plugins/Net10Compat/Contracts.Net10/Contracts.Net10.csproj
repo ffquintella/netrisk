@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The plugin SDK as a plugin built for .NET 10 sees it (T385, S56).
+
+    libs/netrisk-plugin-sdk/Contracts targets net11.0 now, and a net10.0 project cannot reference a net11.0
+    one, so this compiles the very same sources for net10.0 under the same assembly name. It exists only so
+    FixtureVaultPluginNet10 can be a genuine .NET 10 plugin: compiled for net10.0 against a net10.0 Contracts,
+    then loaded by a net11.0 host that shares *its own* Contracts. Test scaffolding, never shipped.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Contracts</AssemblyName>
+    <!-- Same assembly identity as the real SDK (no version set there, so 1.0.0.0), not the product version src/Directory.Build.props stamps. -->
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <RootNamespace>Contracts</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\..\libs\netrisk-plugin-sdk\Contracts\**\*.cs"
+             Exclude="..\..\..\..\libs\netrisk-plugin-sdk\Contracts\bin\**;..\..\..\..\libs\netrisk-plugin-sdk\Contracts\obj\**" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="SkiaSharp" />
+  </ItemGroup>
+
+</Project>

@@ -48,6 +48,10 @@
     <ProjectReference Include="..\Plugins\FixtureVaultPlugin\FixtureVaultPlugin.csproj"
                       ReferenceOutputAssembly="false"
                       Private="false" />
+    <!-- The same plugin built for net10.0 (T385): see Secrets/Net10PluginLoadingTest. Build order only, as above. -->
+    <ProjectReference Include="..\Plugins\Net10Compat\FixtureVaultPluginNet10\FixtureVaultPluginNet10.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false" />
   </ItemGroup>
   <!--
     Stages the built plugin beside the test binaries, where SecretVaultPluginLoadingTest copies it
@@ -62,5 +66,13 @@
           DestinationFolder="$(OutDir)PluginFixtures"
           SkipUnchangedFiles="true"
           Condition="Exists('%(VaultPluginFixture.FullPath)')" />
+    <ItemGroup>
+      <VaultPluginFixtureNet10
+        Include="$(MSBuildThisFileDirectory)..\Plugins\Net10Compat\FixtureVaultPluginNet10\bin\$(Configuration)\net10.0\FixtureVaultPlugin.dll;$(MSBuildThisFileDirectory)..\Plugins\Net10Compat\FixtureVaultPluginNet10\bin\$(Configuration)\net10.0\FixtureVaultPlugin.deps.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(VaultPluginFixtureNet10)"
+          DestinationFolder="$(OutDir)PluginFixtures.Net10"
+          SkipUnchangedFiles="true"
+          Condition="Exists('%(VaultPluginFixtureNet10.FullPath)')" />
   </Target>
 </Project>

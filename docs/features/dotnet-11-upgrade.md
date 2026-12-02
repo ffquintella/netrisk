@@ -98,6 +98,9 @@ Each step ends with the solution restoring and building; steps 3 onward also run
    framework. Show with a test that the host loads a plugin built for the previous framework (decision 3). The SDK is a
    submodule, so its change goes through its own commit and the pin bump passes `check-submodule-bump.sh`; the bump's PR
    body states what changed in the submodule.
+   *Done (T385):* the SDK already targets `net11.0`; `Net10PluginLoadingTest` loads a `net10.0` build of the fixture
+   (`src/Plugins/Net10Compat`) in the `net11.0` host. A plugin built for .NET 10 loads, provided it references the
+   SDK at its published assembly version.
 7. **Release gate (T386).** Run, on .NET 11 and unchanged:
    - every unit project (`API.Tests`, `ServerServices.Tests`, `ClientServices.Tests`, `Tools.Tests`, `GUIClient.Tests`,
      `SharedServices.Tests`, `BackgroundJobs.Tests`, `ConsoleClient.Tests`, `WebSite.Tests`, `Packaging.Tests`,
