@@ -21,6 +21,7 @@ follow [SemVer](http://semver.org/).
 
 ### Fixed
 
+- Centre the text of the dashboard sub-header bands vertically, so Numbers, Groups, Business process, Verified, Imports and SLA line up across the four quadrants.
 - List the agent edit tools the signed-in user may use in the MCP `tools/list` under any lease, because clients cache that list before they hold a key and never saw `create_risk` or `update_risk` after a read-write grant, while a call without a read-write lease is still refused, now naming `request_access` with mode `read_write` (T425, S55)
 - Centre the button caption of every message box, give its buttons the dialog button look and remove the empty band under the message (T426, S1)
 - Print the coloured score rows of the risk detail in dark text, which was light text on a light swatch (T426, S1)
