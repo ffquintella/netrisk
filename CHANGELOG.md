@@ -12,9 +12,19 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.57.1] - 2026-12-03
+
+### Changed
+
+- Lay out the risk detail pane in two columns with aligned, wrapping label and value pairs, so the scenario, chain, scoring, treatment and review fit one screen and the findings grid needs less scrolling (T426, S1)
+- Bring the close-risk dialog to the dialog standard, with the reason filling the row and the note starting at the top of its box (T426, S1)
+
 ### Fixed
 
 - List the agent edit tools the signed-in user may use in the MCP `tools/list` under any lease, because clients cache that list before they hold a key and never saw `create_risk` or `update_risk` after a read-write grant, while a call without a read-write lease is still refused, now naming `request_access` with mode `read_write` (T425, S55)
+- Centre the button caption of every message box, give its buttons the dialog button look and remove the empty band under the message (T426, S1)
+- Print the coloured score rows of the risk detail in dark text, which was light text on a light swatch (T426, S1)
+- Show the reason the server gives when it refuses to close a risk, instead of only "Error closing risk" (T430)
 
 ## [2.57.0] - 2026-12-02
 

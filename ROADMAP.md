@@ -1392,6 +1392,9 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 
 ## Backlog
 
+- [x] T426 Lay out the risk detail pane in two columns, bring the close-risk dialog to the dialog standard and restyle every message box (S1)
+  - note: the message boxes are MsBox.Avalonia windows restyled from `ComponentStyles.axaml`, not replaced; the close-risk dialog keeps a declared height because `DialogWindowBase` pins a fixed dialog to its opening size
+- [x] T430 Show the reason the server gives when it refuses to close a risk
 - [x] T409 Rework the desktop Notifications window as a window-width card list with unread emphasis, severity stripes, an empty state and a "mark all as read" button
   - note: there is no bulk endpoint, so "mark all as read" is a client-side fan-out of the single-message call, four at a time, reloading afterwards so anything the server refused stays unread; a server-side bulk endpoint would be one request; not exercised against a live server, and the window was not rendered visually here
 - [ ] T408 Add a master-key re-encryption command that decrypts every stored credential under the old key and re-encrypts it under the new one in one transaction, so rotating the key stops meaning re-entering every credential (S57)
