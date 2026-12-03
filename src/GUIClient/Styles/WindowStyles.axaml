@@ -303,6 +303,49 @@
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
     </Style>
     
+    <!-- Host of a workspace whose sections stack inputs in plain grids (the risk-governance
+         window). Without a gap, consecutive fields share an edge and read as one tall box.
+         `5 3` is the §5.5 scale: sm between a label and its field, 2×xs between two rows.
+         Set once on the host so that all sections get the same rhythm and a new section
+         cannot forget it. -->
+    <Style Selector="ContentControl.spacedFields TextBox">
+        <Setter Property="Margin" Value="5 3"/>
+    </Style>
+
+    <Style Selector="ContentControl.spacedFields ComboBox">
+        <Setter Property="Margin" Value="5 3"/>
+    </Style>
+
+    <Style Selector="ContentControl.spacedFields NumericUpDown">
+        <Setter Property="Margin" Value="5 3"/>
+    </Style>
+
+    <Style Selector="ContentControl.spacedFields DatePicker">
+        <Setter Property="Margin" Value="5 3"/>
+    </Style>
+
+    <Style Selector="ContentControl.spacedFields CalendarDatePicker">
+        <Setter Property="Margin" Value="5 3"/>
+    </Style>
+
+    <Style Selector="ContentControl.spacedFields AutoCompleteBox">
+        <Setter Property="Margin" Value="5 3"/>
+    </Style>
+
+    <!-- The text box a composite input is built from is a logical descendant of the host
+         too; it must not take the gap a second time, inside its own control's border. -->
+    <Style Selector="ContentControl.spacedFields NumericUpDown /template/ TextBox">
+        <Setter Property="Margin" Value="0"/>
+    </Style>
+
+    <Style Selector="ContentControl.spacedFields AutoCompleteBox /template/ TextBox">
+        <Setter Property="Margin" Value="0"/>
+    </Style>
+
+    <Style Selector="ContentControl.spacedFields CalendarDatePicker /template/ TextBox">
+        <Setter Property="Margin" Value="0"/>
+    </Style>
+
     <!-- Inline validation summary shown above a dialog's action row (IX-4): the rules that
          gate Save also state, in the window, what is still missing. -->
     <Style Selector="TextBlock.validationSummary">

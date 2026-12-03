@@ -16,6 +16,10 @@
     <PackageVersion Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
     <PackageVersion Include="Avalonia.Controls.ItemsRepeater" Version="12.0.0" />
     <PackageVersion Include="Avalonia.Desktop" Version="12.2.0" />
+    <!-- Semi's font stack starts at `fonts:Inter#Inter`. Without this package nothing registers
+         that collection, and on macOS the stack falls through to PingFang SC, which has no
+         accented Latin letters: each one is drawn from a second font with other metrics. -->
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.0" />
     <!-- Test-only (GUIClient.UiTests, S54). Must equal Avalonia above, never Semi's pin: a headless
          platform from another Avalonia release compiles and then fails at runtime. -->
     <PackageVersion Include="Avalonia.Headless.XUnit" Version="12.2.0" />

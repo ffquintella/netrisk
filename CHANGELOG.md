@@ -14,6 +14,8 @@ follow [SemVer](http://semver.org/).
 
 ### Fixed
 
+- Draw the desktop client in the Inter font the theme asks for, so on macOS a label with an accent, like Números, no longer sits at a different height from the one beside it.
+- Separate the fields in every section of the risk governance window, so consecutive inputs no longer touch and read as one box.
 - Make a plugin that plugin sync installs, upgrades or removes on the job host reach its scheduled jobs without a restart, so a vault-backed integration sync no longer fails with "the secret-vault plugin … is not installed" while the plugin is installed and enabled (T447, S57).
 - Run one plugin sync pass when a scheduled job on the job host looks for a plugin that is not there, and say in the "not installed" error why it is missing (sync off, the sync failed or timed out, the API does not offer it, the host refused it) instead of advising a copy into Plugins/Secrets (T462, S57).
 

@@ -14,6 +14,6 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
-        <ContentControl Grid.Column="1" Content="{Binding Content}" Margin="12 0 0 0"/>
+        <ContentControl Grid.Column="1" Classes="spacedFields" Content="{Binding Content}" Margin="12 0 0 0"/>
     </Grid>
 </Window>

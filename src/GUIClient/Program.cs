@@ -113,6 +113,10 @@ namespace GUIClient
         {
             return AppBuilder.Configure<App>()
                 .UsePlatformDetect()
+                // Registers the `fonts:Inter` collection Semi's font stack asks for first. Without
+                // it macOS resolves the stack to PingFang SC, which has no accented Latin letters,
+                // so "Números" took ú from another font and sat 2px off "Grupos" beside it.
+                .WithInterFont()
                 .LogToTrace()
                 // Without a handler here, any exception escaping a ReactiveCommand is rethrown on
                 // the dispatcher and aborts the process. See ReactiveErrorHandler.
