@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.57.2] - 2026-12-03
+
 ### Fixed
 
 - Draw the desktop client in the Inter font the theme asks for, so on macOS a label with an accent, like Números, no longer sits at a different height from the one beside it.
