@@ -349,8 +349,11 @@ internal static partial class ParityDiff
 
         // The legacy row-change audit, minus the same connection rows and the sync log (compared as a table below). Keyed
         // by the row it audits: the order of rows saved in one batch is the change tracker's, not data.
+        // A column only the clock moved is taken out of each audit first (WithoutClockOnlyColumns): whether a
+        // second-resolution stamp such as EpssScore.AsOf changed between two runs depends on whether they straddled a second.
         Table("audits", db => db.Set<Audit>().Where(l => !HostOwnRows.Contains(l.TableName) && l.TableName != nameof(IntegrationSyncLog))
-            .OrderBy(l => l.Id), l => $"{l.TableName}.{l.Type}{l.PrimaryKey}", nameof(Audit.Id), nameof(Audit.DateTime));
+            .OrderBy(l => l.Id).AsNoTracking().AsEnumerable().Select(WithoutClockOnlyColumns).AsQueryable(),
+            l => $"{l.TableName}.{l.Type}{l.PrimaryKey}", nameof(Audit.Id), nameof(Audit.DateTime));
 
         // The trail and summary are text by design (keys vs English, documented); every other column of the row must agree.
         Table("integration_sync_logs", db => db.Set<IntegrationSyncLog>(), l => l.Id.ToString(CultureInfo.InvariantCulture),
@@ -378,6 +381,58 @@ internal static partial class ParityDiff
             lines.Add($"connection.LastSyncError: built-in={builtInConnection.LastSyncError} plugin={pluginConnection.LastSyncError}");
 
         return lines.Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// The audit without the columns whose old and new values are both readings of the run's clock. Such a column is in the
+    /// audit only when the two readings differ, which for a stamp truncated to the second is a matter of timing: a run that
+    /// crosses a second boundary lists it and one that does not leaves it out, with the same data either way. A column
+    /// whose value moved from or to anything that is not a clock reading is kept.
+    /// </summary>
+    public static Audit WithoutClockOnlyColumns(Audit audit)
+    {
+        if (audit.OldValues is null || audit.NewValues is null) return audit;
+
+        System.Text.Json.Nodes.JsonObject? before, after;
+        System.Text.Json.Nodes.JsonArray? columns;
+        try
+        {
+            before = System.Text.Json.Nodes.JsonNode.Parse(audit.OldValues) as System.Text.Json.Nodes.JsonObject;
+            after = System.Text.Json.Nodes.JsonNode.Parse(audit.NewValues) as System.Text.Json.Nodes.JsonObject;
+            columns = System.Text.Json.Nodes.JsonNode.Parse(audit.AffectedColumns) as System.Text.Json.Nodes.JsonArray;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return audit;
+        }
+
+        if (before is null || after is null || columns is null) return audit;
+
+        static bool IsClock(System.Text.Json.Nodes.JsonNode? node) =>
+            node is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<string>(out var text) &&
+            Clocked(text) == "<clock>";
+
+        var clockOnly = before.Select(p => p.Key)
+            .Where(name => after.ContainsKey(name) && IsClock(before[name]) && IsClock(after[name]))
+            .ToList();
+        if (clockOnly.Count == 0) return audit;
+
+        foreach (var name in clockOnly)
+        {
+            before.Remove(name);
+            after.Remove(name);
+        }
+
+        var kept = new System.Text.Json.Nodes.JsonArray(columns
+            .Where(c => c is null || !clockOnly.Contains(c.ToString()))
+            .Select(c => c?.DeepClone()).ToArray());
+
+        return new Audit
+        {
+            Id = audit.Id, UserId = audit.UserId, Type = audit.Type, TableName = audit.TableName, DateTime = audit.DateTime,
+            OldValues = before.ToJsonString(), NewValues = after.ToJsonString(), AffectedColumns = kept.ToJsonString(),
+            PrimaryKey = audit.PrimaryKey
+        };
     }
 
     private static readonly System.Reflection.MethodInfo SetOf = typeof(DbContext).GetMethods()

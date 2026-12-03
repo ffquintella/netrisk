@@ -282,9 +282,36 @@ public class SecretVaultServiceInMemoryTest : InMemoryServiceTestBase
 
         var result = await _svc.TestConnectionAsync(created.Id);
 
+        // T462: the old advice, copy the DLL into Plugins/Secrets and reload, was also shown on the job host, where it
+        // works against plugin sync. Where no recovery is registered (the API) it now names the supported path: the
+        // Admin, Plugins upload, which installs the plugin switched off (PluginsController.Upload).
         Assert.False(result.Success);
-        Assert.Contains("not installed", result.Message);
-        Assert.Contains("Plugins/" + SecretVaultDefaults.PluginDirectory, result.Message);
+        Assert.EndsWith("needs is not installed on this server. Install it under Admin, Plugins and switch it on.",
+            result.Message);
+        Assert.Contains($"'{created.Name}'", result.Message);
+        Assert.DoesNotContain("Plugins/" + SecretVaultDefaults.PluginDirectory, result.Message);
+    }
+
+    /// <summary>
+    /// T462: where a missing plugin is recovered (the job host), the message says it is missing on the job host and
+    /// then whatever the recovery knows about why, instead of the API's install advice.
+    /// </summary>
+    [Fact]
+    public async Task AMissingPluginOnTheJobHostIsExplainedByItsRecovery()
+    {
+        var created = await CreateAsync();
+        ArrangePluginInstalled(enabled: false, installed: false);
+        var recovery = Substitute.For<IMissingPluginRecovery>();
+        recovery.DescribeMissing(Arg.Any<string>()).Returns("Plugin sync is off (why).");
+        var svc = new SecretVaultService(Log, GetService<IDalService>(), _protector, _plugins, _cache,
+            new PluginHttpClientFactory(FakeOutboundHttpClient), _endpoints, _machineIdentity, recovery);
+
+        var result = await svc.TestConnectionAsync(created.Id);
+
+        Assert.False(result.Success);
+        Assert.EndsWith($"'{created.Name}' needs is not installed on the job host. Plugin sync is off (why).",
+            result.Message);
+        Assert.DoesNotContain("Admin, Plugins", result.Message);
     }
 
     [Fact]

@@ -16,5 +16,24 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\BackgroundJobs\BackgroundJobs.csproj" />
+    <!--
+      The fixture vault plugin, for build order only (PluginSync/SyncedPluginReachesJobsTest). It must not be an
+      ordinary reference: the plugin has to be loaded by PluginsService into its own load context, as in production,
+      or the test would prove that a reference works rather than that a synced plugin reaches the jobs.
+    -->
+    <ProjectReference Include="..\Plugins\FixtureVaultPlugin\FixtureVaultPlugin.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false" />
   </ItemGroup>
+  <!-- Stages the built fixture plugin beside the test binaries, where the test packages it as the API would serve it. -->
+  <Target Name="StageVaultPluginFixture" AfterTargets="Build">
+    <ItemGroup>
+      <VaultPluginFixture
+        Include="$(MSBuildThisFileDirectory)..\Plugins\FixtureVaultPlugin\bin\$(Configuration)\$(TargetFramework)\FixtureVaultPlugin.dll;$(MSBuildThisFileDirectory)..\Plugins\FixtureVaultPlugin\bin\$(Configuration)\$(TargetFramework)\FixtureVaultPlugin.deps.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(VaultPluginFixture)"
+          DestinationFolder="$(OutDir)PluginFixtures"
+          SkipUnchangedFiles="true"
+          Condition="Exists('%(VaultPluginFixture.FullPath)')" />
+  </Target>
 </Project>

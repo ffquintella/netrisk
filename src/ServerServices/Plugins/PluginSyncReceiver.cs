@@ -60,6 +60,33 @@ public sealed class PluginSyncReceiverState
     internal HashSet<string> NamesUsed { get; } = new(StringComparer.OrdinalIgnoreCase);
     internal HashSet<string> LoggedOnce { get; } = new(StringComparer.Ordinal);
     internal List<string> PresentedFingerprints { get; } = [];
+
+    private long _passesCompleted;
+    private PluginSyncStatus? _lastStatus;
+    private long _lastPassCompletedTicks;
+
+    /// <summary>How many passes have finished (whatever their outcome) in this process. A cancelled pass does not count.</summary>
+    public long PassesCompleted => Interlocked.Read(ref _passesCompleted);
+
+    /// <summary>The status the last finished pass wrote; null until one finishes. Carries no token or key.</summary>
+    public PluginSyncStatus? LastStatus => Volatile.Read(ref _lastStatus);
+
+    /// <summary>When the last pass finished; null until one does.</summary>
+    public DateTimeOffset? LastPassCompletedAt
+    {
+        get
+        {
+            var ticks = Interlocked.Read(ref _lastPassCompletedTicks);
+            return ticks > 0 ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
+        }
+    }
+
+    internal void Completed(PluginSyncStatus status, DateTimeOffset at)
+    {
+        Interlocked.Exchange(ref _lastPassCompletedTicks, at.UtcTicks);
+        Volatile.Write(ref _lastStatus, status);
+        Interlocked.Increment(ref _passesCompleted);
+    }
 }
 
 /// <summary>
@@ -92,6 +119,12 @@ public sealed class PluginSyncReceiver(
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private string Root => options.PluginsRoot;
 
+    /// <summary>Set on the async flow of a running pass, so nothing it calls can ask for a nested one (T462).</summary>
+    private static readonly AsyncLocal<bool> InPassFlow = new();
+
+    /// <summary>True on the async flow of a running pass. A pass waiting on another would deadlock on the pass lock.</summary>
+    public static bool IsInPass => InPassFlow.Value;
+
     /// <summary>Test seam: runs with the staged content directory just before the committing rename.</summary>
     internal Func<string, Task>? BeforeCommit { get; set; }
 
@@ -113,8 +146,27 @@ public sealed class PluginSyncReceiver(
         }
     }
 
+    /// <summary>
+    /// One pass, unless a pass finished while this call waited for the lock (T462): a caller that saw
+    /// <paramref name="passesSeen"/> and found a pass running waits for that one rather than starting a second.
+    /// </summary>
+    /// <returns>The status of the pass this call ran, or null when it ran none because one had just finished.</returns>
+    public async Task<PluginSyncStatus?> SyncUnlessOneFinishedSinceAsync(long passesSeen, CancellationToken ct = default)
+    {
+        await state.Lock.WaitAsync(ct);
+        try
+        {
+            return state.PassesCompleted != passesSeen ? null : await PassAsync(ct);
+        }
+        finally
+        {
+            state.Lock.Release();
+        }
+    }
+
     private async Task<PluginSyncStatus> PassAsync(CancellationToken ct)
     {
+        InPassFlow.Value = true;
         var now = _clock.GetUtcNow();
         await SeedAsync(ct);
 
@@ -167,6 +219,7 @@ public sealed class PluginSyncReceiver(
                 OneLine(ex.Message));
         }
 
+        state.Completed(status, _clock.GetUtcNow());
         return status;
     }
 
@@ -454,16 +507,18 @@ public sealed class PluginSyncReceiver(
             }
         }
 
-        Supersede(manifest, outcomes);
-        DebounceRemoval(manifest, now);
-        await CheckLoadsAsync(installed);
+        var superseded = Supersede(manifest, outcomes);
+        var removed = DebounceRemoval(manifest, now);
+        await ReloadAsync(installed, superseded || removed);
         return true;
     }
 
     /// <summary>Marks every older synced copy of an assembly whose current package is installed (deleted next pass).</summary>
-    private void Supersede(PluginSyncManifest manifest, Dictionary<string, PackageOutcome> outcomes)
+    /// <returns>Whether a directory was marked.</returns>
+    private bool Supersede(PluginSyncManifest manifest, Dictionary<string, PackageOutcome> outcomes)
     {
         var live = Scan().Where(d => d.IsSynced && !d.IsUninstalled).ToList();
+        var marked = false;
 
         foreach (var package in manifest.Packages)
         {
@@ -479,20 +534,25 @@ public sealed class PluginSyncReceiver(
                                                   d.Assemblies.Contains(package.AssemblyName, StringComparer.OrdinalIgnoreCase)))
             {
                 if (!PluginsService.MarkUninstalled(older.FullPath)) continue;
+                marked = true;
                 logger.Information("Plugin sync superseded {Directory} with {Current} ({Digest})", older.Name,
                     current.Name, Short(package.PackageDigest));
             }
         }
+
+        return marked;
     }
 
     /// <summary>
     /// A synced directory whose assembly the catalogue no longer lists is marked uninstalled on the second successful
     /// poll that finds it absent, at least one interval after the first; the next pass deletes it (S57 Q3).
     /// </summary>
-    private void DebounceRemoval(PluginSyncManifest manifest, DateTimeOffset now)
+    /// <returns>Whether a directory was marked.</returns>
+    private bool DebounceRemoval(PluginSyncManifest manifest, DateTimeOffset now)
     {
         var listed = manifest.Packages.Select(p => p.AssemblyName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var live = Scan().Where(d => d.IsSynced && !d.IsUninstalled).ToList();
+        var marked = false;
 
         foreach (var gone in state.FirstAbsent.Keys
                      .Where(k => live.All(d => !string.Equals(d.Name, k, StringComparison.OrdinalIgnoreCase))).ToList())
@@ -518,17 +578,24 @@ public sealed class PluginSyncReceiver(
 
             if (PluginsService.MarkUninstalled(directory.FullPath))
             {
+                marked = true;
                 state.FirstAbsent.Remove(directory.Name);
                 logger.Information("Plugin sync removed {Directory} ({Digest}): absent from the API's catalogue on two " +
                                    "polls", directory.Name, Short(directory.Digest));
             }
         }
+
+        return marked;
     }
 
-    /// <summary>With the host's plugin service, reloads after an install and records what did not load (S57 Q4).</summary>
-    private async Task CheckLoadsAsync(List<(string Digest, string Path)> installed)
+    /// <summary>
+    /// Reloads the host's plugin service when this pass installed, superseded or removed a package, and records what did
+    /// not load (S57 Q4). In the job host that service is the one instance every job resolves plugins through (T447), so
+    /// this reload is what makes a synced change reach the jobs; without it they kept the plugins of their first lookup.
+    /// </summary>
+    private async Task ReloadAsync(List<(string Digest, string Path)> installed, bool marked)
     {
-        if (plugins is null || installed.Count == 0) return;
+        if (plugins is null || (installed.Count == 0 && !marked)) return;
 
         try
         {
@@ -548,7 +615,8 @@ public sealed class PluginSyncReceiver(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.Warning("Plugin sync could not check which synced plugins load: {Message}", OneLine(ex.Message));
+            logger.Warning("Plugin sync could not reload this host's plugins or check which synced plugins load: " +
+                           "{Message}", OneLine(ex.Message));
         }
     }
 

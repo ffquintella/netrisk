@@ -38,8 +38,9 @@ public static class JobHostContainer
     /// <param name="settings">Extra configuration, such as <c>PluginSync:*</c>.</param>
     /// <param name="pluginsRoot">The plugins root the plugin sync receiver writes to; a test passes its own.</param>
     /// <param name="logger">Where the host logs; nowhere unless a test captures it.</param>
+    /// <param name="configure">Last-word replacements a test needs, such as shorter on-miss sync bounds.</param>
     public static ServiceProvider Build(string databaseName, IDictionary<string, string?>? settings = null,
-        string? pluginsRoot = null, ILogger? logger = null)
+        string? pluginsRoot = null, ILogger? logger = null, Action<IServiceCollection>? configure = null)
     {
         logger ??= new LoggerConfiguration().CreateLogger();
 
@@ -69,6 +70,7 @@ public static class JobHostContainer
         services.Replace(ServiceDescriptor.Singleton(Substitute.For<IMasterKeyProvider>()));
         services.Replace(ServiceDescriptor.Singleton(sp =>
             PluginSyncSettings.From(configuration, sp.GetRequiredService<ILogger>(), pluginsRoot)));
+        configure?.Invoke(services);
 
         // As production builds it (ConfigureHangFire): no scope validation, jobs resolved from the root.
         return services.BuildServiceProvider();

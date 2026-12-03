@@ -62,7 +62,17 @@ public static class ConfigurationManager
             BackgroundServiceHttpContextAccessor.WithUnrestrictedEntityScope());
         services.AddScoped<IConfigurationsService, ConfigurationsService>();
         services.AddScoped<IFaceIDService, FaceIDService>();
-        services.AddScoped<IPluginsService, PluginsService>();
+        // T447: one instance per process, as in the API. Hangfire activates jobs from the root (HangfireActivator), so a
+        // scoped registration was one root-cached instance that loaded once and that plugin sync never reloaded: a host
+        // whose jobs looked before sync installed a plugin reported it "not installed" until restarted. The receiver
+        // reloads this instance (SyncedPluginReachesJobsTest). Its settings service is its own, not a captured scope's.
+        services.AddSingleton(sp => new PluginsService(sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<IDalService>(),
+            new SettingsService(sp.GetRequiredService<ILogger>(), sp.GetRequiredService<IDalService>())));
+        // T462: what the jobs get is that instance behind one throttled plugin sync pass on a by-name miss. The receiver
+        // takes the instance itself (RegisterPluginSync), so a pass never goes through the recovery it serves.
+        services.AddSingleton<IPluginsService>(sp => new RecoveringPluginsService(
+            sp.GetRequiredService<PluginsService>(), sp.GetRequiredService<IMissingPluginRecovery>()));
         services.AddScoped<IEnvironmentService, EnvironmentService>();
         services.AddScoped<IUsersService, UsersService>();
         services.AddScoped<ISettingsService, SettingsService>();
@@ -135,7 +145,6 @@ public static class ConfigurationManager
         //TRACK 4 (INTEGRATIONS) — notification dispatch, issue sync, posture providers
         services.AddScoped<IFindingIngestionService, FindingIngestionService>();
         services.AddScoped<IImporterRegistry, ImporterRegistry>();
-        services.AddScoped<IPluginsService, PluginsService>();
         services.AddTrack4Integrations();
 
         // Track 8 (Risk governance). The expiry, cadence and campaign jobs all go through
@@ -217,8 +226,19 @@ public static class ConfigurationManager
             sp.GetRequiredService<PluginSyncSettings>().Options
                 ?? throw new InvalidOperationException("Plugin sync is off (PluginSync:ApiUrl)."),
             TimeProvider.System,
-            sp.GetRequiredService<IPluginsService>()));
+            sp.GetRequiredService<PluginsService>()));
         services.AddScoped<PluginSyncJob>();
+
+        // T462: a by-name plugin miss in a job gets one throttled, bounded sync pass, and "not installed" says why. It
+        // is registered with sync off too: then it never runs a pass, and only the message names PluginSync:ApiUrl.
+        services.AddSingleton<OnMissPluginSyncOptions>();
+        services.AddSingleton<IMissingPluginRecovery>(sp => new OnMissPluginSync(
+            sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<PluginSyncSettings>(),
+            sp.GetRequiredService<PluginSyncReceiverState>(),
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<OnMissPluginSyncOptions>(),
+            TimeProvider.System));
     }
 
     /// <summary>

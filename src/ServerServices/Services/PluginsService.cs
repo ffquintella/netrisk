@@ -17,7 +17,6 @@ public class PluginsService: ServiceBase, IPluginsService
 {
 
     private List<string> _plugins = new List<string>();
-    private List<string> _pluginsDirs = new List<string>();
     private List<LoadedPluginAssembly> _pluginLoaders = new List<LoadedPluginAssembly>();
     private bool _initialized = false;
 
@@ -228,20 +227,42 @@ public class PluginsService: ServiceBase, IPluginsService
 
     public bool IsInitialized()
     {
-        return _initialized;
+        return Volatile.Read(ref _initialized);
     }
     
 
+    /// <summary>
+    /// Serialises load passes. One instance serves a whole host, and installs and plugin sync reload it while requests
+    /// and jobs read it (T447), so two passes must not interleave their writes.
+    /// </summary>
+    private readonly SemaphoreSlim _loadPass = new(1, 1);
+
     public async Task LoadPluginsAsync()
+    {
+        await _loadPass.WaitAsync();
+        try
+        {
+            await LoadPassAsync();
+        }
+        finally
+        {
+            _loadPass.Release();
+        }
+    }
+
+    /// <summary>
+    /// One load pass. It builds the new set aside and publishes it whole at the end: a reader during a reload sees the
+    /// previous set or the next one. Clearing the lists first made every lookup during a reload answer "not installed"
+    /// (PluginsServiceReloadTest).
+    /// </summary>
+    private async Task LoadPassAsync()
     {
         var (requireSignature, trustedPublishers) = await ReadSignaturePolicyAsync();
 
         var pDlls = GetPluginsDlls();
         var loadedDirectories = new List<LoadedPluginDirectory>();
-        _pluginLoaders = new List<LoadedPluginAssembly>();
-        _pluginsDirs = new List<string>();
-        _plugins = new List<string>();
-
+        var pluginLoaders = new List<LoadedPluginAssembly>();
+        var plugins = new List<string>();
 
         foreach (var pDll in pDlls)
         {
@@ -288,7 +309,7 @@ public class PluginsService: ServiceBase, IPluginsService
                     typeof(INetriskIntegrationConnectorPlugin)
                 });
                 var loadedFrom = Path.GetDirectoryName(pDll.Path) ?? string.Empty;
-                _pluginLoaders.Add(new LoadedPluginAssembly(pluginLoader, loadedFrom));
+                pluginLoaders.Add(new LoadedPluginAssembly(pluginLoader, loadedFrom));
                 _directoriesEverLoaded.Add(new DirectoryInfo(loadedFrom).Name);
 
                 var pluginTypes = pluginLoader.LoadDefaultAssembly()
@@ -304,7 +325,7 @@ public class PluginsService: ServiceBase, IPluginsService
                     // A name is recorded once even when two directories hold the same plugin: the
                     // list is asked "does this plugin exist", and answering it twice served no
                     // caller while making every duplicate installation look like two plugins.
-                    if (!_plugins.Contains(plugin.PluginName)) _plugins.Add(plugin.PluginName);
+                    if (!plugins.Contains(plugin.PluginName)) plugins.Add(plugin.PluginName);
                     identities.Add(new LoadedPluginIdentity(plugin.PluginName, plugin.PluginVersion));
 
                     Log.Information($"Plugin {plugin.PluginName} loaded");
@@ -323,9 +344,11 @@ public class PluginsService: ServiceBase, IPluginsService
             }
         }
     
+        Volatile.Write(ref _pluginLoaders, pluginLoaders);
+        Volatile.Write(ref _plugins, plugins);
         Volatile.Write(ref _loadedDirectories, loadedDirectories);
         Interlocked.Increment(ref _catalogueGeneration);
-        _initialized = true;
+        Volatile.Write(ref _initialized, true);
     }
     
     public async Task<ServiceInformation> GetInfoAsync()

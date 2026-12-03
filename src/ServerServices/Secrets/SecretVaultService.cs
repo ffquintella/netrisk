@@ -30,7 +30,8 @@ public class SecretVaultService(
     IObfuscatedSecretCache cache,
     IPluginHttpClientFactory httpFactory,
     IVaultEndpointResolver endpoints,
-    IMachineIdentityProvider machineIdentity)
+    IMachineIdentityProvider machineIdentity,
+    IMissingPluginRecovery? missingPlugins = null)
     : ServiceBase(logger, dalService), ISecretVaultService
 {
     /// <summary>
@@ -518,6 +519,21 @@ public class SecretVaultService(
     // --- internals --------------------------------------------------------------------------
 
     /// <summary>
+    /// "Not installed", in words true for the host that says it (T462). Only the job host registers an
+    /// <see cref="IMissingPluginRecovery"/>, and only it can say why: sync off, the last sync failed, the API does not
+    /// offer the plugin. Elsewhere the plugin is installed where this runs, under Admin, Plugins.
+    /// </summary>
+    private string NotInstalledMessage(SecretVaultConnection connection)
+    {
+        var missing = $"The secret-vault plugin '{connection.PluginName}' that connection '{connection.Name}' needs is " +
+                      "not installed on ";
+
+        return missingPlugins is null
+            ? missing + "this server. Install it under Admin, Plugins and switch it on."
+            : missing + "the job host. " + missingPlugins.DescribeMissing(connection.PluginName);
+    }
+
+    /// <summary>
     /// Resolves the plugin for a connection and builds the per-call context: credentials decrypted
     /// here and nowhere else, plus the host's HTTP seam.
     /// </summary>
@@ -528,10 +544,7 @@ public class SecretVaultService(
         var plugin = await pluginsService.GetPluginByNameAsync<INetriskSecretVaultPlugin>(connection.PluginName);
 
         if (plugin is null)
-            throw new SecretVaultResolutionException(
-                $"The secret-vault plugin '{connection.PluginName}' that connection '{connection.Name}' "
-                + "needs is not installed. Install it in the Plugins/"
-                + SecretVaultDefaults.PluginDirectory + " directory and reload plugins.");
+            throw new SecretVaultResolutionException(NotInstalledMessage(connection));
 
         if (!await pluginsService.PluginIsEnabledAsync(plugin.PluginName))
             throw new SecretVaultResolutionException(

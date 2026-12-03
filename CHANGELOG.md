@@ -12,6 +12,11 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Make a plugin that plugin sync installs, upgrades or removes on the job host reach its scheduled jobs without a restart, so a vault-backed integration sync no longer fails with "the secret-vault plugin … is not installed" while the plugin is installed and enabled (T447, S57).
+- Run one plugin sync pass when a scheduled job on the job host looks for a plugin that is not there, and say in the "not installed" error why it is missing (sync off, the sync failed or timed out, the API does not offer it, the host refused it) instead of advising a copy into Plugins/Secrets (T462, S57).
+
 ## [2.57.1] - 2026-12-03
 
 ### Changed

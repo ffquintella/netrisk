@@ -55,7 +55,7 @@ the whole feature.
 | A non-interactive credential scheme exists: `Bearer nrk_…` API tokens. Each token has scopes, an expiry, a rate limit, revocation and a last-used time, is stored as SHA-256 and compared with `FixedTimeEquals`, acts as a named user, and **is never granted the Admin role**. A token may act as another user ("a shared service account is the usual arrangement"). | `ApiTokenAuthenticationHandler`, `ApiTokensService.AuthenticateAsync`, `ApiTokensController.Issue`, `RequireApiScopeAttribute`, `Model.Findings.ApiTokenScopes` |
 | The installer already does the dangerous parts: entry-name validation through `SafePathTool`, absolute-path and `Contracts.dll` refusal, entry-count and size caps, staging beside the target, unique install directories, superseded-directory removal and the uninstalled marker. | `PluginPackageInstaller`, `PluginsService.InstallPluginPackageAsync` |
 | `IOutboundHttpClient` reads bodies as **strings**, caps them at 16 MiB by default, refuses redirects and applies `OutboundUrlPolicy`. Private addresses are allowed unless `Integrations:BlockPrivateNetworks` is set, in which case `Integrations:AllowedPrivateHosts` lists the exceptions. | `IOutboundHttpClient`, `OutboundHttpClient`, `OutboundUrlPolicy` |
-| In the job host `IPluginsService` is **scoped**, so every job scope that touches a plugin runs a fresh `LoadPluginsAsync` from disk. A newly installed version takes effect at the next job run without a restart. | `ConfigurationManager` lines 61 and 134 win over `TryAddSingleton` in `AddTrack4Integrations` |
+| ~~In the job host `IPluginsService` is **scoped**, so every job scope that touches a plugin runs a fresh `LoadPluginsAsync` from disk.~~ **Corrected by T447:** that was never true. `HangfireActivator` resolves jobs from the root container, so the scoped registration was one root-cached instance that loaded once, at the first lookup, and the receiver reloaded a different one. The job host now registers one `IPluginsService` per process, as the API does, and the receiver reloads it after every install, supersede and removal, so a synced change reaches the next job run without a restart. | `ConfigurationManager.RegisterServices`; `PluginSyncReceiver.ReloadAsync`; `SyncedPluginReachesJobsTest`, `PluginSyncReceiverTest.APackageRemovedBySyncIsNoLongerServedByTheHostsPluginService`, `PluginsServiceReloadTest` |
 | Host secrets reach a container as `Section__Key` lines in `/netrisk/netrisk.env`, rendered by Puppet with mode `0600`, and are exported by the entrypoint. | `entrypoint-backgroundjobs.sh` (`load_netrisk_env`); `templates/env/netrisk.env.epp`; `Packaging.Tests/DeploymentSecretPlacementTest` |
 | `ISecretProtector` ciphertext is authenticated: decrypting it under the wrong key throws `SecretProtectionException`, never a silent null. | `ISecretProtector.Unprotect` |
 | The master key resolves as `NETRISK_SECRET_MASTER_KEY`, then a hardware store (TPM on Linux), then the `0600` protected file. **When none holds a key, `MasterKeyProvider` creates a new one and stores it.** A job host without the API's key mounted therefore runs with a key of its own, and the symptom is a decryption failure, not a missing key. `IMasterKeyProvider` exposes `Backing` and `Location`, which are not secret. | `MasterKeyProvider.Resolve`, `Create`; `IMasterKeyProvider` |
@@ -455,10 +455,27 @@ is logged at Error and recorded in the status row.
 |---|---|
 | **Start-up** | Before `BackgroundJobServer` is created and before `JobsManager.ConfigureScheduledJobs`, a sync pass runs with a 60-second ceiling. It never blocks start-up: on timeout or failure the host starts with what is on disk (the last good synced copies, then the local folder). |
 | **Recurring** | `PluginSyncJob`, every `PluginSync:IntervalMinutes` (default 5, range 1–60), sends a conditional GET with `If-None-Match`. An unchanged catalogue is a 304 with no body. |
+| **On a miss (T462)** | A job's by-name plugin lookup that finds nothing (`GetPluginByNameAsync<T>`, which `SecretVaultService.OpenAsync` uses, and `ResolveConnectorAsync` when it answers "not installed") runs one pass and looks again before it reports "not installed". At most one such pass per minute, counted from the last attempt or the last finished pass of any kind, so a plugin the API does not offer costs one manifest request a minute however many jobs miss it; each pass is cancelled after 30 seconds (the manifest timeout), so an unreachable API delays a job by at most that. Never while sync is off, and never from inside a pass. The API registers none of this. |
 | **On demand** | Not possible: nothing listens in the job host, and Hangfire's storage is in-memory. Enable and disable need nothing, because they are shared `settings` rows. An install or uninstall reaches the job host within one interval. |
 
-A process-wide lock (a singleton `SemaphoreSlim` in the receiver) serialises the start-up pass and
-the job.
+A process-wide lock (a singleton `SemaphoreSlim` in the receiver) serialises the start-up pass,
+the job and the on-miss pass.
+
+**The on-miss pass (T462).** `RecoveringPluginsService` (ServerServices, no Hangfire) wraps the job
+host's one `PluginsService` and asks `IMissingPluginRecovery` on a miss; the job host's
+`OnMissPluginSync` answers. Concurrent misses share one pass. A miss while the recurring pass runs
+waits for it and starts none (`PluginSyncReceiver.SyncUnlessOneFinishedSinceAsync` compares the
+finished-pass count it saw with the one it finds once it holds the lock). The receiver reloads the
+unwrapped `PluginsService`, and an `AsyncLocal` flag set for a pass's flow (`PluginSyncReceiver.IsInPass`)
+stops anything the pass calls from asking for a nested pass, which would deadlock on the lock. When the
+plugin is still missing, the job's "not installed" says why, from the last pass's status (never the
+token): sync off (naming `PluginSync:ApiUrl`), the on-miss pass timed out, no pass has finished, the last
+pass failed (with its error), the API does not offer the plugin, the API offers it but this host did not
+install it (with the state and reason), or this host has a copy that does not load as that kind. On the
+API the message points at *Admin → Plugins*. Tests: `MissingPluginRecoveryTest` (with the
+`…WithSyncOff`, `…Timeout` and `…WhenThePassCannotRun` classes beside it), `OnMissPluginSyncDescribeTest`,
+`RecoveringPluginsServiceTest`, `SecretVaultServiceInMemoryTest.TestReportsAMissingPluginInWordsThatSayWhatToDo`
+and `…AMissingPluginOnTheJobHostIsExplainedByItsRecovery`.
 
 **Update detection:** a package is new or changed when its `packageDigest` matches no
 `.netrisk-synced` marker on disk. Version numbers are not used to decide; a downgrade served by the

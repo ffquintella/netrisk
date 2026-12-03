@@ -661,6 +661,33 @@ public class PluginSyncReceiverTest : InMemoryServiceTestBase, IDisposable
         Assert.Empty(SyncedDirectories());
     }
 
+    /// <summary>
+    /// [R] T447: a removal reloads the host's plugin service, as an install does. The job host's jobs share that one
+    /// instance, so without the reload a plugin the API dropped kept serving them until the host restarted.
+    /// </summary>
+    [Fact]
+    public async Task APackageRemovedBySyncIsNoLongerServedByTheHostsPluginService()
+    {
+        Environment.SetEnvironmentVariable(PluginsService.PluginsPathEnvironmentVariable, _root);
+        var plugins = GetService<IPluginsService>();
+        var package = SyncPackage.FromFixture();
+        var described = package.Describe();
+        ServeManifest(SyncManifests.Of(described));
+        ServePackage(described, package.Zip());
+        await Receiver(plugins: plugins).SyncAsync();
+        Assert.NotNull(await plugins.GetPluginByNameAsync<Contracts.Secrets.INetriskSecretVaultPlugin>("FixtureVaultPlugin"));
+
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        ServeManifest(SyncManifests.Of());
+        await Receiver(plugins: plugins).SyncAsync();
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        ServeManifestStatus(304);
+        await Receiver(plugins: plugins).SyncAsync();
+
+        Assert.Empty(SyncedDirectories());
+        Assert.Null(await plugins.GetPluginByNameAsync<Contracts.Secrets.INetriskSecretVaultPlugin>("FixtureVaultPlugin"));
+    }
+
     [Fact]
     public async Task APollTooSoonAfterTheFirstAbsenceDoesNotCountAsTheSecond()
     {
