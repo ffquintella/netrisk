@@ -2805,6 +2805,92 @@ sustentou vai para `approval_grant_source`; a concessão feita pelo próprio apr
 explícita em `audit_logs` (§6.4). Códigos de recusa e textos na §6.4; a elegibilidade é exposta antes
 do clique por `GET …/ApprovalEligibility` (§8.4).
 
+#### 11.4.1 Regime de exceção para o primeiro perfil (T463)
+
+O rito de §6.4 e §11.4 pressupõe um comitê instalado, um segundo aprovador e uma ata. Na implantação
+nada disso existe ainda, e sem um primeiro perfil vigente o índice não sai do piloto em sombra. A
+exceção abaixo existe só para esse momento e é deliberadamente estreita.
+
+- **Permissão especial** `risk_index_exceptional_publish`. É uma chave de `permissions` concedida
+  **diretamente ao usuário** (`permission_to_user`); concessão por papel não vale. A flag `Admin` não a
+  implica, "Selecionar todos" do cliente nunca a marca e ela não aparece na lista de permissões: na tela de
+  usuários é uma chave em "Características", ao lado de "Administrador". O servidor lê a concessão do
+  banco, nunca do token. Concedê-la e revogá-la gera `permission_grant_events`.
+- **Só o primeiro perfil.** A exceção vale enquanto nenhum perfil esteve vigente (nenhum perfil com
+  `approved_at` preenchido) e ela não foi usada. Depois disso o servidor a recusa para qualquer usuário, e
+  o rito normal volta a ser o único caminho; duas aprovações simultâneas não passam juntas.
+- **O que dispensa:** as seis verificações de segregação de §11.4, a referência e a ata do comitê e a
+  referência do Conselho. **O que não dispensa:** o perfil estar em aprovação, a validação de S39 §12.4
+  e uma justificativa escrita por quem aprova — uma linha de texto, de até 2000 caracteres, com ao menos
+  uma letra ou dígito e sem caracteres de controle, invisíveis ou de direção (que poderiam forjar ou
+  esconder parte do registro).
+- **Ato explícito.** É uma ação própria ("Aprovar em regime de exceção"), com confirmação; a aprovação
+  comum nunca cai na exceção por conta própria.
+- **Marca no perfil.** `approval_grant_source = 'exception'`, `approved_by_id` e `approved_at`
+  preenchidos, `committee_decision_ref` e `board_approval_ref` vazios. A lista de versões e a aba de
+  aprovação mostram que o perfil foi aprovado sem o rito e por quem.
+- **Publicação.** Um perfil vigente marcado como exceção pode ser publicado por quem detém a
+  permissão especial, apesar de não ter decisão de comitê — **uma única vez**. Uma segunda publicação
+  por exceção é recusada, e também a que vier depois de o comitê ter alterado a publicação desse perfil
+  (por exemplo, devolvendo-o à sombra): daí em diante a publicação é só do comitê.
+- **Auditoria.** A aprovação grava um registro explícito — "perfil v‹n› aprovado sem o rito de
+  aprovação por ‹usuário›", com a justificativa — na trilha de auditoria e em um registro que a
+  retenção de `audit_logs` não apaga, e um aviso no log do servidor. A publicação de um perfil de
+  exceção é registrada da mesma forma.
+
+**Como foi entregue (T463).** Três ações sob `[PermissionAuthorize(risk_index_exceptional_publish)]`:
+`GET /RiskIndex/Profiles/ExceptionalRegime` (`HoldsGrant`, `AnyProfileApproved`, `MayApprove`, lidos do
+banco), `POST …/{id}/ApproveByException` (corpo `{ justification }`) e `POST …/{id}/PublishByException`.
+O atributo admite o papel Admin, por isso o serviço relê a concessão direta em `permission_to_user`
+(`RiskIndexExplicitPermission.HeldDirectlyAsync`, sem escopo de entidade). As recusas da aprovação são,
+nesta ordem, `not_permitted` (403), `exception_grant_required` (403), `justification_required` /
+`justification_too_long` / `justification_invalid` (400), 404, `invalid_transition` (409, perfil fora de
+`PendingApproval`), `exception_unavailable` (409) e `profile_invalid` (400). `justification_invalid` recusa,
+depois do `Trim`, qualquer caractere das categorias Unicode Cc, Cf, Zl ou Zp (quebras de linha, tabulação,
+largura zero, inversão bidirecional) e um texto sem letra nem dígito; o nome do perfil e o do usuário não
+são recusados, mas entram no registro com esses caracteres trocados por U+FFFD.
+
+*Só o primeiro perfil, sem corrida.* A leitura prévia recusa se existe a linha `settings`
+`risk_index_exception_used` ou algum perfil com `approved_at IS NOT NULL OR status IN (Active, Retired)`
+(mais largo que "`approved_at` preenchido": um perfil aposentado ou com a data perdida também fecha a
+exceção), lida sem escopo. A garantia, porém, é a escrita: a aprovação insere `risk_index_exception_used`
+no mesmo `SaveChanges` da ativação e do registro explícito, e `settings.name` é a PRIMARY KEY. Duas
+aprovações que passem juntas pela leitura colidem nessa chave; a perdedora volta inteira (transação do
+MariaDB) e recebe `exception_unavailable` (`RiskIndexExceptionalRegimeIntegrationTests`). Nada no produto apaga
+essas linhas: os únicos `DELETE` em `settings` são de `Data/27.sql` e `Data/29.sql`, anteriores à 122 e sobre
+outros nomes, e `SettingsService` só insere ou atualiza.
+
+*Publicação, uma vez.* `PublishByException` recusa `no_approved_profile` ou `not_exception_profile` (409);
+`PUT /RiskIndex/Publication` também a admite para quem tem `risk_index_approve` e a concessão direta,
+quando o perfil vigente é de exceção. A publicação por exceção insere `risk_index_exception_published_‹id›`
+na mesma gravação, e a mudança de publicação feita pelo comitê (o caminho comum) também a insere quando o
+perfil vigente é de exceção. Com a linha presente — ou com o registro explícito `ExceptionalPublication`
+desse perfil, que a retenção não apaga — a publicação por exceção é recusada com
+`exception_publication_spent` (409). Duas gravações concorrentes colidem na mesma chave: se a do portador
+perde, é recusada; se a do comitê perde, ela repete uma vez e prevalece (essa repetição não tem teste de
+corrida próprio; a colisão em si é a mesma de `RiskIndexExceptionalRegimeIntegrationTests`). Suspender, aposentar e a sombra
+seguem o rito normal. Por causa da restrição `ck_risk_index_profiles_approved`, `committee_decision_ref`
+fica `''` e não `NULL`; `board_approval_ref` fica `NULL`.
+
+*Registro durável.* Duas linhas explícitas de `audit_logs` (`EntityType = RiskIndexProfile`, campos
+`ExceptionalApproval` e `ExceptionalPublication`, gravadas na mesma transação do ato) que `ApplyRetentionAsync`
+não apaga (`DAL.Auditing.RetainedAuditEntries`), somadas à marca no próprio perfil e às linhas-sentinela; não
+há tabela nova, porque um novo tipo em `permission_grant_events` exigiria DDL. O texto das linhas é em
+inglês, como o resto da trilha, e o aviso do log leva versão, ids e o tamanho da justificativa, nunca o
+texto. A chave entra no banco pela versão de esquema 122 (só `Data/122.sql`), que hoje se apoia na 121
+ainda não versionada: a 121 tem de entrar junto com a 122 ou antes dela, ou a 122 é renumerada.
+
+*Limites assumidos.* (1) Qualquer administrador pode conceder a chave a si mesmo e então aprovar e publicar
+sozinho: a autoconcessão não é recusada de propósito, porque uma instalação nova tem um único
+administrador, que precisa poder concedê-la. O que a limita é a concessão ficar em `permission_grant_events`
+(que nada expurga), a aprovação e a publicação deixarem linhas explícitas e a exceção valer uma vez só.
+(2) A exclusão da carga em massa é só do cliente: a lista e o "Selecionar todos" da tela de usuários e a
+concessão em massa do `netrisk-console user` não incluem a chave, mas o servidor a aceita em qualquer
+lista de permissões enviada por um administrador (`PUT /Users/{id}/permissions` e
+`PUT /Users/{id}/with-permissions`), e `GET /Users/permissions` ainda a lista — um cliente desktop antigo
+poderia incluí-la num "Selecionar todos". (3) Concessão direta ao usuário, não a perfil (G-002), e sem MFA
+de reforço no ato: decisões pendentes da ESI.
+
 ### 11.5 O ICR não é entrada de decisão
 
 - **`IcrIsNotADecisionInputTest`** (`ServerServices.Tests`, T247): por reflexão sobre **todos os

@@ -133,30 +133,35 @@ this user, and did we acknowledge it" is a question asked during incidents.
 
 ## WebAuthn / FIDO2
 
+> Security keys are now a sign-in method, not only a second factor: see
+> [security-key-login.md](security-key-login.md). T70's enrolment and assertion verification was never
+> wired into any sign-in, and `RequiresSecondFactor` had no reader; that is what M70 replaced.
+
 ```
-POST /WebAuthn/register/begin | /register/complete       (authenticated)
-POST /WebAuthn/assert/begin   | /assert/complete         (anonymous — this runs during sign-in)
-POST /WebAuthn/recovery-codes/{userId}                   (administrator)
-GET  /WebAuthn/status                                    (is the policy satisfied?)
+POST /Authentication/key/signin | /signin/options | /signin/assert | /ticket | /token | /enrolment-code   (anonymous, ceremony)
+GET  /Authentication/key/page | /page.js | /page.css                                                     (anonymous, the ceremony page)
+POST /WebAuthn/enrolment-tickets                          (authenticated; add a key behind a single-use ticket)
+GET  /WebAuthn/credentials | /status                      (authenticated)
+PUT  /WebAuthn/credentials/{id}/name, DELETE /WebAuthn/credentials/{id}
+GET  /WebAuthn/credentials/user/{id} | /status/{userId}   (configuration permission)
+POST /WebAuthn/credentials/{id}/revoke                    (administrator)
 ```
+
+The anonymous registration, assertion and recovery-code routes, and administrator recovery-code
+generation, were removed in M70 because no client called them. The `mfa_recovery_codes` table stays.
 
 The cryptography is [fido2-net-lib](https://github.com/passwordless-lib/fido2-net-lib)'s. What NetRisk
 owns around it:
 
 * a **challenge is single-use** and expires after five minutes;
 * an assertion issued for one account cannot be completed with another account's authenticator;
-* a **signature counter that does not advance** is refused as a possible cloned credential (a
-  constant 0 is exempt, which is allowed by the spec and is what Apple's platform authenticator does);
-* several named authenticators per user, with created and last-used dates, because a hardware key that
-  only an administrator can replace is a lockout waiting to happen;
-* revocation keeps the row — "which key was removed, and when" is an audit question.
+* a **signature counter that does not advance** is refused as a possible cloned credential (the library
+  throws before NetRisk's own check; both paths write a `PossibleClone` event);
+* several named authenticators per user, with created and last-used dates;
+* revocation keeps the row and ends every session the key opened.
 
-**Recovery codes** are single-use, stored hashed, shown once, and generating a new batch invalidates
-the unused old ones. Generation is administrator-only and logged as a warning, because a recovery code
-is a way past the hardware factor.
-
-**Desktop caveat.** WebAuthn is a browser API. Both ceremonies run through the same system-browser
-flow as federated sign-in; there is no way to drive an authenticator from inside a native window.
+**Desktop caveat.** WebAuthn is a browser API. Both ceremonies run in the system browser, as
+federated sign-in does; running them inside the native window is backlog T446.
 
 ## Configuration keys
 

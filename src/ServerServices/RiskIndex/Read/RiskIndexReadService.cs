@@ -83,38 +83,64 @@ public sealed partial class RiskIndexReadService(
         if (!Enum.IsDefined(state))
             throw RiskIndexException.BadRequest("invalid_state", "The publication is shadow (1) or published (2).");
 
+        // A profile approved under the exceptional regime of the first profile has no committee decision: its publication
+        // is the direct grant's, recorded as such (S40 §11.4.1; T463). Anybody else falls through to the committee's rule.
+        if (state == RiskIndexPublicationState.Published &&
+            await Profiles.RiskIndexExceptionalRegimeRules.TryPublishAsync(dalService, cache, logger, caller.UserId, null, ct)
+                is { } exceptional)
+            return exceptional;
+
         // Publishing or suspending is the committee's decision (S40 §6.4): the grant read from the database, never the
         // administrator flag, which passes the policy attribute in front of this.
         await Profiles.RiskIndexExplicitPermission.RequireAsync(dalService, permissionsService, caller.UserId,
             RiskIndexPermissions.Approve, ct);
 
-        await using var db = dalService.GetContext();
-        if (state == RiskIndexPublicationState.Published)
-        {
-            // Publishing needs an approved profile with the committee's decision (S40 §6.4, §8.2).
-            var now = DateTime.UtcNow;
-            var approved = await db.RiskIndexProfiles.AsNoTracking().AnyAsync(p =>
-                p.Status == RiskIndexProfileStatus.Active && p.CommitteeDecisionRef != null && p.CommitteeDecisionRef != "" &&
-                (p.RetiredAt == null || p.RetiredAt > now), ct);
-            if (!approved)
-                throw RiskIndexException.Conflict(RiskIndexErrors.NoApprovedProfile,
-                    "Publishing needs an active profile approved with the committee's decision.");
-        }
-
         var value = state == RiskIndexPublicationState.Published
             ? RiskIndexSettingKeys.PublicationPublished
             : RiskIndexSettingKeys.PublicationShadow;
+        for (var attempt = 1;; attempt++)
+        {
+            await using var db = dalService.GetContext();
+            if (state == RiskIndexPublicationState.Published)
+            {
+                // Publishing needs an approved profile with the committee's decision (S40 §6.4, §8.2).
+                var now = DateTime.UtcNow;
+                var approved = await db.RiskIndexProfiles.AsNoTracking().AnyAsync(p =>
+                    p.Status == RiskIndexProfileStatus.Active && p.CommitteeDecisionRef != null && p.CommitteeDecisionRef != "" &&
+                    (p.RetiredAt == null || p.RetiredAt > now), ct);
+                if (!approved)
+                    throw RiskIndexException.Conflict(RiskIndexErrors.NoApprovedProfile,
+                        "Publishing needs an active profile approved with the committee's decision.");
+            }
+
+            await StagePublicationAsync(db, value, ct);
+            // The committee's change spends an exception profile's one exceptional publication (S40 §11.4.1; T463).
+            var spent = await Profiles.RiskIndexExceptionalRegimeRules.StageCommitteeSpendAsync(db, caller.UserId, ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (Exception ex) when (spent is not null && attempt == 1 && ex is not OperationCanceledException)
+            {
+                // A concurrent exceptional publication claimed the sentinel first and won; the retry finds it and overrides.
+                continue;
+            }
+
+            cache.Clear();
+            logger.Information("Risk index publication set to {State} by user {UserId}", value, caller.UserId);
+            return await PublicationAsync(db, ct);
+        }
+    }
+
+    /// <summary>Writes the publication setting into <paramref name="db"/>'s change tracker; the caller saves.</summary>
+    internal static async Task StagePublicationAsync(NRDbContext db, string value, CancellationToken ct)
+    {
         var row = await db.Settings.FirstOrDefaultAsync(s => s.Name == RiskIndexSettingKeys.Publication, ct);
         if (row is null) db.Settings.Add(new Setting { Name = RiskIndexSettingKeys.Publication, Value = value });
         else row.Value = value;
-        await db.SaveChangesAsync(ct);
-
-        cache.Clear();
-        logger.Information("Risk index publication set to {State} by user {UserId}", value, caller.UserId);
-        return await PublicationAsync(db, ct);
     }
 
-    private static async Task<RiskIndexPublicationState> PublicationStateAsync(NRDbContext db, CancellationToken ct)
+    internal static async Task<RiskIndexPublicationState> PublicationStateAsync(NRDbContext db, CancellationToken ct)
     {
         var value = await db.Settings.AsNoTracking().Where(s => s.Name == RiskIndexSettingKeys.Publication)
             .Select(s => s.Value).FirstOrDefaultAsync(ct);
@@ -124,7 +150,7 @@ public sealed partial class RiskIndexReadService(
             : RiskIndexPublicationState.Shadow;
     }
 
-    private static async Task<RiskIndexPublicationDto> PublicationAsync(NRDbContext db, CancellationToken ct)
+    internal static async Task<RiskIndexPublicationDto> PublicationAsync(NRDbContext db, CancellationToken ct)
     {
         var state = await PublicationStateAsync(db, ct);
         var change = await db.AuditLogs.AsNoTracking()
@@ -510,7 +536,7 @@ public sealed partial class RiskIndexReadService(
 
     internal static RiskIndexProfileSummaryDto Summary(RiskIndexProfile p, string? createdBy = null, string? approvedBy = null) =>
         new(p.Id, p.Version, p.Name, p.Preset, p.Status, p.EffectiveFrom, p.RetiredAt, createdBy ?? "", approvedBy, p.IsRebaseline,
-            p.CommitteeDecisionRef);
+            p.CommitteeDecisionRef, p.ApprovalGrantSource, p.ApprovedAt);
 
     /// <summary>The entity's ancestors by <c>entities.parent</c>, nearest first; a cycle stops the walk.</summary>
     internal static IEnumerable<int> Ancestors(EntityMap map, int id)

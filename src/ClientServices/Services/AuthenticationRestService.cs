@@ -18,7 +18,7 @@ using Model.FaceID;
 
 namespace ClientServices.Services;
 
-public class AuthenticationRestService: RestServiceBase, IAuthenticationService
+public partial class AuthenticationRestService: RestServiceBase, IAuthenticationService
 {
     //public bool IsAuthenticated { get; set; } = false;
 
@@ -112,7 +112,8 @@ public class AuthenticationRestService: RestServiceBase, IAuthenticationService
                 IsAuthenticated = true;
                 AuthenticatedUserInfo = response;
                 _authenticationVerified = true;
-                NotifyAuthenticationSucceeded();
+                // S60 D11 (T440): a session that must enrol a key opens no main window; the caller shows enrolment.
+                if (!response.MustEnrolSecurityKey) NotifyAuthenticationSucceeded();
                 return true;
             }
 
@@ -153,7 +154,7 @@ public class AuthenticationRestService: RestServiceBase, IAuthenticationService
                 //AuthenticatedUserInfo = _mutableConfigurationService.GetAuthenticatedUser()!;
                 AuthenticatedUserInfo = response;
                 _authenticationVerified = true;
-                NotifyAuthenticationSucceeded();
+                if (!response.MustEnrolSecurityKey) NotifyAuthenticationSucceeded();
                 return true;
             }
 

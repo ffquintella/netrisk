@@ -589,6 +589,34 @@ public class UsersRestServiceTest : BaseServiceTest
     }
 
     [Fact]
+    public async Task TestGetUserPermissionsAsync()
+    {
+        _backend.OnGet("/Users/7/Permissions", TwoPermissions());
+
+        var permissions = await _service.GetUserPermissionsAsync(7);
+
+        Assert.Equal(2, permissions.Count);
+        Assert.Equal("Hosts", permissions[1].Name);
+        Assert.Equal("GET /Users/7/Permissions", _backend.LastRequest.ToString());
+    }
+
+    [Fact]
+    public async Task TestGetUserPermissionsAsyncThrowsWhenTheServerAnswersNotFound()
+    {
+        _backend.OnStatus(Method.Get, "/Users/9/Permissions", HttpStatusCode.NotFound);
+
+        await Assert.ThrowsAsync<InvalidHttpRequestException>(() => _service.GetUserPermissionsAsync(9));
+    }
+
+    [Fact]
+    public async Task TestGetUserPermissionsAsyncWrapsAServerError()
+    {
+        _backend.OnStatus(Method.Get, "/Users/7/Permissions", HttpStatusCode.InternalServerError);
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetUserPermissionsAsync(7));
+    }
+
+    [Fact]
     public void TestSaveUserPermissionsSendsOnlyTheIdsAndDropsNulls()
     {
         _backend.OnPut("/Users/7/Permissions", "");

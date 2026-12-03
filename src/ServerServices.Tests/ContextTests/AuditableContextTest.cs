@@ -182,4 +182,101 @@ public class AuditableContextTest
         // Assert
         Assert.Equal(2, context.Audits.Count(a => a.Type == "Create"));
     }
+
+    // --- S60 D6: the password hash never reaches the trail's values --------------------------------------------------
+
+    private const string OldHash = "$2a$15$OLDOLDOLDOLDOLDOLDOLDOuJ1lcbDj6uKk3fSJbX1V3ZcOmB0hT0Pa";
+    private const string NewHash = "$2a$15$NEWNEWNEWNEWNEWNEWNEWOuJ1lcbDj6uKk3fSJbX1V3ZcOmB0hT0Pa";
+
+    private static User CreateUser() => new()
+    {
+        Value = 7, Login = "pat", Name = "Pat", Email = "pat@x.test", Type = "local", Enabled = true,
+        Password = System.Text.Encoding.UTF8.GetBytes(OldHash), Salt = "s"
+    };
+
+    private static void AssertNoHash(Audit audit)
+    {
+        foreach (var values in new[] { audit.OldValues, audit.NewValues })
+        {
+            if (values is null) continue;
+            Assert.DoesNotContain("\"Password\"", values);
+            Assert.DoesNotContain("OLDOLD", values);
+            Assert.DoesNotContain("NEWNEW", values);
+            // A byte[] serializes as base64: the hash must not be there in that form either.
+            Assert.DoesNotContain(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(OldHash))[..20], values);
+            Assert.DoesNotContain(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(NewHash))[..20], values);
+        }
+    }
+
+    /// <summary>[R] A new user's audit row records the account, never its password hash.</summary>
+    [Fact]
+    public async Task TestTheCreateAuditOfAUserOmitsThePasswordHash()
+    {
+        await using var context = CreateContext();
+        await context.Users.AddAsync(CreateUser());
+
+        await context.SaveChangesAsync();
+
+        var audit = Assert.Single(context.Audits.Where(a => a.TableName == nameof(User)).ToList());
+        Assert.Equal("Create", audit.Type);
+        Assert.Contains("pat@x.test", audit.NewValues);
+        AssertNoHash(audit);
+    }
+
+    /// <summary>
+    /// [R] A password change is recorded as a change of the Password column, with neither the old nor the new hash: the old
+    /// one used to outlive the change in <c>old_values</c>, so a destroyed password could be revived from the trail.
+    /// </summary>
+    [Fact]
+    public void TestAPasswordChangeIsAuditedWithoutEitherHash()
+    {
+        using var context = CreateContext();
+        var user = CreateUser();
+        context.Users.Add(user);
+        context.SaveChanges();
+
+        user.Password = System.Text.Encoding.UTF8.GetBytes(NewHash);
+        user.LastPasswordChangeDate = new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Utc);
+        context.SaveChanges();
+
+        var audit = Assert.Single(context.Audits.Where(a => a.TableName == nameof(User) && a.Type == "Update").ToList());
+        Assert.Contains(nameof(User.Password), audit.AffectedColumns);
+        Assert.Contains(nameof(User.LastPasswordChangeDate), audit.AffectedColumns);
+        AssertNoHash(audit);
+    }
+
+    /// <summary>A change of the password alone still leaves an Update row naming the column.</summary>
+    [Fact]
+    public async Task TestAChangeOfThePasswordAloneIsStillAnUpdate()
+    {
+        await using var context = CreateContext();
+        var user = CreateUser();
+        await context.Users.AddAsync(user);
+        await context.SaveChangesAsync();
+
+        user.Password = System.Text.Encoding.UTF8.GetBytes(NewHash);
+        await context.SaveChangesAsync();
+
+        var audit = Assert.Single(context.Audits.Where(a => a.TableName == nameof(User) && a.Type == "Update").ToList());
+        Assert.Contains(nameof(User.Password), audit.AffectedColumns);
+        AssertNoHash(audit);
+    }
+
+    /// <summary>The exclusion is that one column: the user's other columns are audited, values and all, as before.</summary>
+    [Fact]
+    public async Task TestOtherColumnsOfTheUserAreStillAudited()
+    {
+        await using var context = CreateContext();
+        var user = CreateUser();
+        await context.Users.AddAsync(user);
+        await context.SaveChangesAsync();
+
+        user.Name = "Patricia";
+        await context.SaveChangesAsync();
+
+        var audit = Assert.Single(context.Audits.Where(a => a.TableName == nameof(User) && a.Type == "Update").ToList());
+        Assert.Contains("Pat", audit.OldValues);
+        Assert.Contains("Patricia", audit.NewValues);
+        Assert.DoesNotContain(nameof(User.Password), audit.AffectedColumns ?? "");
+    }
 }

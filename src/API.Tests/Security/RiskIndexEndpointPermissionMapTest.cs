@@ -26,7 +26,8 @@ namespace API.Tests.Security;
 public class RiskIndexEndpointPermissionMapTest
 {
     private const string View = RiskIndexPermissions.View, Configure = RiskIndexPermissions.Configure,
-        Approve = RiskIndexPermissions.Approve, Integrations = "configuration";
+        Approve = RiskIndexPermissions.Approve, Exceptional = RiskIndexPermissions.ExceptionalPublish,
+        Integrations = "configuration";
 
     private static readonly Dictionary<string, string[]> Expected = new()
     {
@@ -75,6 +76,11 @@ public class RiskIndexEndpointPermissionMapTest
         ["RiskIndexProfilesController.Attachments"] = [View],
         ["RiskIndexProfilesController.Bridge"] = [View],
         ["RiskIndexProfilesController.History"] = [View],
+        // T463 (S40 §11.4.1): the exceptional regime's own key, never risk_index_approve nor configure; the service then
+        // requires it as a direct grant read from the database.
+        ["RiskIndexProfilesController.ExceptionalRegime"] = [Exceptional],
+        ["RiskIndexProfilesController.ApproveByException"] = [Exceptional],
+        ["RiskIndexProfilesController.PublishByException"] = [Exceptional],
 
         // T263 (S40 §8.6, §11.2): the vendor -> entity rules are integration configuration, never RequireValidUser.
         ["EntityMappingsController.List"] = [Integrations],
@@ -118,7 +124,8 @@ public class RiskIndexEndpointPermissionMapTest
     [Fact]
     public void TestNoDecisionIsUnderTheDraftPermission()
     {
-        foreach (var name in new[] { "Approve", "Reject", "Retire", "ApprovalEligibility", "Attach" })
+        foreach (var name in new[] { "Approve", "Reject", "Retire", "ApprovalEligibility", "Attach", "ApproveByException",
+                     "PublishByException" })
         {
             var action = typeof(RiskIndexProfilesController).GetMethod(name)!;
             Assert.DoesNotContain(Configure, Authorizations(typeof(RiskIndexProfilesController), action)

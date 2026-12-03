@@ -624,8 +624,7 @@ public class IdentityProvidersService(
             Logger.Information("Provisioned user {Login} through identity provider {Provider}",
                 login, provider.Name);
 
-            return FederatedSignInResult.Ok(user.Value, user.Login, identity, provisioned: true,
-                requiresSecondFactor: await RequiresHardwareFactorAsync(db, user));
+            return FederatedSignInResult.Ok(user.Value, user.Login, identity, provisioned: true);
         }
 
         if (user.Enabled != true || user.Lockout == 1)
@@ -661,8 +660,7 @@ public class IdentityProvidersService(
         user.LastLogin = DateTime.UtcNow;
         await db.SaveChangesAsync();
 
-        return FederatedSignInResult.Ok(user.Value, user.Login, identity,
-            requiresSecondFactor: await RequiresHardwareFactorAsync(db, user));
+        return FederatedSignInResult.Ok(user.Value, user.Login, identity);
     }
 
     /// <summary>
@@ -702,20 +700,6 @@ public class IdentityProvidersService(
         }
 
         await db.SaveChangesAsync();
-    }
-
-    /// <summary>
-    /// Whether this account is subject to the hardware-factor policy (4.3.3) and so must complete a
-    /// WebAuthn ceremony before a session is issued.
-    /// </summary>
-    private async Task<bool> RequiresHardwareFactorAsync(AuditableContext db, User user)
-    {
-        var required = configuration["authentication:requireHardwareFactorForAdmins"];
-
-        if (!bool.TryParse(required, out var enforce) || !enforce) return false;
-        if (!user.Admin) return false;
-
-        return await db.WebAuthnCredentials.AnyAsync(c => c.UserId == user.Value && c.RevokedAt == null);
     }
 
     // --- helpers ----------------------------------------------------------------------------

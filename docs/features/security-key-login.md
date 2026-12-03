@@ -1,9 +1,10 @@
-# Planned: security-key sign-in (FIDO2 / YubiKey) in place of the password
+# Security-key sign-in (FIDO2 / YubiKey) in place of the password
 
 > Spec S60 · Milestone M70 · Tasks T431–T445 (T446 in the backlog) · Database version 121
 >
-> Status: **planned, nothing here is built**. Every statement about today's code names the file that
-> establishes it; every statement about the new behaviour names the test that must establish it.
+> Status: **built, not yet observed with a physical key** (T433 and T445's human gates are open). The
+> sections below describe the design; "Delivered differently" lists where the build departs from it.
+> Every statement about code names the file or test that establishes it.
 
 ## What
 
@@ -434,3 +435,45 @@ Each release that ships part of this milestone carries the change document the n
 - Recording in the session how it was authenticated, and requiring a key for a single sensitive
   action (step-up). The handler would have to carry such a claim through every renewal first.
 - Merging FaceID and security keys into one factor registry.
+
+## Delivered differently
+
+Where the build departs from the text above, the build is right; the reason is each item's evidence.
+
+- `security_key_events.user_id`, the actor and the credential ids are **nullable with ON DELETE SET NULL**
+  and `id` is bigint, so history survives deleting a user (`SecurityKeySignInSchemaTests`).
+- The token request carries `RedirectUri`, and the code is bound to it as well as to the PKCE challenge.
+- Registration is **only through tickets**. The old `register/begin|complete`, the anonymous assertion
+  and recovery routes and administrator recovery-code generation were removed.
+- In enrolment-code mode an enrolment-only Password account also needs a code unless its own session was
+  opened by one; an enrolment-only key account needs the code too, which closes a session-theft takeover
+  found in review (`EnrolmentTicketProofTest`).
+- The on-behalf ticket shares the self-service route; the admin rule lives in the service.
+- Revoking a key is administrator-only. An administrator cannot issue a code for, or flag, their own
+  account (422 `security_key_enrolment_own_account`).
+- `AuthenticatedUserInfo` is on the enrolment-only allowlist (the desktop reads the state there). Must-enrol
+  is always false for a SAML account.
+- Revoke, remove, console reset and return-to-password end **every** session with no 30 s tolerance
+  (`ServerServices/Security/SessionCutoff.cs`; `SecurityKeySessionCutoffTest`). Ordinary password changes
+  keep the tolerance. Unused enrolment codes are withdrawn when an account stops having to enrol, and a
+  code for such an account is refused and spent (`EnrolmentCodeTest`).
+- The FIDO metadata blob is verified offline against a pinned GlobalSign R3 root (thumbprint check, no
+  CRLs); a stale `nextUpdate` is only logged. An allow-list needs `attestation=direct` and a verified blob
+  listing every allowed model, or the API refuses to start.
+- A return to password leaves the random password bytes until the user follows the reset link;
+  `VerifyPassword` refuses any non-bcrypt stored value.
+- Pending sign-in requests and ceremonies are capped (10,000 total, 50 per address; the 429 carries
+  Retry-After 60), and the exchange re-checks the key is unrevoked (`KeySignInCapacityTest`).
+- Library facts that differed from this spec: on a clone Fido2NetLib 4.3.3 throws before NetRisk's own
+  counter check, and a missing metadata entry is not an error in the library (the policy check enforces the
+  allow-list).
+- The schema script is `121.sql`; `SchemaUpgradePhases.yaml` stops at v83 so it has no entry.
+
+## Known limits
+
+Enrolment-code sessions are tracked in memory, so their revocation does not survive a restart or reach a
+second API instance; the risk portal's key sign-in session is in memory too (sticky sessions behind a load
+balancer); a narrow race remains between redeeming a code and confirming a key; the cut-off trusts the
+instances' clocks. Not confirmed: whether Fido2NetLib enforces REVOKED metadata status reports. Open
+pre-existing items: Basic still skips bcrypt for a disabled or locked-out login; `VerifyPassword` throws a
+plain exception for a SAML login; `RestService.GetClient` leaves the last authenticator on shared options.

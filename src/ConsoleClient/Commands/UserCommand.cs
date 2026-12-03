@@ -2,8 +2,11 @@
 using System.Text;
 using ConsoleClient.Commands.Settings;
 using DAL.Entities;
+using Model.DTO;
+using Model.Exceptions;
 using Serilog;
 using ServerServices.Interfaces;
+using ServerServices.Security;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Tools;
@@ -11,12 +14,17 @@ using static BCrypt.Net.BCrypt;
 
 namespace ConsoleClient.Commands;
 
-public class UserCommand(IUsersService usersService, IPermissionsService permissionsService, IRolesService rolesService)
+public class UserCommand(IUsersService usersService, IPermissionsService permissionsService, IRolesService rolesService,
+    ISecurityKeyAccountService securityKeyAccounts)
     : Command<UserSettings>
 {
     private IUsersService UsersService { get; } = usersService;
     private IPermissionsService PermissionsService { get; } = permissionsService;
     private IRolesService RolesService { get; } = rolesService;
+    private ISecurityKeyAccountService SecurityKeyAccounts { get; } = securityKeyAccounts;
+
+    /// <summary>Where the operations write. The process console; a test hands in a recording one.</summary>
+    public IAnsiConsole Console { get; init; } = AnsiConsole.Console;
 
     public override int Execute([NotNull] CommandContext context, [NotNull] UserSettings settings, CancellationToken cancellationToken)
     {
@@ -32,14 +40,15 @@ public class UserCommand(IUsersService usersService, IPermissionsService permiss
                 ExecuteRemoveAsync(context, settings).GetAwaiter().GetResult();
                 return 0;
             case "changePwd":
-                ChangePwdAsync(context, settings).GetAwaiter().GetResult();
-                return 0;
+                return ChangePwdAsync(context, settings).GetAwaiter().GetResult();
+            case "resetSignIn":
+                return ExecuteResetSignInAsync(cancellationToken).GetAwaiter().GetResult();
             case "list":
                 ExecuteListAsync(context, settings).GetAwaiter().GetResult();
                 return 0;
             default:
                 AnsiConsole.MarkupLine("[red]*** Invalid operation selected ***[/]");
-                AnsiConsole.MarkupLine("[white] valid options are: add, remove, changePwd,  list [/]");
+                AnsiConsole.MarkupLine("[white] valid options are: add, remove, changePwd, resetSignIn, list [/]");
                 return -1;
         }
             
@@ -162,32 +171,10 @@ public class UserCommand(IUsersService usersService, IPermissionsService permiss
     
     
 
-    private async Task ChangePwdAsync(CommandContext context, UserSettings settings)
+    private async Task<int> ChangePwdAsync(CommandContext context, UserSettings settings)
     {
-        AnsiConsole.MarkupLine("###############");
-        AnsiConsole.MarkupLine("  Active users ");
-        AnsiConsole.MarkupLine("---------------");
-        var users = await UsersService.ListActiveUsersAsync();
-        int i = 1;
-        foreach (var user in users)
-        {
-            AnsiConsole.MarkupLine("{0} - [bold]User: {1}[/]",i, user.Name);
-            i++;
-        }
-        
-        var id = AnsiConsole.Prompt(
-            new TextPrompt<string>("Id to [green]change password[/]?")
-                .ValidationErrorMessage("[red]This id does not exists![/]")
-                .Validate(id =>
-                {
-                    var intId = int.Parse(id);
-                    if (intId > 0 && intId <= users.Count)
-                    {
-                        return true;
-                    }
-                    return false;
-                }));
-        
+        var selectedUser = await PromptForActiveUserAsync("[green]change password[/]");
+
         var pwd = AnsiConsole.Prompt(
             new TextPrompt<string>("New user [blue]password[/]?")
                 .PromptStyle("green")
@@ -200,18 +187,112 @@ public class UserCommand(IUsersService usersService, IPermissionsService permiss
                 })
                 .Secret()
         );
-        
-        var selectedUser = users[int.Parse(id) - 1];
 
-        var userFull = UsersService.GetUserById(selectedUser.Id);
-        
-        userFull!.Password = Encoding.UTF8.GetBytes(HashPassword(pwd, 15));
-        
-        AnsiConsole.MarkupLine("Changing password for user [bold]{0}[/]", selectedUser.Name);
-        
-        Log.Warning("Changing password for user {0}", selectedUser.Name);
-        
-        UsersService.SaveUser(userFull);
+        return ChangePassword(selectedUser, pwd);
+    }
+
+    /// <summary>
+    /// Writes the password through <see cref="IUsersService.ChangePassword"/> (S60 T443): the one method every password
+    /// write reaches, so it moves <c>last_password_change_date</c>, which revokes the account's sessions, and refuses an
+    /// account that signs in with a security key. It used to hash the password here and <c>SaveUser</c> the row, which
+    /// did neither. 0 changed, 1 refused (a key account, or a federated one), -1 failed.
+    /// </summary>
+    public int ChangePassword(UserListing user, string password)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        Console.MarkupLine($"Changing password for user [bold]{Markup.Escape(user.Name ?? string.Empty)}[/]");
+        Log.Warning("Changing password for user {UserId}", user.Id);
+
+        try
+        {
+            if (UsersService.ChangePassword(user.Id, password))
+            {
+                Console.MarkupLine("[green]Password changed; the account's open sessions are revoked.[/]");
+                return 0;
+            }
+
+            Console.MarkupLine("[red]The password could not be changed.[/]");
+            return -1;
+        }
+        catch (PasswordNotAcceptedException)
+        {
+            Console.MarkupLine("[red]This account signs in with a security key and has no password.[/] " +
+                               "Use [bold]user resetSignIn[/] to issue an enrolment code instead.");
+            return 1;
+        }
+        catch (RuleBrokenException ex)
+        {
+            // A federated (SAML) account: its password belongs to the identity provider.
+            Log.Warning("Refused a password change for user {UserId}: {Rule}", user.Id, ex.RuleName);
+            Console.MarkupLine($"[red]Refused:[/] {Markup.Escape(ex.Message)}");
+            return 1;
+        }
+    }
+
+    private async Task<int> ExecuteResetSignInAsync(CancellationToken cancellationToken)
+    {
+        var selectedUser = await PromptForActiveUserAsync("[red]reset the sign-in of[/]");
+
+        Console.MarkupLine($"This revokes every security key of [bold]{Markup.Escape(selectedUser.Name ?? string.Empty)}[/], " +
+                           "ends the account's sessions and prints an enrolment code to register a new key.");
+        if (!AnsiConsole.Confirm("Reset this account's sign-in?", false)) return 0;
+
+        return await ResetSignInAsync(selectedUser, cancellationToken);
+    }
+
+    /// <summary>
+    /// The break-glass (S60 T443): revokes the account's keys and prints an enrolment code, recorded as the actor
+    /// <c>console</c>. The code is printed once and never logged. 0 reset, 1 refused.
+    /// </summary>
+    public async Task<int> ResetSignInAsync(UserListing user, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        try
+        {
+            var issued = await SecurityKeyAccounts.ResetSignInAsync(user.Id, SecurityKeyActor.Console, null,
+                cancellationToken);
+
+            Log.Warning("Console reset of the security-key sign-in of user {UserId}", user.Id);
+            Console.MarkupLine("[green]Every security key of the account is revoked and its sessions are ended.[/]");
+            Console.MarkupLine($"Enrolment code: [bold]{Markup.Escape(issued.Code)}[/]");
+            Console.MarkupLine($"Valid for {issued.ValidForMinutes} minutes, until {issued.ExpiresAtUtc:u}. It is shown " +
+                               "only now: give it to the user out of band. With it they sign in with \"I have an " +
+                               "enrolment code\" and register a new key.");
+            return 0;
+        }
+        catch (RuleBrokenException ex)
+        {
+            Console.MarkupLine($"[red]Refused:[/] {Markup.Escape(ex.Message)}");
+            return 1;
+        }
+        catch (DataNotFoundException)
+        {
+            Console.MarkupLine("[red]The user was not found.[/]");
+            return 1;
+        }
+    }
+
+    private async Task<UserListing> PromptForActiveUserAsync(string action)
+    {
+        AnsiConsole.MarkupLine("###############");
+        AnsiConsole.MarkupLine("  Active users ");
+        AnsiConsole.MarkupLine("---------------");
+        var users = await UsersService.ListActiveUsersAsync();
+        int i = 1;
+        foreach (var user in users)
+        {
+            AnsiConsole.MarkupLine("{0} - [bold]User: {1}[/]", i, user.Name);
+            i++;
+        }
+
+        var id = AnsiConsole.Prompt(
+            new TextPrompt<int>($"Id to {action}?")
+                .ValidationErrorMessage("[red]This id does not exists![/]")
+                .Validate(id => id > 0 && id <= users.Count));
+
+        return users[id - 1];
     }
 
     private async Task ExecuteRemoveAsync(CommandContext context, UserSettings settings)
@@ -266,11 +347,13 @@ public class UserCommand(IUsersService usersService, IPermissionsService permiss
     /// The permissions a user created here starts with: every one for an administrator — except the third-line marker,
     /// which restricts rather than grants and would make the first administrator read-only (Stage 9.9, S50 R10) — and the
     /// defaults otherwise. <c>global_scope</c> is left out too (T410, S58): the administrator is global already, and a
-    /// direct grant would keep them global after the admin flag is taken away.
+    /// direct grant would keep them global after the admin flag is taken away. Nor <c>risk_index_exceptional_publish</c>
+    /// (T463): the approval without the rite is only ever a deliberate, direct grant.
     /// </summary>
     public static List<Permission> InitialPermissions(bool admin, IPermissionsService permissionsService) =>
         admin
             ? Model.DecisionCycle.ThirdLineAssurance.BulkGrantable(permissionsService.GetAllPermissions())
-                .Where(p => Model.Entities.GlobalScopePermission.IsBulkGrantable(p.Key)).ToList()
+                .Where(p => Model.Entities.GlobalScopePermission.IsBulkGrantable(p.Key) &&
+                            Model.Entities.ExceptionalPublishPermission.IsBulkGrantable(p.Key)).ToList()
             : permissionsService.GetDefaultPermissions();
 }

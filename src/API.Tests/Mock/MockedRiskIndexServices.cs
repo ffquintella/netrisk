@@ -225,6 +225,19 @@ public static class MockedRiskIndexProfilesService
         }
     }
 
+    internal static void ExceptionGate(int id)
+    {
+        switch (id)
+        {
+            case 4031: throw RiskIndexException.Forbidden(RiskIndexErrors.ExceptionGrantRequired, "direct grant");
+            case 4091: throw RiskIndexException.Conflict(RiskIndexErrors.ExceptionUnavailable, "first only");
+            case 4092: throw RiskIndexException.Conflict(RiskIndexErrors.NotExceptionProfile, "not exception");
+            case 4093: throw RiskIndexException.Conflict(RiskIndexErrors.ExceptionPublicationSpent, "spent");
+            case 4001: throw RiskIndexException.BadRequest(RiskIndexErrors.JustificationInvalid, "control character");
+            default: Gate(id); break;
+        }
+    }
+
     public static IRiskIndexProfilesService Create()
     {
         var service = Substitute.For<IRiskIndexProfilesService>();
@@ -270,6 +283,25 @@ public static class MockedRiskIndexProfilesService
             .Returns(call => { Gate(call.ArgAt<int>(0)); return Profile(call.ArgAt<int>(0)) with { Status = RiskIndexProfileStatus.Rejected }; });
         service.RetireAsync(Arg.Any<int>(), Arg.Any<RiskIndexRetireRequest>(), Arg.Any<RiskIndexCaller>(), Arg.Any<CancellationToken>())
             .Returns(call => { Gate(call.ArgAt<int>(0)); return Profile(call.ArgAt<int>(0)) with { Status = RiskIndexProfileStatus.Retired }; });
+        // T463: the exceptional regime. 4031, 4091 and 4092 stand for its own refusals; the rest as above.
+        service.GetExceptionalRegimeAsync(Arg.Any<RiskIndexCaller>(), Arg.Any<CancellationToken>())
+            .Returns(new RiskIndexExceptionalRegimeDto(true, false, true));
+        service.ApproveByExceptionAsync(Arg.Any<int>(), Arg.Any<RiskIndexExceptionalApproveRequest>(), Arg.Any<RiskIndexCaller>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                ExceptionGate(call.ArgAt<int>(0));
+                return Profile(call.ArgAt<int>(0)) with
+                {
+                    Status = RiskIndexProfileStatus.Active, ApprovalGrantSource = RiskIndexExceptionalRegime.GrantSource
+                };
+            });
+        service.PublishByExceptionAsync(Arg.Any<int>(), Arg.Any<RiskIndexCaller>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                ExceptionGate(call.ArgAt<int>(0));
+                return new RiskIndexPublicationDto(RiskIndexPublicationState.Published, MockedRiskIndexReadService.Date.ToDateTime(TimeOnly.MinValue), "gina");
+            });
         service.AttachAsync(Arg.Any<int>(), Arg.Any<RiskIndexAttachRequest>(), Arg.Any<RiskIndexCaller>(), Arg.Any<CancellationToken>())
             .Returns(call => { Gate(call.ArgAt<int>(0)); return Task.CompletedTask; });
         service.ListAttachmentsAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())

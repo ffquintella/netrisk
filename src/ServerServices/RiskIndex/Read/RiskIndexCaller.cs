@@ -116,6 +116,26 @@ public static class RiskIndexErrors
     public const string BridgeNotFound = "bridge_not_found";
     public const string InvalidLimit = "invalid_limit";
 
+    // The exceptional regime of the first profile (S40 §11.4.1; T463).
+
+    /// <summary>403: <c>risk_index_exceptional_publish</c> is not granted directly to the caller in the database.</summary>
+    public const string ExceptionGrantRequired = "exception_grant_required";
+
+    /// <summary>409: a profile has already been approved; the exception was for the first one only.</summary>
+    public const string ExceptionUnavailable = "exception_unavailable";
+
+    /// <summary>409: the profile is not the active one approved under the exception; it is published by the normal rite.</summary>
+    public const string NotExceptionProfile = "not_exception_profile";
+
+    /// <summary>400: the exceptional approval's justification is longer than its bound.</summary>
+    public const string JustificationTooLong = "justification_too_long";
+
+    /// <summary>400: the justification carries a control, format or line-separator character, or no letter or digit.</summary>
+    public const string JustificationInvalid = "justification_invalid";
+
+    /// <summary>409: the exception profile was already published by exception, or the committee has since set its publication.</summary>
+    public const string ExceptionPublicationSpent = "exception_publication_spent";
+
     /// <summary>M59 (T286, T287): Top Risks, the portfolio tail and the Gate B seals exist in full mode only.</summary>
     public const string RequiresFullMode = "requires_full_mode";
 

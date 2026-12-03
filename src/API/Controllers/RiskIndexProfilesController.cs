@@ -268,6 +268,39 @@ public class RiskIndexProfilesController(
         Run($"suspending profile {id}", caller =>
             profiles.RetireAsync(id, request ?? new RiskIndexRetireRequest("", ""), caller, ct));
 
+    // The exceptional regime of the first profile (S40 §11.4.1; T463). The attribute admits an administrator; the service
+    // decides on the direct grant read from the database (exception_grant_required otherwise).
+
+    [HttpGet]
+    [Route("ExceptionalRegime")]
+    [PermissionAuthorize(RiskIndexPermissions.ExceptionalPublish)]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(RiskIndexExceptionalRegimeDto))]
+    public Task<ActionResult<RiskIndexExceptionalRegimeDto>> ExceptionalRegime(CancellationToken ct = default) =>
+        Run("reading the exceptional regime", caller => profiles.GetExceptionalRegimeAsync(caller, ct));
+
+    [HttpPost]
+    [Route("{id:int}/ApproveByException")]
+    [PermissionAuthorize(RiskIndexPermissions.ExceptionalPublish)]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(RiskIndexProfileDto))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<RiskIndexProfileDto>> ApproveByException(int id, [FromBody] RiskIndexExceptionalApproveRequest? request,
+        CancellationToken ct = default) =>
+        Run($"approving profile {id} by exception", caller =>
+            profiles.ApproveByExceptionAsync(id, request ?? new RiskIndexExceptionalApproveRequest(""), caller, ct));
+
+    [HttpPost]
+    [Route("{id:int}/PublishByException")]
+    [PermissionAuthorize(RiskIndexPermissions.ExceptionalPublish)]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(RiskIndexPublicationDto))]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<RiskIndexPublicationDto>> PublishByException(int id, CancellationToken ct = default) =>
+        Run($"publishing profile {id} by exception", caller => profiles.PublishByExceptionAsync(id, caller, ct));
+
     /// <summary>Links the committee's minutes, uploaded through <c>/Files</c> by the caller, to a pending profile (S40 §8.4).</summary>
     [HttpPost]
     [Route("{id:int}/Attachments")]

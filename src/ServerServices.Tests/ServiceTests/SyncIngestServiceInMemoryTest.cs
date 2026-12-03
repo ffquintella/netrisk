@@ -51,6 +51,29 @@ public class SyncIngestServiceInMemoryTest : InMemoryServiceTestBase
         Assert.Equal(1, ledger);
     }
 
+    /// <summary>
+    /// [R] S60 T435: the website's password reset for an account that signs in with a security key is refused for good —
+    /// rejected and acked, so it is not retried every cycle — and the account keeps having no password.
+    /// </summary>
+    [Fact]
+    public async Task APasswordResetForASecurityKeyAccountIsRejectedAndAcked()
+    {
+        var original = new byte[] { 1 };
+        Seed(ctx => ctx.Users.Add(new User
+        {
+            Value = 501, Login = "kay", Name = "Kay", Type = "local", Enabled = true, Email = "k@x.io",
+            Password = original, SignInMethod = DAL.Enums.SignInMethod.SecurityKey
+        }));
+        var action = PasswordChangeAction(Guid.NewGuid(), 501, "Abcdef1!");
+
+        var applied = await BuildIngest().ApplyAsync(new[] { action });
+
+        Assert.Contains(action.ClientActionId, applied);
+        await using var ctx = OpenContext();
+        Assert.Equal(1, ctx.ProcessedSyncActions.Count(p => p.ClientActionId == action.ClientActionId.ToString()));
+        Assert.Equal(original, ctx.Users.Single(u => u.Value == 501).Password);
+    }
+
     // --- comments from the public fix report (T375 review) -------------------------------------------------------
 
     private const int FixRequestId = 1;

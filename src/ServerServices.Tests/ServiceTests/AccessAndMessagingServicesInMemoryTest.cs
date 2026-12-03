@@ -107,6 +107,64 @@ public class PermissionsServiceInMemoryTest : InMemoryServiceTestBase
     }
 
     [Fact]
+    public void TestGetUserPermissionsByIdReturnsOnlyThatUsersPermissions()
+    {
+        Seed(ctx =>
+        {
+            var user = AccessFixtures.NewUser(1);
+            user.Permissions.Add(AccessFixtures.NewPermission(1, "do_x"));
+            user.Permissions.Add(AccessFixtures.NewPermission(2, "do_y"));
+            ctx.Users.Add(user);
+
+            var other = AccessFixtures.NewUser(2);
+            other.Permissions.Add(AccessFixtures.NewPermission(3, "do_z"));
+            ctx.Users.Add(other);
+        });
+
+        var permissions = _svc.GetUserPermissionsById(1);
+
+        Assert.Equal(["do_x", "do_y"], permissions.Select(p => p.Key).OrderBy(k => k).ToList());
+        // The read is a projection: the permissions' own navigations are not loaded onto the result.
+        Assert.All(permissions, p => Assert.Empty(p.Users));
+        Assert.All(permissions, p => Assert.Empty(p.Roles));
+    }
+
+    [Fact]
+    public void TestGetUserPermissionsByIdOfAUserWithNoneIsEmptyNotNotFound()
+    {
+        Seed(ctx => ctx.Users.Add(AccessFixtures.NewUser(1)));
+
+        Assert.Empty(_svc.GetUserPermissionsById(1));
+    }
+
+    [Fact]
+    public void TestGetUserPermissionsByIdOfAnUnknownUserThrowsNotFound()
+    {
+        Seed(ctx => ctx.Users.Add(AccessFixtures.NewUser(1)));
+
+        var ex = Assert.Throws<DataNotFoundException>(() => _svc.GetUserPermissionsById(999));
+
+        Assert.Equal("999", ex.Identification);
+    }
+
+    [Fact]
+    public void TestGetAllPermissionsReturnsTheWholeCatalogueWithoutNavigations()
+    {
+        Seed(ctx =>
+        {
+            var user = AccessFixtures.NewUser(1);
+            user.Permissions.Add(AccessFixtures.NewPermission(1, "do_x"));
+            ctx.Users.Add(user);
+            ctx.Permissions.Add(AccessFixtures.NewPermission(2, "unassigned"));
+        });
+
+        var permissions = _svc.GetAllPermissions();
+
+        Assert.Equal(["do_x", "unassigned"], permissions.Select(p => p.Key).OrderBy(k => k).ToList());
+        Assert.All(permissions, p => Assert.Empty(p.Users));
+    }
+
+    [Fact]
     public void TestUserPermissionsIncludesRolePermissions()
     {
         Seed(ctx =>

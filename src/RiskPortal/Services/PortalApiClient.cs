@@ -203,6 +203,69 @@ public class PortalApiClient(
 
     // --- transport --------------------------------------------------------------------------
 
+    public async Task<Model.Authentication.SecurityKeys.KeySignInStartResponse?> StartSecurityKeySignInAsync(
+        string codeChallenge, string redirectUri, CancellationToken ct = default)
+    {
+        try
+        {
+            using var request = NewRequest(HttpMethod.Post, "/Authentication/key/signin");
+            request.Content = JsonContent.Create(new Model.Authentication.SecurityKeys.KeySignInStartRequest
+            {
+                CodeChallenge = codeChallenge, RedirectUri = redirectUri
+            });
+            using var response = await httpClient.SendAsync(request, ct);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("The API refused to start a security-key sign-in: {Status}", response.StatusCode);
+                return null;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(ct);
+            var started = JsonSerializer.Deserialize<Model.Authentication.SecurityKeys.KeySignInStartResponse>(body, Json);
+            return string.IsNullOrWhiteSpace(started?.CeremonyUrl) ? null : started;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            logger.LogWarning("Could not start a security-key sign-in: {Error}", ex.GetType().Name);
+            return null;
+        }
+    }
+
+    public async Task<string?> ExchangeSecurityKeyCodeAsync(string code, string codeVerifier, string redirectUri,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            // The code and the verifier are credentials: neither is logged, here or by the caller.
+            using var request = NewRequest(HttpMethod.Post, "/Authentication/key/token");
+            request.Content = JsonContent.Create(new Model.Authentication.SecurityKeys.KeySignInTokenRequest
+            {
+                Code = code, CodeVerifier = codeVerifier, RedirectUri = redirectUri
+            });
+            using var response = await httpClient.SendAsync(request, ct);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogInformation("Security-key code exchange refused: {Status}", response.StatusCode);
+                return null;
+            }
+
+            var body = (await response.Content.ReadAsStringAsync(ct)).Trim();
+            var token = body.StartsWith('"') ? JsonSerializer.Deserialize<string>(body) : null;
+            return string.IsNullOrWhiteSpace(token) ? null : token;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            logger.LogWarning("Could not exchange a security-key code: {Error}", ex.GetType().Name);
+            return null;
+        }
+    }
+
+    public Task<Model.Authentication.AuthenticatedUserInfo?> GetAuthenticatedUserInfoAsync(string token,
+        CancellationToken ct = default) =>
+        GetAsync<Model.Authentication.AuthenticatedUserInfo>(token, "/Authentication/AuthenticatedUserInfo", ct);
+
     private HttpRequestMessage NewRequest(HttpMethod method, string route, string? token = null)
     {
         var request = new HttpRequestMessage(method, route);

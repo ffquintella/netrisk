@@ -1,395 +1,416 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using DAL.Entities;
+using DAL.Enums;
 using JetBrains.Annotations;
+using Model.Authentication.WebAuthn;
 using Model.Exceptions;
 using ServerServices.Auth;
-using ServerServices.Interfaces;
-using ServerServices.Tests.ServiceTests;
+using ServerServices.Security;
+using ServerServices.Tests.SecurityKeys;
 using Xunit;
 
 namespace ServerServices.Tests.Track4;
 
 /// <summary>
-/// WebAuthn ceremonies, the hardware-factor policy and recovery codes
-/// (Track 4 milestone 4.3.3).
-///
-/// The cryptographic verification is fido2-net-lib's and is exercised through it; what is asserted here
-/// is everything around it that NetRisk owns and could get wrong: a challenge is single-use and
-/// expires, an assertion for one account cannot be completed with another account's authenticator, a
-/// counter that does not advance is refused as a possible clone, and a recovery code cannot be redeemed
-/// twice.
+/// The WebAuthn ceremonies as S60 reshaped them (T432, T434): registration requires user verification, a resident key
+/// and a roaming authenticator, and stores a pending key; an assertion is usernameless for sign-in and purpose-bound
+/// otherwise. Run end to end through fido2-net-lib with a software authenticator, which proves the server's side of
+/// the protocol only: no real key or browser is involved.
 /// </summary>
 [TestSubject(typeof(WebAuthnService))]
-public class WebAuthnServiceInMemoryTest : InMemoryServiceTestBase
+public class WebAuthnServiceInMemoryTest : SecurityKeyTestBase
 {
-    private readonly IWebAuthnService _svc;
+    private static SecurityKeyActor Actor(int id, string login) => new(id, login);
 
-    public WebAuthnServiceInMemoryTest()
+    private async Task<(SoftwareAuthenticator Key, WebAuthnRegistrationResult Result)> RegisterAsync(int userId,
+        bool userVerified = true, bool backupEligible = false, int? by = null)
     {
-        _svc = GetService<IWebAuthnService>();
-
-        Seed(ctx =>
-        {
-            ctx.Roles.Add(new Role { Value = 1, Name = "Analyst", Default = true, Admin = false });
-            ctx.Roles.Add(new Role { Value = 2, Name = "Administrator", Default = false, Admin = true });
-
-            ctx.Users.Add(NewUser(1, "alice", admin: true, roleId: 1));
-            ctx.Users.Add(NewUser(2, "bob", admin: false, roleId: 1));
-            ctx.Users.Add(NewUser(3, "carol", admin: false, roleId: 2));
-        });
+        var service = WebAuthn();
+        var key = new SoftwareAuthenticator();
+        var options = await service.BeginRegistrationAsync(userId, Actor(by ?? userId, by == null ? "self" : "admin"));
+        var result = await service.CompleteRegistrationAsync(options.CeremonyId,
+            key.Register(options.OptionsJson, userVerified, backupEligible), Address);
+        return (key, result);
     }
 
-    private static User NewUser(int id, string login, bool admin, int roleId) => new()
-    {
-        Value = id, Login = login, Name = login, Email = $"{login}@acme.com", Enabled = true,
-        Lockout = 0, Type = "local", Salt = "s", Password = Encoding.UTF8.GetBytes("p"),
-        Admin = admin, RoleId = roleId
-    };
-
-    /// <summary>
-    /// The stored credential id is base64url of the raw credential bytes, which is what the service
-    /// computes from an assertion's rawId — so a seeded credential has to be encoded the same way or
-    /// the lookup silently misses.
-    /// </summary>
-    private static string CredentialIdOf(string name) =>
-        Convert.ToBase64String(Encoding.UTF8.GetBytes(name))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-    /// <summary>Plants a credential directly; the registration ceremony itself needs a real authenticator.</summary>
-    private void SeedCredential(int userId, string credentialId, long signCount = 5,
-        DateTime? revokedAt = null) =>
-        Seed(ctx => ctx.WebAuthnCredentials.Add(new WebAuthnCredential
-        {
-            UserId = userId,
-            CredentialId = CredentialIdOf(credentialId),
-            PublicKey = Convert.ToBase64String(new byte[64]),
-            SignCount = signCount,
-            Name = "YubiKey 5C",
-            AttestationFormat = "none",
-            CreatedAt = DateTime.UtcNow,
-            RevokedAt = revokedAt
-        }));
-
-    // --- registration -----------------------------------------------------------------------
+    // --- registration options ----------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task BeginningARegistrationProducesOptionsWithAChallenge()
+    public async Task RegistrationRequiresUserVerificationAResidentKeyAndARoamingAuthenticator()
     {
-        var options = await _svc.BeginRegistrationAsync(1, "YubiKey 5C");
-
-        Assert.NotEmpty(options.CeremonyId);
-        Assert.True(options.ExpiresInSeconds > 0);
+        var options = await WebAuthn().BeginRegistrationAsync(Pat, Actor(Pat, "pat"));
 
         using var document = JsonDocument.Parse(options.OptionsJson);
-
-        Assert.True(document.RootElement.TryGetProperty("challenge", out _));
-        Assert.True(document.RootElement.TryGetProperty("rp", out _));
-        Assert.True(document.RootElement.TryGetProperty("pubKeyCredParams", out _));
+        var selection = document.RootElement.GetProperty("authenticatorSelection");
+        Assert.Equal("required", selection.GetProperty("userVerification").GetString());
+        Assert.Equal("required", selection.GetProperty("residentKey").GetString());
+        Assert.True(selection.GetProperty("requireResidentKey").GetBoolean());
+        Assert.Equal("cross-platform", selection.GetProperty("authenticatorAttachment").GetString());
+        Assert.False(string.IsNullOrEmpty(document.RootElement.GetProperty("challenge").GetString()));
     }
 
     [Fact]
-    public async Task AlreadyRegisteredCredentialsAreExcluded()
+    public async Task OnlyConfirmedKeysAreExcludedFromANewRegistration()
     {
-        SeedCredential(1, "cred-1");
+        var (_, confirmedRow) = await EnrolAsync(Pat);
+        var (_, pending) = await RegisterAsync(Pat);
+        Assert.True(pending.Success);
 
-        var options = await _svc.BeginRegistrationAsync(1, null);
+        var options = await WebAuthn().BeginRegistrationAsync(Pat, Actor(Pat, "pat"));
 
         using var document = JsonDocument.Parse(options.OptionsJson);
-
-        // What makes the browser say "you have already registered this key" instead of silently creating
-        // a second credential on the same device.
-        Assert.True(document.RootElement.TryGetProperty("excludeCredentials", out var excluded));
-        Assert.Equal(1, excluded.GetArrayLength());
+        var excluded = document.RootElement.GetProperty("excludeCredentials").EnumerateArray()
+            .Select(e => e.GetProperty("id").GetString()).ToList();
+        var confirmed = Keys(Pat).Single(k => k.Id == confirmedRow);
+        Assert.Equal([confirmed.CredentialId], excluded);
     }
 
     [Fact]
-    public async Task RegisteringForAnUnknownUserIsNotFound()
+    public async Task AnUnknownOrFederatedAccountCannotRegister()
     {
-        await Assert.ThrowsAsync<DataNotFoundException>(() => _svc.BeginRegistrationAsync(404, null));
+        await Assert.ThrowsAsync<DataNotFoundException>(() => WebAuthn().BeginRegistrationAsync(404, Actor(1, "x")));
+        var federated = await Assert.ThrowsAsync<RuleBrokenException>(() => WebAuthn().BeginRegistrationAsync(Sam, Actor(Sam, "sam")));
+        Assert.Equal(Interfaces.ISecurityKeyAccountService.FederatedAccountRule, federated.RuleName);
+    }
+
+    // --- registration completion -------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task ACompletedRegistrationIsPendingAndRecordsWhoRegisteredIt()
+    {
+        var (_, result) = await RegisterAsync(Pat);
+
+        Assert.True(result.Success, result.Error);
+        var row = Assert.Single(Keys(Pat));
+        Assert.Null(row.ConfirmedAt);
+        Assert.Equal(Pat, row.RegisteredById);
+        Assert.Equal("usb", row.Transports);
+        Assert.False(row.IsBackupEligible);
+        Assert.True(result.Credential!.IsPending);
+
+        var registered = Assert.Single(EventsOf(Pat));
+        Assert.Equal(SecurityKeyEventType.KeyRegistered, registered.EventType);
+        Assert.Equal(row.Id, registered.CredentialId);
+        Assert.Equal(Address, registered.ClientAddress);
     }
 
     [Fact]
-    public async Task ACeremonyIsSingleUse()
+    public async Task ARegistrationByAnAdministratorIsRecordedAsOnBehalf()
     {
-        var options = await _svc.BeginRegistrationAsync(1, null);
+        var (_, result) = await RegisterAsync(Pat, by: Ada);
 
-        // A malformed response still consumes the challenge — the ceremony id is redeemed before the
-        // body is looked at, which is what makes a captured challenge useless.
-        await _svc.CompleteRegistrationAsync(options.CeremonyId, "{}");
-
-        var second = await _svc.CompleteRegistrationAsync(options.CeremonyId, "{}");
-
-        Assert.False(second.Success);
-        Assert.Contains("expired or was already completed", second.Error!);
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(Ada, Assert.Single(Keys(Pat)).RegisteredById);
+        var registered = Assert.Single(EventsOf(Pat));
+        Assert.Equal(SecurityKeyEventType.KeyRegisteredOnBehalf, registered.EventType);
+        Assert.Equal(Ada, registered.ActorUserId);
     }
 
     [Fact]
-    public async Task AnUnknownCeremonyIsRefused()
+    public async Task AKeyThatDidNotVerifyItsUserIsRefused()
     {
-        var result = await _svc.CompleteRegistrationAsync("never-issued", "{}");
+        var (_, result) = await RegisterAsync(Pat, userVerified: false);
 
         Assert.False(result.Success);
+        Assert.Equal(SecurityKeyRegistrationFailure.UserNotVerified, result.Failure);
+        Assert.Empty(Keys(Pat));
+        Assert.Empty(EventsOf(Pat));
     }
 
     [Fact]
-    public async Task ARegistrationCeremonyCannotBeCompletedAsAnAssertion()
+    public async Task ABackupEligibleCredentialIsRefusedWhileDeviceBoundOnlyIsOn()
     {
-        var options = await _svc.BeginRegistrationAsync(1, null);
-
-        // Mixing the two would let a registration challenge be answered with an assertion.
-        var result = await _svc.CompleteAssertionAsync(options.CeremonyId, "{}");
+        // The default: deviceBoundOnly is true unless configured otherwise.
+        var (_, result) = await RegisterAsync(Pat, backupEligible: true);
 
         Assert.False(result.Success);
+        Assert.Equal(SecurityKeyRegistrationFailure.BackupEligible, result.Failure);
+        Assert.Empty(Keys(Pat));
     }
 
     [Fact]
-    public async Task AMalformedAuthenticatorResponseIsReportedNotThrown()
+    public async Task ABackupEligibleCredentialIsAcceptedWhenDeviceBoundOnlyIsOff()
     {
-        var options = await _svc.BeginRegistrationAsync(1, null);
+        Settings[SecurityKeyPolicy.DeviceBoundOnlyKey] = "false";
 
-        var result = await _svc.CompleteRegistrationAsync(options.CeremonyId, "not json");
+        var (_, result) = await RegisterAsync(Pat, backupEligible: true);
+
+        Assert.True(result.Success, result.Error);
+        Assert.True(Assert.Single(Keys(Pat)).IsBackupEligible);
+    }
+
+    [Fact]
+    public async Task ARegistrationFromAnotherOriginIsRefused()
+    {
+        var service = WebAuthn();
+        using var key = new SoftwareAuthenticator();
+        var options = await service.BeginRegistrationAsync(Pat, Actor(Pat, "pat"));
+
+        var result = await service.CompleteRegistrationAsync(options.CeremonyId,
+            key.Register(options.OptionsJson, origin: "https://evil.example"));
 
         Assert.False(result.Success);
-        Assert.Contains("not valid JSON", result.Error!);
+        Assert.Equal(SecurityKeyRegistrationFailure.VerificationFailed, result.Failure);
+        Assert.Empty(Keys(Pat));
     }
 
-    // --- assertion --------------------------------------------------------------------------
+    [Fact]
+    public async Task ARegistrationCeremonyIsSingleUse()
+    {
+        var service = WebAuthn();
+        using var key = new SoftwareAuthenticator();
+        var options = await service.BeginRegistrationAsync(Pat, Actor(Pat, "pat"));
+        var response = key.Register(options.OptionsJson);
+
+        Assert.True((await service.CompleteRegistrationAsync(options.CeremonyId, response)).Success);
+        var replay = await service.CompleteRegistrationAsync(options.CeremonyId, response);
+
+        Assert.False(replay.Success);
+        Assert.Equal(SecurityKeyRegistrationFailure.Expired, replay.Failure);
+        Assert.Single(Keys(Pat));
+    }
 
     [Fact]
-    public async Task BeginningAnAssertionForAUserAllowsOnlyTheirCredentials()
+    public async Task AnUnparseableResponseIsMalformedAndAnUnknownCeremonyExpired()
     {
-        SeedCredential(1, "cred-1");
-        SeedCredential(2, "cred-2");
+        var service = WebAuthn();
+        var options = await service.BeginRegistrationAsync(Pat, Actor(Pat, "pat"));
 
-        var options = await _svc.BeginAssertionAsync(1);
+        Assert.Equal(SecurityKeyRegistrationFailure.Malformed,
+            (await service.CompleteRegistrationAsync(options.CeremonyId, "not json")).Failure);
+        Assert.Equal(SecurityKeyRegistrationFailure.Expired,
+            (await service.CompleteRegistrationAsync("never-issued", "{}")).Failure);
+    }
+
+    [Fact]
+    public async Task WithAnAllowListANoneAttestationIsNotAnAllowedModel()
+    {
+        // T442: a listed AAGUID binds only a verified attestation; a "none" one says nothing about the model.
+        Settings[SecurityKeyPolicy.AllowedAaguidsKey] = Guid.NewGuid().ToString();
+        Settings[SecurityKeyPolicy.AttestationKey] = "direct";
+        Settings[SecurityKeyPolicy.MetadataPathKey] = "/nonexistent/blob.jwt";
+
+        var (_, result) = await RegisterAsync(Pat);
+
+        Assert.False(result.Success);
+        Assert.Equal(SecurityKeyRegistrationFailure.AuthenticatorNotAllowed, result.Failure);
+        Assert.Empty(Keys(Pat));
+    }
+
+    // --- assertions --------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task TheSignInAssertionIsUsernamelessAndRequiresUserVerification()
+    {
+        var options = await WebAuthn().BeginSignInAssertionAsync();
 
         using var document = JsonDocument.Parse(options.OptionsJson);
-
-        Assert.True(document.RootElement.TryGetProperty("allowCredentials", out var allowed));
-        Assert.Equal(1, allowed.GetArrayLength());
-    }
-
-    [Fact]
-    public async Task AnAssertionForAUserWithNoAuthenticatorIsRefused()
-    {
-        await Assert.ThrowsAsync<InvalidParameterException>(() => _svc.BeginAssertionAsync(2));
-    }
-
-    [Fact]
-    public async Task ADiscoverableCredentialCeremonyAllowsAnyAuthenticator()
-    {
-        var options = await _svc.BeginAssertionAsync(null);
-
-        using var document = JsonDocument.Parse(options.OptionsJson);
-
-        // Empty allowCredentials is how a passkey login without a username works.
+        Assert.Equal("required", document.RootElement.GetProperty("userVerification").GetString());
         if (document.RootElement.TryGetProperty("allowCredentials", out var allowed))
             Assert.Equal(0, allowed.GetArrayLength());
     }
 
     [Fact]
-    public async Task AnAssertionFromAnUnregisteredAuthenticatorIsRefused()
+    public async Task AConfirmedKeySignsInAndItsCounterAndLastUseAreKept()
     {
-        SeedCredential(1, "cred-1");
+        var (key, row) = await EnrolAsync(Pat);
+        var service = WebAuthn();
+        var options = await service.BeginSignInAssertionAsync();
 
-        var options = await _svc.BeginAssertionAsync(1);
+        var result = await service.CompleteAssertionAsync(options.CeremonyId, key.Assert(options.OptionsJson, Pat));
 
-        var response = JsonSerializer.Serialize(new
-        {
-            id = "unknown",
-            rawId = Convert.ToBase64String(Encoding.UTF8.GetBytes("unknown")),
-            type = "public-key",
-            response = new
-            {
-                authenticatorData = Convert.ToBase64String(new byte[37]),
-                clientDataJson = Convert.ToBase64String(Encoding.UTF8.GetBytes("{}")),
-                signature = Convert.ToBase64String(new byte[64])
-            }
-        });
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(Pat, result.UserId);
+        Assert.Equal(row, result.CredentialRowId);
+        var stored = Keys(Pat).Single();
+        Assert.Equal(key.SignCount, (uint)stored.SignCount);
+        Assert.NotNull(stored.LastUsedAt);
+    }
 
-        var result = await _svc.CompleteAssertionAsync(options.CeremonyId, response);
+    [Fact]
+    public async Task APendingKeyNeverSignsIn()
+    {
+        var (key, registered) = await RegisterAsync(Pat);
+        Assert.True(registered.Success);
+        var service = WebAuthn();
+        var options = await service.BeginSignInAssertionAsync();
+
+        var result = await service.CompleteAssertionAsync(options.CeremonyId, key.Assert(options.OptionsJson, Pat));
 
         Assert.False(result.Success);
-        Assert.Contains("not registered", result.Error!);
+        Assert.Equal(SecurityKeyAssertionFailure.PendingCredential, result.Failure);
     }
 
     [Fact]
-    public async Task AnAssertionWithAnotherAccountsAuthenticatorIsRefused()
+    public async Task ALegacyCredentialNeverSignsIn()
     {
-        SeedCredential(1, "cred-1");
-        SeedCredential(2, "cred-2");
-
-        // The ceremony was issued for user 1; answering it with user 2's key must fail. Without this
-        // check anyone with any registered key could complete somebody else's challenge.
-        var options = await _svc.BeginAssertionAsync(1);
-
-        var response = JsonSerializer.Serialize(new
+        // A pre-v121 row: no confirmed_at, no registered_by. It reads as pending and is refused like one.
+        using var key = new SoftwareAuthenticator();
+        var (enrolled, row) = await EnrolAsync(Pat);
+        Seed(ctx =>
         {
-            id = CredentialIdOf("cred-2"),
-            rawId = Convert.ToBase64String(Encoding.UTF8.GetBytes("cred-2")),
-            type = "public-key",
-            response = new
-            {
-                authenticatorData = Convert.ToBase64String(new byte[37]),
-                clientDataJson = Convert.ToBase64String(Encoding.UTF8.GetBytes("{}")),
-                signature = Convert.ToBase64String(new byte[64])
-            }
+            var stored = ctx.WebAuthnCredentials.Single(c => c.Id == row);
+            stored.ConfirmedAt = null;
+            stored.RegisteredById = null;
         });
+        var service = WebAuthn();
+        var options = await service.BeginSignInAssertionAsync();
 
-        var result = await _svc.CompleteAssertionAsync(options.CeremonyId, response);
+        var result = await service.CompleteAssertionAsync(options.CeremonyId, enrolled.Assert(options.OptionsJson, Pat));
+
+        Assert.Equal(SecurityKeyAssertionFailure.PendingCredential, result.Failure);
+    }
+
+    [Fact]
+    public async Task ARevokedOrUnknownKeyIsRefused()
+    {
+        var (key, row) = await EnrolAsync(Pat);
+        Seed(ctx => ctx.WebAuthnCredentials.Single(c => c.Id == row).RevokedAt = DateTime.UtcNow);
+        var service = WebAuthn();
+
+        var revokedOptions = await service.BeginSignInAssertionAsync();
+        var revoked = await service.CompleteAssertionAsync(revokedOptions.CeremonyId, key.Assert(revokedOptions.OptionsJson, Pat));
+        using var stranger = new SoftwareAuthenticator();
+        var unknownOptions = await service.BeginSignInAssertionAsync();
+        var unknown = await service.CompleteAssertionAsync(unknownOptions.CeremonyId,
+            stranger.Assert(unknownOptions.OptionsJson, Pat));
+
+        Assert.Equal(SecurityKeyAssertionFailure.RevokedCredential, revoked.Failure);
+        Assert.Equal(SecurityKeyAssertionFailure.UnknownCredential, unknown.Failure);
+        Assert.Null(unknown.UserId);
+    }
+
+    [Fact]
+    public async Task AnAssertionWithoutUserVerificationIsRefused()
+    {
+        var (key, _) = await EnrolAsync(Pat);
+        var service = WebAuthn();
+        var options = await service.BeginSignInAssertionAsync();
+
+        var result = await service.CompleteAssertionAsync(options.CeremonyId,
+            key.Assert(options.OptionsJson, Pat, userVerified: false));
 
         Assert.False(result.Success);
-        Assert.Contains("not registered for this account", result.Error!);
+        Assert.Equal(SecurityKeyAssertionFailure.UserNotVerified, result.Failure);
     }
 
     [Fact]
-    public async Task ARevokedAuthenticatorIsNotOffered()
+    public async Task AnAssertionFromAnotherOriginIsRefused()
     {
-        SeedCredential(1, "cred-1", revokedAt: DateTime.UtcNow);
+        var (key, _) = await EnrolAsync(Pat);
+        var service = WebAuthn();
+        var options = await service.BeginSignInAssertionAsync();
 
-        await Assert.ThrowsAsync<InvalidParameterException>(() => _svc.BeginAssertionAsync(1));
+        var result = await service.CompleteAssertionAsync(options.CeremonyId,
+            key.Assert(options.OptionsJson, Pat, origin: "https://evil.example"));
+
+        Assert.Equal(SecurityKeyAssertionFailure.VerificationFailed, result.Failure);
     }
 
     [Fact]
-    public async Task RevokingKeepsTheRowForTheAuditTrail()
+    public async Task ACounterThatDoesNotAdvanceIsAPossibleCloneAndIsRecorded()
     {
-        SeedCredential(1, "cred-1");
+        var (key, row) = await EnrolAsync(Pat);
+        var stored = (uint)Keys(Pat).Single().SignCount;
+        ClearEvents();
+        var service = WebAuthn();
+        var options = await service.BeginSignInAssertionAsync();
 
-        await using (var db = OpenContext())
-        {
-            var id = db.WebAuthnCredentials.Single().Id;
-            var revoked = await _svc.RevokeCredentialAsync(id, actingUserId: 3);
-            Assert.NotNull(revoked.RevokedAt);
-        }
+        var result = await service.CompleteAssertionAsync(options.CeremonyId,
+            key.Assert(options.OptionsJson, Pat, signCount: stored), Address);
 
-        // "Which key was removed, and when" is an audit question.
-        Assert.Empty(await _svc.GetCredentialsAsync(1));
-        Assert.Single(await _svc.GetCredentialsAsync(1, includeRevoked: true));
+        Assert.False(result.Success);
+        Assert.Equal(SecurityKeyAssertionFailure.PossibleClone, result.Failure);
+        Assert.True(result.CounterRegression);
+        var clone = Assert.Single(EventsOf(Pat));
+        Assert.Equal(SecurityKeyEventType.PossibleClone, clone.EventType);
+        Assert.Equal(row, clone.CredentialId);
+        Assert.Equal(stored, (uint)Keys(Pat).Single().SignCount);
     }
 
     [Fact]
-    public async Task RevokingAnUnknownCredentialIsNotFound()
+    public async Task AConfirmationAcceptsOnlyThePendingKeyItWasIssuedFor()
     {
-        await Assert.ThrowsAsync<DataNotFoundException>(() => _svc.RevokeCredentialAsync(404, 1));
+        var (other, _) = await EnrolAsync(Bob);
+        var (_, pending) = await RegisterAsync(Pat);
+        var service = WebAuthn();
+        var options = await service.BeginConfirmationAssertionAsync(pending.Credential!.Id);
+
+        var result = await service.CompleteAssertionAsync(options.CeremonyId, other.Assert(options.OptionsJson, Bob));
+
+        Assert.Equal(SecurityKeyAssertionFailure.WrongAccount, result.Failure);
+        Assert.Null(Keys(Pat).Single().ConfirmedAt);
     }
 
     [Fact]
-    public async Task TheCredentialListNeverCarriesKeyMaterial()
+    public async Task AProofAcceptsOnlyTheRequestersOwnConfirmedKey()
     {
-        SeedCredential(1, "cred-1");
+        await EnrolAsync(Pat);
+        var (bobKey, _) = await EnrolAsync(Bob);
+        var service = WebAuthn();
+        var options = await service.BeginProofAssertionAsync(Pat);
 
-        var listed = Assert.Single(await _svc.GetCredentialsAsync(1));
+        var result = await service.CompleteAssertionAsync(options.CeremonyId, bobKey.Assert(options.OptionsJson, Bob));
 
-        Assert.Equal("YubiKey 5C", listed.Name);
-        Assert.Null(listed.GetType().GetProperty("PublicKey"));
-        Assert.Null(listed.GetType().GetProperty("CredentialId"));
-    }
-
-    // --- recovery codes ---------------------------------------------------------------------
-
-    [Fact]
-    public async Task RecoveryCodesAreReturnedOnceAndStoredHashed()
-    {
-        var batch = await _svc.GenerateRecoveryCodesAsync(1, generatedByUserId: 3, count: 8);
-
-        Assert.Equal(8, batch.Codes.Count);
-        Assert.All(batch.Codes, code => Assert.Contains("-", code));
-
-        await using var db = OpenContext();
-        var stored = db.MfaRecoveryCodes.ToList();
-
-        Assert.Equal(8, stored.Count);
-        // A readable recovery code in the database is a permanent bypass of the factor it backs up.
-        Assert.All(stored, row => Assert.DoesNotContain(row.CodeHash, batch.Codes));
+        Assert.Equal(SecurityKeyAssertionFailure.WrongAccount, result.Failure);
+        await Assert.ThrowsAsync<InvalidParameterException>(() => service.BeginProofAssertionAsync(Ada));
     }
 
     [Fact]
-    public async Task ARecoveryCodeIsSingleUse()
+    public async Task DeletingAPendingKeyLeavesConfirmedOnesAlone()
     {
-        var batch = await _svc.GenerateRecoveryCodesAsync(1, 3);
+        var (_, confirmedRow) = await EnrolAsync(Pat);
+        var (_, pending) = await RegisterAsync(Pat);
+        var service = WebAuthn();
 
-        Assert.True(await _svc.RedeemRecoveryCodeAsync(1, batch.Codes[0]));
-        Assert.False(await _svc.RedeemRecoveryCodeAsync(1, batch.Codes[0]));
+        Assert.False(await service.DeletePendingAsync(confirmedRow));
+        Assert.True(await service.DeletePendingAsync(pending.Credential!.Id));
+
+        Assert.Equal([confirmedRow], Keys(Pat).Select(k => k.Id));
     }
+
+    // --- status ------------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task ARecoveryCodeIsAcceptedWithOrWithoutItsSeparator()
+    public async Task TheStatusCountsConfirmedAndPendingKeysAndFollowsTheGate()
     {
-        var batch = await _svc.GenerateRecoveryCodesAsync(1, 3);
+        var before = await WebAuthn().GetHardwareFactorStatusAsync(Pat);
+        Assert.False(before.Required);
+        Assert.True(before.Satisfied);
 
-        Assert.True(await _svc.RedeemRecoveryCodeAsync(1, batch.Codes[0].Replace("-", "").ToLowerInvariant()));
-    }
-
-    [Fact]
-    public async Task AnotherUsersRecoveryCodeIsNotAccepted()
-    {
-        var batch = await _svc.GenerateRecoveryCodesAsync(1, 3);
-
-        Assert.False(await _svc.RedeemRecoveryCodeAsync(2, batch.Codes[0]));
-    }
-
-    [Fact]
-    public async Task GeneratingANewBatchInvalidatesTheUnusedOldOnes()
-    {
-        var first = await _svc.GenerateRecoveryCodesAsync(1, 3);
-
-        await _svc.GenerateRecoveryCodesAsync(1, 3);
-
-        // Generating a new batch is what someone does after losing the old one; leaving the old codes
-        // valid would defeat the point.
-        Assert.False(await _svc.RedeemRecoveryCodeAsync(1, first.Codes[0]));
-    }
-
-    [Fact]
-    public async Task RecoveryCodesForAnUnknownUserAreRefused()
-    {
-        await Assert.ThrowsAsync<DataNotFoundException>(
-            () => _svc.GenerateRecoveryCodesAsync(404, 1));
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("NOTACODE12")]
-    public async Task AWrongRecoveryCodeIsSimplyRefused(string code)
-    {
-        await _svc.GenerateRecoveryCodesAsync(1, 3);
-
-        Assert.False(await _svc.RedeemRecoveryCodeAsync(1, code));
-    }
-
-    // --- policy -----------------------------------------------------------------------------
-
-    [Fact]
-    public async Task ThePolicyIsOffUnlessConfigured()
-    {
-        // MockConfiguration does not set authentication:requireHardwareFactorForAdmins.
-        var status = await _svc.GetHardwareFactorStatusAsync(1);
-
-        Assert.False(status.Required);
-        Assert.True(status.Satisfied);
-    }
-
-    [Fact]
-    public async Task TheStatusCountsAuthenticatorsAndRecoveryCodes()
-    {
-        SeedCredential(1, "cred-1");
-        await _svc.GenerateRecoveryCodesAsync(1, 3, count: 4);
-
-        var status = await _svc.GetHardwareFactorStatusAsync(1);
+        await EnrolAsync(Pat);
+        await RegisterAsync(Pat);
+        var status = await WebAuthn().GetHardwareFactorStatusAsync(Pat);
 
         Assert.Equal(1, status.RegisteredAuthenticators);
-        Assert.Equal(4, status.UnusedRecoveryCodes);
-        // Registered but not required: the guidance says so rather than leaving the operator guessing.
-        Assert.Contains("not required", status.Guidance!);
+        Assert.Equal(1, status.PendingAuthenticators);
+        Assert.False(status.Required);
+        Assert.Contains("second", status.Guidance!);
+
+        Settings[SignInGate.RequireHardwareFactorForAdminsKey] = "true";
+        var admin = await WebAuthn().GetHardwareFactorStatusAsync(Ada);
+        Assert.True(admin.Required);
+        Assert.False(admin.Satisfied);
+
+        await Assert.ThrowsAsync<DataNotFoundException>(() => WebAuthn().GetHardwareFactorStatusAsync(404));
     }
 
     [Fact]
-    public async Task TheStatusOfAnUnknownUserIsNotFound()
+    public async Task TheCredentialViewListsPendingKeysWithWhoRegisteredThem()
     {
-        await Assert.ThrowsAsync<DataNotFoundException>(() => _svc.GetHardwareFactorStatusAsync(404));
+        await RegisterAsync(Pat, by: Ada);
+
+        var view = Assert.Single(await WebAuthn().GetCredentialsAsync(Pat));
+
+        Assert.True(view.IsPending);
+        Assert.Equal(Ada, view.RegisteredById);
+        Assert.Equal("ada name", view.RegisteredByName);
     }
+
+    private static IEnumerable<string> Ids(JsonElement array) =>
+        array.EnumerateArray().Select(e => e.GetProperty("id").GetString()!);
 }

@@ -28,6 +28,17 @@ internal static class RiskIndexExplicitPermission
         throw RiskIndexException.Forbidden(RiskIndexErrors.ApproverPermissionNotExplicit,
             $"{permission} must be granted to you, not only implied by the administrator flag.");
     }
+
+    /// <summary>
+    /// Whether <paramref name="permission"/> is granted to the user directly (<c>permission_to_user</c>), read from the
+    /// database: a role's grant, the administrator flag and the token's claims do not count (S40 §11.4.1; T463).
+    /// </summary>
+    public static async Task<bool> HeldDirectlyAsync(IDalService dalService, int userId, string permission, CancellationToken ct)
+    {
+        await using var db = dalService.GetContext(withIdentity: false, bypassEntityScope: true);
+        return await db.Users.AsNoTracking().Where(u => u.Value == userId)
+            .SelectMany(u => u.Permissions).AnyAsync(p => p.Key == permission, ct);
+    }
 }
 
 /// <summary>

@@ -71,12 +71,31 @@ public class ControllerAuthorizationInventoryTest
         ["IdentityProvidersController.AssertionConsumer"] =
             "SAML assertion consumer; the assertion signature is the authentication.",
 
-        ["WebAuthnController.BeginAssertion"] =
-            "A hardware factor is presented during sign-in, when there is no session. The challenge "
-            + "is single-use and the signature is verified against a stored public key.",
-        ["WebAuthnController.CompleteAssertion"] = "The other half of the same ceremony.",
-        ["WebAuthnController.RedeemRecoveryCode"] =
-            "Recovery codes are redeemed during sign-in; single-use and hashed at rest.",
+        // S60 T444 removed the anonymous WebAuthn assert/begin|complete and recovery-codes/redeem routes. The key
+        // sign-in and its ceremony page below replace them; nothing here issues a session without an approved client.
+        ["SecurityKeyCeremonyController.StartSignIn"] =
+            "Starts a usernameless security-key sign-in, before any session exists. Holds only a PKCE challenge and a "
+            + "redirect checked against a loopback-or-listed policy; a bad one is a 400 before any ceremony starts.",
+        ["SecurityKeyCeremonyController.Page"] =
+            "The ceremony page the system browser opens. Static: no data, strict CSP, frame-ancestors 'none'; the "
+            + "request or ticket travels in the URL fragment, which the server never sees.",
+        ["SecurityKeyCeremonyController.Script"] = "The ceremony page's only script, served same-origin under its CSP.",
+        ["SecurityKeyCeremonyController.Style"] = "The ceremony page's only stylesheet, served same-origin under its CSP.",
+        ["SecurityKeyCeremonyController.SignInOptions"] =
+            "Assertion options for a started sign-in: a random challenge and an empty allowCredentials; it names no "
+            + "account and needs a 256-bit request id the server minted.",
+        ["SecurityKeyCeremonyController.SignInAssert"] =
+            "The signed assertion is the authentication: UV required, origin checked, throttled per address before "
+            + "and per account after verification. It yields a 60-second code, not a session.",
+        ["SecurityKeyCeremonyController.Token"] =
+            "Exchanges that code and its PKCE verifier for a session; single-use, FixedTimeEquals, and only for an "
+            + "administrator-approved client registration, exactly as Basic sign-in requires.",
+        ["SecurityKeyCeremonyController.RedeemEnrolmentCode"] =
+            "Exchanges an administrator-issued one-time enrolment code for an enrolment-only session; throttled, "
+            + "fixed-time, single-use, uniform failure, and only for an approved client registration.",
+        ["SecurityKeyCeremonyController.Ticket"] =
+            "Advances an enrolment ticket on the ceremony page, which holds no session. The ticket is a 256-bit, "
+            + "single-use, five-minute capability minted for an authenticated requester and stored hashed.",
 
         ["IssueSyncWebhooksController.Receive"] =
             "The caller is GitHub, GitLab, Jira or Azure DevOps, which cannot hold a NetRisk session. "
@@ -231,8 +250,10 @@ public class ControllerAuthorizationInventoryTest
     /// rather than appearing in a list of many.
     /// </summary>
     [Theory]
-    [InlineData(nameof(WebAuthnController.BeginRegistration))]
-    [InlineData(nameof(WebAuthnController.CompleteRegistration))]
+    [InlineData(nameof(WebAuthnController.CreateEnrolmentTicket))]
+    [InlineData(nameof(WebAuthnController.RenameMine))]
+    [InlineData(nameof(WebAuthnController.RemoveMine))]
+    [InlineData(nameof(WebAuthnController.Revoke))]
     [InlineData(nameof(WebAuthnController.GetMine))]
     [InlineData(nameof(WebAuthnController.GetStatus))]
     public void WebAuthnEnrolmentRequiresASession(string actionName)
@@ -279,6 +300,12 @@ public class ControllerAuthorizationInventoryTest
     [InlineData("/authentication/samlrequestid", true)]
     [InlineData("/Registration", true)]
     [InlineData("/WebAuthn/assert/begin", true)]
+    [InlineData("/WebAuthn/enrolment-tickets", true)]
+    [InlineData("/Authentication/key/signin", true)]
+    [InlineData("/Authentication/key/signin/assert", true)]
+    [InlineData("/Authentication/key/token", true)]
+    [InlineData("/Authentication/key/enrolment-code", true)]
+    [InlineData("/Authentication/key/ticket", true)]
     [InlineData("/FaceID/transactions/1/start", true)]
     [InlineData("/BiometricTransaction", true)]
     [InlineData("/IdentityProviders/oidc/callback", true)]

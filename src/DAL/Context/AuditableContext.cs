@@ -147,6 +147,20 @@ public class AuditableContext(DbContextOptions<NRDbContext> options) : NRDbConte
             (e.State == EntityState.Modified && e.Property(x => x.Parent).IsModified));
     
 
+    /// <summary>
+    /// Properties whose values never reach <c>audit.old_values</c> or <c>audit.new_values</c> (S60 D6, T434): the password
+    /// hash. It used to land there on every password change, so the previous bcrypt hash outlived the change in the trail,
+    /// and a destroyed password could be revived from it. <c>AuditableContextTest</c> pins the exclusion.
+    /// </summary>
+    private static readonly IReadOnlySet<(Type Entity, string Property)> ValueExcludedProperties =
+        new HashSet<(Type, string)>
+        {
+            (typeof(User), nameof(User.Password))
+        };
+
+    private static bool IsValueExcluded(Type entityType, string propertyName) =>
+        ValueExcludedProperties.Contains((entityType, propertyName));
+
     private async Task BeforeSaveChanges()
     {
         try
@@ -171,6 +185,18 @@ public class AuditableContext(DbContextOptions<NRDbContext> options) : NRDbConte
                 foreach (var property in entry.Properties)
                 {
                     var propertyName = property.Metadata.Name;
+
+                    // The column is still named in AffectedColumns, so the trail records that it changed.
+                    if (IsValueExcluded(entry.Metadata.ClrType, propertyName))
+                    {
+                        if (entry.State == EntityState.Modified && property.IsModified)
+                        {
+                            auditEntry.ChangedColumns.Add(propertyName);
+                            auditEntry.AuditType = AuditType.Update;
+                        }
+                        continue;
+                    }
+
                     if (property.Metadata.IsPrimaryKey())
                     {
                         if(property.CurrentValue is null)

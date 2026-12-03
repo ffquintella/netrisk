@@ -221,6 +221,43 @@ public class RiskIndexConfigRestServiceTest : BaseServiceTest
         Assert.Equal("sod_author_cannot_approve", ex.ErrorCode);
     }
 
+    /// <summary>T463 (S40 §11.4.1): the exceptional regime's read, approval (with its justification) and publication.</summary>
+    [Fact]
+    public async Task TestTheExceptionalRegimeHitsItsRoutesAndSendsTheJustification()
+    {
+        Answer(Method.Get, "/RiskIndex/Profiles/ExceptionalRegime", new RiskIndexExceptionalRegimeDto(true, false, true));
+        Answer(Method.Post, "/RiskIndex/Profiles/4/ApproveByException",
+            Profile(status: RiskIndexProfileStatus.Active) with { ApprovalGrantSource = "exception", ApprovedBy = "gina" });
+        Answer(Method.Post, "/RiskIndex/Profiles/4/PublishByException",
+            new RiskIndexPublicationDto(RiskIndexPublicationState.Published, DateTime.UtcNow, "gina"));
+
+        Assert.True((await _service.GetExceptionalRegimeAsync()).MayApprove);
+
+        var approved = await _service.ApproveByExceptionAsync(4, new RiskIndexExceptionalApproveRequest("Comitê ainda não instalado"));
+        Assert.Equal(("exception", "gina"), (approved.ApprovalGrantSource, approved.ApprovedBy));
+        Assert.Equal("Comitê ainda não instalado", BodyOf(_backend.LastRequest).GetProperty("justification").GetString());
+
+        Assert.Equal(RiskIndexPublicationState.Published, (await _service.PublishByExceptionAsync(4)).State);
+        Assert.Equal("/RiskIndex/Profiles/4/PublishByException", _backend.LastRequest.Path);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "exception_grant_required")]
+    [InlineData(HttpStatusCode.Conflict, "exception_unavailable")]
+    [InlineData(HttpStatusCode.BadRequest, "justification_too_long")]
+    public async Task TestAnExceptionalRefusalKeepsItsCode(HttpStatusCode status, string code)
+    {
+        Refuse(Method.Post, "/RiskIndex/Profiles/4/ApproveByException", status, code, "refused");
+        Refuse(Method.Post, "/RiskIndex/Profiles/4/PublishByException", status, code, "refused");
+
+        var approve = await Assert.ThrowsAsync<InvalidHttpRequestException>(() =>
+            _service.ApproveByExceptionAsync(4, new RiskIndexExceptionalApproveRequest("x")));
+        var publish = await Assert.ThrowsAsync<InvalidHttpRequestException>(() => _service.PublishByExceptionAsync(4));
+
+        Assert.Equal((status, code), (approve.StatusCode, approve.ErrorCode));
+        Assert.Equal((status, code), (publish.StatusCode, publish.ErrorCode));
+    }
+
     [Fact]
     public async Task TestEvidenceIsLinkedByFileIdAndListed()
     {

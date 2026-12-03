@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using ClientServices.Interfaces;
+using GUIClient.Tools.SecurityKeys;
 using Model.Authentication;
 using Model.Configuration;
 using MsBox.Avalonia;
@@ -34,6 +35,10 @@ public class LoginViewModel : ViewModelBase
     public string StrPassword { get; }
     public string StrExit { get; }
     public string StrEnvironment { get; }
+    public string StrSecurityKeySignIn => Localizer["SecurityKeySignIn"];
+    public string StrEnrolmentCodeSignIn => Localizer["EnrolmentCodeSignIn"];
+    public string StrEnrolmentCode => Localizer["EnrolmentCode"];
+    public string StrSecurityKeyWaiting => Localizer["SecurityKeySignInWaitingMSG"];
     #endregion
     
     #region PROPERTIES
@@ -80,7 +85,7 @@ public class LoginViewModel : ViewModelBase
         {
             if (value.Count > 2)
             {
-                ParentWindow.Height = 300;
+                ParentWindow.Height = 370;
                 
                 EnvironmentVisible = true;
             }
@@ -96,7 +101,37 @@ public class LoginViewModel : ViewModelBase
     public ReactiveCommand<Window?, RxVoid> BtSsoClicked { get; }
     public ReactiveCommand<Window?, RxVoid> BtLoginClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtExitClicked { get; }
-    
+    public ReactiveCommand<Window?, RxVoid> BtSecurityKeyClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtEnrolmentCodeClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtCancelSecurityKeyClicked { get; }
+
+    /// <summary>"I have an enrolment code": the password row gives way to the code (S60, T439).</summary>
+    public bool IsEnrolmentCodeMode
+    {
+        get => _isEnrolmentCodeMode;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _isEnrolmentCodeMode, value);
+            this.RaisePropertyChanged(nameof(IsPasswordMode));
+        }
+    }
+
+    public bool IsPasswordMode => !_isEnrolmentCodeMode;
+
+    /// <summary>Typed by the user, sent once, never stored or logged.</summary>
+    public string? EnrolmentCode
+    {
+        get => _enrolmentCode;
+        set => this.RaiseAndSetIfChanged(ref _enrolmentCode, value);
+    }
+
+    /// <summary>The browser is open and the loopback listener waits for the callback.</summary>
+    public bool IsSecurityKeySignInRunning
+    {
+        get => _isSecurityKeySignInRunning;
+        set => this.RaiseAndSetIfChanged(ref _isSecurityKeySignInRunning, value);
+    }
+
     #endregion
     
     public LoginViewModel(Window parentWindow)
@@ -113,6 +148,9 @@ public class LoginViewModel : ViewModelBase
         BtSsoClicked = ReactiveCommand.CreateFromTask<Window?>(ExecuteSsoLogin);
         BtLoginClicked = ReactiveCommand.CreateFromTask<Window?>(ExecuteLogin);
         BtExitClicked = ReactiveCommand.Create(ExecuteExit);
+        BtSecurityKeyClicked = ReactiveCommand.CreateFromTask<Window?>(ExecuteSecurityKeySignInAsync);
+        BtEnrolmentCodeClicked = ReactiveCommand.Create(() => { IsEnrolmentCodeMode = !IsEnrolmentCodeMode; });
+        BtCancelSecurityKeyClicked = ReactiveCommand.Create(() => { _keySignInCts?.Cancel(); });
 
         _serverConfiguration = GetService<ServerConfiguration>();
         _mutableConfigurationService = GetService<IMutableConfigurationService>();
@@ -132,6 +170,10 @@ public class LoginViewModel : ViewModelBase
     private bool _progressBarVisibility = false;
     private int _progressBarValue = 0;
     private bool _environmentVisible = false;
+    private bool _isEnrolmentCodeMode;
+    private string? _enrolmentCode;
+    private bool _isSecurityKeySignInRunning;
+    private CancellationTokenSource? _keySignInCts;
 
     public bool IsAccepted
     {
@@ -316,6 +358,10 @@ public class LoginViewModel : ViewModelBase
             {
                 await ExecuteSsoLogin(loginWindow);
             }
+            else if (IsEnrolmentCodeMode)
+            {
+                await ExecuteEnrolmentCodeSignInAsync(loginWindow);
+            }
             else
             {
                 ProgressBarVisibility = true;
@@ -349,15 +395,109 @@ public class LoginViewModel : ViewModelBase
                 }
                 else
                 {
-                    AuthenticationService.NotifyAuthenticationSucceeded();
-                    if (loginWindow != null)
-                    {
-                        loginWindow.Close();
-                    } 
+                    CompleteSignIn(loginWindow);
                 }
             }
-            
+
         }
+    }
+
+    /// <summary>
+    /// A session was opened. An account that must enrol a key gets no main window (S60 D11, T440): the login closes
+    /// without announcing the sign-in, and <c>MainWindow</c> shows the enrolment screen instead.
+    /// </summary>
+    private void CompleteSignIn(Window? loginWindow)
+    {
+        if (AuthenticationService.AuthenticatedUserInfo?.MustEnrolSecurityKey != true)
+            AuthenticationService.NotifyAuthenticationSucceeded();
+
+        loginWindow?.Close();
+    }
+
+    private async Task ExecuteSecurityKeySignInAsync(Window? loginWindow)
+    {
+        if (IsSecurityKeySignInRunning) return;
+
+        _keySignInCts?.Dispose();
+        _keySignInCts = new CancellationTokenSource();
+        IsSecurityKeySignInRunning = true;
+
+        KeySignInOutcome outcome;
+        try
+        {
+            var pages = new CallbackPages(Localizer["SecurityKeySignIn"], Localizer["SecurityKeyCallbackAcceptedMSG"],
+                Localizer["SecurityKeyCallbackRejectedMSG"]);
+            var flow = new SecurityKeySignInFlow(AuthenticationService, SystemBrowser.TryOpen, pages);
+            outcome = await flow.RunAsync(_keySignInCts.Token);
+        }
+        catch (Exception ex)
+        {
+            // Only the type: the code and the token never reach a log line.
+            Logger.Error("The security-key sign-in failed: {Error}", ex.GetType().Name);
+            outcome = KeySignInOutcome.Failed;
+        }
+        finally
+        {
+            IsSecurityKeySignInRunning = false;
+        }
+
+        if (outcome == KeySignInOutcome.Succeeded)
+        {
+            CompleteSignIn(loginWindow);
+            return;
+        }
+
+        if (outcome == KeySignInOutcome.Cancelled) return;
+
+        var message = outcome switch
+        {
+            KeySignInOutcome.StartFailed => "SecurityKeySignInStartFailedMSG",
+            KeySignInOutcome.BrowserFailed => "ErrorOpeningExternalBrowserMSG",
+            KeySignInOutcome.TimedOut => "SecurityKeySignInTimedOutMSG",
+            KeySignInOutcome.Refused => "SecurityKeySignInRefusedMSG",
+            _ => "SecurityKeySignInFailedMSG"
+        };
+        await ShowWarningAsync(Localizer[message]);
+    }
+
+    private async Task ExecuteEnrolmentCodeSignInAsync(Window? loginWindow)
+    {
+        if (string.IsNullOrWhiteSpace(Username) || string.IsNullOrWhiteSpace(EnrolmentCode))
+        {
+            await ShowWarningAsync(Localizer["EnrolmentCodeRequiredMSG"]);
+            return;
+        }
+
+        ProgressBarVisibility = true;
+        int result;
+        try
+        {
+            result = await AuthenticationService.SignInWithEnrolmentCodeAsync(Username.Trim(), EnrolmentCode.Trim());
+        }
+        finally
+        {
+            ProgressBarVisibility = false;
+            EnrolmentCode = null;
+        }
+
+        if (result == 0)
+        {
+            CompleteSignIn(loginWindow);
+            return;
+        }
+
+        await ShowWarningAsync(Localizer[result == 1 ? "EnrolmentCodeRefusedMSG" : "SecurityKeySignInFailedMSG"]);
+    }
+
+    private static async Task ShowWarningAsync(string message)
+    {
+        var box = MessageBoxManager.GetMessageBoxStandard(new MessageBoxStandardParams
+        {
+            ContentTitle = Localizer["Warning"],
+            ContentMessage = message,
+            Icon = Icon.Warning
+        });
+        await box.ShowAsync();
     }
     
     public void ExecuteExit()
@@ -369,6 +509,8 @@ public class LoginViewModel : ViewModelBase
     {
         _samlCts.Cancel();
         _samlCts.Dispose();
+        _keySignInCts?.Cancel();
+        _keySignInCts?.Dispose();
         base.Dispose();
     }
     

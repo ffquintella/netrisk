@@ -32,6 +32,21 @@ public interface IPortalApiClient
     /// <summary>Revokes the session token server-side (finding NR-2026-028).</summary>
     Task SignOutAsync(string token, CancellationToken ct = default);
 
+    /// <summary>
+    /// Starts a security-key sign-in (S60, T441): the PKCE challenge and the portal's registered redirect go to the API,
+    /// which answers with the ceremony page to send the browser to. Null when the API refuses or cannot be reached.
+    /// </summary>
+    Task<Model.Authentication.SecurityKeys.KeySignInStartResponse?> StartSecurityKeySignInAsync(string codeChallenge,
+        string redirectUri, CancellationToken ct = default);
+
+    /// <summary>Exchanges the code the ceremony returned, with the verifier and the same redirect, for a session token.</summary>
+    Task<string?> ExchangeSecurityKeyCodeAsync(string code, string codeVerifier, string redirectUri,
+        CancellationToken ct = default);
+
+    /// <summary>Who a token belongs to: the login the portal's cookie carries after a key sign-in.</summary>
+    Task<Model.Authentication.AuthenticatedUserInfo?> GetAuthenticatedUserInfoAsync(string token,
+        CancellationToken ct = default);
+
     /// <summary>The campaigns the signed-in reviewer is appointed to.</summary>
     Task<List<CampaignSummary>> GetMyCampaignsAsync(string token, bool openOnly,
         CancellationToken ct = default);

@@ -46,4 +46,13 @@ public class AuthenticatedUserInfo
         get;
         set;
     }
+
+    /// <summary>How the account signs in (S60): the desktop reads it right after sign-in.</summary>
+    public DAL.Enums.SignInMethod SignInMethod { get; set; }
+
+    /// <summary>
+    /// The account must enrol a security key and this session reaches only what enrolling needs (S60 D11): the desktop
+    /// shows the forced-enrolment screen. Computed by the server on this request, not stored.
+    /// </summary>
+    public bool MustEnrolSecurityKey { get; set; }
 }

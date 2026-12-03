@@ -437,6 +437,35 @@ public class UiStandardLinterTest
         Assert.True(GuiClientViews().Count > 50);
     }
 
+    /// <summary>
+    /// §4.1: these classes declare a fixed Width/Height (25×25 or smaller) for a lone icon. A label
+    /// inside one is clipped to a sliver — the "attach minutes" button of the risk-index approval
+    /// tab rendered as a paperclip and half a letter. A labelled action takes an auto-sized class.
+    /// </summary>
+    [Fact]
+    public void NoFixedSizeIconButton_CarriesATextLabel()
+    {
+        // `operation` is absent on purpose: it sets MinWidth/MinHeight, so a labelled one grows to fit.
+        string[] fixedSize = ["subButton", "detailButton", "filterButton", "navigation"];
+
+        var offenders = GuiClientViews()
+            .SelectMany(file => System.Xml.Linq.XDocument
+                .Load(file, System.Xml.Linq.LoadOptions.SetLineInfo)
+                .Descendants()
+                .Where(e => e.Name.LocalName == "Button"
+                            && ((string?)e.Attribute("Classes") ?? "")
+                            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                            .Intersect(fixedSize).Any()
+                            && e.Descendants().Any(d => d.Name.LocalName == "TextBlock"))
+                .Select(e => $"{RelativePath(file)}:{((System.Xml.IXmlLineInfo)e).LineNumber}"))
+            .ToList();
+
+        Assert.True(
+            offenders.Count == 0,
+            "A fixed-size icon button cannot hold a label; use an auto-sized class (type2, type3, dialog1, dialog2):" +
+            Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
     private static IReadOnlyList<string> GuiClientViews() =>
         Directory.GetFiles(
                 System.IO.Path.Combine(RepositoryPaths.RepositoryRoot, "src", "GUIClient", "Views"),

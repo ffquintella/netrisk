@@ -12,9 +12,30 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.58.0] - 2026-12-03
+
+### Added
+
+- Let a user sign in with a FIDO2 security key (a YubiKey) instead of a password, through the system browser and a single-use code with PKCE, from the desktop sign-in window and the risk portal, and register one: registering a key removes the password from the account (T431, T432, T434, T436, T439, T440, T441, S60).
+- Let an administrator register a key for a user, revoke one, return an account to password sign-in, issue a short-lived single-use enrolment code, and require a key at the user's next sign-in, from Administração → Usuários (T437, T438, T440, S60).
+- Add the authenticator policy for security keys: device-bound only, an optional enrolment code before a first key, and an optional model allow-list enforced only with verified attestation and FIDO metadata (T442, S60).
+- Add `netrisk-console user resetSignIn`, which revokes an account's keys, ends its sessions and prints an enrolment code once (T443, S60).
+- Let a user holding the direct `risk_index_exceptional_publish` grant approve the first risk-index profile without the approval rite, with a written justification and a confirmation, and publish it, from a separate card of the approval tab and a switch beside "Administrador" in the users screen (T463, S40).
+
 ### Fixed
 
+- Answer 404 instead of 500 when a password change names an unknown user, and refuse a federated account's password change with a clear rule instead of a plain exception (T435, S60).
+- Load a user's permissions in Administração → Usuários without freezing the screen, fetching them alongside the user's details, and stop a slow answer for one user from painting its permissions onto the user selected next.
 - Give the date filters of the incident backtesting screen their full width, so the Até and Entidade labels no longer overlap the date pickers beside them.
+- Show the label of the risk-index "Attach minutes", "Add band", "Remove band" and governance "Register hypothesis" buttons, which a 25×25 icon-button class clipped to a sliver.
+- Show the segregation-of-duties checks of the risk-index approval tab, and the Approve button's tooltip, in the client's language instead of the server's English sentences.
+
+### Security
+
+- Refuse a key account's password on HTTP Basic, the risk portal form, password change and the website's reset, enforce "must enrol a key" on every request from the account's state so a JWT, a renewed JWT and Basic reach only enrolment, and end every session when a key is revoked or removed, an account is reset or returned to password, with no grace window (T435, T438, T443, S60).
+- Stop copying the password hash into the audit trail's old and new values, and make Basic sign-in spend a password comparison for an unknown login (T434, S60).
+- Make `authentication:requireHardwareFactorForAdmins` enforce a registered key for administrators, and remove the anonymous WebAuthn assertion and recovery-code routes that no client used (T444, S60).
+- Record every exceptional approval and publication of a risk-index profile as an audit-trail entry naming the approver that the audit retention never purges, refuse the exception once any profile has been approved — also to a second approval racing the first — allow its publication once and never after the committee has changed it, refuse a justification carrying line breaks or invisible characters, and keep the `risk_index_exceptional_publish` key out of the Admin flag, roles, token claims and the desktop and console bulk grants (T463, S40).
 
 ## [2.57.2] - 2026-12-03
 

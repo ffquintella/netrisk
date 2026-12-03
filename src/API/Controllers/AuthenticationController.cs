@@ -64,6 +64,8 @@ public class AuthenticationController : ControllerBase
 
     [HttpGet]
     [Route("GetToken")]
+    [API.Security.AllowedDuringSecurityKeyEnrolment(
+        "Opens and renews the session the enrolment runs in; the token carries no mark, each request is re-evaluated.")]
     public ActionResult<string> GetToken()
     {
         
@@ -76,71 +78,9 @@ public class AuthenticationController : ControllerBase
         return token;
     }
 
-    private string GenerateToken(string username)
-    {
-        var symmetricKey = Convert.FromBase64String(_environmentService.ServerSecretToken);
-        var tokenHandler = new JwtSecurityTokenHandler();
-
-        var now = DateTime.UtcNow;
-        var tokenDescriptor = new SecurityTokenDescriptor
-        {
-            Subject = new ClaimsIdentity(new[]
-            {
-                new Claim(ClaimTypes.Name, username),
-                // A per-token identifier. Track 8 turned this into a working revocation key:
-                // POST /Sessions/Logout records the jti in `revoked_tokens` and the authentication
-                // handler refuses it on the next request (finding NR-2026-028).
-                new Claim(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-            }),
-
-            // Track 7 milestone 7.3.2: named so the validator can insist on them. See
-            // API.Security.JwtDefaults for why the two ends share the constants.
-            Issuer = _configuration["JWT:Issuer"] ?? API.Security.JwtDefaults.Issuer,
-            Audience = _configuration["JWT:Audience"] ?? API.Security.JwtDefaults.Audience,
-
-            IssuedAt = now,
-            NotBefore = now,
-            Expires = now.AddMinutes(ResolveTokenLifetimeMinutes()),
-
-            SigningCredentials = new SigningCredentials(
-                new SymmetricSecurityKey(symmetricKey), 
-                SecurityAlgorithms.HmacSha256Signature)
-        };
-
-        var stoken = tokenHandler.CreateToken(tokenDescriptor);
-        var token = tokenHandler.WriteToken(stoken);
-        return token;
-    }
-
-    /// <summary>
-    /// The access-token lifetime, in minutes.
-    ///
-    /// The shipped default used to be 1440 — a bearer token valid for a day, with nothing able to
-    /// revoke it. This resolves the configured value, falls back to an hour and refuses to honour
-    /// anything longer than a day, because a value like that is a mistake rather than a policy and
-    /// silently obeying it is how a "short-lived token" turns out to last a month.
-    /// </summary>
-    private int ResolveTokenLifetimeMinutes()
-    {
-        var configured = _configuration["JWT:Timeout"];
-
-        if (!int.TryParse(configured, out var minutes) || minutes <= 0)
-        {
-            if (!string.IsNullOrWhiteSpace(configured))
-                _logger.LogWarning("JWT:Timeout '{Configured}' is not a positive number of minutes; "
-                                   + "using {Default}", configured, API.Security.JwtDefaults.TimeoutMinutes);
-            return API.Security.JwtDefaults.TimeoutMinutes;
-        }
-
-        if (minutes > API.Security.JwtDefaults.MaxTimeoutMinutes)
-        {
-            _logger.LogWarning("JWT:Timeout of {Configured} minutes exceeds the {Max}-minute ceiling; "
-                               + "clamping", minutes, API.Security.JwtDefaults.MaxTimeoutMinutes);
-            return API.Security.JwtDefaults.MaxTimeoutMinutes;
-        }
-
-        return minutes;
-    }
+    /// <summary>The session JWT: minted by <see cref="API.Security.SessionTokens"/>, shared with the key sign-in (S60).</summary>
+    private string GenerateToken(string username) =>
+        API.Security.SessionTokens.Issue(_configuration, _environmentService, _logger, username).Token;
     
     /// <summary>
     /// Mints the identifier for a desktop SSO sign-in. Called by the desktop client, not the browser.
@@ -564,6 +504,8 @@ public class AuthenticationController : ControllerBase
     
     [HttpGet]
     [Route("AuthenticatedUserInfo")]
+    [API.Security.AllowedDuringSecurityKeyEnrolment(
+        "The client reads MustEnrolSecurityKey here right after sign-in to know it must open the enrolment.")]
     public async Task<AuthenticatedUserInfo> GetAuthenticatedUserInfo()
     {
         var userAccount =  UserHelper.GetUserName(_httpContextAccessor.HttpContext!.User.Identity);
@@ -605,7 +547,11 @@ public class AuthenticationController : ControllerBase
             UserEmail = user.Email,
             UserRole = userRole,
             UserPermissions = permissions,
-            IsAdmin = user.Admin
+            IsAdmin = user.Admin,
+            // S60 T431/T438: the account's method, and whether this principal was marked enrolment-only by the handler.
+            SignInMethod = user.SignInMethod,
+            MustEnrolSecurityKey = API.Security.SecurityKeyEnrolmentOnly.IsEnrolmentOnly(
+                _httpContextAccessor.HttpContext!.User)
         };
         
         _logger.LogDebug("User info requested for user: {0} fromip: {1}", 
@@ -643,6 +589,17 @@ public class AuthenticationController : ControllerBase
         }
         
         result.Add(basic);
+
+        // S60 T442: off hides the method; existing key accounts keep signing in through the routes regardless.
+        if (ServerServices.Security.SecurityKeyPolicy.From(_configuration).Enabled)
+        {
+            result.Add(new AuthenticationMethod
+            {
+                Name = "SecurityKey",
+                Description = "Security key (FIDO2)",
+                Type = "SecurityKey"
+            });
+        }
         
         _logger.LogDebug("User methods requested fromip: {0}",
             _httpContextAccessor.HttpContext!.Connection.RemoteIpAddress);

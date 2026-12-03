@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using ClientServices.Interfaces;
@@ -31,7 +32,9 @@ public sealed class RiskProfileListRow(RiskIndexProfileSummaryDto summary)
     public string Rebaseline => Summary.Status is RiskIndexProfileStatus.Draft or RiskIndexProfileStatus.Rejected
         ? "—"
         : RiskAdminText.Text(Summary.IsRebaseline ? "Yes" : "No");
-    public string Committee => RiskAdminText.Dash(Summary.CommitteeDecisionRef);
+    /// <summary>The committee's reference, or — approved without the rite (S40 §11.4.1; T463) — who did it and when.</summary>
+    public string Committee => ProfileWorkflowGates.ExceptionApprovalNote(Summary.ApprovalGrantSource, Summary.ApprovedBy,
+        Summary.ApprovedAtUtc, RiskAdminText.Optional, CultureInfo.CurrentCulture) ?? RiskAdminText.Dash(Summary.CommitteeDecisionRef);
     public override string ToString() => $"{Version} · {Name} · {Status}";
 }
 
@@ -168,7 +171,8 @@ public class RiskProfilesViewModel : RiskAdminViewModelBase
 
     public string DetailTitle => Detail is null ? "" : RiskAdminText.Format("RiskAdminDetailFMT", Detail.Version, Detail.Name);
     public string DetailJustification => RiskAdminText.Dash(Detail?.Justification);
-    public string DetailCommittee => RiskAdminText.Dash(Detail?.CommitteeDecisionRef);
+    public string DetailCommittee => ProfileWorkflowGates.ExceptionApprovalNote(Detail?.ApprovalGrantSource, Detail?.ApprovedBy,
+        Detail?.ApprovedAtUtc, RiskAdminText.Optional, CultureInfo.CurrentCulture) ?? RiskAdminText.Dash(Detail?.CommitteeDecisionRef);
     public string DetailBoard => RiskAdminText.Dash(Detail?.BoardApprovalRef);
     public string DetailRejected => RiskAdminText.Dash(Detail?.RejectedReason);
     public string DetailRetire => Detail?.RetireJustification is null

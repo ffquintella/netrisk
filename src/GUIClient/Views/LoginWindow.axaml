@@ -12,7 +12,7 @@
         TransparencyLevelHint="AcrylicBlur"
         ExtendClientAreaToDecorationsHint="True"
         WindowDecorations="Full"
-        Width="400" Height="250"
+        Width="420" Height="320"
         WindowStartupLocation="CenterOwner"
         Name="Login"
         >
@@ -54,8 +54,10 @@
                     <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="5">
                         <TextBlock Grid.Row="0" Grid.Column="0" Classes="form_label" Text="{Binding StrUsername}" Margin="10" VerticalAlignment="Center"/>
                         <TextBox Grid.Row="0" Grid.Column="1" TabIndex="1" IsEnabled="{Binding IsAccepted, Mode=TwoWay}" Text="{Binding Username}" Margin="10" MinWidth="250" />
-                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="form_label" Text="{Binding StrPassword}" Margin="10" VerticalAlignment="Center" />
-                        <TextBox Grid.Row="1" Grid.Column="1" TabIndex="2" IsEnabled="{Binding IsAccepted, Mode=TwoWay}" Text="{Binding Password}" Margin="10" PasswordChar="*" MinWidth="250"  />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="form_label" Text="{Binding StrPassword}" Margin="10" VerticalAlignment="Center" IsVisible="{Binding IsPasswordMode}" />
+                        <TextBox Grid.Row="1" Grid.Column="1" TabIndex="2" IsEnabled="{Binding IsAccepted, Mode=TwoWay}" Text="{Binding Password}" Margin="10" PasswordChar="*" MinWidth="250" IsVisible="{Binding IsPasswordMode}" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="form_label" Text="{Binding StrEnrolmentCode}" Margin="10" VerticalAlignment="Center" IsVisible="{Binding IsEnrolmentCodeMode}" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Name="TxtEnrolmentCode" TabIndex="2" IsEnabled="{Binding IsAccepted, Mode=TwoWay}" Text="{Binding EnrolmentCode}" Margin="10" PasswordChar="*" MinWidth="250" IsVisible="{Binding IsEnrolmentCodeMode}" />
                         <TextBlock Grid.Row="2" Grid.Column="0" Classes="form_label" Text="{Binding StrEnvironment}" Margin="10" VerticalAlignment="Center" IsVisible="{Binding EnvironmentVisible}"/>
                         <ComboBox Grid.Row="2" Grid.Column="1" TabIndex="3" Name="CmbAuthentication" IsEnabled="{Binding IsAccepted, Mode=TwoWay}" SelectedItem="{Binding AuthenticationMethod}"
                                   ItemsSource="{Binding AuthenticationMethods}" Margin="10" MinWidth="250" IsVisible="{Binding EnvironmentVisible}">
@@ -99,6 +101,33 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0 8 0 0">
+                        <Button Name="BtSecurityKey" Classes="dialog2"
+                                IsEnabled="{Binding IsAccepted}"
+                                IsVisible="{Binding !IsSecurityKeySignInRunning}"
+                                Margin="5 0"
+                                Command="{Binding BtSecurityKeyClicked}"
+                                CommandParameter="{Binding ElementName=Login}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="Key" Height="16" Width="16" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding StrSecurityKeySignIn}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Name="BtCancelSecurityKey" Classes="dialog2"
+                                IsVisible="{Binding IsSecurityKeySignInRunning}"
+                                Margin="5 0"
+                                Command="{Binding BtCancelSecurityKeyClicked}">
+                            <TextBlock Text="{Binding StrCancel}" />
+                        </Button>
+                        <Button Name="BtEnrolmentCode" Classes="dialog2"
+                                IsEnabled="{Binding IsAccepted}"
+                                Margin="5 0"
+                                Command="{Binding BtEnrolmentCodeClicked}">
+                            <TextBlock Text="{Binding StrEnrolmentCodeSignIn}" />
+                        </Button>
+                    </StackPanel>
+                    <TextBlock Classes="hint" Margin="10 6" TextWrapping="Wrap" IsVisible="{Binding IsSecurityKeySignInRunning}"
+                               Text="{Binding StrSecurityKeyWaiting}" />
                     <ProgressBar Name="Progress" Margin="10" IsVisible="{Binding ProgressBarVisibility,  Mode=TwoWay}" Maximum="{Binding ProgressBarMaxValue}" Value="{Binding ProgressBarValue}"/>
                 </StackPanel>
             </DockPanel>

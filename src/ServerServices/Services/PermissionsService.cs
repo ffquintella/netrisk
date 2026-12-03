@@ -27,15 +27,17 @@ public class PermissionsService(
         
         using var dbContext = _dalService!.GetContext();
 
-        var user = dbContext.Users.Include(u=> u.Permissions).FirstOrDefault(u => u.Value == userId);
-        
-        if(user == null) throw new DataNotFoundException("user", userId.ToString());
-        
-        //var userPermissionsCon = dbContext.PermissionToUsers.Where(pu => pu.UserId == user.Value).ToList();
-        
-        //var userPermissions = dbContext.Permissions.Where(p => userPermissionsCon.Select(upc=> upc.PermissionId ).Contains(p.Id)).ToList();
+        // Read-only and one round trip: the projection yields the user's permissions (null when there is no such user),
+        // so no tracked User graph is built and no navigation of the permissions (Roles, Users) is loaded.
+        var permissions = dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Value == userId)
+            .Select(u => u.Permissions.ToList())
+            .FirstOrDefault();
 
-        return user.Permissions.ToList();
+        if(permissions == null) throw new DataNotFoundException("user", userId.ToString());
+
+        return permissions;
 
     }
 
@@ -117,7 +119,7 @@ public class PermissionsService(
     public List<Permission> GetAllPermissions()
     {
         using var dbContext = _dalService!.GetContext();
-        var permissions = dbContext.Permissions.ToList();
+        var permissions = dbContext.Permissions.AsNoTracking().ToList();
 
         return permissions;
     }

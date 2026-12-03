@@ -156,7 +156,8 @@ public class AuthenticationHandlerPrincipalCacheTest
         clients.FindApprovedRegistrationAsync(ClientId).Returns(new ClientRegistration { Name = "Desktop" });
 
         var handler = new JwtAuthenticationHandler(options, NullLoggerFactory.Instance, UrlEncoder.Default, clients,
-            Substitute.For<IEnvironmentService>(), host.Users, Substitute.For<IFaceIDService>(), host.Resolver, _revocation);
+            Substitute.For<IEnvironmentService>(), host.Users, Substitute.For<IFaceIDService>(), host.Resolver, _revocation,
+            Gate(host));
 
         var context = new DefaultHttpContext();
         context.Request.Headers.Authorization = "Bearer " + Token(login);
@@ -171,8 +172,7 @@ public class AuthenticationHandlerPrincipalCacheTest
         options.Get(Arg.Any<string>()).Returns(new AuthenticationSchemeOptions());
 
         var handler = new BasicAuthenticationHandler(options, NullLoggerFactory.Instance, UrlEncoder.Default,
-            Substitute.For<IEnvironmentService>(), host.Users, host.Resolver, Substitute.For<ILoginAttemptTracker>(),
-            host.Dal);
+            Substitute.For<IEnvironmentService>(), host.Users, host.Resolver, Gate(host), host.Dal);
 
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
@@ -182,6 +182,10 @@ public class AuthenticationHandlerPrincipalCacheTest
             new AuthenticationScheme("BasicAuthentication", null, typeof(BasicAuthenticationHandler)), context);
         return await handler.AuthenticateAsync();
     }
+
+    /// <summary>S60 T432: the sign-in gate both handlers now ask, over the same store, with the throttle stubbed as before.</summary>
+    private static ISignInGate Gate(Host host) =>
+        new SignInGate(host.Dal, new ConfigurationBuilder().Build(), Substitute.For<ILoginAttemptTracker>());
 
     private static (string, string)[] Claims(AuthenticateResult result)
     {

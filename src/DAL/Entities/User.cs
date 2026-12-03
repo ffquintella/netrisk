@@ -46,6 +46,19 @@ public partial class User
     public sbyte ChangePassword { get; set; }
 
     public int? Manager { get; set; }
+
+    /// <summary>
+    /// How the account signs in (S60, T431) — <c>user.sign_in_method</c>. Written only by the security-key operations; the
+    /// user-edit routes preserve it whatever their body holds (<c>UsersService.SaveUser</c>).
+    /// </summary>
+    public Enums.SignInMethod SignInMethod { get; set; } = Enums.SignInMethod.Password;
+
+    /// <summary>
+    /// Set by an administrator (or by issuing an enrolment code) and cleared when a key is confirmed (S60, T438): from the
+    /// next request on, the account can reach only what enrolling needs. Preserved by the user-edit routes like
+    /// <see cref="SignInMethod"/>.
+    /// </summary>
+    public bool SecurityKeyEnrolmentRequired { get; set; }
     
     public virtual FaceIDUser? Face { get; set; } = null!;
     public virtual ICollection<FaceIDUser> FaceIdUsersILastUpdated { get; set; } = new List<FaceIDUser>();

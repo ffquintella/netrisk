@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:material="using:Material.Icons.Avalonia"
+        mc:Ignorable="d" d:DesignWidth="480" d:DesignHeight="320"
+        xmlns:vm="using:GUIClient.ViewModels" x:DataType="vm:SecurityKeyEnrolmentViewModel"
+        x:Class="GUIClient.Views.SecurityKeyEnrolmentWindow"
+        Title="{Binding StrTitle}"
+        Width="480" SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+
+    <StackPanel Margin="20" Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <material:MaterialIcon Kind="Key" Height="20" Width="20" />
+            <TextBlock Classes="header" Text="{Binding StrTitle}" />
+        </StackPanel>
+        <TextBlock Classes="form_long_text" TextWrapping="Wrap" Text="{Binding StrExplanation}" />
+
+        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="10"
+              IsVisible="{Binding IsProofVisible}">
+            <TextBlock Grid.Row="0" Grid.Column="0" Classes="form_label" VerticalAlignment="Center"
+                       Text="{Binding StrCurrentPassword}" />
+            <TextBox Grid.Row="0" Grid.Column="1" Name="TxtCurrentPassword" PasswordChar="*"
+                     Text="{Binding CurrentPassword}" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Classes="form_label" VerticalAlignment="Center"
+                       Text="{Binding StrEnrolmentCode}" />
+            <TextBox Grid.Row="1" Grid.Column="1" Name="TxtEnrolmentCode" PasswordChar="*"
+                     Text="{Binding EnrolmentCode}" />
+        </Grid>
+
+        <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Status}" />
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsWaiting}" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+            <Button Name="BtRegisterKey" Classes="dialog1" IsDefault="True" Command="{Binding BtRegisterClicked}">
+                <TextBlock Text="{Binding StrRegisterKey}" />
+            </Button>
+            <Button Name="BtSignOut" Classes="dialog2" Command="{Binding BtSignOutClicked}">
+                <TextBlock Text="{Binding StrSignOut}" />
+            </Button>
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -46,6 +46,24 @@ public static class RandomGenerator
         return new string(buffer);
     }
 
+    /// <summary>The RFC 4648 base32 alphabet: no lower case, no 0/1/8/9, so a code read aloud or typed survives.</summary>
+    public const string Base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+    /// <summary>
+    /// <paramref name="length"/> characters of <see cref="Base32Alphabet"/> from the platform CSPRNG: 5 bits each, so
+    /// 20 characters carry 100 bits (S60's enrolment code). 32 divides 256, but GetInt32 keeps it uniform regardless.
+    /// </summary>
+    public static string RandomBase32(int length)
+    {
+        if (length <= 0) throw new ArgumentOutOfRangeException(nameof(length));
+
+        var buffer = new char[length];
+        for (var i = 0; i < length; i++)
+            buffer[i] = Base32Alphabet[RandomNumberGenerator.GetInt32(Base32Alphabet.Length)];
+
+        return new string(buffer);
+    }
+
     /// <summary>
     /// A URL-safe base64 token carrying <paramref name="byteCount"/> bytes of entropy.
     ///

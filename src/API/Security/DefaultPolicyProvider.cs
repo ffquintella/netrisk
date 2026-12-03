@@ -28,6 +28,8 @@ public class DefaultPolicyProvider: IAuthorizationPolicyProvider
         policy.Requirements.Add(ThirdLineReadOnlyRequirement.Instance);
         // T406 (S57): a plugins:sync-only token is confined to the sync actions on the default and fallback policies too.
         policy.Requirements.Add(PluginsSyncTokenConfinementRequirement.Instance);
+        // T438 (S60 D11): an account that must enrol a security key is confined on the default and fallback policies too.
+        policy.Requirements.Add(SecurityKeyEnrolmentOnlyRequirement.Instance);
         return Task.FromResult(policy.Build())!;
     }
 

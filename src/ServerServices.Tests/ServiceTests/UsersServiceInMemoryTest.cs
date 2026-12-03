@@ -83,6 +83,83 @@ public class UsersServiceInMemoryTest : InMemoryServiceTestBase
         Assert.Throws<Exception>(() => _svc.VerifyPassword("samluser", "secret"));
     }
 
+    /// <summary>[R] S60 T435: a key account's own, correct password is refused; a Password account's is not.</summary>
+    [Fact]
+    public void TestVerifyPasswordRefusesASecurityKeyAccountsRightPassword()
+    {
+        Seed(ctx =>
+        {
+            var key = NewUser(1, "kay", password: "pw123");
+            key.SignInMethod = DAL.Enums.SignInMethod.SecurityKey;
+            ctx.Users.Add(key);
+            ctx.Users.Add(NewUser(2, "pat", password: "pw123"));
+        });
+
+        Assert.False(_svc.VerifyPassword("kay", "pw123"));
+        Assert.False(_svc.VerifyPassword(1, "pw123"));
+        Assert.True(_svc.VerifyPassword("pat", "pw123"));
+    }
+
+    /// <summary>
+    /// [R] S60 T437: an account returned to a password still holds the random bytes its switch left until it follows its
+    /// reset link. A password against them is refused; it used to throw SaltParseException out of the Basic handler.
+    /// </summary>
+    [Fact]
+    public void TestVerifyPasswordRefusesAStoredValueThatIsNoBcryptHash()
+    {
+        Seed(ctx =>
+        {
+            var returned = NewUser(1, "ret", password: "pw123");
+            returned.Password = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+            ctx.Users.Add(returned);
+            var padded = NewUser(2, "pad", password: "pw123");
+            padded.Password = new byte[60];
+            ctx.Users.Add(padded);
+        });
+
+        Assert.False(_svc.VerifyPassword("ret", "pw123"));
+        Assert.False(_svc.VerifyPassword("pad", string.Empty));
+    }
+
+    /// <summary>[R] S60 T435: the one method every password write reaches refuses a key account, and writes nothing.</summary>
+    [Fact]
+    public void TestChangePasswordRefusesASecurityKeyAccount()
+    {
+        Seed(ctx =>
+        {
+            var key = NewUser(1, "kay", password: "pw123");
+            key.SignInMethod = DAL.Enums.SignInMethod.SecurityKey;
+            ctx.Users.Add(key);
+        });
+        var before = _svc.GetUserById(1)!;
+
+        var refused = Assert.Throws<PasswordNotAcceptedException>(() => _svc.ChangePassword(1, "Another1!"));
+
+        Assert.Equal(1, refused.UserId);
+        var after = _svc.GetUserById(1)!;
+        Assert.Equal(before.Password, after.Password);
+        Assert.Equal(before.LastPasswordChangeDate, after.LastPasswordChangeDate);
+    }
+
+    /// <summary>
+    /// [R] Review finding 7: a federated account's password belongs to its identity provider. The refusal is a typed
+    /// rule, not a bare Exception, so the console can answer it instead of crashing; nothing is written.
+    /// </summary>
+    [Fact]
+    public void TestChangePasswordOfAFederatedAccountIsARuleRefusal()
+    {
+        Seed(ctx => ctx.Users.Add(NewUser(2, "samluser", type: "saml")));
+        var before = _svc.GetUserById(2)!;
+
+        var refused = Assert.Throws<RuleBrokenException>(() => _svc.ChangePassword(2, "Another1!"));
+
+        Assert.Equal(UsersService.FederatedPasswordRule, refused.RuleName);
+        Assert.Contains("identity provider", refused.Message);
+        var after = _svc.GetUserById(2)!;
+        Assert.Equal(before.Password, after.Password);
+        Assert.Equal(before.LastPasswordChangeDate, after.LastPasswordChangeDate);
+    }
+
     [Fact]
     public async Task TestRegisterLogin()
     {

@@ -9479,4 +9479,104 @@ Ligar o co-trabalho com agentes?</value>
   <data name="ConnectorTest_Incompatible" xml:space="preserve">
     <value>O plugin conector não pode executar esta conexão: foi construído para outra versão de contrato ou outro tipo.</value>
   </data>
+    <data name="ExceptionalPublishGrant" xml:space="preserve">
+        <value>Publicação excepcional do índice de risco</value>
+    </data>
+    <data name="ExceptionalPublishGrantHint" xml:space="preserve">
+        <value>Aprova e publica o primeiro perfil do índice de risco sem o rito de aprovação (sem comitê, ata ou Conselho). Só enquanto nenhum perfil tiver sido aprovado; todo uso fica registrado. Não é implícita em Administrador, e Selecionar todos nunca a marca.</value>
+    </data>
+    <data name="RiskAdminExceptionTitle" xml:space="preserve">
+        <value>Aprovação em regime de exceção</value>
+    </data>
+    <data name="RiskAdminExceptionNotice" xml:space="preserve">
+        <value>Nenhum perfil foi aprovado ainda, então você pode aprovar este primeiro sem o rito de aprovação: ficam dispensadas as verificações de segregação de funções, a decisão e a ata do comitê e a referência do Conselho. O perfil ainda precisa passar na validação, e a sua justificativa é obrigatória. A aprovação fica registrada na trilha de auditoria como feita sem o rito, em seu nome, e depois disso o regime de exceção se encerra para todos.</value>
+    </data>
+    <data name="RiskAdminExceptionJustification" xml:space="preserve">
+        <value>Justificativa para aprovar sem o rito</value>
+    </data>
+    <data name="RiskAdminApproveByException" xml:space="preserve">
+        <value>Aprovar em regime de exceção</value>
+    </data>
+    <data name="RiskAdminExceptionConfirmMSG" xml:space="preserve">
+        <value>Aprovar o perfil v{0} SEM o rito de aprovação? Não serão exigidas as verificações de segregação de funções, a decisão do comitê, a ata nem a referência do Conselho. A trilha de auditoria registrará que você o aprovou sem o rito, com a sua justificativa, e o regime de exceção se encerrará para todos.</value>
+    </data>
+    <data name="RiskAdminExceptionApprovedMSG" xml:space="preserve">
+        <value>Perfil v{0} aprovado em regime de exceção.</value>
+    </data>
+    <data name="RiskAdminExceptionPublishConfirmMSG" xml:space="preserve">
+        <value>Publicar o perfil v{0}, aprovado sem o rito de aprovação, para usuários com escopo? Ele não tem decisão de comitê; a trilha de auditoria registrará que você o publicou em regime de exceção.</value>
+    </data>
+    <data name="RiskAdminExceptionApprovedFMT" xml:space="preserve">
+        <value>Aprovado em regime de exceção, sem o rito de aprovação, por {0} em {1}</value>
+    </data>
+    <data name="RiskAdminExceptionJustificationRequired" xml:space="preserve">
+        <value>Escreva a justificativa para aprovar sem o rito.</value>
+    </data>
+    <data name="RiskAdminExceptionPublishNeedsGrant" xml:space="preserve">
+        <value>O perfil vigente foi aprovado em regime de exceção: só quem detém a permissão de publicação excepcional pode publicá-lo.</value>
+    </data>
+    <data name="RiskApi_exception_grant_requiredMSG" xml:space="preserve">
+        <value>A permissão de publicação excepcional precisa estar concedida diretamente ao seu usuário; concessão por perfil ou a marca de Administrador não valem.</value>
+    </data>
+    <data name="RiskApi_exception_unavailableMSG" xml:space="preserve">
+        <value>Já existe um perfil aprovado: o regime de exceção valia só para o primeiro perfil. Use o rito de aprovação.</value>
+    </data>
+    <data name="RiskApi_not_exception_profileMSG" xml:space="preserve">
+        <value>Só o perfil vigente aprovado em regime de exceção pode ser publicado por esta via; os demais são publicados pelo comitê.</value>
+    </data>
+    <data name="RiskApi_justification_invalidMSG" xml:space="preserve">
+        <value>A justificativa é uma linha de texto com ao menos uma letra ou dígito, sem quebras de linha nem caracteres invisíveis ou que mudem a direção do texto.</value>
+    </data>
+    <data name="RiskApi_exception_publication_spentMSG" xml:space="preserve">
+        <value>Este perfil já foi publicado em regime de exceção, ou o comitê já alterou a sua publicação; qualquer nova alteração cabe ao comitê.</value>
+    </data>
+  <data name="SecurityKeySignIn" xml:space="preserve"><value>Entrar com chave de segurança</value></data>
+  <data name="EnrolmentCodeSignIn" xml:space="preserve"><value>Tenho um código de cadastro</value></data>
+  <data name="EnrolmentCode" xml:space="preserve"><value>Código de cadastro</value></data>
+  <data name="SecurityKeySignInWaitingMSG" xml:space="preserve"><value>Conclua a entrada no navegador e toque na chave de segurança quando for solicitado.</value></data>
+  <data name="SecurityKeyCallbackAcceptedMSG" xml:space="preserve"><value>Você entrou. Pode fechar esta aba e voltar ao NetRisk.</value></data>
+  <data name="SecurityKeyCallbackRejectedMSG" xml:space="preserve"><value>Esta página não pertence à entrada em andamento. Volte ao NetRisk e tente novamente.</value></data>
+  <data name="SecurityKeySignInStartFailedMSG" xml:space="preserve"><value>O servidor não iniciou a entrada com chave de segurança. Verifique a conexão e tente novamente.</value></data>
+  <data name="SecurityKeySignInTimedOutMSG" xml:space="preserve"><value>A entrada com chave de segurança não foi concluída a tempo. Tente novamente.</value></data>
+  <data name="SecurityKeySignInRefusedMSG" xml:space="preserve"><value>A entrada não foi aceita.</value></data>
+  <data name="SecurityKeySignInFailedMSG" xml:space="preserve"><value>Não foi possível concluir a entrada. Tente novamente.</value></data>
+  <data name="EnrolmentCodeRequiredMSG" xml:space="preserve"><value>Informe seu usuário e o código de cadastro.</value></data>
+  <data name="EnrolmentCodeRefusedMSG" xml:space="preserve"><value>O código de cadastro não foi aceito.</value></data>
+  <data name="SecurityKeyEnrolmentTitle" xml:space="preserve"><value>Cadastre sua chave de segurança</value></data>
+  <data name="SecurityKeyEnrolmentExplanationMSG" xml:space="preserve"><value>Seu administrador exige uma chave de segurança para esta conta. Cadastre uma no navegador para continuar; depois de confirmada, entre novamente com a chave.</value></data>
+  <data name="SecurityKeyRegister" xml:space="preserve"><value>Cadastrar chave de segurança</value></data>
+  <data name="SignOut" xml:space="preserve"><value>Sair</value></data>
+  <data name="CurrentPassword" xml:space="preserve"><value>Senha atual</value></data>
+  <data name="SecurityKeyProofNeededMSG" xml:space="preserve"><value>O servidor precisa confirmar que é você: informe sua senha atual e o código de cadastro, se recebeu um, e tente novamente.</value></data>
+  <data name="SecurityKeyEnrolmentWaitingMSG" xml:space="preserve"><value>Aguardando a confirmação da chave no navegador…</value></data>
+  <data name="SecurityKeyEnrolledSignInAgainMSG" xml:space="preserve"><value>Sua chave de segurança foi cadastrada. Entre com ela para continuar.</value></data>
+  <data name="SecurityKeys" xml:space="preserve"><value>Chaves de segurança</value></data>
+  <data name="Rename" xml:space="preserve"><value>Renomear</value></data>
+  <data name="Refresh" xml:space="preserve"><value>Atualizar</value></data>
+  <data name="SecurityKeyName" xml:space="preserve"><value>Nome da chave</value></data>
+  <data name="SecurityKeyOneKeyWarningMSG" xml:space="preserve"><value>Você tem apenas uma chave de segurança. Cadastre uma segunda: é com ela que você volta a entrar se esta se perder.</value></data>
+  <data name="SecurityKeyPending" xml:space="preserve"><value>pendente</value></data>
+  <data name="SecurityKeyTicketOpenedMSG" xml:space="preserve"><value>Conclua o cadastro no navegador. Quando a primeira chave substituir sua senha, esta sessão termina e você entra novamente com a chave.</value></data>
+  <data name="SecurityKeyRenamedMSG" xml:space="preserve"><value>Chave renomeada.</value></data>
+  <data name="SecurityKeyRemoveConsequenceMSG" xml:space="preserve"><value>A chave deixa de permitir a entrada imediatamente, e suas sessões abertas terminam.</value></data>
+  <data name="SecurityKeyRemovedMSG" xml:space="preserve"><value>Chave removida.</value></data>
+  <data name="SignInMethod" xml:space="preserve"><value>Método de entrada</value></data>
+  <data name="SignInMethodSecurityKey" xml:space="preserve"><value>Chave de segurança</value></data>
+  <data name="SignInMethodPassword" xml:space="preserve"><value>Senha</value></data>
+  <data name="SecurityKeyRequireAtNextSignIn" xml:space="preserve"><value>Exigir chave de segurança na próxima entrada</value></data>
+  <data name="SecurityKeyRegisterForUser" xml:space="preserve"><value>Cadastrar chave para este usuário</value></data>
+  <data name="SecurityKeyIssueEnrolmentCode" xml:space="preserve"><value>Emitir código de cadastro</value></data>
+  <data name="SecurityKeyReturnToPassword" xml:space="preserve"><value>Voltar para senha</value></data>
+  <data name="SecurityKeyRevoke" xml:space="preserve"><value>Revogar chave</value></data>
+  <data name="SecurityKeyIssuedCodeHintMSG" xml:space="preserve"><value>Exibido somente agora. Entregue ao usuário por outro canal; ele não fica guardado aqui.</value></data>
+  <data name="SecurityKeyYourCurrentPassword" xml:space="preserve"><value>Sua senha atual</value></data>
+  <data name="SecurityKeyRequirementSetMSG" xml:space="preserve"><value>O usuário deverá cadastrar uma chave de segurança na próxima entrada.</value></data>
+  <data name="SecurityKeyRequirementClearedMSG" xml:space="preserve"><value>A exigência de chave de segurança foi removida.</value></data>
+  <data name="SecurityKeyOnBehalfOpenedMSG" xml:space="preserve"><value>Conclua o cadastro no navegador com a chave do usuário.</value></data>
+  <data name="SecurityKeyCodeValidForMSG" xml:space="preserve"><value>O código é válido por {0} minutos.</value></data>
+  <data name="SecurityKeyReturnToPasswordConfirmMSG" xml:space="preserve"><value>Voltar {0} para senha? Todas as chaves são revogadas, as sessões terminam e um link de redefinição de senha é enviado por e-mail.</value></data>
+  <data name="SecurityKeyReturnedToPasswordMSG" xml:space="preserve"><value>A conta volta a entrar com senha.</value></data>
+  <data name="SecurityKeyRevokeConfirmMSG" xml:space="preserve"><value>Revogar a chave "{0}"? Ela deixa de permitir a entrada imediatamente e as sessões do usuário terminam.</value></data>
+  <data name="SecurityKeyRevokeLastKeyMSG" xml:space="preserve"><value>Esta é a última chave do usuário: ele não poderá entrar até que você emita um código de cadastro.</value></data>
+  <data name="SecurityKeyRevokedMSG" xml:space="preserve"><value>Chave revogada.</value></data>
 </root>

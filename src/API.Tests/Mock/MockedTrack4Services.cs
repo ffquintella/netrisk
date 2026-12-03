@@ -13,6 +13,7 @@ using Model.Integrations;
 using Model.Notifications;
 using NSubstitute;
 using ServerServices.Interfaces;
+using ServerServices.Security;
 
 namespace API.Tests.Mock;
 
@@ -718,7 +719,7 @@ public static class MockedScimService
     };
 }
 
-/// <summary>WebAuthn double covering both ceremonies, recovery codes and the policy.</summary>
+/// <summary>WebAuthn double: the caller's keys, the page's ceremonies and the hardware-factor status.</summary>
 public static class MockedWebAuthnService
 {
     public const int KnownCredentialId = 1;
@@ -733,68 +734,42 @@ public static class MockedWebAuthnService
                 new()
                 {
                     Id = KnownCredentialId, UserId = 1, Name = "YubiKey 5C",
-                    AttestationFormat = "none", CreatedAt = DateTime.UtcNow
+                    AttestationFormat = "none", CreatedAt = DateTime.UtcNow, ConfirmedAt = DateTime.UtcNow
                 }
             }));
 
-        service.BeginRegistrationAsync(Arg.Any<int>(), Arg.Any<string?>())
+        service.BeginRegistrationAsync(Arg.Any<int>(), Arg.Any<SecurityKeyActor>(), Arg.Any<string?>())
             .Returns(Task.FromResult(new WebAuthnCeremonyOptions
             {
                 CeremonyId = "ceremony-1", OptionsJson = """{"challenge":"abc"}""", ExpiresInSeconds = 300
             }));
 
-        service.CompleteRegistrationAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(call =>
-            call.ArgAt<string>(0) == "ceremony-1"
+        service.CompleteRegistrationAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>())
+            .Returns(call => call.ArgAt<string>(0) == "ceremony-1"
                 ? Task.FromResult(WebAuthnRegistrationResult.Ok(new WebAuthnCredentialView
                 {
                     Id = KnownCredentialId, UserId = 1, Name = "YubiKey 5C"
                 }))
                 : Task.FromResult(WebAuthnRegistrationResult.Fail(
-                    "This registration has expired or was already completed.")));
+                    "This registration has expired or was already completed.", SecurityKeyRegistrationFailure.Expired)));
 
-        service.BeginAssertionAsync(Arg.Any<int?>()).Returns(call =>
-            call.ArgAt<int?>(0) == 404
-                ? throw new InvalidParameterException("userId", "This account has no registered authenticator.")
-                : Task.FromResult(new WebAuthnCeremonyOptions
-                {
-                    CeremonyId = "assert-1", OptionsJson = """{"challenge":"def"}""", ExpiresInSeconds = 300
-                }));
+        service.BeginSignInAssertionAsync().Returns(Task.FromResult(new WebAuthnCeremonyOptions
+        {
+            CeremonyId = "assert-1", OptionsJson = """{"challenge":"def"}""", ExpiresInSeconds = 300
+        }));
 
-        service.CompleteAssertionAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(call =>
+        service.CompleteAssertionAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>()).Returns(call =>
             call.ArgAt<string>(0) == "assert-1"
-                ? Task.FromResult(WebAuthnAssertionResult.Ok(1))
-                : Task.FromResult(WebAuthnAssertionResult.Fail("This sign-in has expired.")));
-
-        service.RevokeCredentialAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(call =>
-            call.ArgAt<int>(0) == KnownCredentialId
-                ? Task.FromResult(new WebAuthnCredentialView
-                {
-                    Id = KnownCredentialId, UserId = 1, Name = "YubiKey 5C",
-                    RevokedAt = DateTime.UtcNow
-                })
-                : throw new DataNotFoundException("webauthn_credentials", call.ArgAt<int>(0).ToString(),
-                    new Exception("Not found.")));
-
-        service.GenerateRecoveryCodesAsync(Arg.Any<int>(), Arg.Any<int?>(), Arg.Any<int>()).Returns(call =>
-            call.ArgAt<int>(0) == 1
-                ? Task.FromResult(new RecoveryCodeBatch
-                {
-                    UserId = 1, GeneratedAt = DateTime.UtcNow,
-                    Codes = ["ABCDE-12345", "FGHIJ-67890"]
-                })
-                : throw new DataNotFoundException("user", call.ArgAt<int>(0).ToString(),
-                    new Exception("Not found.")));
-
-        service.RedeemRecoveryCodeAsync(Arg.Any<int>(), Arg.Any<string>())
-            .Returns(call => Task.FromResult(call.ArgAt<string>(1) == "ABCDE-12345"));
+                ? Task.FromResult(WebAuthnAssertionResult.Ok(1, KnownCredentialId))
+                : Task.FromResult(WebAuthnAssertionResult.Fail("This sign-in has expired.",
+                    SecurityKeyAssertionFailure.Expired)));
 
         service.GetHardwareFactorStatusAsync(Arg.Any<int>()).Returns(call =>
             call.ArgAt<int>(0) == 404
                 ? throw new DataNotFoundException("user", "404", new Exception("Not found."))
                 : Task.FromResult(new HardwareFactorStatus
                 {
-                    UserId = call.ArgAt<int>(0), Required = true, RegisteredAuthenticators = 1,
-                    UnusedRecoveryCodes = 2, Satisfied = true
+                    UserId = call.ArgAt<int>(0), Required = true, RegisteredAuthenticators = 1, Satisfied = true
                 }));
 
         return service;

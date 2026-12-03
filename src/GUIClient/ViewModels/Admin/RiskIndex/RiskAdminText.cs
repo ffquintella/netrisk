@@ -31,8 +31,8 @@ internal static class RiskAdminText
         _ => Text("RiskOverviewLoadError")
     };
 
-    /// <summary>The tooltip of a closed command: the server's sentence or the resource behind the gate's key.</summary>
-    public static string Reason(Gate gate) => gate.Enabled ? "" : gate.ReasonText ?? (gate.ReasonKey is null ? "" : Text(gate.ReasonKey));
+    /// <summary>The tooltip of a closed command: the resource behind the gate's key, else the server's sentence.</summary>
+    public static string Reason(Gate gate) => gate.Describe(Optional);
 
     public static string Day(DateTime? value) => value is { } v ? v.ToLocalTime().ToString("d", CultureInfo.CurrentCulture) : "—";
 

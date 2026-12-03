@@ -62,6 +62,10 @@ public class RiskProfileApprovalViewModel : RiskAdminViewModelBase
     public string StrDelta { get; } = Localizer["RiskAdminDelta"];
     public string StrFileName { get; } = Localizer["RiskAdminFileName"];
     public string StrRefresh { get; } = Localizer["Reload"];
+    public string StrExceptionTitle { get; } = Localizer["RiskAdminExceptionTitle"];
+    public string StrExceptionNotice { get; } = Localizer["RiskAdminExceptionNotice"];
+    public string StrExceptionJustification { get; } = Localizer["RiskAdminExceptionJustification"];
+    public string StrApproveByException { get; } = Localizer["RiskAdminApproveByException"];
 
     #endregion
 
@@ -84,6 +88,7 @@ public class RiskProfileApprovalViewModel : RiskAdminViewModelBase
         this.WhenAnyValue(vm => vm.CommitteeRef, vm => vm.BoardRef, vm => vm.ConfirmRebaseline, vm => vm.RejectReason)
             .Subscribe(_ => RaiseGates());
         this.WhenAnyValue(vm => vm.SuspendJustification, vm => vm.SuspendCommitteeRef).Subscribe(_ => RaiseGates());
+        this.WhenAnyValue(vm => vm.ExceptionJustification).Subscribe(_ => RaiseGates());
     }
 
     #region PROPERTIES
@@ -223,6 +228,34 @@ public class RiskProfileApprovalViewModel : RiskAdminViewModelBase
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
+    // ---------- the exceptional regime of the first profile (S40 §11.4.1; T463) ----------
+
+    private RiskIndexExceptionalRegimeDto? _regime;
+
+    /// <summary>What the server says of the caller: the direct grant, and whether a profile was ever approved.</summary>
+    public bool HoldsExceptionGrant => _regime?.HoldsGrant ?? false;
+
+    /// <summary>The exception's card: only when the server says it is available now, and a profile awaits approval.</summary>
+    public bool ShowExceptionCard => _regime is { MayApprove: true } && HasPending;
+
+    private string? _exceptionJustification;
+
+    public string? ExceptionJustification
+    {
+        get => _exceptionJustification;
+        set => this.RaiseAndSetIfChanged(ref _exceptionJustification, value);
+    }
+
+    public int ExceptionJustificationMaxLength => RiskIndexExceptionalRegime.MaxJustificationLength;
+
+    /// <summary>"Approved by exception, without the rite, by ‹name› on ‹day›" for the profile in force, else empty.</summary>
+    public string ActiveExceptionText => _session.Active is { } a
+        ? ProfileWorkflowGates.ExceptionApprovalNote(a.ApprovalGrantSource, a.ApprovedBy, a.ApprovedAtUtc, RiskAdminText.Optional,
+            CultureInfo.CurrentCulture) ?? ""
+        : "";
+
+    public bool IsActiveException => ProfileWorkflowGates.IsException(_session.Active);
+
     // ---------- gates ----------
 
     private Gate ApproveGate => ProfileWorkflowGates.Approve(CanApprove, Pending?.Status, _eligibility, CommitteeRef, Evidence.Count,
@@ -239,7 +272,11 @@ public class RiskProfileApprovalViewModel : RiskAdminViewModelBase
     public bool IsAttachEnabled => AttachGate.Enabled;
     public string StrAttachReason => RiskAdminText.Reason(AttachGate);
 
-    private Gate PublishGate => ProfileWorkflowGates.Publish(CanApprove, _publication?.State, _session.Active);
+    private Gate ApproveByExceptionGate => ProfileWorkflowGates.ApproveByException(_regime, Pending?.Status, ExceptionJustification);
+    public bool IsApproveByExceptionEnabled => ApproveByExceptionGate.Enabled;
+    public string StrApproveByExceptionReason => RiskAdminText.Reason(ApproveByExceptionGate);
+
+    private Gate PublishGate => ProfileWorkflowGates.Publish(CanApprove, _publication?.State, _session.Active, HoldsExceptionGrant);
     public bool IsPublishEnabled => PublishGate.Enabled;
     public string StrPublishReason => RiskAdminText.Reason(PublishGate);
 
@@ -315,10 +352,50 @@ public class RiskProfileApprovalViewModel : RiskAdminViewModelBase
     public async Task BtPublishClicked()
     {
         if (!PublishGate.Enabled) return;
+        if (ProfileWorkflowGates.PublishesByException(_session.Active, HoldsExceptionGrant) && _session.Active is { } exception)
+        {
+            // Published without a committee decision, by the direct grant: the server records it as such (S40 §11.4.1).
+            if (!await ConfirmationDialog.ConfirmAsync(Localizer["Warning"],
+                    string.Format(Localizer["RiskAdminExceptionPublishConfirmMSG"], exception.Version)))
+                return;
+            await RunRiskAsync(Localizer["RiskAdminPublishedMSG"], async () =>
+                _publication = await _configService.PublishByExceptionAsync(exception.Id));
+            RaiseAll();
+            return;
+        }
+
         if (!await ConfirmationDialog.ConfirmAsync(Localizer["Warning"], Localizer["RiskAdminPublishConfirmMSG"])) return;
         await RunRiskAsync(Localizer["RiskAdminPublishedMSG"], async () =>
             _publication = await _configService.SetPublicationAsync(RiskIndexPublicationState.Published));
         RaiseAll();
+    }
+
+    /// <summary>
+    /// Approves the first profile without the rite (S40 §11.4.1; T463), after an explicit confirmation that names what is
+    /// skipped. Its own action: the committee's Approve never falls into it.
+    /// </summary>
+    public async Task BtApproveByExceptionClicked()
+    {
+        if (!ApproveByExceptionGate.Enabled || Pending is not { } pending) return;
+        if (!await ConfirmationDialog.ConfirmAsync(Localizer["Warning"],
+                string.Format(Localizer["RiskAdminExceptionConfirmMSG"], pending.Version)))
+            return;
+        var approved = false;
+        await RunRiskAsync(string.Format(Localizer["RiskAdminExceptionApprovedMSG"], pending.Version), async () =>
+        {
+            await _configService.ApproveByExceptionAsync(pending.Id,
+                new RiskIndexExceptionalApproveRequest(ExceptionJustification!.Trim()));
+            approved = true;
+        });
+        if (!approved)
+        {
+            // The regime may have closed meanwhile (another profile approved): show the server's current view.
+            await LoadRegimeAsync();
+            return;
+        }
+
+        ExceptionJustification = null;
+        await _session.RefreshAfterLifecycleAsync();
     }
 
     public async Task BtSuspendClicked()
@@ -382,7 +459,27 @@ public class RiskProfileApprovalViewModel : RiskAdminViewModelBase
             await LoadEligibilityAsync();
         }
 
+        await LoadRegimeAsync();
         await LoadBridgeAsync();
+        RaiseAll();
+    }
+
+    /// <summary>Only a holder of the key (or the Admin role its policy admits) asks; the server answers from the database.</summary>
+    private async Task LoadRegimeAsync()
+    {
+        _regime = null;
+        if (_session.Rights.MayAskExceptionalRegime)
+        {
+            try
+            {
+                _regime = await _configService.GetExceptionalRegimeAsync();
+            }
+            catch (Exception ex)
+            {
+                ErrorMessage = RiskAdminText.Explain(ex);
+            }
+        }
+
         RaiseAll();
     }
 
@@ -417,8 +514,7 @@ public class RiskProfileApprovalViewModel : RiskAdminViewModelBase
             _eligibility = await _configService.GetApprovalEligibilityAsync(pending.Id);
             foreach (var check in _eligibility.Checks)
                 Checks.Add(new RiskApprovalCheckRow(check.Passed ? "✓" : "✕",
-                    string.IsNullOrWhiteSpace(check.Message) ? RiskAdminText.Text("RiskApprovalCheck_" + check.Code) : check.Message,
-                    check.Passed));
+                    ProfileWorkflowGates.CheckText(check, RiskAdminText.Optional), check.Passed));
         }
         catch (Exception ex)
         {
@@ -474,7 +570,8 @@ public class RiskProfileApprovalViewModel : RiskAdminViewModelBase
                      nameof(Pending), nameof(HasPending), nameof(CanApprove), nameof(ShowChecks), nameof(ShowChecksNote),
                      nameof(PendingHeader), nameof(PendingJustification), nameof(GrantSourceText), nameof(RequiresBoardRef),
                      nameof(BoardHint), nameof(RebaselineTriggersText), nameof(HasRebaselineTriggers), nameof(EffectiveNote),
-                     nameof(PublicationText), nameof(ActiveText)
+                     nameof(PublicationText), nameof(ActiveText), nameof(HoldsExceptionGrant), nameof(ShowExceptionCard),
+                     nameof(ActiveExceptionText), nameof(IsActiveException)
                  })
             this.RaisePropertyChanged(name);
         RaiseGates();
@@ -486,7 +583,8 @@ public class RiskProfileApprovalViewModel : RiskAdminViewModelBase
                  {
                      nameof(IsApproveEnabled), nameof(StrApproveReason), nameof(IsRejectEnabled), nameof(StrRejectReasonTip),
                      nameof(IsAttachEnabled), nameof(StrAttachReason), nameof(IsPublishEnabled), nameof(StrPublishReason),
-                     nameof(IsSuspendEnabled), nameof(StrSuspendReason)
+                     nameof(IsSuspendEnabled), nameof(StrSuspendReason), nameof(IsApproveByExceptionEnabled),
+                     nameof(StrApproveByExceptionReason)
                  })
             this.RaisePropertyChanged(name);
     }

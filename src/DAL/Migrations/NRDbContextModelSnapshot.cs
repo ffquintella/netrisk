@@ -11249,6 +11249,66 @@ namespace DAL.Migrations
                     MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
                 });
 
+            modelBuilder.Entity("DAL.Entities.SecurityKeyEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint(20)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("actor");
+
+                    b.Property<int?>("ActorUserId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<string>("ClientAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("client_address");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("CredentialId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("credential_id");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("detail");
+
+                    b.Property<int>("EventType")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("event_type");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "ActorUserId" }, "idx_security_key_events_actor_user_id");
+
+                    b.HasIndex(new[] { "CredentialId" }, "idx_security_key_events_credential_id");
+
+                    b.HasIndex(new[] { "UserId", "CreatedAt" }, "idx_security_key_events_user_id_created_at");
+
+                    b.ToTable("security_key_events", (string)null);
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
             modelBuilder.Entity("DAL.Entities.SecurityScorecardConnection", b =>
                 {
                     b.Property<int>("Id")
@@ -12727,6 +12787,14 @@ namespace DAL.Migrations
                         .HasColumnType("varchar(20)")
                         .HasColumnName("salt");
 
+                    b.Property<bool>("SecurityKeyEnrolmentRequired")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("security_key_enrolment_required");
+
+                    b.Property<int>("SignInMethod")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("sign_in_method");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -13468,6 +13536,10 @@ namespace DAL.Migrations
                         .HasColumnType("varchar(64)")
                         .HasColumnName("attestation_format");
 
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("confirmed_at");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime")
                         .HasColumnName("created_at");
@@ -13501,6 +13573,10 @@ namespace DAL.Migrations
                         .HasColumnType("text")
                         .HasColumnName("public_key");
 
+                    b.Property<int?>("RegisteredById")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("registered_by_id");
+
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("datetime")
                         .HasColumnName("revoked_at");
@@ -13509,12 +13585,19 @@ namespace DAL.Migrations
                         .HasColumnType("bigint(20)")
                         .HasColumnName("sign_count");
 
+                    b.Property<string>("Transports")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("transports");
+
                     b.Property<int>("UserId")
                         .HasColumnType("int(11)")
                         .HasColumnName("user_id");
 
                     b.HasKey("Id")
                         .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "RegisteredById" }, "idx_webauthn_credentials_registered_by_id");
 
                     b.HasIndex(new[] { "UserId" }, "idx_webauthn_credentials_user_id");
 
@@ -16673,6 +16756,33 @@ namespace DAL.Migrations
                     b.Navigation("CreatedBy");
                 });
 
+            modelBuilder.Entity("DAL.Entities.SecurityKeyEvent", b =>
+                {
+                    b.HasOne("DAL.Entities.User", "ActorUser")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_security_key_events_actor_user_id");
+
+                    b.HasOne("DAL.Entities.WebAuthnCredential", "Credential")
+                        .WithMany()
+                        .HasForeignKey("CredentialId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_security_key_events_credential_id");
+
+                    b.HasOne("DAL.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_security_key_events_user_id");
+
+                    b.Navigation("ActorUser");
+
+                    b.Navigation("Credential");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("DAL.Entities.SecurityScorecardConnection", b =>
                 {
                     b.HasOne("DAL.Entities.Entity", "Entity")
@@ -17131,12 +17241,20 @@ namespace DAL.Migrations
 
             modelBuilder.Entity("DAL.Entities.WebAuthnCredential", b =>
                 {
+                    b.HasOne("DAL.Entities.User", "RegisteredBy")
+                        .WithMany()
+                        .HasForeignKey("RegisteredById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_webauthn_credentials_registered_by_id");
+
                     b.HasOne("DAL.Entities.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_webauthn_credentials_user_id");
+
+                    b.Navigation("RegisteredBy");
 
                     b.Navigation("User");
                 });

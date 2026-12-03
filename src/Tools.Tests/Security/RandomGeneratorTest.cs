@@ -96,4 +96,22 @@ public class RandomGeneratorTest
         Assert.Throws<ArgumentOutOfRangeException>(() => RandomGenerator.RandomToken(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => RandomGenerator.RandomToken(-8));
     }
+
+    [Fact]
+    public void RandomBase32DrawsOnlyFromTheBase32AlphabetAndReachesAllOfIt()
+    {
+        var code = RandomGenerator.RandomBase32(20);
+        Assert.Equal(20, code.Length);
+        Assert.All(code, c => Assert.Contains(c, RandomGenerator.Base32Alphabet));
+
+        var distinct = RandomGenerator.RandomBase32(32_000).ToHashSet();
+        Assert.All(RandomGenerator.Base32Alphabet, c => Assert.Contains(c, distinct));
+    }
+
+    [Fact]
+    public void RandomBase32RejectsNonPositiveLengths()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => RandomGenerator.RandomBase32(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => RandomGenerator.RandomBase32(-1));
+    }
 }

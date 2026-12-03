@@ -176,7 +176,7 @@
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                            <Button Classes="subButton" Margin="10 0 0 0"
+                            <Button Classes="type2" Margin="10 0 0 0"
                                     Command="{Binding BtRegisterHypothesisClicked}">
                                 <StackPanel Orientation="Horizontal">
                                     <material:MaterialIcon Kind="Plus"/>

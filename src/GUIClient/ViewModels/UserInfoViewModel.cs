@@ -1,8 +1,15 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reactive;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 using ClientServices.Interfaces;
+using GUIClient.Tools.SecurityKeys;
 using Model.Authentication;
+using Model.Authentication.SecurityKeys;
+using Model.Authentication.WebAuthn;
+using Model.Exceptions;
 using ReactiveUI;
 using RxVoid = ReactiveUI.Primitives.RxVoid;
 using Tools.Identification;
@@ -53,6 +60,174 @@ public class UserInfoViewModel: ViewModelBase
     }
     
     public ReactiveCommand<RxVoid, RxVoid> BtLogoutClicked { get; }
+
+    #region SECURITY KEYS (S60, T439)
+
+    public string StrSecurityKeys => Localizer["SecurityKeys"];
+    public string StrRegisterKey => Localizer["SecurityKeyRegister"];
+    public string StrRename => Localizer["Rename"];
+    public string StrRemove => Localizer["Remove"];
+    public string StrRefresh => Localizer["Refresh"];
+    public string StrKeyName => Localizer["SecurityKeyName"];
+    public string StrCurrentPassword => Localizer["CurrentPassword"];
+    public string StrEnrolmentCode => Localizer["EnrolmentCode"];
+    public string StrOneKeyWarning => Localizer["SecurityKeyOneKeyWarningMSG"];
+    public string StrPendingKey => Localizer["SecurityKeyPending"];
+
+    private readonly ISecurityKeysService _keys;
+    private List<WebAuthnCredentialView> _keyList = [];
+    private WebAuthnCredentialView? _selectedKey;
+    private string? _newKeyName;
+    private string? _currentPassword;
+    private string? _enrolmentCode;
+    private bool _isProofVisible;
+    private string _keyStatus = string.Empty;
+
+    public List<WebAuthnCredentialView> Keys
+    {
+        get => _keyList;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _keyList, value);
+            this.RaisePropertyChanged(nameof(IsOneKeyWarningVisible));
+        }
+    }
+
+    public WebAuthnCredentialView? SelectedKey
+    {
+        get => _selectedKey;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _selectedKey, value);
+            NewKeyName = value?.Name;
+            this.RaisePropertyChanged(nameof(IsKeySelected));
+        }
+    }
+
+    public bool IsKeySelected => _selectedKey != null;
+
+    /// <summary>A second key is the recovery plan (S60 "Managing keys"): warn a key account that has one.</summary>
+    public bool IsOneKeyWarningVisible =>
+        _userInfo.SignInMethod == DAL.Enums.SignInMethod.SecurityKey && _keyList.Count(k => !k.IsPending) == 1;
+
+    public string? NewKeyName
+    {
+        get => _newKeyName;
+        set => this.RaiseAndSetIfChanged(ref _newKeyName, value);
+    }
+
+    public string? CurrentPassword
+    {
+        get => _currentPassword;
+        set => this.RaiseAndSetIfChanged(ref _currentPassword, value);
+    }
+
+    public string? EnrolmentCode
+    {
+        get => _enrolmentCode;
+        set => this.RaiseAndSetIfChanged(ref _enrolmentCode, value);
+    }
+
+    /// <summary>A password account proves itself with its password (and a code when the server asks); a key account on the page.</summary>
+    public bool IsProofVisible
+    {
+        get => _isProofVisible;
+        set => this.RaiseAndSetIfChanged(ref _isProofVisible, value);
+    }
+
+    public string KeyStatus
+    {
+        get => _keyStatus;
+        set => this.RaiseAndSetIfChanged(ref _keyStatus, value);
+    }
+
+    public ReactiveCommand<RxVoid, RxVoid> BtRegisterKeyClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtRenameKeyClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtRemoveKeyClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtRefreshKeysClicked { get; }
+
+    private async Task LoadKeysAsync()
+    {
+        try
+        {
+            var keys = await _keys.GetMyKeysAsync();
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                Keys = keys;
+                SelectedKey = null;
+            });
+        }
+        catch (Exception ex) when (ex is InvalidHttpRequestException or RestComunicationException)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => KeyStatus = ExplainError(ex));
+        }
+    }
+
+    private async Task ExecuteRegisterKeyAsync()
+    {
+        EnrolmentTicketResponse ticket;
+        try
+        {
+            ticket = await _keys.RequestEnrolmentTicketAsync(new EnrolmentTicketRequest
+            {
+                CurrentPassword = string.IsNullOrEmpty(CurrentPassword) ? null : CurrentPassword,
+                EnrolmentCode = string.IsNullOrWhiteSpace(EnrolmentCode) ? null : EnrolmentCode.Trim()
+            });
+        }
+        catch (SecurityKeyProofRefusedException)
+        {
+            IsProofVisible = true;
+            KeyStatus = Localizer["SecurityKeyProofNeededMSG"];
+            return;
+        }
+        catch (Exception ex) when (ex is InvalidHttpRequestException or RestComunicationException or RuleBrokenException)
+        {
+            KeyStatus = ExplainError(ex);
+            return;
+        }
+        finally
+        {
+            CurrentPassword = null;
+            EnrolmentCode = null;
+        }
+
+        // A bearer credential while it lives: opened, never logged.
+        KeyStatus = SystemBrowser.TryOpen(ticket.Url)
+            ? Localizer["SecurityKeyTicketOpenedMSG"]
+            : Localizer["ErrorOpeningExternalBrowserMSG"];
+    }
+
+    private async Task ExecuteRenameKeyAsync()
+    {
+        if (SelectedKey == null || string.IsNullOrWhiteSpace(NewKeyName)) return;
+        var (id, name) = (SelectedKey.Id, NewKeyName.Trim());
+        await RunAsync(Localizer["SecurityKeyRenamedMSG"], async () =>
+        {
+            await _keys.RenameMyKeyAsync(id, name);
+            await LoadKeysAsync();
+        });
+    }
+
+    private async Task ExecuteRemoveKeyAsync()
+    {
+        if (SelectedKey == null) return;
+        var key = SelectedKey;
+        if (!await GUIClient.Tools.ConfirmationDialog.ConfirmDeleteAsync(key.Name,
+                Localizer["SecurityKeyRemoveConsequenceMSG"])) return;
+
+        try
+        {
+            await WithBusyAsync(() => _keys.RemoveMyKeyAsync(key.Id));
+            Toasts.Success(Localizer["SecurityKeyRemovedMSG"]);
+            await LoadKeysAsync();
+        }
+        catch (Exception ex) when (ex is InvalidHttpRequestException or RestComunicationException or RuleBrokenException)
+        {
+            KeyStatus = ExplainError(ex);
+        }
+    }
+
+    #endregion
     
     public UserInfoViewModel(AuthenticatedUserInfo userInfo)
     {
@@ -63,8 +238,16 @@ public class UserInfoViewModel: ViewModelBase
         StrLogout = Localizer["LogoutQuit"];
         
         BtLogoutClicked = ReactiveCommand.Create(ExecuteLogout);
-        
+
+        _keys = GetService<ISecurityKeysService>();
+        IsProofVisible = userInfo.SignInMethod == DAL.Enums.SignInMethod.Password;
+        BtRegisterKeyClicked = ReactiveCommand.CreateFromTask(ExecuteRegisterKeyAsync);
+        BtRenameKeyClicked = ReactiveCommand.CreateFromTask(ExecuteRenameKeyAsync);
+        BtRemoveKeyClicked = ReactiveCommand.CreateFromTask(ExecuteRemoveKeyAsync);
+        BtRefreshKeysClicked = ReactiveCommand.CreateFromTask(LoadKeysAsync);
+
         Task.Run(Initialize);
+        _ = LoadKeysAsync();
         
     }
 

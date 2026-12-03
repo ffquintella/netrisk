@@ -157,22 +157,18 @@ public class FederatedSignInResult
     /// <summary>True when this sign-in created the account through JIT provisioning.</summary>
     public bool Provisioned { get; init; }
 
-    /// <summary>
-    /// Set when the account is subject to the hardware-factor policy and has not completed it yet, so
-    /// the caller must run the WebAuthn ceremony before issuing a session.
-    /// </summary>
-    public bool RequiresSecondFactor { get; init; }
-
     public string? Error { get; init; }
 
     public FederatedIdentity? Identity { get; init; }
 
+    // S60 T444: RequiresSecondFactor is gone. Nothing read it, and a federated account never enrols a key here (D9): its
+    // identity provider owns the credential, and the sign-in gate exempts it.
     public static FederatedSignInResult Ok(int userId, string login, FederatedIdentity identity,
-        bool provisioned = false, bool requiresSecondFactor = false) =>
+        bool provisioned = false) =>
         new()
         {
             Success = true, UserId = userId, UserLogin = login, Identity = identity,
-            Provisioned = provisioned, RequiresSecondFactor = requiresSecondFactor
+            Provisioned = provisioned
         };
 
     public static FederatedSignInResult Fail(string error, FederatedIdentity? identity = null) =>

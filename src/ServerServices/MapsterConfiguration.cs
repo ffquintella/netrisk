@@ -14,9 +14,14 @@ public static class MapsterConfiguration
             .Map(dest => dest.UserName, src => src.Login)
             .Map(dest => dest.Id, src => src.Value);
 
+        // S60 (T431, threat case 12): the sign-in state and the date that revokes sessions are read-only to a client. They
+        // are written only by the security-key operations; a create starts in Password, an edit keeps the row's values.
         TypeAdapterConfig<UserDto, User>.NewConfig()
             .Map(dest => dest.Login, src => src.UserName)
-            .Map(dest => dest.Value, src => src.Id);
+            .Map(dest => dest.Value, src => src.Id)
+            .Ignore(dest => dest.SignInMethod)
+            .Ignore(dest => dest.SecurityKeyEnrolmentRequired)
+            .Ignore(dest => dest.LastPasswordChangeDate);
         
         TypeAdapterConfig<AssessmentAnswer, AssessmentAnswerDto>.NewConfig()
             .Map(dest => dest.Assessment, src => src.Assessment)

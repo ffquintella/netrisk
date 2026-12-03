@@ -30,7 +30,7 @@ using RxVoid = ReactiveUI.Primitives.RxVoid;
 
 namespace GUIClient.ViewModels;
 
-public class UsersViewModel: ViewModelBase
+public partial class UsersViewModel: ViewModelBase
 {
     #region LANGUAGE
     public string StrUsers { get;  }
@@ -66,6 +66,8 @@ public class UsersViewModel: ViewModelBase
     public string StrThirdLineMarkerHint { get; } = Localizer["ThirdLineMarkerGrantHint"];
     public string StrGlobalScopeGrant { get; } = Localizer["GlobalScopeGrant"];
     public string StrGlobalScopeGrantHint { get; } = Localizer["GlobalScopeGrantHint"];
+    public string StrExceptionalPublishGrant { get; } = Localizer["ExceptionalPublishGrant"];
+    public string StrExceptionalPublishGrantHint { get; } = Localizer["ExceptionalPublishGrantHint"];
 
     
     #endregion
@@ -310,6 +312,18 @@ public class UsersViewModel: ViewModelBase
         set => this.RaiseAndSetIfChanged(ref _profileGrantsGlobalScope, value);
     }
 
+    // T463 (S40 §11.4.1): risk_index_exceptional_publish approves the first risk-index profile without the rite. Kept out of
+    // the lists like the two above, granted only to a user through its own switch (ExceptionalPublishGrant); never to a role.
+    private Permission? _exceptionalPublishPermission;
+    public bool ExceptionalPublishAvailable => _exceptionalPublishPermission is not null;
+
+    private bool _userGrantsExceptionalPublish;
+    public bool UserGrantsExceptionalPublish
+    {
+        get => _userGrantsExceptionalPublish;
+        set => this.RaiseAndSetIfChanged(ref _userGrantsExceptionalPublish, value);
+    }
+
     private string? _name;
     public string? Name
     {
@@ -453,7 +467,8 @@ public class UsersViewModel: ViewModelBase
             var source = ((IEnumerable<Permission>?)PermissionSelection.Source)?.ToList() ?? [];
             for (var i = 0; i < source.Count; i++)
                 if (Model.DecisionCycle.ThirdLineAssurance.IsBulkGrantable(source[i].Key) &&
-                    Model.Entities.GlobalScopePermission.IsBulkGrantable(source[i].Key))
+                    Model.Entities.GlobalScopePermission.IsBulkGrantable(source[i].Key) &&
+                    Model.Entities.ExceptionalPublishPermission.IsBulkGrantable(source[i].Key))
                     PermissionSelection.Select(i);
         });
         
@@ -542,13 +557,37 @@ public class UsersViewModel: ViewModelBase
 
     #region METHODS
 
+    // Incremented by every GetUserDataAsync call: a load that finds it moved on belongs to a user that is no longer selected.
+    private int _userLoadVersion;
+
+    private bool IsUserLoadStale(int loadVersion, int userId) =>
+        loadVersion != _userLoadVersion || SelectedUser?.Id != userId;
+
+    // Marks a task's failure as observed, so one that is abandoned (a stale load, or a sibling that threw first) never
+    // surfaces as an unobserved exception.
+    private static void ObserveFailure(Task task) =>
+        task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+
     private async Task GetUserDataAsync(int userId)
     {
+        var loadVersion = ++_userLoadVersion;
+        ResetSecurityKeySection();
         try
             {
                 if (userId > 0)
                 {
-                    User = await _usersService.GetUserAsync(userId);
+                    // The three reads are independent, so they run together; each result is applied only if this
+                    // load is still the current one, or a slow answer for one user would paint onto the next.
+                    var userTask = _usersService.GetUserAsync(userId);
+                    var permissionsTask = _usersService.GetUserPermissionsAsync(userId);
+                    var faceIdTask = FaceIdEnrollmentLoader.LoadAsync(FaceIDService, FaceIDAvailable, userId);
+                    ObserveFailure(userTask);
+                    ObserveFailure(permissionsTask);
+                    ObserveFailure(faceIdTask);
+
+                    var loadedUser = await userTask;
+                    if (IsUserLoadStale(loadVersion, userId)) return;
+                    User = loadedUser;
                     
                     
                     if(AuthenticationMethods != null)
@@ -561,26 +600,36 @@ public class UsersViewModel: ViewModelBase
                     Username = User.UserName;
                     Email = User.Email;
                     
-                    await GetSelectedUserFaceIdStatusAsync(userId);
+                    var enrollment = await faceIdTask;
+                    if (IsUserLoadStale(loadVersion, userId)) return;
+                    SelectedUserHasFaceId = enrollment.Enabled;
+                    FaceIdSetForSelectedUser = enrollment.FaceSet;
                     
-                    if(SelectedAuthenticationMethod != null && SelectedAuthenticationMethod.Name!.ToLower() == "local")
+                    // S60 T435: an account that signs in with a key has no password, and the server refuses to set one.
+                    if(SelectedAuthenticationMethod != null && SelectedAuthenticationMethod.Name!.ToLower() == "local"
+                       && User.SignInMethod != DAL.Enums.SignInMethod.SecurityKey)
                         ChangePasswordEnabled = true;
                     else
                         ChangePasswordEnabled = false;
-                    var userPermissions = _usersService.GetUserPermissions(userId);
+                    _ = LoadSecurityKeysAsync(userId, loadVersion);
+                    var userPermissions = await permissionsTask;
+                    if (IsUserLoadStale(loadVersion, userId)) return;
                     if (PermissionSelection.Source != null)
                     {
                         var listed = ((IEnumerable<Permission>)PermissionSelection.Source!).ToList();
+                        var indexById = new Dictionary<int, int>(listed.Count);
+                        for (var i = 0; i < listed.Count; i++)
+                            indexById.TryAdd(listed[i].Id, i);
                         PermissionSelection.DeselectRange(0, listed.Count);
                         foreach (var permission in userPermissions)
                         {
                             // The third-line marker is not listed (Initialize): its box below carries it.
-                            var index = listed.FindIndex(t => t.Id == permission.Id);
-                            if (index >= 0) PermissionSelection.Select(index);
+                            if (indexById.TryGetValue(permission.Id, out var index)) PermissionSelection.Select(index);
                         }
                     }
                     UserGrantsThirdLine = Track9ThirdLineMarker.IsGranted(userPermissions.Select(p => p.Key));
                     UserGrantsGlobalScope = GlobalScopeGrant.IsGranted(userPermissions.Select(p => p.Key));
+                    UserGrantsExceptionalPublish = ExceptionalPublishGrant.IsGranted(userPermissions.Select(p => p.Key));
 
                 }
                 else
@@ -609,6 +658,7 @@ public class UsersViewModel: ViewModelBase
                     PermissionSelection.DeselectRange(0, ((IEnumerable<Permission>)PermissionSelection.Source!).Count());
                     UserGrantsThirdLine = false;
                     UserGrantsGlobalScope = false;
+                    UserGrantsExceptionalPublish = false;
 
                 }
 
@@ -693,8 +743,6 @@ public class UsersViewModel: ViewModelBase
     
     private async void ExecuteDelete(Window baseWindow)
     {
-        var currentUserId = _authenticationService.GetAuthenticatedUserInfo();
-
         if (SelectedUser == null)
         {
             var msgError = MessageBoxManager
@@ -710,7 +758,8 @@ public class UsersViewModel: ViewModelBase
             return;
         }
         
-        if (SelectedUser.Id == currentUserId)
+        // GetAuthenticatedUserInfo returns an HTTP status code; the guard compares the signed-in account's id.
+        if (UserDeletionGuard.IsSignedInUser(_authenticationService, SelectedUser.Id))
         {
             var msgError = MessageBoxManager
                 .GetMessageBoxStandard(new MessageBoxStandardParams
@@ -789,10 +838,10 @@ public class UsersViewModel: ViewModelBase
             var selectedPermissionKeys = Permissions?.Where(p => selectedPermissionIds.Contains(p.Id)).Select(p => p.Key).ToList();
             if(selectedPermissionKeys == null) return;
             
-            _rolesService.UpdateRolePermissions(SelectedProfile.Value,
+            _rolesService.UpdateRolePermissions(SelectedProfile.Value, ExceptionalPublishGrant.ForRole(
                 GlobalScopeGrant.Compose(
                     Track9ThirdLineMarker.Compose(selectedPermissionKeys, _thirdLineMarker, ProfileGrantsThirdLine),
-                    _globalScopePermission, ProfileGrantsGlobalScope));
+                    _globalScopePermission, ProfileGrantsGlobalScope)));
             
             Toasts.Success(Localizer["ProfileSavedMSG"]);
             
@@ -1067,9 +1116,10 @@ public class UsersViewModel: ViewModelBase
             // An existing user and their permissions go in one request (UserSaveSequence); the FaceID flag only while
             // the plugin is active. A refusal still surfaces here as the same exception.
             var toSave = User;
-            var permissionsToSave = GlobalScopeGrant.Compose(Track9ThirdLineMarker.Compose(
+            var permissionsToSave = ExceptionalPublishGrant.Compose(GlobalScopeGrant.Compose(Track9ThirdLineMarker.Compose(
                 _permissionSelection.Source != null ? _permissionSelection.SelectedItems : new List<Permission?>(),
-                _thirdLineMarker, UserGrantsThirdLine), _globalScopePermission, UserGrantsGlobalScope);
+                _thirdLineMarker, UserGrantsThirdLine), _globalScopePermission, UserGrantsGlobalScope),
+                _exceptionalPublishPermission, UserGrantsExceptionalPublish);
             var enableFaceId = SelectedUserHasFaceId;
             var faceIdActive = FaceIDAvailable;
 
@@ -1130,20 +1180,32 @@ public class UsersViewModel: ViewModelBase
     {
         if (_initialized) return;
 
-        Users = new ObservableCollection<UserListing>(await _usersService.GetAllAsync());
+        // The reads do not depend on one another, so they go out together; the properties are assigned afterwards.
+        var usersTask = _usersService.GetAllAsync();
+        var rolesTask = _rolesService.GetAllRolesAsync();
+        var permissionsTask = _usersService.GetAllPermissionsAsync();
+        var teamsTask = TeamsService.GetAllAsync();
+        var faceIDInfoTask = FaceIDService.GetInfo();
+        await Task.WhenAll(usersTask, rolesTask, permissionsTask, teamsTask, faceIDInfoTask);
+
+        Users = new ObservableCollection<UserListing>(usersTask.Result);
         AuthenticationMethods = AuthenticationService.GetAuthenticationMethods();
-        Roles = await _rolesService.GetAllRolesAsync();
-        var allPermissions = await _usersService.GetAllPermissionsAsync();
+        var allRoles = rolesTask.Result;
+        Roles = allRoles;
+        var allPermissions = permissionsTask.Result;
         _thirdLineMarker = Track9ThirdLineMarker.Find(allPermissions);
         this.RaisePropertyChanged(nameof(ThirdLineMarkerAvailable));
         _globalScopePermission = GlobalScopeGrant.Find(allPermissions);
         this.RaisePropertyChanged(nameof(GlobalScopeAvailable));
-        Permissions = new ObservableCollection<Permission>(
-            GlobalScopeGrant.Selectable(Track9ThirdLineMarker.Selectable(allPermissions)));
-        Teams = new ObservableCollection<Team>(await TeamsService.GetAllAsync());
-        Profiles = new ObservableCollection<Role>(await _rolesService.GetAllRolesAsync());
+        _exceptionalPublishPermission = ExceptionalPublishGrant.Find(allPermissions);
+        this.RaisePropertyChanged(nameof(ExceptionalPublishAvailable));
+        Permissions = new ObservableCollection<Permission>(ExceptionalPublishGrant.Selectable(
+            GlobalScopeGrant.Selectable(Track9ThirdLineMarker.Selectable(allPermissions))));
+        Teams = new ObservableCollection<Team>(teamsTask.Result);
+        // A copy, not the same list: Roles is a List<Role> the selection looks into, Profiles is an editable collection.
+        Profiles = new ObservableCollection<Role>(allRoles);
 
-        var faceIDInfo = await FaceIDService.GetInfo();
+        var faceIDInfo = faceIDInfoTask.Result;
         if (faceIDInfo != null)
         {
             FaceIDAvailable = faceIDInfo.IsServiceAvailable;

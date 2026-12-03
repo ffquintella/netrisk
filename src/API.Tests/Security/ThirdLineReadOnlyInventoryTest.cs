@@ -61,8 +61,10 @@ public class ThirdLineReadOnlyInventoryTest
     {
         ["SessionsController.Logout"] = "Ends the caller's own session.",
         ["UsersController.ChangePassword"] = "The caller's own password; the route id must be the caller (TL-API4).",
-        ["WebAuthnController.BeginRegistration"] = "Enrols a hardware factor on the caller's own account (MFA).",
-        ["WebAuthnController.CompleteRegistration"] = "Completes that enrolment.",
+        ["WebAuthnController.CreateEnrolmentTicket"] =
+            "Opens the ceremony page to register a security key on the caller's own account (S60 T436).",
+        ["WebAuthnController.RenameMine"] = "Renames one of the caller's own security keys.",
+        ["WebAuthnController.RemoveMine"] = "Removes one of the caller's own security keys; the last one is refused.",
         ["AuthenticationController.ApproveSamlSignIn"] = "Approves the caller's own SAML sign-in of the desktop client.",
         ["FaceIDController.CommitTransaction"] =
             "The caller's own biometric ceremony, which reading incidents needs when FaceID is on; route user = caller.",

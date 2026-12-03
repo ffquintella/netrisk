@@ -59,6 +59,27 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- S40 §11.4.1 (T463): the exceptional regime of the first profile, only when the server says it is
+                         available to this user now. A separate action with its own confirmation, never a path of Approve. -->
+                    <Border Classes="formCard caution" IsVisible="{Binding ShowExceptionCard}">
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="sectionCaption" Text="{Binding StrExceptionTitle}"/>
+                            <TextBlock Classes="notice" Text="{Binding StrExceptionNotice}" TextWrapping="Wrap"/>
+                            <TextBlock Classes="fieldLabel" Text="{Binding StrExceptionJustification}"/>
+                            <TextBox Text="{Binding ExceptionJustification}" AcceptsReturn="False" MinHeight="60" TextWrapping="Wrap"
+                                     MaxLength="{Binding ExceptionJustificationMaxLength}"/>
+                            <Border Classes="tooltip" ToolTip.Tip="{Binding StrApproveByExceptionReason}" HorizontalAlignment="Right">
+                                <Button Classes="dialog1" Command="{Binding BtApproveByExceptionClicked}"
+                                        IsEnabled="{Binding IsApproveByExceptionEnabled}">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <material:MaterialIcon Kind="ShieldAlertOutline"/>
+                                        <TextBlock Text="{Binding StrApproveByException}"/>
+                                    </StackPanel>
+                                </Button>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
                     <!-- References: the committee's decision with its minutes, the Board's when required, the rebaseline. -->
                     <Border Classes="formCard">
                         <StackPanel Spacing="6">
@@ -77,7 +98,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <Border Classes="tooltip" ToolTip.Tip="{Binding StrAttachReason}" HorizontalAlignment="Left">
-                                <Button Classes="subButton" Command="{Binding BtAttachEvidenceClicked}" IsEnabled="{Binding IsAttachEnabled}">
+                                <Button Classes="type2" Command="{Binding BtAttachEvidenceClicked}" IsEnabled="{Binding IsAttachEnabled}">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <material:MaterialIcon Kind="Paperclip"/>
                                         <TextBlock Text="{Binding StrAttach}"/>
@@ -141,6 +162,8 @@
                         <TextBlock Classes="sectionCaption" Text="{Binding StrPublication}"/>
                         <TextBlock Text="{Binding PublicationText}" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding ActiveText}" TextWrapping="Wrap"/>
+                        <TextBlock Classes="warning" Text="{Binding ActiveExceptionText}" IsVisible="{Binding IsActiveException}"
+                                   TextWrapping="Wrap"/>
                         <Border Classes="tooltip" ToolTip.Tip="{Binding StrPublishReason}" HorizontalAlignment="Left">
                             <Button Classes="type2" Command="{Binding BtPublishClicked}" IsEnabled="{Binding IsPublishEnabled}">
                                 <StackPanel Orientation="Horizontal" Spacing="5">

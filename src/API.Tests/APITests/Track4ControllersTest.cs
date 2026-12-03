@@ -8,6 +8,7 @@ using DAL.Entities;
 using DAL.Enums;
 using JetBrains.Annotations;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Model.Exceptions;
 using NSubstitute;
@@ -763,79 +764,23 @@ public class Track4ControllersTest : BaseControllerTest
         Assert.Equal("PATCH", log.Method);
     }
 
-    // --- 4.3.3 WebAuthn ----------------------------------------------------------------------
+    // --- 4.3.3 WebAuthn (reworked for S60: the ceremonies run on the page, not here) ------------
+
+    private static WebAuthnController WebAuthn() => ResolveController<WebAuthnController>(s =>
+        s.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build()));
 
     [Fact]
-    public async Task RegistrationOptionsAreReturnedForTheCallingUser()
+    public async Task TheCallersKeysAreListed()
     {
-        var options = Ok(await Controller<WebAuthnController>()
-            .BeginRegistration(new BeginRegistrationRequest { Name = "YubiKey 5C" }));
+        var keys = Ok(await WebAuthn().GetMine());
 
-        Assert.NotEmpty(options.CeremonyId);
-        Assert.Contains("challenge", options.OptionsJson);
-    }
-
-    [Fact]
-    public async Task CompletingARegistrationReturnsTheCredential()
-    {
-        var result = Ok(await Controller<WebAuthnController>().CompleteRegistration(
-            new CompleteCeremonyRequest { CeremonyId = "ceremony-1", Response = "{}" }));
-
-        Assert.True(result.Success);
-        Assert.Equal("YubiKey 5C", result.Credential!.Name);
-    }
-
-    [Fact]
-    public async Task AnExpiredCeremonyIsAnUnsuccessfulResult()
-    {
-        var result = Ok(await Controller<WebAuthnController>().CompleteRegistration(
-            new CompleteCeremonyRequest { CeremonyId = "stale", Response = "{}" }));
-
-        Assert.False(result.Success);
-    }
-
-    [Fact]
-    public async Task AnAssertionCeremonyForAnAccountWithNoAuthenticatorIsABadRequest()
-    {
-        Assert.IsType<BadRequestObjectResult>((await Controller<WebAuthnController>()
-            .BeginAssertion(new BeginAssertionRequest { UserId = 404 })).Result);
-    }
-
-    [Fact]
-    public async Task CompletingAnAssertionReturnsTheUser()
-    {
-        var result = Ok(await Controller<WebAuthnController>().CompleteAssertion(
-            new CompleteCeremonyRequest { CeremonyId = "assert-1", Response = "{}" }));
-
-        Assert.True(result.Success);
-        Assert.Equal(1, result.UserId);
-    }
-
-    [Fact]
-    public async Task RecoveryCodesAreReturnedOnceAndRedeemedOnce()
-    {
-        var batch = Ok(await Controller<WebAuthnController>().GenerateRecoveryCodes(1));
-
-        Assert.Equal(2, batch.Codes.Count);
-
-        Assert.True(Ok(await Controller<WebAuthnController>()
-            .RedeemRecoveryCode(new RedeemRecoveryCodeRequest { UserId = 1, Code = "ABCDE-12345" })));
-
-        Assert.False(Ok(await Controller<WebAuthnController>()
-            .RedeemRecoveryCode(new RedeemRecoveryCodeRequest { UserId = 1, Code = "WRONG-00000" })));
-    }
-
-    [Fact]
-    public async Task RecoveryCodesForAnUnknownUserAreNotFound()
-    {
-        Assert.IsType<NotFoundObjectResult>(
-            (await Controller<WebAuthnController>().GenerateRecoveryCodes(404)).Result);
+        Assert.Equal("YubiKey 5C", Assert.Single(keys).Name);
     }
 
     [Fact]
     public async Task TheHardwareFactorStatusIsReadable()
     {
-        var status = Ok(await Controller<WebAuthnController>().GetStatus());
+        var status = Ok(await WebAuthn().GetStatus());
 
         Assert.True(status.Required);
         Assert.True(status.Satisfied);
@@ -844,8 +789,15 @@ public class Track4ControllersTest : BaseControllerTest
     [Fact]
     public async Task RevokingAnUnknownCredentialIsNotFound()
     {
-        Assert.IsType<NotFoundObjectResult>(
-            (await Controller<WebAuthnController>().Revoke(404)).Result);
+        Assert.IsType<NotFoundObjectResult>((await WebAuthn().Revoke(404)).Result);
+    }
+
+    [Fact]
+    public async Task RevokingAKnownCredentialKeepsItAsRevoked()
+    {
+        var revoked = Ok(await WebAuthn().Revoke(MockedSecurityKeyAccountService.KnownCredentialId));
+
+        Assert.NotNull(revoked.RevokedAt);
     }
 
     // --- 4.4 Trend Micro ---------------------------------------------------------------------

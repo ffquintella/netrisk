@@ -173,13 +173,13 @@
                                     </ListBox.ItemTemplate>
                                 </ListBox>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Classes="subButton" Command="{Binding BtAddBandClicked}" IsEnabled="{Binding IsBandEditable}">
+                                    <Button Classes="type2" Command="{Binding BtAddBandClicked}" IsEnabled="{Binding IsBandEditable}">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <material:MaterialIcon Kind="Plus"/>
                                             <TextBlock Text="{Binding StrAddBand}"/>
                                         </StackPanel>
                                     </Button>
-                                    <Button Classes="subButton" Command="{Binding BtRemoveBandClicked}" IsEnabled="{Binding IsBandEditable}">
+                                    <Button Classes="type2" Command="{Binding BtRemoveBandClicked}" IsEnabled="{Binding IsBandEditable}">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <material:MaterialIcon Kind="Minus"/>
                                             <TextBlock Text="{Binding StrRemoveBand}"/>

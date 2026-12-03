@@ -187,6 +187,10 @@ public partial class NRDbContext
         // configuration, like the Tenable connections they replace: no filter.
         ConfigureIntegrationConnections(modelBuilder);
 
+        // M70, T431 (S60) — security-key sign-in: the account's sign-in state, the key's confirmation and the insert-only
+        // event record. Account-level, like the users they concern: no filter.
+        ConfigureSecurityKeys(modelBuilder);
+
         // The predicate is written inline rather than factored into a helper method: EF must be
         // able to translate the whole expression to SQL, and a method call is not translatable.
         modelBuilder.Entity<Risk>().HasQueryFilter(e =>

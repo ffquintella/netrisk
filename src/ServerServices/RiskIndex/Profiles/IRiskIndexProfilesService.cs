@@ -48,6 +48,16 @@ public interface IRiskIndexProfilesService
 
     Task<RiskIndexProfileDto> RetireAsync(int id, RiskIndexRetireRequest request, RiskIndexCaller caller, CancellationToken ct = default);
 
+    /// <summary>What the exceptional regime of the first profile allows the caller now (S40 §11.4.1; T463), from the database.</summary>
+    Task<RiskIndexExceptionalRegimeDto> GetExceptionalRegimeAsync(RiskIndexCaller caller, CancellationToken ct = default);
+
+    /// <summary>The first profile approved without the rite (S40 §11.4.1; T463): its own action, never a fallback of approval.</summary>
+    Task<RiskIndexProfileDto> ApproveByExceptionAsync(int id, RiskIndexExceptionalApproveRequest request, RiskIndexCaller caller,
+        CancellationToken ct = default);
+
+    /// <summary>Publishes the profile in force when it was approved under the exception (S40 §11.4.1; T463).</summary>
+    Task<RiskIndexPublicationDto> PublishByExceptionAsync(int id, RiskIndexCaller caller, CancellationToken ct = default);
+
     /// <summary>Links the committee's minutes — a file the caller uploaded, with no other parent — to a pending profile.</summary>
     Task AttachAsync(int id, RiskIndexAttachRequest request, RiskIndexCaller caller, CancellationToken ct = default);
 

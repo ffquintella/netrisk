@@ -89,6 +89,7 @@ public interface IUsersService
     /// <param name="userId"></param>
     /// <returns></returns>
     public List<Permission> GetUserPermissions(int userId);
+    public Task<List<Permission>> GetUserPermissionsAsync(int userId);
     
     /// <summary>
     /// Saves the permissions for a user

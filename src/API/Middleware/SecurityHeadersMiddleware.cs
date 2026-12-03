@@ -30,6 +30,10 @@ public class SecurityHeadersMiddleware(RequestDelegate next, SecurityHeaderPolic
             foreach (var (name, value) in policy.BuildHeaders(context.Request.IsHttps))
                 context.Response.Headers[name] = value;
 
+            // S60 T433: an action that serves a page names its own policy; every other response keeps the data-only one.
+            var page = context.GetEndpoint()?.Metadata.GetMetadata<API.Security.PageContentSecurityPolicyAttribute>();
+            if (page != null) context.Response.Headers.ContentSecurityPolicy = page.Policy;
+
             return Task.CompletedTask;
         });
 

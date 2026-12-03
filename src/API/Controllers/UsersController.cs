@@ -32,6 +32,7 @@ public class UsersController: ApiBaseController
     private readonly IConfiguration _configuration;
     private readonly IPermissionsService _permissionsService;
     private readonly IRolesService _rolesService;
+    private readonly ISecurityKeyAccountService _securityKeyAccounts;
 
     #endregion
 
@@ -44,7 +45,8 @@ public class UsersController: ApiBaseController
         IPermissionsService permissionsService,
         ITeamsService teamsService,
         IRolesService rolesService,
-        IConfiguration configuration) : base(logger, httpContextAccessor, usersService)
+        IConfiguration configuration,
+        ISecurityKeyAccountService securityKeyAccounts) : base(logger, httpContextAccessor, usersService)
     {
         _emailService = emailService;
         _languageManager = languageManager;
@@ -52,6 +54,18 @@ public class UsersController: ApiBaseController
         _configuration = configuration;
         _permissionsService = permissionsService;
         _rolesService = rolesService;
+        _securityKeyAccounts = securityKeyAccounts;
+    }
+
+    /// <summary>The 409 for a password change on an account that signs in with a security key (S60 T435).</summary>
+    private ConflictObjectResult RefusePasswordForKeyAccount(int userId)
+    {
+        Logger.Warning("Refused a password change for user {UserId}: the account signs in with a security key", userId);
+        return Conflict(new
+        {
+            error = PasswordNotAcceptedException.Rule,
+            message = "This account signs in with a security key; it has no password to change."
+        });
     }
 
     /// <summary>
@@ -360,6 +374,99 @@ public class UsersController: ApiBaseController
     }
 
     /// <summary>
+    /// Requires, or stops requiring, that the account enrol a security key (S60 T438). While required, the account's
+    /// sessions reach only the enrolment routes. A federated account is refused (422, D9), as is setting it on one's own
+    /// account (422: the caller would lose this route). The change writes a <c>security_key_events</c> row naming the actor.
+    /// </summary>
+    [HttpPut]
+    [Authorize(Policy = "RequireAdminOnly")]
+    [Route("{id}/security-key/enrolment-required")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(SecurityKeySignInState))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<SecurityKeySignInState>> SetSecurityKeyEnrolmentRequired(int id,
+        [FromBody] SecurityKeyEnrolmentRequiredRequest? request)
+    {
+        if (request == null) return BadRequest("The request is empty");
+
+        var actor = ServerServices.Security.SecurityKeyActor.ForUser(await GetUserAsync());
+        var http = _httpContextAccessor.HttpContext;
+        var clientAddress = http?.Connection.RemoteIpAddress?.ToString();
+
+        try
+        {
+            var state = await _securityKeyAccounts.SetEnrolmentRequiredAsync(id, request.Required, actor, clientAddress,
+                http?.RequestAborted ?? CancellationToken.None);
+            return Ok(state);
+        }
+        catch (DataNotFoundException ex)
+        {
+            Logger.Warning("The user with Id:{Id} was not found Message:{Message}", id, ex.Message);
+            return NotFound($"The user with the id:{id} was not found");
+        }
+        catch (RuleBrokenException ex)
+        {
+            Logger.Warning("Refused to change the security-key requirement of user {Id}: {Rule}", id, ex.RuleName);
+            return UnprocessableEntity(new { error = ex.RuleName, message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Returns a key account to a password (S60 T437): every key revoked, the account's sessions ended, a password-reset
+    /// link e-mailed. 422 for an administrator while the hardware policy is on, and for a federated account.
+    /// </summary>
+    [HttpPost]
+    [Authorize(Policy = "RequireAdminOnly")]
+    [Route("{id}/security-key/return-to-password")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(SecurityKeySignInState))]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<SecurityKeySignInState>> ReturnToPassword(int id) =>
+        RunSecurityKeyAsync(id, actor => _securityKeyAccounts.ReturnToPasswordAsync(id, actor, ClientAddress, Aborted),
+            "return to password");
+
+    /// <summary>
+    /// Issues an enrolment code for a user (S60 T437): returned here once, stored only as its SHA-256. It flags the account,
+    /// so the session the code buys is enrolment-only. 422 for a federated account or for the caller's own.
+    /// </summary>
+    [HttpPost]
+    [Authorize(Policy = "RequireAdminOnly")]
+    [Route("{id}/security-key/enrolment-code")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(Model.Authentication.SecurityKeys.SecurityKeyEnrolmentCodeIssued))]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public Task<ActionResult<Model.Authentication.SecurityKeys.SecurityKeyEnrolmentCodeIssued>> IssueSecurityKeyEnrolmentCode(int id) =>
+        RunSecurityKeyAsync(id, actor => _securityKeyAccounts.IssueEnrolmentCodeAsync(id, actor, ClientAddress, Aborted),
+            "issue an enrolment code");
+
+    private string? ClientAddress => _httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+
+    private CancellationToken Aborted => _httpContextAccessor.HttpContext?.RequestAborted ?? CancellationToken.None;
+
+    /// <summary>The 404 and 422 mapping the security-key administrator routes share.</summary>
+    private async Task<ActionResult<T>> RunSecurityKeyAsync<T>(int id,
+        Func<ServerServices.Security.SecurityKeyActor, Task<T>> operation, string description)
+    {
+        var actor = ServerServices.Security.SecurityKeyActor.ForUser(await GetUserAsync());
+        try
+        {
+            return Ok(await operation(actor));
+        }
+        catch (DataNotFoundException ex)
+        {
+            Logger.Warning("Security key: {Operation} for user {Id} found nothing: {Message}", description, id, ex.Message);
+            return NotFound($"The user with the id:{id} was not found");
+        }
+        catch (RuleBrokenException ex)
+        {
+            Logger.Warning("Security key: {Operation} for user {Id} refused: {Rule}", description, id, ex.RuleName);
+            return UnprocessableEntity(new { error = ex.RuleName, message = ex.Message });
+        }
+    }
+
+    /// <summary>
     /// Creates a new user
     /// </summary>
     /// <param name="user">The user object</param>
@@ -500,22 +607,31 @@ public class UsersController: ApiBaseController
                 Logger.Warning("Invalid permission while trying to change password of: {Id} ", id);
                 return Unauthorized($"The user with the id:{loggedUser.Value} is not authorized to change the password of {id}");
             }
-            
+
+            // S60 T435: the caller's own row, read just now. A key account is told why (409) before its "old password"
+            // is compared, rather than answered as if that were wrong; the 401 above keeps this to one's own account.
+            if (loggedUser.SignInMethod == DAL.Enums.SignInMethod.SecurityKey)
+                return RefusePasswordForKeyAccount(id);
+
             // Now let´s verify if the old password is correct
-            
+
             if (!UsersService.VerifyPassword(id, changePasswordRequest.OldPassword))
             {
                 Logger.Warning("The user with id: {Id} was not found: {LoggedUserValue} while trying to change it´s password", id, loggedUser.Value);
                 return Unauthorized($"The user with the id:{loggedUser.Value} is not authorized to change the password of {id}");
             }
         }
-        
-        // Let´s check if the user exists 
+
+        // Let´s check if the user exists
         var user = UsersService.GetUserById(id);
 
-        if (user == null) NotFound($"The user indicated was not found");
-        
-        // If we are here we can change the password 
+        // This used to build the 404 and drop it, falling through to a 500 from the change below.
+        if (user == null) return NotFound($"The user indicated was not found");
+
+        if (user.SignInMethod == DAL.Enums.SignInMethod.SecurityKey)
+            return RefusePasswordForKeyAccount(id);
+
+        // If we are here we can change the password
         try
         {
             var okResult = UsersService.ChangePassword(id, changePasswordRequest.NewPassword);
@@ -524,10 +640,15 @@ public class UsersController: ApiBaseController
                 Logger.Information("Password changed for user {Id}", id);
                 return Ok("Password changed");
             }
-            
+
             Logger.Error("Error changing password for user {Id}", id);
             return StatusCode(StatusCodes.Status500InternalServerError, $"Error changing password");
 
+        }
+        catch (PasswordNotAcceptedException)
+        {
+            // The account switched to a key between the read above and the write.
+            return RefusePasswordForKeyAccount(id);
         }
         catch (Exception ex)
         {

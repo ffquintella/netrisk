@@ -64,20 +64,61 @@ namespace GUIClient.Views
 
         private void OnSessionExpired(object? sender, EventArgs e)
         {
-            Dispatcher.UIThread.Post(async () =>
+            Dispatcher.UIThread.Post(async () => await SignInAsync(tryStoredSession: false));
+        }
+
+        /// <summary>
+        /// The one way into the application. Guarded by <see cref="_showingSessionExpiredLogin"/>: the enrolment screen's
+        /// session ends on purpose when the key is confirmed, and that 401 must not open a second login on top of it.
+        /// An account that must enrol a key (S60 D11, T440) sees only the enrolment screen, never the main window; when
+        /// the screen ends the session, the user signs in again with the new key.
+        /// </summary>
+        private async Task SignInAsync(bool tryStoredSession)
+        {
+            if (_showingSessionExpiredLogin) return;
+            _showingSessionExpiredLogin = true;
+            try
             {
-                if (_showingSessionExpiredLogin) return;
-                _showingSessionExpiredLogin = true;
-                try
+                var authenticationService = GetService<IAuthenticationService>();
+                if (tryStoredSession && !authenticationService.IsAuthenticated)
+                    await authenticationService.TryAuthenticateAsync();
+
+                while (true)
                 {
-                    var dialog = new LoginWindow();
-                    await dialog.ShowDialog(this);
+                    if (!authenticationService.IsAuthenticated)
+                    {
+                        var dialog = new LoginWindow();
+                        await dialog.ShowDialog(this);
+                        if (!authenticationService.IsAuthenticated) return;
+                    }
+
+                    if (authenticationService.AuthenticatedUserInfo?.MustEnrolSecurityKey != true) return;
+
+                    var enrolment = new SecurityKeyEnrolmentWindow();
+                    await enrolment.ShowDialog(this);
+
+                    if (enrolment.Result == SecurityKeyEnrolmentResult.Released)
+                    {
+                        authenticationService.NotifyAuthenticationSucceeded();
+                        return;
+                    }
+
+                    if (authenticationService.IsAuthenticated) await authenticationService.SignOutAsync();
+
+                    if (enrolment.Result == SecurityKeyEnrolmentResult.SessionEnded)
+                        await MessageBoxManager.GetMessageBoxStandard(new MessageBoxStandardParams
+                        {
+                            ContentTitle = Localizer["SecurityKeyEnrolmentTitle"],
+                            ContentMessage = Localizer["SecurityKeyEnrolledSignInAgainMSG"],
+                            Icon = MsBox.Avalonia.Enums.Icon.Info,
+                            WindowStartupLocation = WindowStartupLocation.CenterOwner
+                        }).ShowAsync();
                 }
-                finally
-                {
-                    _showingSessionExpiredLogin = false;
-                }
-            });
+            }
+            finally
+            {
+                _showingSessionExpiredLogin = false;
+            }
         }
         
         public void InitializeComponent()
@@ -175,14 +216,7 @@ namespace GUIClient.Views
             {
                 var authenticationService = GetService<IAuthenticationService>();
                 if (authenticationService.IsAuthenticated == false)
-                {
-                    var result = await authenticationService.TryAuthenticateAsync();
-                    if (result == false)
-                    {
-                        var dialog = new LoginWindow();
-                        await dialog.ShowDialog( this );
-                    }
-                }
+                    await SignInAsync(tryStoredSession: true);
             }
 
         } 

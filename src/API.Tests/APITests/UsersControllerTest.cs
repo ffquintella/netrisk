@@ -788,6 +788,35 @@ public class UsersControllerTest : BaseControllerTest
         Assert.IsType<NotFoundObjectResult>(result.Result);
     }
 
+    /// <summary>
+    /// Review finding 7: the service now refuses a federated account with a typed rule instead of a bare Exception. The
+    /// API's answer to that refusal is unchanged: the same 404 the bare exception produced.
+    /// </summary>
+    [Fact]
+    public void TestChangePasswordOfAFederatedAccountKeepsItsAnswer()
+    {
+        _usersService.GetUserById(2).Returns(MakeUser(2, "other", false));
+        _usersService.ChangePassword(2, "newPassword").Returns(_ => throw new Model.Exceptions.RuleBrokenException(
+            "A federated account's password belongs to its identity provider.",
+            ServerServices.Services.UsersService.FederatedPasswordRule));
+
+        var result = _controller.ChangePassword(2,
+            new ChangePasswordRequest { OldPassword = "old", NewPassword = "newPassword" });
+
+        Assert.IsType<NotFoundObjectResult>(result.Result);
+    }
+
+    /// <summary>Regression: the 404 for an unknown user was built and dropped, and the change ran on regardless.</summary>
+    [Fact]
+    public void TestChangePasswordOfAnUnknownUserIsNotFound()
+    {
+        var result = _controller.ChangePassword(77,
+            new ChangePasswordRequest { OldPassword = "old", NewPassword = "newPassword" });
+
+        Assert.IsType<NotFoundObjectResult>(result.Result);
+        _usersService.DidNotReceive().ChangePassword(77, Arg.Any<string>());
+    }
+
     [Fact]
     public void TestChangePasswordOfAnotherUserAsNonAdminIsUnauthorized()
     {

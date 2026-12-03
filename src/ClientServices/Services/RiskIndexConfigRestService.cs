@@ -78,6 +78,16 @@ public class RiskIndexConfigRestService(IRestService restService, IAuthenticatio
     public async Task<RiskIndexProfileDto> RetireAsync(int id, RiskIndexRetireRequest request, CancellationToken ct = default) =>
         Read<RiskIndexProfileDto>(await SendAsync(Method.Post, $"{Profiles}/{Number(id)}/Retire", ct, request));
 
+    public async Task<RiskIndexExceptionalRegimeDto> GetExceptionalRegimeAsync(CancellationToken ct = default) =>
+        Read<RiskIndexExceptionalRegimeDto>(await SendAsync(Method.Get, $"{Profiles}/ExceptionalRegime", ct));
+
+    public async Task<RiskIndexProfileDto> ApproveByExceptionAsync(int id, RiskIndexExceptionalApproveRequest request,
+        CancellationToken ct = default) =>
+        Read<RiskIndexProfileDto>(await SendAsync(Method.Post, $"{Profiles}/{Number(id)}/ApproveByException", ct, request));
+
+    public async Task<RiskIndexPublicationDto> PublishByExceptionAsync(int id, CancellationToken ct = default) =>
+        Read<RiskIndexPublicationDto>(await SendAsync(Method.Post, $"{Profiles}/{Number(id)}/PublishByException", ct));
+
     public async Task AttachEvidenceAsync(int id, int fileId, CancellationToken ct = default) =>
         await SendAsync(Method.Post, $"{Profiles}/{Number(id)}/Attachments", ct, new RiskIndexAttachRequest(fileId));
 

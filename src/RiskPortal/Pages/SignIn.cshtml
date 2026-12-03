@@ -43,6 +43,13 @@
             <button type="submit" class="primary">Sign in</button>
         </form>
 
+        @if (Model.SecurityKeyAvailable)
+        {
+            <p>
+                <a asp-page="/SignIn" asp-page-handler="SecurityKey" asp-route-returnUrl="@Model.ReturnUrl">Sign in with a security key</a>
+            </p>
+        }
+
         <p class="hint">
             Use the same username and password you use for NetRisk. This portal stores neither — it
             exchanges them once for a session token.

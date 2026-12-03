@@ -44,6 +44,10 @@ internal class PermissionPolicyProvider : IAuthorizationPolicyProvider
         // T406 (S57): likewise on every policy, so a plugins:sync-only token reaches the sync actions and nothing else.
         policy.Requirements.Add(PluginsSyncTokenConfinementRequirement.Instance);
 
+        // T438 (S60 D11): likewise on every policy, so an account that must enrol a security key reaches only the actions
+        // enrolling needs.
+        policy.Requirements.Add(SecurityKeyEnrolmentOnlyRequirement.Instance);
+
         if (policyName.StartsWith(POLICY_PREFIX, StringComparison.OrdinalIgnoreCase))
         {
             var permission = policyName.Substring(POLICY_PREFIX.Length);
@@ -238,10 +242,8 @@ internal class PermissionPolicyProvider : IAuthorizationPolicyProvider
             case "RequireAdminOnly":
             {
                
-               policy.RequireAssertion(context =>
-                   context.User.HasClaim(c =>
-                       (c.Type == ClaimTypes.Role && c.Value=="Administrator") ||
-                       (c.Type == ClaimTypes.Role && c.Value=="Admin") ));
+               // The rule lives in AdminClaims, which the on-behalf enrolment ticket also asks (S60 T437).
+               policy.RequireAssertion(context => AdminClaims.IsAdministrator(context.User));
                
                return Task.FromResult(policy.Build())!;
             }

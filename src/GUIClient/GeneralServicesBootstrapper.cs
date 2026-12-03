@@ -114,6 +114,9 @@ public class GeneralServicesBootstrapper
         services.AddSingleton<IUsersService>(sp => new UsersRestService(
             sp.GetRequiredService<IRestService>(),
             sp.GetRequiredService<IMemoryCacheService>()));
+        // M70 (S60): the security-key routes — own keys, tickets, and the administrator's account operations.
+        services.AddSingleton<ISecurityKeysService>(sp => new SecurityKeysRestService(
+            sp.GetRequiredService<IRestService>()));
 
         services.AddSingleton<IFilesService>(sp => new FilesRestService(
             sp.GetRequiredService<IRestService>(),

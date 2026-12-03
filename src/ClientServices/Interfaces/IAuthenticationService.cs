@@ -100,7 +100,30 @@ public interface IAuthenticationService
     /// <c>AuthenticationRestService.CreateSamlRequestIdAsync</c>.
     /// </summary>
     public Task<string?> CreateSamlRequestIdAsync();
-    
+
+    /// <summary>
+    /// <c>POST /Authentication/key/signin</c> (S60, T439): starts a usernameless key sign-in with a PKCE challenge and
+    /// the loopback redirect. Null when the server refused or could not be reached.
+    /// </summary>
+    public Task<Model.Authentication.SecurityKeys.KeySignInStartResponse?> StartSecurityKeySignInAsync(
+        string codeChallenge, string redirectUri, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// <c>POST /Authentication/key/token</c>: exchanges the code the loopback received, with its verifier and the same
+    /// redirect URI, for a session. 0 signed in, 1 refused, -1 any other failure.
+    /// </summary>
+    public Task<int> CompleteSecurityKeySignInAsync(string code, string codeVerifier, string redirectUri,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// <c>POST /Authentication/key/enrolment-code</c>: an administrator's enrolment code for a session that can only
+    /// register a key. 0 signed in, 1 refused, -1 any other failure.
+    /// </summary>
+    public Task<int> SignInWithEnrolmentCodeAsync(string login, string code, CancellationToken cancellationToken = default);
+
+    /// <summary>Revokes this session on the server (<c>POST /Sessions/Logout</c>), then drops it locally either way.</summary>
+    public Task SignOutAsync(CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Refreshes the authentication token
     /// </summary>

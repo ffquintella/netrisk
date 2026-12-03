@@ -102,4 +102,27 @@ public class RiskIndexAdminAccessTest
         Assert.True(Rights("entities_manage", "entity_risk_context").EntitiesManage);
         Assert.False(Rights("entity_risk_context").EntitiesManage);
     }
+
+    /// <summary>
+    /// T463 (S40 §11.4.1): the exceptional key with the index's read opens the window and a usable Approval tab, without
+    /// risk_index_approve; the Admin role never implies the key; without risk_index_view the tab still needs it.
+    /// </summary>
+    [Fact]
+    public void TestTheExceptionalKeyOpensAUsableApprovalTab()
+    {
+        var holder = Rights("risk_index_view", "risk_index_exceptional_publish");
+        var admin = RiskIndexAdminRights.From(new AuthenticatedUserInfo { UserName = "a", IsAdmin = true, UserPermissions = [] });
+
+        Assert.True(holder.ExceptionalPublish);
+        Assert.True(holder.MayAskExceptionalRegime);
+        Assert.True(RiskIndexAdminAccess.CanOpenAdministration(holder));
+        Assert.Equal(new RiskIndexTabAccess(true, false, null), RiskIndexAdminAccess.For(RiskIndexAdminTab.Approval, holder));
+        Assert.Equal(new RiskIndexTabAccess(false, true, RiskIndexAdminAccess.RequiresConfigure),
+            RiskIndexAdminAccess.For(RiskIndexAdminTab.Draft, holder));
+        Assert.False(admin.ExceptionalPublish);
+        Assert.True(admin.MayAskExceptionalRegime);
+        Assert.Equal(new RiskIndexTabAccess(false, true, RiskIndexAdminAccess.RequiresView),
+            RiskIndexAdminAccess.For(RiskIndexAdminTab.Approval, Rights("risk_index_exceptional_publish")));
+        Assert.False(Rights("risk_index_view").MayAskExceptionalRegime);
+    }
 }

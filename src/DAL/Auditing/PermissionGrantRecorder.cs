@@ -17,7 +17,9 @@ public static class PermissionGrantRecorder
 {
     /// <summary>
     /// The permissions S40 §6.4 names (<c>RiskIndexPermissions</c>, <c>EntityPermissions.RiskContext</c> agree), and
-    /// <c>global_scope</c> (<c>GlobalScopePermission.PermissionKey</c>, T410, S58), which widens a user to every entity.
+    /// <c>global_scope</c> (<c>GlobalScopePermission.PermissionKey</c>, T410, S58), which widens a user to every entity, and
+    /// <c>risk_index_exceptional_publish</c> (<c>ExceptionalPublishPermission.PermissionKey</c>, T463, S40 §11.4.1), which
+    /// approves the first index profile without the committee's rite.
     /// </summary>
     public static readonly IReadOnlySet<string> WatchedPermissions = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -26,7 +28,8 @@ public static class PermissionGrantRecorder
         "risk_index_approve",
         "entity_risk_context",
         "business_risk_review",
-        "global_scope"
+        "global_scope",
+        "risk_index_exceptional_publish"
     };
 
     /// <summary>The skip-navigation join entities EF tracks for <c>Role.Permissions</c> and <c>User.Permissions</c>.</summary>

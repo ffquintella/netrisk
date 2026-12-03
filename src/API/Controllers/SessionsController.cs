@@ -41,6 +41,7 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [API.Security.ThirdLineSelfService("Ends the caller's own session; signing out is not a register write.")]
+    [API.Security.AllowedDuringSecurityKeyEnrolment("An account that has not enrolled yet can still sign out.")]
     public async Task<ActionResult> Logout()
     {
         var user = GetUser();

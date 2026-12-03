@@ -71,6 +71,40 @@ public class FakePortalApiClient : IPortalApiClient
         Decisions.Add((campaignId, itemId, request));
         return Task.FromResult(NextWriteResult);
     }
+
+    // --- security-key sign-in (S60, T441) ----------------------------------------------------
+
+    /// <summary>What a key sign-in start answers. Null means "the API refused to start one".</summary>
+    public Model.Authentication.SecurityKeys.KeySignInStartResponse? KeySignInToStart { get; set; } = new()
+    {
+        RequestId = "r1", CeremonyUrl = "https://api.test/Authentication/key/page#r=r1", ExpiresInSeconds = 300
+    };
+
+    /// <summary>The token a code exchange answers. Null means "the code was refused".</summary>
+    public string? KeyTokenToIssue { get; set; } = "key-token";
+
+    public Model.Authentication.AuthenticatedUserInfo? UserInfo { get; set; } = new() { UserAccount = "kreviewer" };
+
+    public List<(string Challenge, string Redirect)> KeySignInStarts { get; } = [];
+
+    public List<(string Code, string Verifier, string Redirect)> KeyCodeExchanges { get; } = [];
+
+    public Task<Model.Authentication.SecurityKeys.KeySignInStartResponse?> StartSecurityKeySignInAsync(
+        string codeChallenge, string redirectUri, CancellationToken ct = default)
+    {
+        KeySignInStarts.Add((codeChallenge, redirectUri));
+        return Task.FromResult(KeySignInToStart);
+    }
+
+    public Task<string?> ExchangeSecurityKeyCodeAsync(string code, string codeVerifier, string redirectUri,
+        CancellationToken ct = default)
+    {
+        KeyCodeExchanges.Add((code, codeVerifier, redirectUri));
+        return Task.FromResult(KeyTokenToIssue);
+    }
+
+    public Task<Model.Authentication.AuthenticatedUserInfo?> GetAuthenticatedUserInfoAsync(string token,
+        CancellationToken ct = default) => Task.FromResult(UserInfo);
 }
 
 /// <summary>A session with a token, or without one.</summary>

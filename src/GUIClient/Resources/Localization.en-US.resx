@@ -9416,4 +9416,104 @@ Switch agent co-work on?</value>
   <data name="ConnectorTest_Incompatible" xml:space="preserve">
     <value>The connector plugin cannot run this connection: it was built for another contract version or another kind.</value>
   </data>
+    <data name="ExceptionalPublishGrant" xml:space="preserve">
+        <value>Exceptional publication of the risk index</value>
+    </data>
+    <data name="ExceptionalPublishGrantHint" xml:space="preserve">
+        <value>Approves and publishes the first risk index profile without the approval rite (no committee, minutes or Board). Only while no profile has ever been approved; every use is recorded. Not implied by Administrator, and Select all never ticks it.</value>
+    </data>
+    <data name="RiskAdminExceptionTitle" xml:space="preserve">
+        <value>Approval under the exceptional regime</value>
+    </data>
+    <data name="RiskAdminExceptionNotice" xml:space="preserve">
+        <value>No profile has been approved yet, so you may approve this first one without the approval rite: the segregation-of-duties checks, the committee's decision and minutes and the Board's reference are skipped. The profile must still pass validation, and your justification is mandatory. The approval is recorded in the audit trail as approved without the rite, under your name, and this regime closes for everyone afterwards.</value>
+    </data>
+    <data name="RiskAdminExceptionJustification" xml:space="preserve">
+        <value>Justification for approving without the rite</value>
+    </data>
+    <data name="RiskAdminApproveByException" xml:space="preserve">
+        <value>Approve under the exceptional regime</value>
+    </data>
+    <data name="RiskAdminExceptionConfirmMSG" xml:space="preserve">
+        <value>Approve profile v{0} WITHOUT the approval rite? No segregation-of-duties check, committee decision, minutes or Board reference will be required. The audit trail will record that you approved it without the rite, with your justification, and the exceptional regime will close for everyone.</value>
+    </data>
+    <data name="RiskAdminExceptionApprovedMSG" xml:space="preserve">
+        <value>Profile v{0} approved under the exceptional regime.</value>
+    </data>
+    <data name="RiskAdminExceptionPublishConfirmMSG" xml:space="preserve">
+        <value>Publish profile v{0}, approved without the approval rite, to scoped users? It has no committee decision; the audit trail will record that you published it under the exceptional regime.</value>
+    </data>
+    <data name="RiskAdminExceptionApprovedFMT" xml:space="preserve">
+        <value>Approved under the exceptional regime, without the approval rite, by {0} on {1}</value>
+    </data>
+    <data name="RiskAdminExceptionJustificationRequired" xml:space="preserve">
+        <value>Write the justification for approving without the rite.</value>
+    </data>
+    <data name="RiskAdminExceptionPublishNeedsGrant" xml:space="preserve">
+        <value>The active profile was approved under the exceptional regime: only a holder of the exceptional publication permission can publish it.</value>
+    </data>
+    <data name="RiskApi_exception_grant_requiredMSG" xml:space="preserve">
+        <value>The exceptional publication permission must be granted directly to your user; a profile's grant or the Administrator flag does not count.</value>
+    </data>
+    <data name="RiskApi_exception_unavailableMSG" xml:space="preserve">
+        <value>A profile has already been approved: the exceptional regime was for the first profile only. Use the approval rite.</value>
+    </data>
+    <data name="RiskApi_not_exception_profileMSG" xml:space="preserve">
+        <value>Only the active profile approved under the exceptional regime can be published this way; the committee publishes the others.</value>
+    </data>
+    <data name="RiskApi_justification_invalidMSG" xml:space="preserve">
+        <value>The justification is one line of plain text with at least one letter or digit, without line breaks or invisible or direction-changing characters.</value>
+    </data>
+    <data name="RiskApi_exception_publication_spentMSG" xml:space="preserve">
+        <value>This profile has already been published by exception, or the committee has since changed its publication; any further change is the committee's.</value>
+    </data>
+  <data name="SecurityKeySignIn" xml:space="preserve"><value>Sign in with a security key</value></data>
+  <data name="EnrolmentCodeSignIn" xml:space="preserve"><value>I have an enrolment code</value></data>
+  <data name="EnrolmentCode" xml:space="preserve"><value>Enrolment code</value></data>
+  <data name="SecurityKeySignInWaitingMSG" xml:space="preserve"><value>Finish the sign-in in your browser and touch your security key when it asks.</value></data>
+  <data name="SecurityKeyCallbackAcceptedMSG" xml:space="preserve"><value>You are signed in. You can close this tab and return to NetRisk.</value></data>
+  <data name="SecurityKeyCallbackRejectedMSG" xml:space="preserve"><value>This page does not belong to the sign-in in progress. Return to NetRisk and try again.</value></data>
+  <data name="SecurityKeySignInStartFailedMSG" xml:space="preserve"><value>The server did not start a security-key sign-in. Check the connection and try again.</value></data>
+  <data name="SecurityKeySignInTimedOutMSG" xml:space="preserve"><value>The security-key sign-in was not completed in time. Try again.</value></data>
+  <data name="SecurityKeySignInRefusedMSG" xml:space="preserve"><value>The sign-in was not accepted.</value></data>
+  <data name="SecurityKeySignInFailedMSG" xml:space="preserve"><value>The sign-in could not be completed. Try again.</value></data>
+  <data name="EnrolmentCodeRequiredMSG" xml:space="preserve"><value>Enter your username and the enrolment code.</value></data>
+  <data name="EnrolmentCodeRefusedMSG" xml:space="preserve"><value>The enrolment code was not accepted.</value></data>
+  <data name="SecurityKeyEnrolmentTitle" xml:space="preserve"><value>Register your security key</value></data>
+  <data name="SecurityKeyEnrolmentExplanationMSG" xml:space="preserve"><value>Your administrator requires a security key for this account. Register one in your browser to continue; once it is confirmed, sign in again with the key.</value></data>
+  <data name="SecurityKeyRegister" xml:space="preserve"><value>Register a security key</value></data>
+  <data name="SignOut" xml:space="preserve"><value>Sign out</value></data>
+  <data name="CurrentPassword" xml:space="preserve"><value>Current password</value></data>
+  <data name="SecurityKeyProofNeededMSG" xml:space="preserve"><value>The server needs to confirm it is you: enter your current password, and the enrolment code if you were given one, then try again.</value></data>
+  <data name="SecurityKeyEnrolmentWaitingMSG" xml:space="preserve"><value>Waiting for the key to be confirmed in the browser…</value></data>
+  <data name="SecurityKeyEnrolledSignInAgainMSG" xml:space="preserve"><value>Your security key is registered. Sign in with it to continue.</value></data>
+  <data name="SecurityKeys" xml:space="preserve"><value>Security keys</value></data>
+  <data name="Rename" xml:space="preserve"><value>Rename</value></data>
+  <data name="Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="SecurityKeyName" xml:space="preserve"><value>Key name</value></data>
+  <data name="SecurityKeyOneKeyWarningMSG" xml:space="preserve"><value>You have only one security key. Register a second one: it is how you get back in if this one is lost.</value></data>
+  <data name="SecurityKeyPending" xml:space="preserve"><value>pending</value></data>
+  <data name="SecurityKeyTicketOpenedMSG" xml:space="preserve"><value>Finish the registration in your browser. When a first key replaces your password, this session ends and you sign in again with the key.</value></data>
+  <data name="SecurityKeyRenamedMSG" xml:space="preserve"><value>Key renamed.</value></data>
+  <data name="SecurityKeyRemoveConsequenceMSG" xml:space="preserve"><value>The key stops signing you in at once, and your open sessions end.</value></data>
+  <data name="SecurityKeyRemovedMSG" xml:space="preserve"><value>Key removed.</value></data>
+  <data name="SignInMethod" xml:space="preserve"><value>Sign-in method</value></data>
+  <data name="SignInMethodSecurityKey" xml:space="preserve"><value>Security key</value></data>
+  <data name="SignInMethodPassword" xml:space="preserve"><value>Password</value></data>
+  <data name="SecurityKeyRequireAtNextSignIn" xml:space="preserve"><value>Require a security key at next sign-in</value></data>
+  <data name="SecurityKeyRegisterForUser" xml:space="preserve"><value>Register a key for this user</value></data>
+  <data name="SecurityKeyIssueEnrolmentCode" xml:space="preserve"><value>Issue an enrolment code</value></data>
+  <data name="SecurityKeyReturnToPassword" xml:space="preserve"><value>Return to password</value></data>
+  <data name="SecurityKeyRevoke" xml:space="preserve"><value>Revoke key</value></data>
+  <data name="SecurityKeyIssuedCodeHintMSG" xml:space="preserve"><value>Shown only now. Give it to the user out of band; it is not stored here.</value></data>
+  <data name="SecurityKeyYourCurrentPassword" xml:space="preserve"><value>Your current password</value></data>
+  <data name="SecurityKeyRequirementSetMSG" xml:space="preserve"><value>The user must register a security key at next sign-in.</value></data>
+  <data name="SecurityKeyRequirementClearedMSG" xml:space="preserve"><value>The security-key requirement was removed.</value></data>
+  <data name="SecurityKeyOnBehalfOpenedMSG" xml:space="preserve"><value>Finish the registration in your browser with the user's key.</value></data>
+  <data name="SecurityKeyCodeValidForMSG" xml:space="preserve"><value>The code is valid for {0} minutes.</value></data>
+  <data name="SecurityKeyReturnToPasswordConfirmMSG" xml:space="preserve"><value>Return {0} to a password? Every key is revoked, the sessions end and a password-reset link is e-mailed.</value></data>
+  <data name="SecurityKeyReturnedToPasswordMSG" xml:space="preserve"><value>The account signs in with a password again.</value></data>
+  <data name="SecurityKeyRevokeConfirmMSG" xml:space="preserve"><value>Revoke the key "{0}"? It stops signing in at once and the user's sessions end.</value></data>
+  <data name="SecurityKeyRevokeLastKeyMSG" xml:space="preserve"><value>This is the user's last key: they cannot sign in until you issue an enrolment code.</value></data>
+  <data name="SecurityKeyRevokedMSG" xml:space="preserve"><value>Key revoked.</value></data>
 </root>

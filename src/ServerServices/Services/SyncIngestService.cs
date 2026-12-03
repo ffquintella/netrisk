@@ -200,7 +200,20 @@ public class SyncIngestService : ServiceBase, ISyncIngestService
         // Re-validate on the server (defense in depth); BCrypt is applied here, never on the website.
         if (!_users.CheckPasswordComplexity(dto.NewPassword))
             throw new Exception($"Password for user {dto.UserId} failed server-side complexity check");
-        if (!_users.ChangePassword(dto.UserId, dto.NewPassword))
+
+        // S60 T435: a key account has no password, so the website's reset is refused for good: rejected and acked, not
+        // retried every cycle.
+        bool changed;
+        try
+        {
+            changed = _users.ChangePassword(dto.UserId, dto.NewPassword);
+        }
+        catch (PasswordNotAcceptedException)
+        {
+            throw new SyncActionRejectedException($"user {dto.UserId} signs in with a security key and has no password");
+        }
+
+        if (!changed)
             throw new Exception($"ChangePassword returned false for user {dto.UserId}");
     }
 

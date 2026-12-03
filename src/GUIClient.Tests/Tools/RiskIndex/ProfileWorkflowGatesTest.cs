@@ -115,8 +115,39 @@ public class ProfileWorkflowGatesTest
         var gate = ProfileWorkflowGates.Approve(true, RiskIndexProfileStatus.PendingApproval, Eligibility(passed: false), "Ata", 1, null, false);
 
         Assert.False(gate.Enabled);
-        Assert.Null(gate.ReasonKey);
+        Assert.Equal("RiskApprovalCheck_SodAuthorCannotApprove", gate.ReasonKey);
         Assert.Equal("Whoever created or edited the draft cannot approve it.", gate.ReasonText);
+    }
+
+    /// <summary>The server's sentences are English; a pt-BR reader saw them untranslated although every code has a resource.</summary>
+    [Fact]
+    public void TestAFailedCheckIsExplainedInTheReadersLanguageBeforeTheServersSentence()
+    {
+        var gate = ProfileWorkflowGates.Approve(true, RiskIndexProfileStatus.PendingApproval, Eligibility(passed: false), "Ata", 1, null, false);
+
+        Assert.Equal("Quem criou ou editou o rascunho não pode aprová-lo.",
+            gate.Describe(key => key == "RiskApprovalCheck_SodAuthorCannotApprove" ? "Quem criou ou editou o rascunho não pode aprová-lo." : null));
+        Assert.Equal("Whoever created or edited the draft cannot approve it.", gate.Describe(_ => null));
+    }
+
+    [Fact]
+    public void TestAGateDescribesItselfByKeyThenTextThenTheBareKey()
+    {
+        Assert.Equal("", Gate.Open.Describe(_ => "never read"));
+        Assert.Equal("Traduzido", Gate.Closed("K").Describe(_ => "Traduzido"));
+        Assert.Equal("K", Gate.Closed("K").Describe(_ => null));
+        Assert.Equal("Server", Gate.ClosedWithText("Server").Describe(_ => "never read"));
+    }
+
+    [Fact]
+    public void TestACheckRowPrefersTheTranslationOfItsCode()
+    {
+        var check = new RiskIndexApprovalCheckDto(RiskIndexApprovalCheckCode.ApproverRoleRequired, false, "Only a role listed approves.");
+        var silent = check with { Message = " " };
+
+        Assert.Equal("Só o Gerente aprova.", ProfileWorkflowGates.CheckText(check, _ => "Só o Gerente aprova."));
+        Assert.Equal("Only a role listed approves.", ProfileWorkflowGates.CheckText(check, _ => null));
+        Assert.Equal("RiskApprovalCheck_ApproverRoleRequired", ProfileWorkflowGates.CheckText(silent, _ => null));
     }
 
     [Fact]
@@ -158,5 +189,96 @@ public class ProfileWorkflowGatesTest
         Assert.Equal("RiskAdminSuspendNeedsReasons", ProfileWorkflowGates.Suspend(true, Active(), "x", " ").ReasonKey);
         Assert.True(ProfileWorkflowGates.Suspend(true, Active(), "Defeito no tau", "Ata 2").Enabled);
         Assert.Equal(RiskIndexAdminAccess.RequiresApprove, ProfileWorkflowGates.Suspend(false, Active(), "x", "y").ReasonKey);
+    }
+
+    // --- T463 (S40 §11.4.1): the exceptional regime of the first profile -------------------------------------------------
+
+    private static RiskIndexProfileDto ExceptionActive() => Active("") with { ApprovalGrantSource = RiskIndexExceptionalRegime.GrantSource };
+
+    private static readonly RiskIndexExceptionalRegimeDto Open = new(true, false, true);
+
+    [Fact]
+    public void TestApproveByExceptionFollowsTheServerThenTheProfileThenTheJustification()
+    {
+        const RiskIndexProfileStatus pending = RiskIndexProfileStatus.PendingApproval;
+
+        Assert.True(ProfileWorkflowGates.ApproveByException(Open, pending, "  Comitê ainda não instalado ").Enabled);
+        Assert.Equal("RiskAdminLoading", ProfileWorkflowGates.ApproveByException(null, pending, "x").ReasonKey);
+        Assert.Equal("RiskApi_exception_grant_requiredMSG",
+            ProfileWorkflowGates.ApproveByException(new RiskIndexExceptionalRegimeDto(false, false, false), pending, "x").ReasonKey);
+        Assert.Equal("RiskApi_exception_unavailableMSG",
+            ProfileWorkflowGates.ApproveByException(new RiskIndexExceptionalRegimeDto(true, true, false), pending, "x").ReasonKey);
+        Assert.Equal("RiskAdminNotPendingApproval",
+            ProfileWorkflowGates.ApproveByException(Open, RiskIndexProfileStatus.Draft, "x").ReasonKey);
+        Assert.Equal("RiskAdminExceptionJustificationRequired", ProfileWorkflowGates.ApproveByException(Open, pending, "  ").ReasonKey);
+        Assert.Equal("RiskAdminExceptionJustificationRequired", ProfileWorkflowGates.ApproveByException(Open, pending, null).ReasonKey);
+        Assert.Equal("RiskApi_justification_too_longMSG", ProfileWorkflowGates.ApproveByException(Open, pending,
+            new string('j', RiskIndexExceptionalRegime.MaxJustificationLength + 1)).ReasonKey);
+        Assert.True(ProfileWorkflowGates.ApproveByException(Open, pending,
+            new string('j', RiskIndexExceptionalRegime.MaxJustificationLength)).Enabled);
+        // The server refuses a line break, an invisible or bidi character, or no letter or digit: the button says so first.
+        foreach (var forged in new[] { "Implantação\nApproved by the Board", "Implanta\u200Bção", "Implantação \u202Eabc", "...." })
+            Assert.Equal("RiskApi_justification_invalidMSG", ProfileWorkflowGates.ApproveByException(Open, pending, forged).ReasonKey);
+    }
+
+    [Fact]
+    public void TestPublishOfAnExceptionProfileNeedsTheDirectGrantAndNothingElseChanges()
+    {
+        const RiskIndexPublicationState shadow = RiskIndexPublicationState.Shadow;
+
+        // The holder of the grant alone — no risk_index_approve — publishes the exception profile, by the exceptional route.
+        Assert.True(ProfileWorkflowGates.Publish(false, shadow, ExceptionActive(), holdsExceptionGrant: true).Enabled);
+        Assert.True(ProfileWorkflowGates.PublishesByException(ExceptionActive(), holdsExceptionGrant: true));
+        Assert.Equal("RiskAdminAlreadyPublished",
+            ProfileWorkflowGates.Publish(false, RiskIndexPublicationState.Published, ExceptionActive(), true).ReasonKey);
+
+        // The committee's approver without the grant is refused for it; the holder is refused for a committee profile.
+        Assert.Equal("RiskAdminExceptionPublishNeedsGrant", ProfileWorkflowGates.Publish(true, shadow, ExceptionActive()).ReasonKey);
+        Assert.Equal(RiskIndexAdminAccess.RequiresApprove,
+            ProfileWorkflowGates.Publish(false, shadow, Active(), holdsExceptionGrant: true).ReasonKey);
+        Assert.Equal(RiskIndexAdminAccess.RequiresApprove,
+            ProfileWorkflowGates.Publish(false, shadow, null, holdsExceptionGrant: true).ReasonKey);
+        Assert.False(ProfileWorkflowGates.PublishesByException(Active(), holdsExceptionGrant: true));
+
+        // A holder who is also the committee publishes a committee profile by the normal route.
+        Assert.True(ProfileWorkflowGates.Publish(true, shadow, Active(), holdsExceptionGrant: true).Enabled);
+        Assert.False(ProfileWorkflowGates.PublishesByException(ExceptionActive(), holdsExceptionGrant: false));
+    }
+
+    /// <summary>The versions list and the approval tab name who approved without the rite, and when; a committee profile, nothing.</summary>
+    [Fact]
+    public void TestTheExceptionNoteNamesTheApproverAndTheDay()
+    {
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        var at = new DateTime(2026, 12, 3, 15, 0, 0, DateTimeKind.Utc);
+
+        var note = ProfileWorkflowGates.ExceptionApprovalNote(RiskIndexExceptionalRegime.GrantSource, "Gina Souza", at,
+            RiskIndexTestText.Portuguese, culture);
+
+        Assert.NotNull(note);
+        Assert.Contains("Gina Souza", note);
+        Assert.Contains(at.ToLocalTime().ToString("d", culture), note);
+        Assert.Contains("exceção", note);
+        Assert.Null(ProfileWorkflowGates.ExceptionApprovalNote("role:7", "Gina Souza", at, RiskIndexTestText.Portuguese, culture));
+        Assert.Contains("exception", ProfileWorkflowGates.ExceptionApprovalNote(RiskIndexExceptionalRegime.GrantSource, null, null,
+            RiskIndexTestText.English, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Every reason the two gates can show reads in all three resource files (Gate.Describe's lookup finds it).</summary>
+    [Theory]
+    [InlineData("RiskApi_exception_grant_requiredMSG")]
+    [InlineData("RiskApi_exception_unavailableMSG")]
+    [InlineData("RiskApi_not_exception_profileMSG")]
+    [InlineData("RiskApi_justification_too_longMSG")]
+    [InlineData("RiskApi_justification_invalidMSG")]
+    [InlineData("RiskApi_exception_publication_spentMSG")]
+    [InlineData("RiskAdminExceptionJustificationRequired")]
+    [InlineData("RiskAdminExceptionPublishNeedsGrant")]
+    [InlineData("RiskAdminExceptionApprovedFMT")]
+    public void TestTheExceptionalReasonsAreTranslated(string key)
+    {
+        foreach (var file in RiskIndexTestText.ResourceFiles)
+            Assert.False(string.IsNullOrWhiteSpace(RiskIndexTestText.Lookup(file)(key)), $"{key} in {file}");
+        Assert.Equal(RiskIndexTestText.Portuguese(key), Gate.Closed(key).Describe(k => RiskIndexTestText.Portuguese(k)));
     }
 }

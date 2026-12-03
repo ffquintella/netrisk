@@ -27,7 +27,7 @@ public class BasicAuthenticationHandler: AuthenticationHandler<AuthenticationSch
     private IEnvironmentService _environmentService;
     private IUsersService _usersService;
     private readonly IPrincipalResolver _principals;
-    private readonly ILoginAttemptTracker _loginAttempts;
+    private readonly ISignInGate _gate;
     private ILogger _log;
 
     public BasicAuthenticationHandler(
@@ -37,7 +37,7 @@ public class BasicAuthenticationHandler: AuthenticationHandler<AuthenticationSch
         IEnvironmentService environmentService,
         IUsersService usersService,
         IPrincipalResolver principals,
-        ILoginAttemptTracker loginAttempts,
+        ISignInGate gate,
         IDalService dalService) : base(options, logger, encoder)
     {
         // A context per use, disposed with it. The handler used to open one here, per request, and never dispose it.
@@ -45,7 +45,7 @@ public class BasicAuthenticationHandler: AuthenticationHandler<AuthenticationSch
         _environmentService = environmentService;
         _usersService = usersService;
         _principals = principals;
-        _loginAttempts = loginAttempts;
+        _gate = gate;
         _log = Log.Logger;
     }
 
@@ -74,8 +74,8 @@ public class BasicAuthenticationHandler: AuthenticationHandler<AuthenticationSch
             var remoteIp = Request.HttpContext.Connection.RemoteIpAddress?.ToString();
 
             // Track 7 finding NR-2026-008: consulted before the password is checked, so a locked-out
-            // identity costs an attacker a round trip and tells them nothing.
-            var throttle = _loginAttempts.Check(login, remoteIp);
+            // identity costs an attacker a round trip and tells them nothing. S60 T432: through the sign-in gate.
+            var throttle = _gate.CheckAttempt(login, remoteIp);
             if (throttle.IsLockedOut)
             {
                 Response.Headers.RetryAfter = ((int)Math.Ceiling(throttle.RetryAfter.TotalSeconds))
@@ -85,10 +85,13 @@ public class BasicAuthenticationHandler: AuthenticationHandler<AuthenticationSch
 
             {
                 var user = await _usersService.GetUserAsync(login);
-                
+
                 if (user != null)
                 {
-                    if (user.Lockout == 1)
+                    // S60 T432: the account checks live in the gate, shared with the JWT handler and the key sign-in.
+                    var refusal = _gate.CheckAccount(user, SignInPath.Password);
+
+                    if (refusal == SignInRefusal.LockedOut)
                     {
                         return AuthenticateResult.Fail("User is locked out");
                     }
@@ -97,26 +100,28 @@ public class BasicAuthenticationHandler: AuthenticationHandler<AuthenticationSch
                     // been *disabled* — the flag the admin UI and SCIM deprovisioning both set —
                     // could still sign in with basic authentication. The JWT path already refused
                     // them, which is what made the gap easy to miss.
-                    if (user.Enabled != true)
+                    if (refusal == SignInRefusal.Disabled)
                     {
                         _log.Warning("Refused basic authentication for disabled user {UserId}", user.Value);
                         return AuthenticateResult.Fail("User is not enabled");
                     }
-                    
-                    // Check the password against the row just read, rather than reading it again by id.
-                    var valid = _usersService.VerifyPassword(user, password);
+
+                    // Check the password against the row just read, rather than reading it again by id. S60 T435: a key
+                    // account (WrongMethod) still pays the comparison, then answers exactly like a wrong password below.
+                    var valid = _usersService.VerifyPassword(user, password) && refusal == SignInRefusal.None;
+
+                    if (refusal == SignInRefusal.WrongMethod)
+                        _log.Information("Refused a password for user {UserId}: the account signs in with a security key",
+                            user.Value);
 
                     if (valid)
                     {
-                        _loginAttempts.RegisterSuccess(login, remoteIp);
-                        var clientId = Request.Headers["ClientId"].ToString();
-                        // Let´s check if we have the client registred...
-                        DAL.Entities.ClientRegistration? client;
-                        await using (var dbContext = _dalService.GetContext())
-                        {
-                            client = await dbContext.ClientRegistrations!
-                                .FirstOrDefaultAsync(cl => cl.ExternalId == clientId && cl.Status == "approved");
-                        }
+                        _gate.RecordSuccess(login, remoteIp);
+                        // Asked only once the password is good, so a wrong guess costs no further read.
+                        var mustEnrol = await _gate.MustEnrolAsync(user);
+                        var clientId = Request.Headers[ApprovedClients.HeaderName].ToString();
+                        // Let´s check if we have the client registred... (the same check the key token runs, S60 T432)
+                        var client = await ApprovedClients.FindAsync(_dalService, clientId);
 
                         if (client == null) // We should not allow an unauthorized client to login
                         {
@@ -164,15 +169,24 @@ public class BasicAuthenticationHandler: AuthenticationHandler<AuthenticationSch
                         finalClaims.AddRange(EntityScopeClaims.ForUser(user.Admin, principal.PermissionKeys,
                             principal.EntityIds));
 
+                        // S60 D11, T438: an account that must enrol reaches only what enrolling needs.
+                        if (mustEnrol) finalClaims.Add(SecurityKeyEnrolmentOnly.Mark());
+
                         var identity = new ClaimsIdentity(finalClaims, "Basic");
                         
                         var claimsPrincipal = new ClaimsPrincipal(identity);
                         return AuthenticateResult.Success(new AuthenticationTicket(claimsPrincipal, Scheme.Name));
                     }
                 }
+                else
+                {
+                    // S60 review finding 6: an unknown login pays the bcrypt comparison a known one does (the decoy, at
+                    // the work factor every stored hash has), so the answer's timing does not tell which logins exist.
+                    PasswordComparisonDecoy.Spend(null, password);
+                }
             }
 
-            _loginAttempts.RegisterFailure(login, remoteIp);
+            _gate.RecordFailure(login, remoteIp);
             return Unauthenticated("Invalid Authorization Header");
         }
         return AuthenticateResult.Fail("Invalid Authorization Header"); 

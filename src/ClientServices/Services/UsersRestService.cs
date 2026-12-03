@@ -382,6 +382,31 @@ public class UsersRestService: RestServiceBase, IUsersService
         }
     }
 
+    public async Task<List<Permission>> GetUserPermissionsAsync(int userId)
+    {
+        using var client = RestService.GetClient();
+
+        var request = new RestRequest($"/Users/{userId}/Permissions");
+        try
+        {
+            var response = await client.GetAsync<List<Permission>>(request);
+
+            if (response == null)
+            {
+                Logger.Error("Error getting user permissions");
+                throw new InvalidHttpRequestException("Error getting permissions", $"/Users/{userId}/permissions", "GET");
+            }
+
+            return response;
+
+        }
+        catch (HttpRequestException ex)
+        {
+            Logger.Error("Error getting user permissions message:{Message}", ex.Message);
+            throw new RestComunicationException("Error listing permissions", ex);
+        }
+    }
+
     public void SaveUserPermissions(int userId, List<Permission?> permissions)
     {
         using var client = RestService.GetClient(reportErrorResponses: true);

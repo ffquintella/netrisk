@@ -47,5 +47,19 @@ public class WebAuthnCredential
     /// <summary>Set when an administrator withdraws the authenticator; the row is kept for audit.</summary>
     public DateTime? RevokedAt { get; set; }
 
+    /// <summary>
+    /// When the key answered its first assertion (S60 D7). Null means pending: a pending key never signs in, and a key
+    /// registered before database version 121 is pending until registered again.
+    /// </summary>
+    public DateTime? ConfirmedAt { get; set; }
+
+    /// <summary>The transports the browser reported at registration (<c>usb,nfc</c>, …): a hint, not signed.</summary>
+    public string? Transports { get; set; }
+
+    /// <summary>The administrator who registered the key on this user's behalf; null when the user did it themselves.</summary>
+    public int? RegisteredById { get; set; }
+
     public virtual User? User { get; set; }
+
+    public virtual User? RegisteredBy { get; set; }
 }

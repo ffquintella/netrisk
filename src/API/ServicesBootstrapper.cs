@@ -83,6 +83,16 @@ public static class ServicesBootstrapper
         // counters are its state) but a persisted counter now sits behind it, so the budget is shared
         // across API instances instead of multiplied by them.
         services.AddPersistedLoginThrottling();
+        // M70, T432 (S60): the account checks of every sign-in path — Basic, JWT and the key sign-in — in one gate.
+        services.AddSingleton<ServerServices.Security.ISignInGate, ServerServices.Security.SignInGate>();
+        // M70, T432/T436 (S60): pending key sign-ins, their codes and enrolment tickets are process memory (singletons);
+        // the logic over them is per use. The policy check refuses to start on an inconsistent allow-list (T442).
+        services.AddSingleton<ServerServices.Auth.KeySignInStore>();
+        services.AddTransient<ServerServices.Auth.IKeySignInService, ServerServices.Auth.KeySignInService>();
+        services.AddSingleton<ServerServices.Auth.EnrolmentTicketStore>();
+        services.AddTransient<ServerServices.Auth.IEnrolmentTicketService, ServerServices.Auth.EnrolmentTicketService>();
+        services.AddHostedService<API.Tools.SecurityKeyStartupCheck>();
+        services.AddHostedService<API.Tools.EnrolmentTicketJanitor>();
         services.AddSingleton<IAssessmentsService, AssessmentsService>();
         services.AddSingleton<IPluginsService, PluginsService>();
         // T395/T396 (S57): one catalogue per process, over the singleton IPluginsService whose load passes invalidate it.

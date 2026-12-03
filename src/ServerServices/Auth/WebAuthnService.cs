@@ -3,101 +3,128 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DAL.Entities;
+using DAL.Enums;
 using Fido2NetLib;
+using Fido2NetLib.Exceptions;
 using Fido2NetLib.Objects;
 using Microsoft.EntityFrameworkCore;
 using Model.Authentication.WebAuthn;
 using Model.Exceptions;
 using Serilog;
 using ServerServices.Interfaces;
+using ServerServices.Security;
 using ServerServices.Services;
 
 namespace ServerServices.Auth;
 
 /// <summary>
-/// FIDO2/WebAuthn ceremonies, the hardware-factor policy, and recovery codes
-/// (Track 4 milestone 4.3.3).
-///
-/// The cryptography is fido2-net-lib's, not hand-rolled: attestation parsing, COSE key handling and
-/// assertion verification are exactly the places where a home-grown implementation is subtly wrong and
-/// nobody notices until it is bypassed.
-///
-/// Relying-party configuration comes from <c>authentication:webauthn:*</c>. The relying-party id is a
-/// domain, and it must match the origin the ceremony page is served from — a mismatch is the single
-/// most common WebAuthn setup failure, so <see cref="GetHardwareFactorStatusAsync"/> reports when it is
-/// unset rather than letting every ceremony fail with a cryptic error.
+/// FIDO2/WebAuthn ceremonies (Track 4 milestone 4.3.3, reworked for S60 T432/T434). The cryptography is
+/// fido2-net-lib's; what NetRisk owns is around it: which credentials each purpose accepts, user verification on
+/// every ceremony, device-bound keys only, the pending state, the AAGUID allow-list and clone detection.
+/// Relying-party configuration comes from <c>authentication:webauthn:*</c>; the id must match the page's origin.
 /// </summary>
 public class WebAuthnService : ServiceBase, IWebAuthnService
 {
     /// <summary>
-    /// Pending ceremonies, in memory. A challenge lives for a couple of minutes and is worthless
-    /// afterwards; persisting it would put a live authentication challenge at rest for no gain. The
-    /// consequence — a ceremony must complete against the instance that started it — is documented
-    /// alongside the federated sign-in flow, which has the same shape.
+    /// Pending ceremonies, in memory: a challenge is worthless after a few minutes and has no business at rest. A
+    /// ceremony must therefore complete against the instance that started it (S60 "Residual risk").
     /// </summary>
     private static readonly ConcurrentDictionary<string, PendingCeremony> Ceremonies = new();
 
-    private static readonly TimeSpan CeremonyLifetime = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan CeremonyLifetime = TimeSpan.FromMinutes(5);
 
-    /// <summary>Recovery codes per batch, and the characters they are drawn from.</summary>
-    private const int RecoveryCodeLength = 10;
+    /// <summary>Attestation types whose statement chains to a certificate the metadata can vouch for.</summary>
+    private static readonly HashSet<string> VerifiableAttestationTypes = new(StringComparer.OrdinalIgnoreCase)
+        { "basic", "attca" };
 
-    private const string RecoveryAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private const int NameMaxLength = 255;
+    private const int TransportsMaxLength = 100;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly Microsoft.Extensions.Configuration.IConfiguration _configuration;
+    private readonly ISecurityKeyEventWriter _events;
+    private readonly ISecurityKeyMetadataService _metadata;
+    private readonly SecurityKeyPolicy _policy;
     private readonly Fido2 _fido2;
-    private readonly string _relyingPartyId;
 
     public WebAuthnService(ILogger logger, IDalService dalService,
-        Microsoft.Extensions.Configuration.IConfiguration configuration) : base(logger, dalService)
+        Microsoft.Extensions.Configuration.IConfiguration configuration, ISecurityKeyEventWriter events,
+        ISecurityKeyMetadataService metadata) : base(logger, dalService)
     {
         _configuration = configuration;
+        _events = events;
+        _metadata = metadata;
+        _policy = SecurityKeyPolicy.From(configuration);
 
-        // Empty is treated as absent throughout: a configuration key that is present but blank is the
-        // same thing as an unset one, and the difference between the two is the kind of detail that
-        // turns into an unparseable origin at construction time.
-        _relyingPartyId = Setting(configuration, "authentication:webauthn:relyingPartyId")
-                          ?? HostOf(Setting(configuration, "app:baseUrl"))
-                          ?? "localhost";
+        // Empty is treated as absent throughout: a key present but blank is the same thing as an unset one.
+        var relyingPartyId = Setting(configuration, "authentication:webauthn:relyingPartyId")
+                             ?? HostOf(Setting(configuration, "app:baseUrl"))
+                             ?? "localhost";
 
+        _fido2 = new Fido2(new Fido2Configuration
+        {
+            RPID = relyingPartyId,
+            RPName = Setting(configuration, "authentication:webauthn:relyingPartyName") ?? "NetRisk",
+            Origins = OriginsOf(configuration, relyingPartyId),
+            // Two minutes for a human to fetch a key from a drawer and type its PIN.
+            Timeout = 120_000,
+            // D3, enforced by the library as well as by NetRisk's own check below.
+            BackupEligibleCredentialPolicy = _policy.DeviceBoundOnly
+                ? Fido2Configuration.CredentialBackupPolicy.Disallowed
+                : Fido2Configuration.CredentialBackupPolicy.Allowed
+        }, _policy.RequiresVerifiedAttestation ? metadata : null);
+    }
+
+    /// <summary>The origins a ceremony may come from: <c>authentication:webauthn:origins</c>, else <c>app:baseUrl</c>.</summary>
+    public static IReadOnlySet<string> OriginsOf(Microsoft.Extensions.Configuration.IConfiguration configuration,
+        string relyingPartyId)
+    {
         var origins = (Setting(configuration, "authentication:webauthn:origins")
                        ?? Setting(configuration, "app:baseUrl") ?? string.Empty)
             .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(origin => Uri.TryCreate(origin, UriKind.Absolute, out _))
+            .Select(origin => origin.TrimEnd('/'))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        if (origins.Count == 0) origins.Add($"https://{_relyingPartyId}");
-
-        _fido2 = new Fido2(new Fido2Configuration
-        {
-            // Fido2 4.1 renamed these to match the spec's vocabulary; ServerDomain / ServerName
-            // are obsolete and go away in the next major.
-            RPID = _relyingPartyId,
-            RPName = Setting(configuration, "authentication:webauthn:relyingPartyName") ?? "NetRisk",
-            Origins = origins,
-            // Two minutes of wall clock for a human to touch a key. The spec's default is 60 seconds,
-            // which is short for someone fetching a YubiKey from a drawer.
-            Timeout = 120_000
-        });
+        if (origins.Count == 0) origins.Add($"https://{relyingPartyId}");
+        return origins;
     }
 
-    private record PendingCeremony(
+    /// <summary>
+    /// The origin the ceremony page is opened at: the first configured origin, else <c>app:baseUrl</c>'s. Null when neither
+    /// is set, and the caller falls back to the request's own; the relying-party origin check decides either way.
+    /// </summary>
+    public static string? ConfiguredPageOrigin(Microsoft.Extensions.Configuration.IConfiguration configuration)
+    {
+        var configured = (Setting(configuration, "authentication:webauthn:origins") ?? Setting(configuration, "app:baseUrl"))
+            ?.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault(origin => Uri.TryCreate(origin, UriKind.Absolute, out _));
+
+        return configured == null ? null : new Uri(configured).GetLeftPart(UriPartial.Authority);
+    }
+
+    private enum CeremonyKind { Registration, Assertion }
+
+    private sealed record PendingCeremony(
         string Id,
+        CeremonyKind Kind,
+        SecurityKeyAssertionPurpose Purpose,
         int? UserId,
-        string OptionsJson,
-        bool IsRegistration,
+        int? CredentialRowId,
+        SecurityKeyActor? RegisteredBy,
         string? AuthenticatorName,
+        string OptionsJson,
         DateTime ExpiresAt);
 
-    // --- registration -----------------------------------------------------------------------
+    // --- listing --------------------------------------------------------------------------
 
     public async Task<List<WebAuthnCredentialView>> GetCredentialsAsync(int userId, bool includeRevoked = false)
     {
-        await using var db = DalService.GetContext();
+        await using var db = DalService.GetContext(bypassEntityScope: true);
 
         var credentials = await db.WebAuthnCredentials
+            .Include(c => c.RegisteredBy)
             .Where(c => c.UserId == userId && (includeRevoked || c.RevokedAt == null))
             .OrderByDescending(c => c.Id)
             .ToListAsync();
@@ -105,16 +132,24 @@ public class WebAuthnService : ServiceBase, IWebAuthnService
         return credentials.Select(ToView).ToList();
     }
 
-    public async Task<WebAuthnCeremonyOptions> BeginRegistrationAsync(int userId, string? authenticatorName)
+    // --- registration ---------------------------------------------------------------------
+
+    public async Task<WebAuthnCeremonyOptions> BeginRegistrationAsync(int userId, SecurityKeyActor registeredBy,
+        string? authenticatorName = null)
     {
         await using var db = DalService.GetContext(bypassEntityScope: true);
 
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Value == userId)
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Value == userId)
                    ?? throw new DataNotFoundException("user", userId.ToString(),
                        new Exception($"User {userId} was not found."));
 
+        if (SignInGate.IsFederated(user))
+            throw new RuleBrokenException("A federated account's credential belongs to its identity provider.",
+                ISecurityKeyAccountService.FederatedAccountRule);
+
+        // Only confirmed keys: a pending row is about to be deleted, and excluding it would stop the same key re-trying.
         var existing = await db.WebAuthnCredentials
-            .Where(c => c.UserId == userId && c.RevokedAt == null)
+            .Where(c => c.UserId == userId && c.RevokedAt == null && c.ConfirmedAt != null)
             .Select(c => c.CredentialId)
             .ToListAsync();
 
@@ -122,412 +157,401 @@ public class WebAuthnService : ServiceBase, IWebAuthnService
         {
             User = new Fido2User
             {
-                // The user handle. The NetRisk id rather than the login: a login can be renamed, and a
-                // credential bound to a stale handle is a credential that no longer authenticates
-                // anyone.
+                // The NetRisk id, not the login: a login can be renamed, and a handle must not go stale.
                 Id = Encoding.UTF8.GetBytes(userId.ToString()),
                 Name = user.Login,
                 DisplayName = user.Name
             },
-            // Excluding what the user already has is what makes the browser say "you have already
-            // registered this key" instead of silently creating a second credential on the same device.
             ExcludeCredentials = existing
                 .Select(id => new PublicKeyCredentialDescriptor(FromBase64Url(id)))
                 .ToList(),
             AuthenticatorSelection = new AuthenticatorSelection
             {
-                // Cross-platform so a hardware key qualifies; platform authenticators (Windows Hello,
-                // Touch ID) are equally acceptable and this does not exclude them.
-                UserVerification = UserVerificationRequirement.Preferred,
-                ResidentKey = ResidentKeyRequirement.Preferred
+                // D2: the key's PIN or fingerprint, every time. Resident: the sign-in is usernameless.
+                UserVerification = UserVerificationRequirement.Required,
+                ResidentKey = ResidentKeyRequirement.Required,
+                RequireResidentKey = true,
+                AuthenticatorAttachment = AuthenticatorAttachment.CrossPlatform
             },
-            // "None" by default: requiring attestation means maintaining an authenticator allow-list and
-            // the FIDO metadata service, and a deployment that has not decided on one should not be
-            // unable to enrol a key. Overridable for deployments that have.
-            AttestationPreference = ParseAttestationPreference(
-                Setting(_configuration, "authentication:webauthn:attestation"))
+            AttestationPreference = ParseAttestationPreference(_policy.Attestation)
         });
 
-        var ceremonyId = Base64Url(RandomNumberGenerator.GetBytes(24));
-        var json = options.ToJson();
-
-        Prune();
-        Ceremonies[ceremonyId] = new PendingCeremony(ceremonyId, userId, json, true, authenticatorName,
-            DateTime.UtcNow.Add(CeremonyLifetime));
-
-        return new WebAuthnCeremonyOptions
-        {
-            CeremonyId = ceremonyId,
-            OptionsJson = json,
-            ExpiresInSeconds = (int)CeremonyLifetime.TotalSeconds
-        };
+        return Store(new PendingCeremony(NewId(), CeremonyKind.Registration, default, userId, null, registeredBy,
+            authenticatorName, options.ToJson(), DateTime.UtcNow.Add(CeremonyLifetime)));
     }
 
-    public async Task<WebAuthnRegistrationResult> CompleteRegistrationAsync(string ceremonyId,
-        string attestationJson)
+    public async Task<WebAuthnRegistrationResult> CompleteRegistrationAsync(string ceremonyId, string attestationJson,
+        string? clientAddress = null, string? authenticatorName = null)
     {
-        var ceremony = Redeem(ceremonyId, expectRegistration: true);
+        var ceremony = Redeem(ceremonyId, CeremonyKind.Registration);
 
         if (ceremony == null)
-            return WebAuthnRegistrationResult.Fail(
-                "This registration has expired or was already completed. Start it again.");
+            return WebAuthnRegistrationResult.Fail("This registration has expired or was already completed. Start it again.",
+                SecurityKeyRegistrationFailure.Expired);
 
         AuthenticatorAttestationRawResponse? response;
-
         try
         {
-            response = JsonSerializer.Deserialize<AuthenticatorAttestationRawResponse>(attestationJson,
-                JsonOptions);
+            response = JsonSerializer.Deserialize<AuthenticatorAttestationRawResponse>(attestationJson, JsonOptions);
         }
         catch (JsonException ex)
         {
-            return WebAuthnRegistrationResult.Fail($"The authenticator response was not valid JSON: {ex.Message}");
+            return WebAuthnRegistrationResult.Fail($"The authenticator response was not valid JSON: {ex.Message}",
+                SecurityKeyRegistrationFailure.Malformed);
         }
 
-        if (response == null) return WebAuthnRegistrationResult.Fail("The authenticator response was empty.");
+        if (response?.Response == null)
+            return WebAuthnRegistrationResult.Fail("The authenticator response was empty.", SecurityKeyRegistrationFailure.Malformed);
 
-        var options = CredentialCreateOptions.FromJson(ceremony.OptionsJson);
-
+        // NetRisk's own reading of the flags, before the library: the refusal then names its cause whatever the library says.
+        AuthenticatorData authData;
         try
         {
-            var credential = await _fido2.MakeNewCredentialAsync(new MakeNewCredentialParams
+            authData = AuthenticatorAttestationResponse.Parse(response).AttestationObject.AuthData;
+        }
+        catch (Exception ex) when (ex is Fido2VerificationException or ArgumentException or InvalidOperationException
+                                       or FormatException)
+        {
+            return WebAuthnRegistrationResult.Fail($"The authenticator response could not be read: {ex.Message}",
+                SecurityKeyRegistrationFailure.Malformed);
+        }
+
+        if (!authData.UserVerified)
+            return RefuseRegistration(ceremony, SecurityKeyRegistrationFailure.UserNotVerified,
+                "The key did not verify its user. Set a PIN on the key and try again.");
+
+        if (authData.IsBackupEligible && _policy.DeviceBoundOnly)
+            return RefuseRegistration(ceremony, SecurityKeyRegistrationFailure.BackupEligible,
+                "This credential can be synced to other devices. Use a hardware security key.");
+
+        RegisteredPublicKeyCredential credential;
+        try
+        {
+            credential = await _fido2.MakeNewCredentialAsync(new MakeNewCredentialParams
             {
                 AttestationResponse = response,
-                OriginalOptions = options,
+                OriginalOptions = CredentialCreateOptions.FromJson(ceremony.OptionsJson),
                 IsCredentialIdUniqueToUserCallback = IsCredentialUniqueAsync
             }, CancellationToken.None);
-
-            await using var db = DalService.GetContext(bypassEntityScope: true);
-
-            var stored = new WebAuthnCredential
-            {
-                UserId = ceremony.UserId!.Value,
-                CredentialId = Base64Url(credential.Id),
-                PublicKey = Convert.ToBase64String(credential.PublicKey),
-                SignCount = credential.SignCount,
-                AaGuid = credential.AaGuid == Guid.Empty ? null : credential.AaGuid.ToString(),
-                AttestationFormat = credential.AttestationFormat,
-                Name = string.IsNullOrWhiteSpace(ceremony.AuthenticatorName)
-                    ? DescribeAuthenticator(credential)
-                    : ceremony.AuthenticatorName.Trim(),
-                IsBackupEligible = credential.IsBackupEligible,
-                IsBackedUp = credential.IsBackedUp,
-                CreatedAt = DateTime.UtcNow
-            };
-
-            db.WebAuthnCredentials.Add(stored);
-            await db.SaveChangesAsync();
-
-            Logger.Information(
-                "User {User} registered WebAuthn authenticator '{Name}' (format {Format}, backup-eligible {Backup})",
-                stored.UserId, stored.Name, stored.AttestationFormat, stored.IsBackupEligible);
-
-            return WebAuthnRegistrationResult.Ok(ToView(stored));
         }
         catch (Fido2VerificationException ex)
         {
-            // The library's message names the specific check that failed (origin, challenge, RP id
-            // hash), which is exactly what an administrator debugging a setup needs.
-            Logger.Warning("WebAuthn registration for user {User} failed verification: {Message}",
-                ceremony.UserId, ex.Message);
+            var failure = ex.Code switch
+            {
+                Fido2ErrorCode.UserVerificationRequirementNotMet => SecurityKeyRegistrationFailure.UserNotVerified,
+                Fido2ErrorCode.BackupEligibilityRequirementNotMet => SecurityKeyRegistrationFailure.BackupEligible,
+                Fido2ErrorCode.NonUniqueCredentialId => SecurityKeyRegistrationFailure.Duplicate,
+                Fido2ErrorCode.InvalidCertificateChain or Fido2ErrorCode.AaGuidNotFound
+                    when _policy.RequiresVerifiedAttestation => SecurityKeyRegistrationFailure.AuthenticatorNotAllowed,
+                _ => SecurityKeyRegistrationFailure.VerificationFailed
+            };
 
-            return WebAuthnRegistrationResult.Fail($"The authenticator response was rejected: {ex.Message}");
+            return RefuseRegistration(ceremony, failure, $"The authenticator response was rejected: {ex.Message}");
         }
-        catch (Exception ex)
+
+        if (_policy.RequiresVerifiedAttestation && !IsAllowedModel(credential, out var why))
+            return RefuseRegistration(ceremony, SecurityKeyRegistrationFailure.AuthenticatorNotAllowed, why);
+
+        await using var db = DalService.GetContext(bypassEntityScope: true);
+
+        var registeredBy = ceremony.RegisteredBy ?? SecurityKeyActor.System;
+        var stored = new WebAuthnCredential
         {
-            Logger.Error(ex, "WebAuthn registration for user {User} threw", ceremony.UserId);
-            return WebAuthnRegistrationResult.Fail($"The registration could not be completed: {ex.Message}");
-        }
+            UserId = ceremony.UserId!.Value,
+            CredentialId = Base64Url(credential.Id),
+            PublicKey = Convert.ToBase64String(credential.PublicKey),
+            SignCount = credential.SignCount,
+            AaGuid = credential.AaGuid == Guid.Empty ? null : credential.AaGuid.ToString(),
+            AttestationFormat = credential.AttestationFormat,
+            Name = CleanName(authenticatorName) ?? CleanName(ceremony.AuthenticatorName) ?? DescribeAuthenticator(credential),
+            IsBackupEligible = credential.IsBackupEligible,
+            IsBackedUp = credential.IsBackedUp,
+            Transports = Truncate(string.Join(",", (credential.Transports ?? []).Select(t => t.ToString().ToLowerInvariant())),
+                TransportsMaxLength),
+            CreatedAt = DateTime.UtcNow,
+            // Pending: it signs in only once it has answered the confirmation assertion.
+            ConfirmedAt = null,
+            RegisteredById = registeredBy.UserId
+        };
+
+        db.WebAuthnCredentials.Add(stored);
+
+        // One save for the row and its event: the event names the credential through the navigation, so EF fills the id.
+        var onBehalf = registeredBy.UserId != null && registeredBy.UserId != stored.UserId;
+        var registered = _events.Stage(db,
+            onBehalf ? SecurityKeyEventType.KeyRegisteredOnBehalf : SecurityKeyEventType.KeyRegistered,
+            stored.UserId, registeredBy, clientAddress: clientAddress,
+            detail: $"pending; format {stored.AttestationFormat}; aaguid {stored.AaGuid ?? "none"}");
+        registered.Credential = stored;
+
+        await db.SaveChangesAsync();
+
+        Logger.Information("Security key '{Name}' registered (pending) for user {User} by {Actor}, format {Format}",
+            stored.Name, stored.UserId, registeredBy.Name, stored.AttestationFormat);
+
+        return WebAuthnRegistrationResult.Ok(ToView(stored));
     }
 
-    // --- authentication ---------------------------------------------------------------------
+    private WebAuthnRegistrationResult RefuseRegistration(PendingCeremony ceremony, SecurityKeyRegistrationFailure failure,
+        string message)
+    {
+        Logger.Warning("Security-key registration for user {User} refused ({Failure}): {Message}",
+            ceremony.UserId, failure, message);
+        return WebAuthnRegistrationResult.Fail(message, failure);
+    }
 
-    public async Task<WebAuthnCeremonyOptions> BeginAssertionAsync(int? userId)
+    /// <summary>
+    /// The allow-list only binds a verified attestation (T442): a full attestation type, an entry in the verified blob (so
+    /// the library checked the chain against that model's roots), and the model on the list.
+    /// </summary>
+    private bool IsAllowedModel(RegisteredPublicKeyCredential credential, out string why)
+    {
+        if (!VerifiableAttestationTypes.Contains(credential.AttestationType ?? string.Empty))
+        {
+            why = $"The key's attestation ({credential.AttestationFormat}/{credential.AttestationType}) cannot be verified, " +
+                  "and this server accepts only listed key models.";
+            return false;
+        }
+
+        if (_metadata.Find(credential.AaGuid) == null)
+        {
+            why = "The key's model is not in the FIDO metadata this server trusts.";
+            return false;
+        }
+
+        if (!_policy.AllowedAaguids.Contains(credential.AaGuid))
+        {
+            why = "This key model is not accepted by this server.";
+            return false;
+        }
+
+        why = string.Empty;
+        return true;
+    }
+
+    // --- assertions -----------------------------------------------------------------------
+
+    public Task<WebAuthnCeremonyOptions> BeginSignInAssertionAsync() =>
+        Task.FromResult(BeginAssertion(SecurityKeyAssertionPurpose.SignIn, null, null, []));
+
+    public async Task<WebAuthnCeremonyOptions> BeginConfirmationAssertionAsync(int credentialRowId)
     {
         await using var db = DalService.GetContext(bypassEntityScope: true);
 
-        var allowed = new List<PublicKeyCredentialDescriptor>();
+        var pending = await db.WebAuthnCredentials.AsNoTracking()
+                          .FirstOrDefaultAsync(c => c.Id == credentialRowId && c.ConfirmedAt == null && c.RevokedAt == null)
+                      ?? throw new DataNotFoundException("webauthn_credentials", credentialRowId.ToString(),
+                          new Exception($"No pending credential {credentialRowId}."));
 
-        if (userId != null)
-        {
-            var credentialIds = await db.WebAuthnCredentials
-                .Where(c => c.UserId == userId && c.RevokedAt == null)
-                .Select(c => c.CredentialId)
-                .ToListAsync();
-
-            if (credentialIds.Count == 0)
-                throw new InvalidParameterException(nameof(userId),
-                    "This account has no registered authenticator.");
-
-            allowed.AddRange(credentialIds.Select(id => new PublicKeyCredentialDescriptor(FromBase64Url(id))));
-        }
-
-        var options = _fido2.GetAssertionOptions(new GetAssertionOptionsParams
-        {
-            // Empty for a discoverable-credential ceremony: the authenticator then chooses, which is how
-            // a passkey login without a username works.
-            AllowedCredentials = allowed,
-            UserVerification = UserVerificationRequirement.Preferred
-        });
-
-        var ceremonyId = Base64Url(RandomNumberGenerator.GetBytes(24));
-        var json = options.ToJson();
-
-        Prune();
-        Ceremonies[ceremonyId] = new PendingCeremony(ceremonyId, userId, json, false, null,
-            DateTime.UtcNow.Add(CeremonyLifetime));
-
-        return new WebAuthnCeremonyOptions
-        {
-            CeremonyId = ceremonyId,
-            OptionsJson = json,
-            ExpiresInSeconds = (int)CeremonyLifetime.TotalSeconds
-        };
+        return BeginAssertion(SecurityKeyAssertionPurpose.Confirm, pending.UserId, pending.Id,
+            [new PublicKeyCredentialDescriptor(FromBase64Url(pending.CredentialId))]);
     }
 
-    public async Task<WebAuthnAssertionResult> CompleteAssertionAsync(string ceremonyId, string assertionJson)
+    public async Task<WebAuthnCeremonyOptions> BeginProofAssertionAsync(int userId)
     {
-        var ceremony = Redeem(ceremonyId, expectRegistration: false);
+        await using var db = DalService.GetContext(bypassEntityScope: true);
+
+        var keys = await db.WebAuthnCredentials.AsNoTracking()
+            .Where(c => c.UserId == userId && c.ConfirmedAt != null && c.RevokedAt == null)
+            .Select(c => c.CredentialId)
+            .ToListAsync();
+
+        if (keys.Count == 0)
+            throw new InvalidParameterException(nameof(userId), "This account has no confirmed security key.");
+
+        return BeginAssertion(SecurityKeyAssertionPurpose.Proof, userId, null,
+            keys.Select(id => new PublicKeyCredentialDescriptor(FromBase64Url(id))).ToList());
+    }
+
+    private WebAuthnCeremonyOptions BeginAssertion(SecurityKeyAssertionPurpose purpose, int? userId, int? credentialRowId,
+        List<PublicKeyCredentialDescriptor> allowed)
+    {
+        var options = _fido2.GetAssertionOptions(new GetAssertionOptionsParams
+        {
+            // Empty for the sign-in: the key offers its own resident credential, so no login is ever submitted (D1).
+            AllowedCredentials = allowed,
+            UserVerification = UserVerificationRequirement.Required
+        });
+
+        return Store(new PendingCeremony(NewId(), CeremonyKind.Assertion, purpose, userId, credentialRowId, null, null,
+            options.ToJson(), DateTime.UtcNow.Add(CeremonyLifetime)));
+    }
+
+    public async Task<WebAuthnAssertionResult> CompleteAssertionAsync(string ceremonyId, string assertionJson,
+        string? clientAddress = null)
+    {
+        var ceremony = Redeem(ceremonyId, CeremonyKind.Assertion);
 
         if (ceremony == null)
-            return WebAuthnAssertionResult.Fail(
-                "This sign-in has expired or was already completed. Start it again.");
+            return WebAuthnAssertionResult.Fail("This ceremony has expired or was already completed.",
+                SecurityKeyAssertionFailure.Expired);
 
         AuthenticatorAssertionRawResponse? response;
-
         try
         {
             response = JsonSerializer.Deserialize<AuthenticatorAssertionRawResponse>(assertionJson, JsonOptions);
         }
         catch (JsonException ex)
         {
-            return WebAuthnAssertionResult.Fail($"The authenticator response was not valid JSON: {ex.Message}");
+            return WebAuthnAssertionResult.Fail($"The authenticator response was not valid JSON: {ex.Message}",
+                SecurityKeyAssertionFailure.Malformed);
         }
 
-        if (response?.RawId == null) return WebAuthnAssertionResult.Fail("The authenticator response was empty.");
+        if (response?.RawId == null || response.Response == null)
+            return WebAuthnAssertionResult.Fail("The authenticator response was empty.", SecurityKeyAssertionFailure.Malformed);
 
         var credentialId = Base64Url(response.RawId);
 
         await using var db = DalService.GetContext(bypassEntityScope: true);
 
-        var stored = await db.WebAuthnCredentials
-            .FirstOrDefaultAsync(c => c.CredentialId == credentialId && c.RevokedAt == null);
+        var stored = await db.WebAuthnCredentials.FirstOrDefaultAsync(c => c.CredentialId == credentialId);
 
         if (stored == null)
-            return WebAuthnAssertionResult.Fail("That authenticator is not registered for any account.");
+            return WebAuthnAssertionResult.Fail("That authenticator is not registered.", SecurityKeyAssertionFailure.UnknownCredential);
 
-        // For a ceremony started for a specific user, the credential must belong to them. Without this
-        // check, anyone with any registered key could complete a challenge issued for someone else.
-        if (ceremony.UserId != null && stored.UserId != ceremony.UserId)
-            return WebAuthnAssertionResult.Fail("That authenticator is not registered for this account.");
+        if (stored.RevokedAt != null)
+            return WebAuthnAssertionResult.Fail("That authenticator was revoked.", SecurityKeyAssertionFailure.RevokedCredential,
+                stored.UserId, stored.Id);
 
-        var options = AssertionOptions.FromJson(ceremony.OptionsJson);
+        var mismatch = ceremony.Purpose switch
+        {
+            SecurityKeyAssertionPurpose.Confirm when stored.Id != ceremony.CredentialRowId => SecurityKeyAssertionFailure.WrongAccount,
+            SecurityKeyAssertionPurpose.Confirm when stored.ConfirmedAt != null => SecurityKeyAssertionFailure.WrongAccount,
+            SecurityKeyAssertionPurpose.Proof when stored.UserId != ceremony.UserId => SecurityKeyAssertionFailure.WrongAccount,
+            // A pending key never signs in and never proves anything: only its own confirmation accepts it.
+            SecurityKeyAssertionPurpose.SignIn or SecurityKeyAssertionPurpose.Proof when stored.ConfirmedAt == null =>
+                SecurityKeyAssertionFailure.PendingCredential,
+            _ => SecurityKeyAssertionFailure.None
+        };
+
+        if (mismatch != SecurityKeyAssertionFailure.None)
+            return WebAuthnAssertionResult.Fail("That authenticator is not accepted for this ceremony.", mismatch,
+                stored.UserId, stored.Id);
 
         try
         {
-            var result = await _fido2.MakeAssertionAsync(new MakeAssertionParams
+            if (!AuthenticatorAssertionResponse.Parse(response).AuthenticatorData.UserVerified)
+                return WebAuthnAssertionResult.Fail("The key did not verify its user.", SecurityKeyAssertionFailure.UserNotVerified,
+                    stored.UserId, stored.Id);
+        }
+        catch (Exception ex) when (ex is Fido2VerificationException or ArgumentException or InvalidOperationException
+                                       or FormatException)
+        {
+            return WebAuthnAssertionResult.Fail($"The authenticator response could not be read: {ex.Message}",
+                SecurityKeyAssertionFailure.Malformed, stored.UserId, stored.Id);
+        }
+
+        VerifyAssertionResult result;
+        try
+        {
+            result = await _fido2.MakeAssertionAsync(new MakeAssertionParams
             {
                 AssertionResponse = response,
-                OriginalOptions = options,
+                OriginalOptions = AssertionOptions.FromJson(ceremony.OptionsJson),
                 StoredPublicKey = Convert.FromBase64String(stored.PublicKey),
                 StoredSignatureCounter = (uint)stored.SignCount,
                 IsUserHandleOwnerOfCredentialIdCallback = (parameters, _) =>
-                    Task.FromResult(Encoding.UTF8.GetString(parameters.UserHandle)
-                                    == stored.UserId.ToString())
+                    Task.FromResult(Encoding.UTF8.GetString(parameters.UserHandle) == stored.UserId.ToString())
             }, CancellationToken.None);
-
-            // The spec's clone detection: a counter that does not advance means either a cloned
-            // authenticator or a replayed assertion. Authenticators that report 0 are exempt, because a
-            // constant 0 is explicitly allowed and is what Apple's platform authenticator does.
-            if (result.SignCount != 0 && result.SignCount <= stored.SignCount)
-            {
-                Logger.Error(
-                    "WebAuthn assertion for user {User} refused: signature counter did not advance "
-                    + "({Presented} <= {Stored}). This is the documented signal of a cloned authenticator.",
-                    stored.UserId, result.SignCount, stored.SignCount);
-
-                return WebAuthnAssertionResult.Fail(
-                    "The authenticator's signature counter did not advance, which can indicate a cloned "
-                    + "credential. The credential was not accepted; remove and re-register it.",
-                    counterRegression: true);
-            }
-
-            stored.SignCount = result.SignCount;
-            stored.LastUsedAt = DateTime.UtcNow;
-            stored.IsBackedUp = result.IsBackedUp;
-
-            await db.SaveChangesAsync();
-
-            Logger.Information("User {User} authenticated with WebAuthn authenticator '{Name}'",
-                stored.UserId, stored.Name);
-
-            return WebAuthnAssertionResult.Ok(stored.UserId);
+        }
+        catch (Fido2VerificationException ex) when (ex.Code == Fido2ErrorCode.InvalidSignCount)
+        {
+            // Fido2 4.3.3 checks the counter itself, before NetRisk's own check below can run (S60 asked which).
+            return await PossibleCloneAsync(stored, clientAddress, ex.Message);
         }
         catch (Fido2VerificationException ex)
         {
-            Logger.Warning("WebAuthn assertion for user {User} failed verification: {Message}",
-                stored.UserId, ex.Message);
+            Logger.Warning("WebAuthn assertion for user {User} failed verification: {Message}", stored.UserId, ex.Message);
 
-            return WebAuthnAssertionResult.Fail($"The authenticator response was rejected: {ex.Message}");
-        }
-        catch (Exception ex)
-        {
-            Logger.Error(ex, "WebAuthn assertion for user {User} threw", stored.UserId);
-            return WebAuthnAssertionResult.Fail($"The sign-in could not be completed: {ex.Message}");
-        }
-    }
+            var failure = ex.Code == Fido2ErrorCode.UserVerificationRequirementNotMet
+                ? SecurityKeyAssertionFailure.UserNotVerified
+                : SecurityKeyAssertionFailure.VerificationFailed;
 
-    public async Task<WebAuthnCredentialView> RevokeCredentialAsync(int credentialId, int actingUserId)
-    {
-        await using var db = DalService.GetContext(bypassEntityScope: true);
-
-        var stored = await db.WebAuthnCredentials.FirstOrDefaultAsync(c => c.Id == credentialId)
-                     ?? throw new DataNotFoundException("webauthn_credentials", credentialId.ToString(),
-                         new Exception($"Credential {credentialId} was not found."));
-
-        if (stored.RevokedAt == null)
-        {
-            stored.RevokedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync();
-
-            Logger.Warning("WebAuthn authenticator '{Name}' for user {User} was revoked by user {Actor}",
-                stored.Name, stored.UserId, actingUserId);
+            return WebAuthnAssertionResult.Fail($"The authenticator response was rejected: {ex.Message}", failure,
+                stored.UserId, stored.Id);
         }
 
-        return ToView(stored);
-    }
+        // The spec's clone signal: a counter that does not advance. A constant 0 is explicitly allowed.
+        if (result.SignCount != 0 && result.SignCount <= stored.SignCount)
+            return await PossibleCloneAsync(stored, clientAddress, $"presented {result.SignCount} <= stored {stored.SignCount}");
 
-    // --- recovery codes ---------------------------------------------------------------------
-
-    public async Task<RecoveryCodeBatch> GenerateRecoveryCodesAsync(int userId, int? generatedByUserId,
-        int count = 10)
-    {
-        var wanted = Math.Clamp(count, 1, 25);
-
-        await using var db = DalService.GetContext(bypassEntityScope: true);
-
-        if (!await db.Users.AnyAsync(u => u.Value == userId))
-            throw new DataNotFoundException("user", userId.ToString(),
-                new Exception($"User {userId} was not found."));
-
-        // Unused codes from an earlier batch are removed. Generating a new batch is what someone does
-        // after losing the old one, so leaving the old codes valid would defeat the point.
-        var previous = await db.MfaRecoveryCodes
-            .Where(c => c.UserId == userId && c.UsedAt == null)
-            .ToListAsync();
-
-        db.MfaRecoveryCodes.RemoveRange(previous);
-
-        var codes = new List<string>();
-
-        for (var index = 0; index < wanted; index++)
-        {
-            var code = GenerateCode();
-            codes.Add(code);
-
-            db.MfaRecoveryCodes.Add(new MfaRecoveryCode
-            {
-                UserId = userId,
-                CodeHash = HashCode(code),
-                CreatedAt = DateTime.UtcNow,
-                CreatedById = generatedByUserId
-            });
-        }
+        stored.SignCount = result.SignCount;
+        stored.IsBackedUp = result.IsBackedUp;
+        if (ceremony.Purpose != SecurityKeyAssertionPurpose.Confirm) stored.LastUsedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
 
-        // Audited as a warning, not information: issuing recovery codes creates a way past the hardware
-        // factor, and that is worth being able to find in a log later.
-        Logger.Warning("{Count} MFA recovery code(s) generated for user {User} by user {Actor}",
-            wanted, userId, generatedByUserId);
-
-        return new RecoveryCodeBatch
-        {
-            UserId = userId,
-            Codes = codes,
-            GeneratedAt = DateTime.UtcNow
-        };
+        return WebAuthnAssertionResult.Ok(stored.UserId, stored.Id);
     }
 
-    public async Task<bool> RedeemRecoveryCodeAsync(int userId, string code)
+    private async Task<WebAuthnAssertionResult> PossibleCloneAsync(WebAuthnCredential stored, string? clientAddress,
+        string detail)
     {
-        if (string.IsNullOrWhiteSpace(code)) return false;
+        Logger.Error("Security key {Credential} of user {User} refused: its signature counter did not advance ({Detail}). " +
+                     "This is the documented signal of a cloned authenticator.", stored.Id, stored.UserId, detail);
 
-        var hash = HashCode(Normalize(code));
+        await _events.WriteAsync(SecurityKeyEventType.PossibleClone, stored.UserId, SecurityKeyActor.System, stored.Id,
+            clientAddress, detail);
 
+        return WebAuthnAssertionResult.Fail("The key's signature counter did not advance.",
+            SecurityKeyAssertionFailure.PossibleClone, stored.UserId, stored.Id);
+    }
+
+    public async Task<bool> DeletePendingAsync(int credentialRowId)
+    {
         await using var db = DalService.GetContext(bypassEntityScope: true);
 
-        var stored = await db.MfaRecoveryCodes
-            .FirstOrDefaultAsync(c => c.UserId == userId && c.UsedAt == null && c.CodeHash == hash);
+        var pending = await db.WebAuthnCredentials
+            .FirstOrDefaultAsync(c => c.Id == credentialRowId && c.ConfirmedAt == null);
+        if (pending == null) return false;
 
-        if (stored == null) return false;
-
-        stored.UsedAt = DateTime.UtcNow;
-
+        db.WebAuthnCredentials.Remove(pending);
         await db.SaveChangesAsync();
 
-        Logger.Warning("User {User} signed in with an MFA recovery code", userId);
-
+        Logger.Information("Deleted pending security key {Credential} of user {User}: it never confirmed",
+            pending.Id, pending.UserId);
         return true;
     }
+
+    // --- status ---------------------------------------------------------------------------
 
     public async Task<HardwareFactorStatus> GetHardwareFactorStatusAsync(int userId)
     {
         await using var db = DalService.GetContext(bypassEntityScope: true);
 
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Value == userId)
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Value == userId)
                    ?? throw new DataNotFoundException("user", userId.ToString(),
                        new Exception($"User {userId} was not found."));
 
-        var authenticators = await db.WebAuthnCredentials
-            .CountAsync(c => c.UserId == userId && c.RevokedAt == null);
+        var confirmed = await db.WebAuthnCredentials
+            .CountAsync(c => c.UserId == userId && c.RevokedAt == null && c.ConfirmedAt != null);
+        var pending = await db.WebAuthnCredentials
+            .CountAsync(c => c.UserId == userId && c.RevokedAt == null && c.ConfirmedAt == null);
 
-        var recoveryCodes = await db.MfaRecoveryCodes
-            .CountAsync(c => c.UserId == userId && c.UsedAt == null);
-
-        var policy = bool.TryParse(Setting(_configuration, "authentication:requireHardwareFactorForAdmins"),
-            out var enforce) && enforce;
-
-        // The role's admin flag counts as well as the user's own: "users in admin roles" is what the
-        // policy says, and a role-granted administrator is exactly the account that needs it most.
-        var isAdmin = user.Admin
-                      || await db.Roles.AnyAsync(r => r.Value == user.RoleId && r.Admin);
-
-        var required = policy && isAdmin;
-        var satisfied = !required || authenticators > 0;
+        // The gate's own rule, so the status and the enrolment-only mark cannot disagree.
+        var required = await SignInGate.ComputeMustEnrolAsync(DalService, _configuration, user);
 
         string? guidance = null;
-
-        if (required && authenticators == 0)
-            guidance = "This account holds an administrative role and the hardware-factor policy is on. "
-                       + "Register a security key before the policy is enforced at login.";
-        else if (required && recoveryCodes == 0)
-            guidance = "No recovery codes remain. Generate a batch so a lost security key does not lock "
-                       + "this account out.";
-        else if (!policy && authenticators > 0)
-            guidance = "A security key is registered. The hardware-factor policy is currently off, so it "
-                       + "is not required at login.";
+        if (required)
+            guidance = "This account must register a security key before it can do anything else.";
+        else if (user.SignInMethod == SignInMethod.SecurityKey && confirmed == 1)
+            guidance = "Only one security key is registered. Register a second one as the recovery plan.";
 
         return new HardwareFactorStatus
         {
             UserId = userId,
             Required = required,
-            RegisteredAuthenticators = authenticators,
-            UnusedRecoveryCodes = recoveryCodes,
-            Satisfied = satisfied,
+            RegisteredAuthenticators = confirmed,
+            PendingAuthenticators = pending,
+            Satisfied = !required,
             Guidance = guidance
         };
     }
 
-    // --- helpers ----------------------------------------------------------------------------
+    // --- helpers --------------------------------------------------------------------------
 
-    /// <summary>
-    /// The spec requires a credential id to be unique across users. Enforced here as well as by the
-    /// unique index, because the library asks before it stores anything and a clear answer at that
-    /// point is better than a constraint violation afterwards.
-    /// </summary>
-    private async Task<bool> IsCredentialUniqueAsync(IsCredentialIdUniqueToUserParams parameters,
-        CancellationToken ct)
+    /// <summary>The spec requires a credential id to be unique across users; asked before anything is stored.</summary>
+    private async Task<bool> IsCredentialUniqueAsync(IsCredentialIdUniqueToUserParams parameters, CancellationToken ct)
     {
         var credentialId = Base64Url(parameters.CredentialId);
 
@@ -536,7 +560,20 @@ public class WebAuthnService : ServiceBase, IWebAuthnService
         return !await db.WebAuthnCredentials.AnyAsync(c => c.CredentialId == credentialId, ct);
     }
 
-    private static PendingCeremony? Redeem(string ceremonyId, bool expectRegistration)
+    private static WebAuthnCeremonyOptions Store(PendingCeremony ceremony)
+    {
+        Prune();
+        Ceremonies[ceremony.Id] = ceremony;
+
+        return new WebAuthnCeremonyOptions
+        {
+            CeremonyId = ceremony.Id,
+            OptionsJson = ceremony.OptionsJson,
+            ExpiresInSeconds = (int)CeremonyLifetime.TotalSeconds
+        };
+    }
+
+    private static PendingCeremony? Redeem(string ceremonyId, CeremonyKind kind)
     {
         Prune();
 
@@ -546,18 +583,38 @@ public class WebAuthnService : ServiceBase, IWebAuthnService
         if (!Ceremonies.TryRemove(ceremonyId, out var ceremony)) return null;
 
         if (ceremony.ExpiresAt <= DateTime.UtcNow) return null;
-        if (ceremony.IsRegistration != expectRegistration) return null;
-
-        return ceremony;
+        return ceremony.Kind == kind ? ceremony : null;
     }
 
+    /// <inheritdoc />
+    public void CancelSignInCeremony(string? ceremonyId)
+    {
+        if (string.IsNullOrWhiteSpace(ceremonyId) || !Ceremonies.TryGetValue(ceremonyId, out var ceremony)) return;
+
+        // Only an anonymous sign-in ceremony: an id from elsewhere cannot cancel someone's registration or proof.
+        if (ceremony.Kind == CeremonyKind.Assertion && ceremony.Purpose == SecurityKeyAssertionPurpose.SignIn)
+            Ceremonies.TryRemove(new KeyValuePair<string, PendingCeremony>(ceremonyId, ceremony));
+    }
+
+    /// <summary>
+    /// Walks the ceremonies for expired ones at most once per <see cref="PruneInterval"/>, not on every call; a
+    /// redemption checks expiry itself, so an expired ceremony that is not yet walked is still refused.
+    /// </summary>
     private static void Prune()
     {
         var now = DateTime.UtcNow;
+        var due = Interlocked.Read(ref _nextPruneTicks);
+        if (now.Ticks < due || Interlocked.CompareExchange(ref _nextPruneTicks, now.Add(PruneInterval).Ticks, due) != due)
+            return;
 
         foreach (var (id, ceremony) in Ceremonies)
             if (ceremony.ExpiresAt <= now) Ceremonies.TryRemove(id, out _);
     }
+
+    internal static readonly TimeSpan PruneInterval = TimeSpan.FromSeconds(30);
+    private static long _nextPruneTicks;
+
+    private static string NewId() => Base64Url(RandomNumberGenerator.GetBytes(24));
 
     private static AttestationConveyancePreference ParseAttestationPreference(string? configured) =>
         (configured ?? string.Empty).Trim().ToLowerInvariant() switch
@@ -568,37 +625,25 @@ public class WebAuthnService : ServiceBase, IWebAuthnService
             _ => AttestationConveyancePreference.None
         };
 
-    /// <summary>
-    /// A default label when the user did not supply one. The AAGUID identifies the model, but resolving
-    /// it to a product name needs the FIDO metadata service, so the format plus a short AAGUID prefix
-    /// is as specific as this can honestly be.
-    /// </summary>
-    private static string DescribeAuthenticator(RegisteredPublicKeyCredential credential)
+    /// <summary>A default label: the AAGUID names the model, but only the metadata can turn it into a product name.</summary>
+    private string DescribeAuthenticator(RegisteredPublicKeyCredential credential)
     {
-        if (credential.AaGuid == Guid.Empty)
-            return credential.IsBackupEligible ? "Passkey" : "Security key";
+        if (credential.AaGuid == Guid.Empty) return "Security key";
 
-        return $"Authenticator {credential.AaGuid.ToString()[..8]}";
+        var described = _metadata.Find(credential.AaGuid)?.MetadataStatement?.Description;
+        return CleanName(described) ?? $"Security key {credential.AaGuid.ToString()[..8]}";
     }
 
-    private static string GenerateCode()
+    /// <summary>A user-supplied name: trimmed, control characters removed, bounded. Null when nothing is left.</summary>
+    internal static string? CleanName(string? name)
     {
-        var characters = new char[RecoveryCodeLength];
+        if (string.IsNullOrWhiteSpace(name)) return null;
 
-        for (var index = 0; index < characters.Length; index++)
-            characters[index] = RecoveryAlphabet[RandomNumberGenerator.GetInt32(RecoveryAlphabet.Length)];
-
-        // Grouped for legibility; the separator is stripped on redemption so either form is accepted.
-        return new string(characters[..5]) + "-" + new string(characters[5..]);
+        var cleaned = new string(name.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return cleaned.Length == 0 ? null : Truncate(cleaned, NameMaxLength);
     }
 
-    private static string Normalize(string code) =>
-        code.Trim().Replace("-", "").Replace(" ", "").ToUpperInvariant();
-
-    private static string HashCode(string code) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Normalize(code)))).ToLowerInvariant();
-
-    private static WebAuthnCredentialView ToView(WebAuthnCredential credential) => new()
+    internal static WebAuthnCredentialView ToView(WebAuthnCredential credential) => new()
     {
         Id = credential.Id,
         UserId = credential.UserId,
@@ -609,8 +654,14 @@ public class WebAuthnService : ServiceBase, IWebAuthnService
         IsBackedUp = credential.IsBackedUp,
         CreatedAt = credential.CreatedAt,
         LastUsedAt = credential.LastUsedAt,
-        RevokedAt = credential.RevokedAt
+        RevokedAt = credential.RevokedAt,
+        ConfirmedAt = credential.ConfirmedAt,
+        RegisteredById = credential.RegisteredById,
+        RegisteredByName = credential.RegisteredBy?.Name,
+        Transports = credential.Transports
     };
+
+    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
 
     private static string? HostOf(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : null;
@@ -622,10 +673,10 @@ public class WebAuthnService : ServiceBase, IWebAuthnService
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
-    private static string Base64Url(byte[] bytes) =>
+    internal static string Base64Url(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    private static byte[] FromBase64Url(string value)
+    internal static byte[] FromBase64Url(string value)
     {
         var padded = value.Replace('-', '+').Replace('_', '/');
         padded += new string('=', (4 - padded.Length % 4) % 4);

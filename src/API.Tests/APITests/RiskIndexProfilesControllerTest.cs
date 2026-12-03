@@ -72,6 +72,45 @@ public class RiskIndexProfilesControllerTest : BaseControllerTest
             (await _controller.Retire(1, new RiskIndexRetireRequest("defect", "CRTI"))).Result).Value).Status);
     }
 
+    /// <summary>T463 (S40 §11.4.1): the exceptional regime's three actions answer with their DTOs.</summary>
+    [Fact]
+    public async Task TestTheExceptionalRegimeActions()
+    {
+        Assert.True(Assert.IsType<RiskIndexExceptionalRegimeDto>(
+            Assert.IsType<OkObjectResult>((await _controller.ExceptionalRegime()).Result).Value).MayApprove);
+
+        var approved = Assert.IsType<RiskIndexProfileDto>(Assert.IsType<OkObjectResult>(
+            (await _controller.ApproveByException(1, new RiskIndexExceptionalApproveRequest("No committee yet"))).Result).Value);
+        Assert.Equal((RiskIndexProfileStatus.Active, RiskIndexExceptionalRegime.GrantSource),
+            (approved.Status, approved.ApprovalGrantSource));
+
+        Assert.Equal(RiskIndexPublicationState.Published, Assert.IsType<RiskIndexPublicationDto>(
+            Assert.IsType<OkObjectResult>((await _controller.PublishByException(1)).Result).Value).State);
+    }
+
+    /// <summary>T463: each refusal of the exceptional regime keeps its status and code; a missing body is a blank justification.</summary>
+    [Theory]
+    [InlineData(4031, 403, "exception_grant_required")]
+    [InlineData(4091, 409, "exception_unavailable")]
+    [InlineData(4092, 409, "not_exception_profile")]
+    [InlineData(4093, 409, "exception_publication_spent")]
+    [InlineData(4001, 400, "justification_invalid")]
+    [InlineData(400, 400, "committee_ref_required")]
+    [InlineData(404, 404, "profile_not_found")]
+    public async Task TestEachExceptionalRefusalKeepsItsStatusAndCode(int id, int status, string code)
+    {
+        var results = new IActionResult?[]
+        {
+            (await _controller.ApproveByException(id, null)).Result, (await _controller.PublishByException(id)).Result
+        };
+
+        Assert.All(results, r =>
+        {
+            Assert.Equal(status, ((ObjectResult)r!).StatusCode);
+            Assert.Equal(code, Error(r));
+        });
+    }
+
     /// <summary>S40 §8.4: linking the committee's minutes answers 204; listing them is the profile's evidence.</summary>
     [Fact]
     public async Task TestTheCommitteeEvidenceIsLinkedAndListed()

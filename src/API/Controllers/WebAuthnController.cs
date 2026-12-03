@@ -1,32 +1,27 @@
+using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using API.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Model.Authentication.SecurityKeys;
 using Model.Authentication.WebAuthn;
+using Model.Exceptions;
+using ServerServices.Auth;
 using ServerServices.Interfaces;
+using ServerServices.Security;
 using ILogger = Serilog.ILogger;
 
 namespace API.Controllers;
 
 /// <summary>
-/// WebAuthn registration and authentication, the hardware-factor policy, and recovery codes
-/// (Track 4 milestone 4.3.3).
-///
-/// The assertion endpoints are anonymous because a hardware factor is presented *during* sign-in, when
-/// there is no session yet. That is safe: an assertion is worthless without the challenge NetRisk
-/// issued, the challenge is single-use, and the credential's signature is verified against a stored
-/// public key. The registration endpoints are authenticated, because enrolling a key for someone else's
-/// account is exactly what an attacker would want.
-///
-/// Track 7 finding NR-2026-009: that last sentence was true of the intent and false of the code.
-/// There was no class-level <c>[Authorize]</c>, so <c>credentials</c>, <c>register/begin</c>,
-/// <c>register/complete</c> and <c>status</c> carried no authorization metadata of their own. They
-/// failed closed only because <c>GetUser()</c> throws when there is no principal — an incidental 500
-/// rather than a 401, and one refactor away from being an open enrolment endpoint. The class-level
-/// policy below is the actual control; <c>ControllerAuthorizationInventoryTest</c> is what stops the
-/// next controller from shipping without one.
+/// Security keys as an account sees them (Track 4 milestone 4.3.3, reworked for S60 T436/T437): its own keys, the
+/// enrolment ticket that opens the ceremony page, and an administrator's view and revocation. The ceremonies themselves
+/// run on the page (<see cref="SecurityKeyCeremonyController"/>): there is no session-bound registration route any more.
+/// The class-level policy is the control (NR-2026-009); <c>ControllerAuthorizationInventoryTest</c> pins it.
 /// </summary>
 [Authorize(Policy = "RequireValidUser")]
 [ApiController]
@@ -35,13 +30,17 @@ public class WebAuthnController(
     ILogger logger,
     IHttpContextAccessor httpContextAccessor,
     IUsersService usersService,
-    IWebAuthnService service)
+    IWebAuthnService service,
+    ISecurityKeyAccountService accounts,
+    IEnrolmentTicketService tickets,
+    IConfiguration configuration)
     : IntegrationsControllerBase(logger, httpContextAccessor, usersService)
 {
-    /// <summary>The caller's own registered authenticators.</summary>
+    /// <summary>The caller's own keys, pending ones included: name, model, created, registered by, last used.</summary>
     [HttpGet]
     [Route("credentials")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<WebAuthnCredentialView>))]
+    [AllowedDuringSecurityKeyEnrolment("The enrolment page lists the caller's own keys, pending ones included.")]
     public Task<ActionResult<List<WebAuthnCredentialView>>> GetMine(
         [FromQuery] bool includeRevoked = false)
     {
@@ -50,10 +49,7 @@ public class WebAuthnController(
             "listing WebAuthn credentials");
     }
 
-    /// <summary>
-    /// Another user's authenticators. Administrator-only, because it is how an administrator sees whether
-    /// a colleague satisfies the hardware-factor policy.
-    /// </summary>
+    /// <summary>Another user's keys: how an administrator sees whether a colleague has enrolled.</summary>
     [PermissionAuthorize("configuration")]
     [HttpGet]
     [Route("credentials/user/{userId:int}")]
@@ -66,120 +62,87 @@ public class WebAuthnController(
             $"listing WebAuthn credentials for user {userId}");
     }
 
-    /// <summary>Starts a registration ceremony for the calling user.</summary>
+    /// <summary>
+    /// A ticket for the ceremony page (S60 T436): the caller's own account, or, for an administrator, another's. The proof
+    /// follows the S60 table; a wrong one is a 403, a federated account or a disabled feature a 422.
+    /// </summary>
     [HttpPost]
-    [Route("register/begin")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(WebAuthnCeremonyOptions))]
+    [Route("enrolment-tickets")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(EnrolmentTicketResponse))]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [AllowedDuringSecurityKeyEnrolment("Enrolling is all an enrolment-only session may do; this opens its ceremony page.")]
+    [ThirdLineSelfService("Registers a security key for the caller's own account; another account needs an administrator.")]
+    public async Task<ActionResult<EnrolmentTicketResponse>> CreateEnrolmentTicket(
+        [FromBody] EnrolmentTicketRequest? request)
+    {
+        var user = GetUser();
+        var http = _httpContextAccessor.HttpContext;
+        var requester = new TicketRequester(user.Value, AdminClaims.IsAdministrator(http?.User),
+            SecurityKeyEnrolmentOnly.IsEnrolmentOnly(http?.User), SessionTokens.ReadBearer(http));
+
+        return await RunKeyAsync(async () =>
+        {
+            var (ticket, expires) = await tickets.IssueAsync(requester, request ?? new EnrolmentTicketRequest(),
+                ClientAddress, Aborted);
+            var origin = WebAuthnService.ConfiguredPageOrigin(configuration) ?? $"{http!.Request.Scheme}://{http.Request.Host}";
+            return new EnrolmentTicketResponse
+            {
+                Url = SecurityKeyPage.RegistrationUrl(origin, ticket),
+                ExpiresInSeconds = expires
+            };
+        }, "issuing an enrolment ticket");
+    }
+
+    /// <summary>Renames one of the caller's own keys.</summary>
+    [HttpPut]
+    [Route("credentials/{credentialId:int}/name")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(WebAuthnCredentialView))]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [API.Security.ThirdLineSelfService("Enrols a hardware factor for the caller's own account — the MFA every user must be able to set up.")]
-    public Task<ActionResult<WebAuthnCeremonyOptions>> BeginRegistration(
-        [FromBody] BeginRegistrationRequest? request)
+    [ThirdLineSelfService("Renames one of the caller's own security keys; another account's key is not found.")]
+    public Task<ActionResult<WebAuthnCredentialView>> RenameMine(int credentialId,
+        [FromBody] SecurityKeyRenameRequest? request)
     {
         var user = GetUser();
-
-        return RunAsync(() => service.BeginRegistrationAsync(user.Value, request?.Name),
-            "beginning a WebAuthn registration");
+        return RunKeyAsync(() => accounts.RenameOwnKeyAsync(user.Value, credentialId, request?.Name,
+            SecurityKeyActor.ForUser(user), ClientAddress, Aborted), $"renaming security key {credentialId}");
     }
 
-    /// <summary>Completes a registration ceremony and stores the credential.</summary>
-    [HttpPost]
-    [Route("register/complete")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(WebAuthnRegistrationResult))]
-    [API.Security.ThirdLineSelfService("Completes the caller's own hardware-factor enrolment begun above.")]
-    public Task<ActionResult<WebAuthnRegistrationResult>> CompleteRegistration(
-        [FromBody] CompleteCeremonyRequest request)
+    /// <summary>Removes one of the caller's own keys; the last confirmed key of a key account is refused (422).</summary>
+    [HttpDelete]
+    [Route("credentials/{credentialId:int}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [ThirdLineSelfService("Removes one of the caller's own security keys; another account's key is not found.")]
+    public Task<ActionResult<bool>> RemoveMine(int credentialId)
     {
         var user = GetUser();
-
-        Logger.Information("User:{User} completed a WebAuthn registration ceremony", user.Value);
-
-        return RunAsync(
-            () => service.CompleteRegistrationAsync(request?.CeremonyId ?? "", request?.Response ?? ""),
-            "completing a WebAuthn registration");
+        return RunKeyAsync(async () =>
+        {
+            await accounts.RemoveOwnKeyAsync(user.Value, credentialId, SecurityKeyActor.ForUser(user), ClientAddress, Aborted);
+            return true;
+        }, $"removing security key {credentialId}");
     }
 
     /// <summary>
-    /// Starts an authentication ceremony. Anonymous: this runs during sign-in.
+    /// An administrator revokes a user's key (S60 T437): the row is kept, the user's sessions end
+    /// (<c>last_password_change_date</c>), an event is written and the user is e-mailed.
     /// </summary>
-    [AllowAnonymous]
-    [HttpPost]
-    [Route("assert/begin")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(WebAuthnCeremonyOptions))]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public Task<ActionResult<WebAuthnCeremonyOptions>> BeginAssertion([FromBody] BeginAssertionRequest? request)
-    {
-        return RunAsync(() => service.BeginAssertionAsync(request?.UserId),
-            "beginning a WebAuthn assertion");
-    }
-
-    /// <summary>
-    /// Completes an authentication ceremony. Anonymous for the same reason, and safe because the
-    /// challenge is single-use and the signature is verified against a stored key.
-    /// </summary>
-    [AllowAnonymous]
-    [HttpPost]
-    [Route("assert/complete")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(WebAuthnAssertionResult))]
-    public Task<ActionResult<WebAuthnAssertionResult>> CompleteAssertion(
-        [FromBody] CompleteCeremonyRequest request)
-    {
-        return RunAsync(
-            () => service.CompleteAssertionAsync(request?.CeremonyId ?? "", request?.Response ?? ""),
-            "completing a WebAuthn assertion");
-    }
-
-    /// <summary>
-    /// Withdraws an authenticator. An administrator may revoke anyone's; a user may revoke their own,
-    /// which the service enforces by id ownership.
-    /// </summary>
-    [PermissionAuthorize("configuration")]
+    [Authorize(Policy = "RequireAdminOnly")]
     [HttpPost]
     [Route("credentials/{credentialId:int}/revoke")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(WebAuthnCredentialView))]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public Task<ActionResult<WebAuthnCredentialView>> Revoke(int credentialId)
     {
         var user = GetUser();
-
-        return RunAsync(() => service.RevokeCredentialAsync(credentialId, user.Value),
-            $"revoking WebAuthn credential {credentialId}");
+        return RunKeyAsync(() => accounts.RevokeKeyAsync(credentialId, SecurityKeyActor.ForUser(user), ClientAddress, Aborted),
+            $"revoking security key {credentialId}");
     }
 
-    /// <summary>
-    /// Generates recovery codes for a user, invalidating any unused ones. Administrator-only and audited:
-    /// a recovery code is a way past the hardware factor.
-    /// </summary>
-    [PermissionAuthorize("configuration")]
-    [HttpPost]
-    [Route("recovery-codes/{userId:int}")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(RecoveryCodeBatch))]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public Task<ActionResult<RecoveryCodeBatch>> GenerateRecoveryCodes(int userId,
-        [FromQuery] int count = 10)
-    {
-        var user = GetUser();
-
-        Logger.Warning("User:{Actor} generated MFA recovery codes for user {Target}", user.Value, userId);
-
-        return RunAsync(() => service.GenerateRecoveryCodesAsync(userId, user.Value, count),
-            $"generating recovery codes for user {userId}");
-    }
-
-    /// <summary>
-    /// Redeems a recovery code during sign-in. Anonymous, single-use, and rate-limited by the fact that a
-    /// wrong code simply returns false without saying which part was wrong.
-    /// </summary>
-    [AllowAnonymous]
-    [HttpPost]
-    [Route("recovery-codes/redeem")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(bool))]
-    public Task<ActionResult<bool>> RedeemRecoveryCode([FromBody] RedeemRecoveryCodeRequest request)
-    {
-        return RunAsync(() => service.RedeemRecoveryCodeAsync(request?.UserId ?? 0, request?.Code ?? ""),
-            "redeeming an MFA recovery code");
-    }
-
-    /// <summary>Whether the hardware-factor policy applies to the calling user and is satisfied.</summary>
+    /// <summary>Whether the caller must still enrol a key, and what they have.</summary>
     [HttpGet]
     [Route("status")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(HardwareFactorStatus))]
@@ -202,33 +165,49 @@ public class WebAuthnController(
         return RunAsync(() => service.GetHardwareFactorStatusAsync(userId),
             $"reading the hardware-factor status of user {userId}");
     }
-}
 
-/// <summary>An optional label for the authenticator being enrolled.</summary>
-public class BeginRegistrationRequest
-{
-    public string? Name { get; set; }
-}
+    /// <summary><see cref="IntegrationsControllerBase.RunAsync{T}"/>, plus the two refusals the key routes add.</summary>
+    private async Task<ActionResult<T>> RunKeyAsync<T>(Func<Task<T>> action, string description)
+    {
+        // Caught inside, because RunAsync's last arm turns any other exception into a 500.
+        RuleBrokenException? broken = null;
+        var proofRefused = false;
 
-/// <summary>Which account the assertion is for; null starts a discoverable-credential ceremony.</summary>
-public class BeginAssertionRequest
-{
-    public int? UserId { get; set; }
-}
+        var result = await RunAsync(async () =>
+        {
+            try
+            {
+                return await action();
+            }
+            catch (RuleBrokenException ex)
+            {
+                broken = ex;
+                return default!;
+            }
+            catch (SecurityKeyProofRefusedException)
+            {
+                proofRefused = true;
+                return default!;
+            }
+        }, description);
 
-/// <summary>The browser's ceremony response, passed through verbatim.</summary>
-public class CompleteCeremonyRequest
-{
-    public string? CeremonyId { get; set; }
+        if (broken != null)
+        {
+            Logger.Warning("{Description} was refused: {Rule}", description, broken.RuleName);
+            return UnprocessableEntity(new { error = broken.RuleName, message = broken.Message });
+        }
 
-    /// <summary>The raw WebAuthn JSON from the browser. Not re-modelled here — the library parses it.</summary>
-    public string? Response { get; set; }
-}
+        if (proofRefused)
+        {
+            Logger.Warning("{Description} was refused: the proof was not accepted", description);
+            return StatusCode(StatusCodes.Status403Forbidden,
+                new { error = SecurityKeyProofRefusedException.Rule, message = SecurityKeyProofRefusedException.UniformMessage });
+        }
 
-/// <summary>"Redeem this recovery code for this user."</summary>
-public class RedeemRecoveryCodeRequest
-{
-    public int UserId { get; set; }
+        return result;
+    }
 
-    public string? Code { get; set; }
+    private string? ClientAddress => _httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+
+    private CancellationToken Aborted => _httpContextAccessor.HttpContext?.RequestAborted ?? CancellationToken.None;
 }

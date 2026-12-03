@@ -31,4 +31,12 @@ public class PortalOptions
     /// read off the wire by anything in the path.
     /// </summary>
     public bool AllowUntrustedApiCertificate { get; set; }
+
+    /// <summary>
+    /// Where the API sends a security-key sign-in's code back to (S60, T441): this portal's
+    /// <c>/SignIn?handler=KeyCallback</c>, written exactly as it is listed in the API's <c>app:allowedRedirectUris</c>,
+    /// which compares it ordinally. Configured, never derived from the request's Host header. Unset hides the key
+    /// sign-in.
+    /// </summary>
+    public string? KeySignInRedirectUri { get; set; }
 }

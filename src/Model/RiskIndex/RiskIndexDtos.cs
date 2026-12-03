@@ -347,9 +347,13 @@ public enum RiskIndexRunKind
 
 // ---------- profiles (§8.4) ----------
 
+/// <summary>
+/// One version of the list (S40 §8.4). <see cref="ApprovalGrantSource"/> and <see cref="ApprovedAtUtc"/> are appended for
+/// T463 (S40 §11.4.1): the list says when a version was approved without the rite (<c>exception</c>), and by whom.
+/// </summary>
 public record RiskIndexProfileSummaryDto(int Id, int Version, string Name, string? Preset, RiskIndexProfileStatus Status,
     DateTime? EffectiveFrom, DateTime? RetiredAt, string CreatedBy, string? ApprovedBy, bool IsRebaseline,
-    string? CommitteeDecisionRef);
+    string? CommitteeDecisionRef, string? ApprovalGrantSource = null, DateTime? ApprovedAtUtc = null);
 
 public record RiskIndexProfileDto(int Id, int Version, string Name, string? Preset, RiskIndexMode Mode,
     RiskIndexProfileStatus Status, RiskIndexParameters Parameters, string? Justification, string? CommitteeDecisionRef,
@@ -416,6 +420,20 @@ public record RiskIndexApprovalEligibilityDto(IReadOnlyList<RiskIndexApprovalChe
     bool RequiresBoardRef, IReadOnlyList<RiskIndexRebaselineTrigger> RebaselineTriggers);
 
 public record RiskIndexApprovalCheckDto(RiskIndexApprovalCheckCode Code, bool Passed, string Message);
+
+/// <summary>
+/// <c>POST …/{id}/ApproveByException</c> (S40 §11.4.1; T463): the first profile approved without the committee's rite. The
+/// justification is mandatory (trimmed, 1 to <see cref="RiskIndexExceptionalRegime.MaxJustificationLength"/> characters).
+/// </summary>
+public record RiskIndexExceptionalApproveRequest(string Justification);
+
+/// <summary>
+/// What the exceptional regime of the first profile allows the caller now (S40 §11.4.1; T463), computed by the server from
+/// the database — never from the token: <see cref="HoldsGrant"/> is a direct grant of
+/// <c>risk_index_exceptional_publish</c> to the caller; <see cref="AnyProfileApproved"/> is whether any profile has ever been
+/// approved, after which the exception is closed to everybody; <see cref="MayApprove"/> is the two together.
+/// </summary>
+public record RiskIndexExceptionalRegimeDto(bool HoldsGrant, bool AnyProfileApproved, bool MayApprove);
 
 public record RiskIndexBridgeDto(int FromVersion, int ToVersion, DateOnly BridgeDate, IReadOnlyList<RiskIndexBridgeNodeDto> Nodes,
     bool OverlayPartial);

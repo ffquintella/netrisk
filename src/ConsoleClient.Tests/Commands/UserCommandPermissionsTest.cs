@@ -66,6 +66,34 @@ public class UserCommandPermissionsTest
         Assert.Equal(new[] { "riskmanagement" }, UserCommand.InitialPermissions(admin: true, service).Select(p => p.Key));
     }
 
+    /// <summary>
+    /// T463 (S40 §11.4.1): nor <c>risk_index_exceptional_publish</c>. It counts only as a deliberate, direct grant; the
+    /// first administrator's "every permission" would otherwise hand them the approval without the rite.
+    /// </summary>
+    [Fact]
+    public void TestAnAdministratorIsNotGivenTheExceptionalPublishPermissionByTheBulkGrant()
+    {
+        var service = Permissions();
+        service.GetAllPermissions().Returns(new List<Permission>
+        {
+            new() { Id = 16, Key = "riskmanagement", Name = "Risk management", Description = "" },
+            new() { Id = 97, Key = Model.Entities.ExceptionalPublishPermission.PermissionKey, Name = "Exception", Description = "" },
+            new() { Id = 98, Key = Model.Entities.GlobalScopePermission.PermissionKey, Name = "Global", Description = "" },
+            new() { Id = 99, Key = ThirdLineAssurance.PermissionKey, Name = "Third line", Description = "" }
+        });
+
+        Assert.Equal(new[] { "riskmanagement" }, UserCommand.InitialPermissions(admin: true, service).Select(p => p.Key));
+    }
+
+    /// <summary>The key's own bulk-grant rule: it alone is excluded.</summary>
+    [Fact]
+    public void TestOnlyTheExceptionalPublishKeyIsExcludedByItsRule()
+    {
+        Assert.False(Model.Entities.ExceptionalPublishPermission.IsBulkGrantable(Model.Entities.ExceptionalPublishPermission.PermissionKey));
+        Assert.True(Model.Entities.ExceptionalPublishPermission.IsBulkGrantable("risk_index_approve"));
+        Assert.True(Model.Entities.ExceptionalPublishPermission.IsBulkGrantable(null));
+    }
+
     /// <summary>The rule itself: the marker is the only key no bulk grant may include.</summary>
     [Fact]
     public void TestOnlyTheMarkerIsExcludedFromBulkGrants()

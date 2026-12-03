@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:viewModels="clr-namespace:GUIClient.ViewModels"
              xmlns:material="using:Material.Icons.Avalonia"
+             xmlns:webauthn="using:Model.Authentication.WebAuthn"
              xmlns:multiSelect="clr-namespace:AvaloniaExtraControls.MultiSelect;assembly=AvaloniaExtraControls"
              xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
@@ -130,7 +131,8 @@
                             <Panel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2">
                                 <TextBlock Classes="header2" Text="{Binding StrFlags}" HorizontalAlignment="Stretch" TextAlignment="Center"/>
                             </Panel>
-                            <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal">
+                            <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Vertical">
+                            <StackPanel Orientation="Horizontal">
                                 <TextBlock  Margin="0 13 0 0" 
                                            Text="{Binding StrEnabled, Mode=OneTime}"/> 
                                 <ToggleSwitch Margin="5" OnContent="" OffContent="" IsChecked="{Binding User.Enabled}"/>
@@ -140,6 +142,16 @@
                                 <TextBlock  Margin="15 13 0 0" 
                                             Text="{Binding StrAdmin, Mode=OneTime}"/> 
                                 <ToggleSwitch Margin="5" OnContent="" OffContent="" IsChecked="{Binding User.Admin}"/>
+                                <!-- T463 (S40 §11.4.1): approves the first risk-index profile without the rite. Not in the
+                                     permission list, never implied by Administrador, and only ever granted to a user, here
+                                     (ExceptionalPublishGrant); the server reads this direct grant and nothing else. -->
+                                <TextBlock  Margin="15 13 0 0" IsVisible="{Binding ExceptionalPublishAvailable}"
+                                            Text="{Binding StrExceptionalPublishGrant, Mode=OneTime}"/> 
+                                <ToggleSwitch Margin="5" OnContent="" OffContent="" IsVisible="{Binding ExceptionalPublishAvailable}"
+                                              IsChecked="{Binding UserGrantsExceptionalPublish}"/>
+                            </StackPanel>
+                            <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding ExceptionalPublishAvailable}"
+                                       Text="{Binding StrExceptionalPublishGrantHint, Mode=OneTime}"/>
                             </StackPanel>
                             
                             <!-- FACEID -->
@@ -203,6 +215,66 @@
                                         <TextBlock Text="{Binding StrChangePassword, Mode=OneTime}"/>
                                     </StackPanel>
                                 </Button>
+                            </StackPanel>
+
+                            <!-- SECURITY KEYS (S60, T440): the user's method and keys, and the administrator's account
+                                 operations. Every rule is the server's; refusals land in the status line. -->
+                            <StackPanel Grid.Row="14" Grid.Column="0" Grid.ColumnSpan="2" Margin="5 20 0 0" Spacing="6"
+                                        IsVisible="{Binding IsSecurityKeyManageable}">
+                                <TextBlock Classes="header3" Text="{Binding StrSecurityKeys}" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Classes="form_label" Text="{Binding StrSignInMethod}" />
+                                    <TextBlock Classes="form_text" Text="{Binding SelectedUserSignInMethod}" />
+                                </StackPanel>
+                                <CheckBox Name="ChkRequireSecurityKey"
+                                          IsChecked="{Binding SecurityKeyEnrolmentRequired, Mode=TwoWay}"
+                                          IsEnabled="{Binding CanChangeEnrolmentRequirement}">
+                                    <TextBlock Text="{Binding StrRequireSecurityKey}" />
+                                </CheckBox>
+                                <ListBox Name="LstUserSecurityKeys" Height="90" ItemsSource="{Binding SelectedUserKeys}"
+                                         SelectedItem="{Binding SelectedUserKey}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="webauthn:WebAuthnCredentialView">
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <TextBlock Classes="form_text" Text="{Binding Name}" />
+                                                <TextBlock Classes="hint" Text="{Binding CreatedAt, StringFormat={}{0:d}}" />
+                                                <TextBlock Classes="warning" Text="{Binding RevokedAt, StringFormat={}{0:d}}"
+                                                           IsVisible="{Binding RevokedAt, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding IsAdminProofVisible}">
+                                    <TextBlock Grid.Column="0" Classes="form_label" VerticalAlignment="Center"
+                                               Text="{Binding StrYourCurrentPassword}" />
+                                    <TextBox Grid.Column="1" Name="TxtAdminCurrentPassword" PasswordChar="*"
+                                             Text="{Binding AdminCurrentPassword}" />
+                                </Grid>
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Name="BtRegisterKeyForUser" Classes="type2" Margin="0 0 10 6"
+                                            Command="{Binding BtRegisterKeyForUserClicked}">
+                                        <TextBlock Text="{Binding StrRegisterKeyForUser}" />
+                                    </Button>
+                                    <Button Name="BtIssueEnrolmentCode" Classes="type2" Margin="0 0 10 6"
+                                            Command="{Binding BtIssueEnrolmentCodeClicked}">
+                                        <TextBlock Text="{Binding StrIssueEnrolmentCode}" />
+                                    </Button>
+                                    <Button Name="BtRevokeSecurityKey" Classes="type2" Margin="0 0 10 6"
+                                            IsEnabled="{Binding IsUserKeySelected}"
+                                            Command="{Binding BtRevokeKeyClicked}">
+                                        <TextBlock Text="{Binding StrRevokeKey}" />
+                                    </Button>
+                                    <Button Name="BtReturnToPassword" Classes="type2" Margin="0 0 10 6"
+                                            IsEnabled="{Binding IsSecurityKeyAccount}"
+                                            Command="{Binding BtReturnToPasswordClicked}">
+                                        <TextBlock Text="{Binding StrReturnToPassword}" />
+                                    </Button>
+                                </WrapPanel>
+                                <StackPanel Spacing="4" IsVisible="{Binding IsIssuedCodeVisible}">
+                                    <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding StrIssuedCodeHint}" />
+                                    <TextBox Name="TxtIssuedEnrolmentCode" IsReadOnly="True" Text="{Binding IssuedEnrolmentCode}" />
+                                </StackPanel>
+                                <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding SecurityKeyStatus}" />
                             </StackPanel>
 
 

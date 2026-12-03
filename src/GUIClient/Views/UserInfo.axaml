@@ -3,6 +3,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:GUIClient.ViewModels"
+        xmlns:webauthn="using:Model.Authentication.WebAuthn"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         xmlns:dvm="clr-namespace:GUIClient.ViewModels" x:DataType="dvm:UserInfoViewModel" x:Class="GUIClient.Views.UserInfo"
         Title="{Binding StrTitle}"
@@ -10,7 +11,7 @@
         ExtendClientAreaToDecorationsHint="True"
         WindowDecorations="Full"
         Name="UserInfoWindow"
-        Width="600" Height="400">
+        Width="640" Height="480">
 
         <Design.DataContext>
                 <vm:UserInfoViewModel/>
@@ -72,6 +73,57 @@
                     </StackPanel>
                     
 
+                </TabItem>
+                <TabItem VerticalContentAlignment="Top" Header="{Binding StrSecurityKeys}" Margin="10">
+                    <ScrollViewer>
+                        <StackPanel Margin="20 10" Spacing="8">
+                            <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding StrOneKeyWarning}"
+                                       IsVisible="{Binding IsOneKeyWarningVisible}" />
+                            <ListBox Name="LstSecurityKeys" Height="120" ItemsSource="{Binding Keys}"
+                                     SelectedItem="{Binding SelectedKey}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="webauthn:WebAuthnCredentialView">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <TextBlock Classes="form_text" Text="{Binding Name}" />
+                                            <TextBlock Classes="hint" Text="{Binding CreatedAt, StringFormat={}{0:d}}" />
+                                            <TextBlock Classes="hint" Text="{Binding LastUsedAt, StringFormat={}{0:g}}" />
+                                            <TextBlock Classes="warning"
+                                                       Text="{Binding $parent[ListBox].((dvm:UserInfoViewModel)DataContext).StrPendingKey}"
+                                                       IsVisible="{Binding IsPending}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                <TextBlock Grid.Column="0" Classes="form_label" VerticalAlignment="Center" Text="{Binding StrKeyName}" />
+                                <TextBox Grid.Column="1" Name="TxtKeyName" Text="{Binding NewKeyName}" IsEnabled="{Binding IsKeySelected}" />
+                                <Button Grid.Column="2" Name="BtRenameKey" Classes="type2" IsEnabled="{Binding IsKeySelected}"
+                                        Command="{Binding BtRenameKeyClicked}">
+                                    <TextBlock Text="{Binding StrRename}" />
+                                </Button>
+                            </Grid>
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="8"
+                                  IsVisible="{Binding IsProofVisible}">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Classes="form_label" VerticalAlignment="Center" Text="{Binding StrCurrentPassword}" />
+                                <TextBox Grid.Row="0" Grid.Column="1" Name="TxtKeyCurrentPassword" PasswordChar="*" Text="{Binding CurrentPassword}" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Classes="form_label" VerticalAlignment="Center" Text="{Binding StrEnrolmentCode}" />
+                                <TextBox Grid.Row="1" Grid.Column="1" Name="TxtKeyEnrolmentCode" PasswordChar="*" Text="{Binding EnrolmentCode}" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Name="BtRegisterKey" Classes="type2" Command="{Binding BtRegisterKeyClicked}">
+                                    <TextBlock Text="{Binding StrRegisterKey}" />
+                                </Button>
+                                <Button Name="BtRemoveKey" Classes="type2" IsEnabled="{Binding IsKeySelected}"
+                                        Command="{Binding BtRemoveKeyClicked}">
+                                    <TextBlock Text="{Binding StrRemove}" />
+                                </Button>
+                                <Button Name="BtRefreshKeys" Classes="type2" Command="{Binding BtRefreshKeysClicked}">
+                                    <TextBlock Text="{Binding StrRefresh}" />
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding KeyStatus}" />
+                        </StackPanel>
+                    </ScrollViewer>
                 </TabItem>
                 <TabItem VerticalContentAlignment="Center" Header="{Binding StrServer}" Margin="10" >
                     <StackPanel Spacing="2">

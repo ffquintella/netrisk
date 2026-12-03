@@ -148,6 +148,15 @@ public static class IntegrationServiceRegistration
         services.AddTransient<IScimService, ScimService>();
         services.AddTransient<IWebAuthnService, WebAuthnService>();
 
+        // M70 (S60) — security-key sign-in: the event record and the account-state operations, here so the console's
+        // break-glass (T443) resolves the same graph as the API.
+        services.AddTransient<ISecurityKeyEventWriter, SecurityKeyEventWriter>();
+        services.AddTransient<ISecurityKeyAccountService, SecurityKeyAccountService>();
+        // Singletons: the verified metadata is loaded once, and the code-session registry is the process's memory.
+        services.TryAddSingleton<ISecurityKeyMetadataService, Mds3BlobMetadataService>();
+        services.TryAddSingleton<SecurityKeyCodeSessions>();
+        services.TryAddSingleton(TimeProvider.System);
+
         // 4.4 / 4.5 — posture providers.
         services.AddTransient<ITrendMicroClient, TrendMicroClient>();
         services.AddTransient<ITrendMicroService, TrendMicroService>();

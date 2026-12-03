@@ -605,7 +605,8 @@ public class AuditTrailService(ILogger logger, IDalService dalService)
 
         while (true)
         {
-            var batch = await db.AuditLogs
+            // The entries of an approval or publication without the rite outlive the retention (T463, S40 §11.4.1).
+            var batch = await DAL.Auditing.RetainedAuditEntries.Purgeable(db.AuditLogs)
                 .Where(a => a.OccurredAt < cutoff)
                 .OrderBy(a => a.Id)
                 .Take(batchSize)

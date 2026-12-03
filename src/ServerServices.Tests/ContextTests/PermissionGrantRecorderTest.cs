@@ -54,8 +54,8 @@ public class PermissionGrantRecorderTest
     }
 
     /// <summary>
-    /// The watched list is the spec's (S40 §6.4) plus <c>global_scope</c> (T410, S58), spelled where DAL can read it; the
-    /// two copies cannot drift.
+    /// The watched list is the spec's (S40 §6.4) plus <c>global_scope</c> (T410, S58) and <c>risk_index_exceptional_publish</c>
+    /// (T463, S40 §11.4.1), spelled where DAL can read it; the two copies cannot drift.
     /// </summary>
     [Fact]
     public void TestTheWatchedPermissionsAndTheDefaultApproverRolesAgreeWithTheModel()
@@ -63,7 +63,7 @@ public class PermissionGrantRecorderTest
         Assert.Equal(new[]
         {
             RiskIndexPermissions.View, RiskIndexPermissions.Configure, RiskIndexPermissions.Approve, EntityPermissions.RiskContext,
-            RiskIndexProfilesService.BusinessRiskReview, GlobalScopePermission.PermissionKey
+            RiskIndexProfilesService.BusinessRiskReview, GlobalScopePermission.PermissionKey, RiskIndexPermissions.ExceptionalPublish
         }.Order(), PermissionGrantRecorder.WatchedPermissions.Order());
         Assert.Equal(RiskIndexRoles.DefaultApproverRoles, RiskIndexSettingKeys.DefaultApproverRoles);
     }

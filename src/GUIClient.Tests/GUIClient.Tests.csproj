@@ -76,9 +76,12 @@
     <Compile Include="..\GUIClient\Tools\FaceIdEnrollmentLoader.cs" LinkBase="Tools" />
     <!-- The requests a save on the Users screen makes: one for an existing user and their permissions. Pure. -->
     <Compile Include="..\GUIClient\Tools\UserSaveSequence.cs" LinkBase="Tools" />
+    <!-- The Users screen's self-delete check: compares the selection with the signed-in account's id. Pure. -->
+    <Compile Include="..\GUIClient\Tools\UserDeletionGuard.cs" LinkBase="Tools" />
     <!-- How the user and role editors grant global_scope: out of the bulk-selectable lists, in through its own
          check box (T410, S58). Pure: permissions and keys in, lists out. -->
     <Compile Include="..\GUIClient\Tools\GlobalScopeGrant.cs" LinkBase="Tools" />
+    <Compile Include="..\GUIClient\Tools\ExceptionalPublishGrant.cs" LinkBase="Tools" />
     <!-- The status → icon table behind IntStatusToMaterialIconkindConverter, and which target types it answers
          (T325). Pure: MaterialIconKind is the Avalonia-free Material.Icons enum referenced above. -->
     <Compile Include="..\GUIClient\Tools\StatusIconMap.cs" LinkBase="Tools" />
@@ -151,6 +154,9 @@
     <Compile Include="..\GUIClient\Tools\Connectors\*.cs" LinkBase="Tools/Connectors" />
     <!-- T418: when the FerroGate registration helper shows, its rows and how a state reads. -->
     <Compile Include="..\GUIClient\Tools\FerroGateRegistrationPanel.cs" LinkBase="Tools" />
+    <!-- M70 (S60, T439/T440): the key sign-in's loopback listener, the browser launch, the flow and the enrolment
+         watch. Avalonia-free so the one-callback, fixed-time-state and timeout rules run against a real socket. -->
+    <Compile Include="..\GUIClient\Tools\SecurityKeys\*.cs" LinkBase="Tools/SecurityKeys" />
     <!-- Which window a toast lands on. Deliberately Avalonia-free so the rule that keeps
          Administration's feedback out of the main window can be tested here. -->
     <Compile Include="..\GUIClient\Notifications\NotificationRouting.cs" LinkBase="Notifications" />

@@ -99,6 +99,19 @@ builder.Services.AddRazorPages(razor =>
 
 builder.Services.AddAntiforgery(anti => anti.HeaderName = "RequestVerificationToken");
 
+// S60 T441: the pending security-key sign-in (its PKCE verifier and redirect) is held server-side, keyed by this
+// cookie, and never written into a page. Lax, so the API's top-level redirect back to the callback carries it.
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSession(session =>
+{
+    session.Cookie.Name = "netrisk.portal.session";
+    session.Cookie.HttpOnly = true;
+    session.Cookie.IsEssential = true;
+    session.Cookie.SameSite = SameSiteMode.Lax;
+    session.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    session.IdleTimeout = TimeSpan.FromMinutes(10);
+});
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
@@ -135,6 +148,7 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.UseSession();
 app.UseAuthentication();
 app.UseAuthorization();
 

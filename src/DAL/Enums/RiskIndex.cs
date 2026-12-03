@@ -282,6 +282,18 @@ public static class RiskIndexSettingKeys
     public const string PublicationShadow = "shadow";
 
     public const string PublicationPublished = "published";
+
+    /// <summary>
+    /// T463 (S40 §11.4.1): written in the same save as the exceptional approval. <c>settings.name</c> is the PRIMARY KEY, so
+    /// a second approval racing the first collides on it and rolls back whole. Nothing in the product deletes it.
+    /// </summary>
+    public const string ExceptionUsed = "risk_index_exception_used";
+
+    /// <summary>T463: one row per exception profile whose publication is spent — published by exception, or set by the committee.</summary>
+    public const string ExceptionPublicationSpentPrefix = "risk_index_exception_published_";
+
+    public static string ExceptionPublicationSpent(int profileId) =>
+        ExceptionPublicationSpentPrefix + profileId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
 /// <summary>The lifecycle of a preview request (S40 §7.2, §9.6): <c>risk_index_preview_requests.status</c>.</summary>

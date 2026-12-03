@@ -17,6 +17,58 @@ public static class RiskIndexPermissions
     /// it explicitly, through an approver role: the administrator flag does not approve weights (S40 §11.4).
     /// </summary>
     public const string Approve = "risk_index_approve";
+
+    /// <summary>
+    /// The exceptional regime of the first profile (S40 §11.4.1; T463): approve the first profile without the committee's
+    /// rite, and publish it. It counts only as a grant made directly to the user (<c>permission_to_user</c>), read from the
+    /// database — never through a role, the administrator flag or a token claim (<see cref="ExceptionalPublishPermission"/>,
+    /// which also keeps it out of every bulk grant).
+    /// </summary>
+    public const string ExceptionalPublish = ExceptionalPublishPermission.PermissionKey;
+}
+
+/// <summary>
+/// The rules of the exceptional regime of the first profile (S40 §11.4.1; T463) that the server and the module share: the
+/// mark a profile approved under it carries in <c>approval_grant_source</c> and the justification's bound. The permission
+/// key is <see cref="RiskIndexPermissions.ExceptionalPublish"/>.
+/// </summary>
+public static class RiskIndexExceptionalRegime
+{
+    /// <summary>The <c>approval_grant_source</c> of a profile approved without the rite (the normal path writes <c>role:{id}</c>).</summary>
+    public const string GrantSource = "exception";
+
+    /// <summary>The justification the approver writes, trimmed: 1 to this many characters.</summary>
+    public const int MaxJustificationLength = 2000;
+
+    /// <summary>Whether a profile's <c>approval_grant_source</c> marks it as approved without the rite.</summary>
+    public static bool IsExceptionGrantSource(string? grantSource) =>
+        string.Equals(grantSource, GrantSource, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether a trimmed justification may enter the audit text: one line of well-formed text with a letter or a digit, and no
+    /// control, format or line-separator character (newlines, zero-width marks, bidi overrides), any of which could forge
+    /// or hide part of the entry. The server refuses the rest with <c>justification_invalid</c>; the client asks the same.
+    /// </summary>
+    public static bool IsAcceptableJustification(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        var meaningful = false;
+        for (var i = 0; i < text.Length;)
+        {
+            if (System.Text.Rune.DecodeFromUtf16(text.AsSpan(i), out var rune, out var used) != System.Buffers.OperationStatus.Done)
+                return false;
+            if (IsUnsafeInAuditText(rune)) return false;
+            meaningful |= System.Text.Rune.IsLetterOrDigit(rune);
+            i += used;
+        }
+
+        return meaningful;
+    }
+
+    /// <summary>The characters no audit text carries verbatim: Cc, Cf, Zl and Zp.</summary>
+    public static bool IsUnsafeInAuditText(System.Text.Rune rune) => System.Text.Rune.GetUnicodeCategory(rune) is
+        System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format or
+        System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator;
 }
 
 /// <summary>

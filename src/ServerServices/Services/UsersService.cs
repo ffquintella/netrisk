@@ -20,6 +20,12 @@ public class UsersService(
     IPermissionsService permissionsService)
     : IUsersService
 {
+    /// <summary>
+    /// The rule a password write for a federated (SAML) account breaks: its identity provider owns the credential. Thrown
+    /// as a <see cref="RuleBrokenException"/> by <see cref="ChangePassword"/>, so every caller can tell it from a fault.
+    /// </summary>
+    public const string FederatedPasswordRule = "federated_account_password";
+
     //private SRDbContext? _dbContext = null;
     private IDalService? _dalService = dalService;
     private ILogger _log = logger.CreateLogger(nameof(UsersService));
@@ -89,10 +95,27 @@ public class UsersService(
         {
             return false;
         }
-        
-        var valid = Verify(password, Encoding.UTF8.GetString(user.Password));
-        
-        return valid; 
+
+        // S60 T435: a key account has no password. Refused after the same bcrypt comparison a wrong password costs,
+        // so the answer's timing does not tell which accounts use keys (threat case 3).
+        if (user.SignInMethod == DAL.Enums.SignInMethod.SecurityKey)
+        {
+            ServerServices.Security.PasswordComparisonDecoy.Spend(user.Password, password);
+            return false;
+        }
+
+        // S60 T437: a value that is no bcrypt hash (the random bytes a switch to a key left, until a returned account
+        // follows its reset link) verifies nothing. BCrypt.Verify throws on it; refuse instead, at the decoy's cost.
+        var stored = Encoding.UTF8.GetString(user.Password);
+        if (!ServerServices.Security.PasswordComparisonDecoy.IsBcryptHash(stored))
+        {
+            ServerServices.Security.PasswordComparisonDecoy.Spend(user.Password, password);
+            return false;
+        }
+
+        var valid = Verify(password, stored);
+
+        return valid;
     }
     
 
@@ -121,10 +144,19 @@ public class UsersService(
         if (user == null) return false;
         if (user.Type == "saml")
         {
-            throw new Exception("Cannot change password of saml users");
-        } 
+            throw new RuleBrokenException(
+                "A federated account's password belongs to its identity provider; it cannot be changed here.",
+                FederatedPasswordRule);
+        }
 
-        
+        // S60 T435: the one method every password write reaches — the self-service route, the website's reset applied by
+        // the sync, the console — so the refusal lives here, before the try below that would swallow it.
+        if (user.SignInMethod == DAL.Enums.SignInMethod.SecurityKey)
+        {
+            _log.LogWarning("Refused a password change for user {userId}: the account signs in with a security key", userId);
+            throw new PasswordNotAcceptedException(userId);
+        }
+
         try
         {
             //var salt = GenerateSalt();
@@ -197,8 +229,8 @@ public class UsersService(
         using var dbContext = _dalService!.GetContext();
         var dbUser = dbContext?.Users?.Find(user.Value);
         if(dbUser == null) throw new DataNotFoundException("user", user.Value.ToString());
-        
-        user.Adapt(dbUser);
+
+        AdaptPreservingSignInState(user, dbUser);
         dbContext?.SaveChanges();
         
         //dbContext?.Users?.Update(dbUser);
@@ -214,7 +246,7 @@ public class UsersService(
 
         // Exactly what SaveUser does to the row, collections included: they are not loaded yet, so the empty ones the
         // mapping writes change nothing.
-        user.Adapt(dbUser);
+        AdaptPreservingSignInState(user, dbUser);
 
         // Then the grants, loaded into the collection the mapping left and diffed in place: an unchanged permission writes
         // nothing, so the grant record (PermissionGrantRecorder) sees real changes only.
@@ -224,6 +256,24 @@ public class UsersService(
 
         // One save, so one transaction: the user and its grants commit together or not at all.
         await dbContext.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Maps an edit onto the row, then puts back what only the security-key operations write (S60 "Account states",
+    /// threat case 12): the sign-in method, the enrolment flag, and the date that revokes sessions. Whatever the edit
+    /// holds, a key account stays a key account. <c>UserEditPreservesSignInStateTest</c> sends a body that tries.
+    /// </summary>
+    private static void AdaptPreservingSignInState(User edit, User row)
+    {
+        var method = row.SignInMethod;
+        var enrolmentRequired = row.SecurityKeyEnrolmentRequired;
+        var lastPasswordChange = row.LastPasswordChangeDate;
+
+        edit.Adapt(row);
+
+        row.SignInMethod = method;
+        row.SecurityKeyEnrolmentRequired = enrolmentRequired;
+        row.LastPasswordChangeDate = lastPasswordChange;
     }
 
     public String GetUserName(int id)

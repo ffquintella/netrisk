@@ -53,7 +53,6 @@ public class LocalizationCoverageTest
         ["Configuration"] = "key name reads as its own English label",
         ["Ok"] = "key name reads as its own English label",
         ["Parallel"] = "key name reads as its own English label",
-        ["Refresh"] = "key name reads as its own English label",
         ["User"] = "key name reads as its own English label",
 
         // Genuinely visible: these render as the literal key on screen. ErrorSavingMSG is the worst of

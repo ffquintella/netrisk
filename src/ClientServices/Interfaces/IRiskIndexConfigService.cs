@@ -59,6 +59,18 @@ public interface IRiskIndexConfigService
     /// <summary><c>POST /RiskIndex/Profiles/{id}/Retire</c>: suspends publication of the active profile.</summary>
     Task<RiskIndexProfileDto> RetireAsync(int id, RiskIndexRetireRequest request, CancellationToken ct = default);
 
+    /// <summary>
+    /// <c>GET /RiskIndex/Profiles/ExceptionalRegime</c> (<c>risk_index_exceptional_publish</c>; S40 §11.4.1, T463): whether
+    /// the caller holds the direct grant and whether a profile was ever approved, as the server reads them.
+    /// </summary>
+    Task<RiskIndexExceptionalRegimeDto> GetExceptionalRegimeAsync(CancellationToken ct = default);
+
+    /// <summary><c>POST /RiskIndex/Profiles/{id}/ApproveByException</c>: the first profile, approved without the rite.</summary>
+    Task<RiskIndexProfileDto> ApproveByExceptionAsync(int id, RiskIndexExceptionalApproveRequest request, CancellationToken ct = default);
+
+    /// <summary><c>POST /RiskIndex/Profiles/{id}/PublishByException</c>: publishes the profile approved by exception.</summary>
+    Task<RiskIndexPublicationDto> PublishByExceptionAsync(int id, CancellationToken ct = default);
+
     /// <summary><c>POST /RiskIndex/Profiles/{id}/Attachments</c>: links the caller's uploaded minutes.</summary>
     Task AttachEvidenceAsync(int id, int fileId, CancellationToken ct = default);
 

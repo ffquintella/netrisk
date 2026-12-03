@@ -27,6 +27,7 @@ public class JwtAuthenticationHandler: AuthenticationHandler<JwtBearerOptions>
     private readonly IFaceIDService _faceIdService;
     private readonly IPrincipalResolver _principals;
     private readonly ITokenRevocationService _revocation;
+    private readonly ISignInGate _gate;
 
     public JwtAuthenticationHandler(
         IOptionsMonitor<JwtBearerOptions> options,
@@ -37,9 +38,11 @@ public class JwtAuthenticationHandler: AuthenticationHandler<JwtBearerOptions>
         IUsersService usersService,
         IFaceIDService faceIdService,
         IPrincipalResolver principals,
-        ITokenRevocationService revocation) : base(options, logger, encoder)
+        ITokenRevocationService revocation,
+        ISignInGate gate) : base(options, logger, encoder)
     {
         _revocation = revocation;
+        _gate = gate;
         _environmentService = environmentService;
         _usersService = usersService;
         _log = Log.Logger;
@@ -92,6 +95,18 @@ public class JwtAuthenticationHandler: AuthenticationHandler<JwtBearerOptions>
                     }
 
                     if (username == null || userObj == null) throw new Exception("Invalid username");
+
+                    // S60 T432: the same account checks as Basic, from the sign-in gate, on the live row. A refusal
+                    // answers like any invalid token; must-enrol marks the principal (D11: never read from the token).
+                    var decision = await _gate.EvaluateAsync(userObj, SignInPath.Session);
+                    if (!decision.Allowed)
+                    {
+                        _log.Information("Refused a session token for user {UserId}: {Refusal}", userObj.Value,
+                            decision.Refusal);
+                        Response.StatusCode = 401;
+                        Response.Headers.Append("WWW-Authenticate", "Basic realm=\"netrisk.app\"");
+                        return AuthenticateResult.Fail("Invalid Authorization Header");
+                    }
 
                     // The user row is the one the token validation just read and checked (enabled, not locked out, no
                     // password change since the token) — the same login match the second read used to repeat. Role
@@ -152,6 +167,9 @@ public class JwtAuthenticationHandler: AuthenticationHandler<JwtBearerOptions>
                     // the global_scope permission (T410, S58) — the one rule, EntityScopeClaims.GrantsGlobalScope.
                     claims.AddRange(EntityScopeClaims.ForUser(userObj.Admin, principal.PermissionKeys,
                         principal.EntityIds));
+
+                    // S60 D11, T438: an account that must enrol reaches only what enrolling needs.
+                    if (decision.MustEnrol) claims.Add(SecurityKeyEnrolmentOnly.Mark());
 
                     var identity = new ClaimsIdentity(claims, "Bearer");
                     var user = new ClaimsPrincipal(identity);
@@ -314,7 +332,9 @@ public class JwtAuthenticationHandler: AuthenticationHandler<JwtBearerOptions>
     ///
     /// A small tolerance is allowed because the token is minted and the row is written in different
     /// requests and, in a clustered deployment, on different clocks; without it the very token
-    /// handed back by a password-change flow would be rejected.
+    /// handed back by a password-change flow would be rejected. The rule, and the value the operations
+    /// that must end every session with no tolerance write (S60: key revoked or removed, console reset,
+    /// return to a password), are both <see cref="SessionCutoff"/>'s.
     /// </summary>
     private bool WasIssuedBeforeLastPasswordChange(string token, DAL.Entities.User user)
     {
@@ -329,9 +349,8 @@ public class JwtAuthenticationHandler: AuthenticationHandler<JwtBearerOptions>
             // those must keep working until they expire on their own.
             if (jwt.IssuedAt == default) return false;
 
-            return jwt.IssuedAt.ToUniversalTime()
-                   < DateTime.SpecifyKind(user.LastPasswordChangeDate, DateTimeKind.Utc)
-                       .AddSeconds(-PasswordChangeToleranceSeconds);
+            return SessionCutoff.IsRevoked(jwt.IssuedAt.ToUniversalTime(),
+                DateTime.SpecifyKind(user.LastPasswordChangeDate, DateTimeKind.Utc));
         }
         catch (Exception ex)
         {
@@ -339,6 +358,4 @@ public class JwtAuthenticationHandler: AuthenticationHandler<JwtBearerOptions>
             return false;
         }
     }
-
-    private const int PasswordChangeToleranceSeconds = 30;
 }
