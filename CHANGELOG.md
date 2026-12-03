@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.58.1] - 2026-12-03
+
+### Fixed
+
+- Fix the desktop sign-in window overflowing after the security-key buttons were added: every button is now icon-only, on one row, with a tooltip.
+
 ## [2.58.0] - 2026-12-03
 
 ### Added
