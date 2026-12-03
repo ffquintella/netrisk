@@ -400,6 +400,30 @@ Detailed specifications: [docs/roadmap/TRACK_4_INTEGRATIONS.md](docs/roadmap/TRA
 - [x] T421 Show the secrets in the vault picker again: restore the Secret and Version columns of its grid, which an Avalonia `DataGrid` needs declared to draw any row (S59)
   - note: the layout rewrite in `7b28d0b8` had dropped the column block, so the picker listed nothing while the connection test counted two visible secrets; guarded by `SecretVaultPickerDialogColumnsTest`; the dialog was not opened in a running GUI
 
+### [M70] Security-key sign-in (FIDO2 / YubiKey) in place of the password
+> outcome: A user signs in with a FIDO2 security key instead of a password. Registering a key removes
+> the password from the account. A user can register a key themselves, an administrator can register
+> one for them, and an administrator can require one at the user's next sign-in.
+> spec: S60
+> depends-on: M17
+
+- [ ] T431 Add database version 121: the sign-in method and the enrolment-required flag on `user`, the confirmed, transports and registered-by columns on `webauthn_credentials`, and the insert-only `security_key_events` table, with the two user-edit routes leaving the new columns and the revocation date untouched (S60)
+- [ ] T432 Move the account checks of password sign-in into one sign-in gate used by the Basic handler, the JWT handler and the key sign-in, and add the key sign-in on top of it: a usernameless assertion with user verification required, returned to the client as a single-use authorization code with PKCE over a loopback or pre-registered redirect (S60)
+- [ ] T433 Serve the sign-in and registration ceremony page from controller actions under a strict content security policy, and observe both ceremonies with a physical YubiKey (S60)
+- [ ] T434 Register a key for sign-in with user verification and a device-bound discoverable credential required, keep it pending until it answers one assertion, then switch the account, destroy the password without leaving its hash in the audit trail, and end the older sessions (S60)
+- [ ] T435 Refuse the password of a key account everywhere one is accepted or written: HTTP Basic, the risk portal form, and every caller of `UsersService.ChangePassword`, the website's reset included (S60)
+- [ ] T436 Let a user manage their own keys behind a single-use enrolment ticket that needs fresh proof of identity: add, rename and remove, never the last key of a key account (S60)
+- [ ] T437 Let an administrator register a key for a user, revoke one, return an account to password sign-in, and issue a short-lived single-use enrolment code that never syncs to the website, recording who did it, notifying the user and ending the sessions a revoked key opened (S60)
+- [ ] T438 Let an administrator require a security key at a user's next sign-in, enforced on every request from the account's state, so a JWT, a renewed JWT and Basic all reach only what enrolment needs (S60)
+- [ ] T439 Add "Sign in with a security key" and "I have an enrolment code" to the desktop sign-in window, with the loopback listener and the forced-enrolment screen (S60)
+- [ ] T440 Add the Security keys section to the desktop profile and the key controls to Administration > Users (S60)
+- [ ] T441 Let the risk portal sign in with a security key through the same code flow (S60)
+- [ ] T442 Add the authenticator policy: device-bound only, an optional enrolment code before a password may register a first key, and an optional model allow-list that is enforced only with verified attestation and FIDO metadata, so a deployment can accept YubiKeys alone (S60)
+- [ ] T443 Add the console `user resetSignIn` break-glass operation that revokes an account's keys and prints an enrolment code, and move `user changePwd` onto `UsersService.ChangePassword` so it revokes sessions and refuses a key account (S60)
+- [ ] T444 Make `authentication:requireHardwareFactorForAdmins` enforce something, remove the anonymous assertion and recovery-code answers that no client consumes, and correct what the enterprise authentication guide says is wired (S60)
+  - note: found while specifying S60: T70 delivered enrolment and assertion verification, but no sign-in reads the result, `RequiresSecondFactor` has no reader, and no client calls the endpoints
+- [ ] T445 Write the operator guide (provisioning a YubiKey, the PIN, a second key, recovery, the fixed relying-party id) and the change document the FGV norm requires, and take the items in S60's FGV table to the ESI (S60)
+
 ## Track 5 — Native Packaging & Release Engineering
 
 Automates artifact production for secure, seamless software distribution. Detailed specifications:
@@ -960,7 +984,11 @@ M55 delivered (T259–T264): the configuration screens in Administration › Ris
 server, API and jobs only (its desktop tab is not built); M57 delivered (T270–T276): Vision One posture, asset groups,
 attack-surface objects and Workbench alerts and the SecurityScorecard history, server and jobs only (the reference
 indicators are stored, not yet shown); M59 delivered (T284–T288): the full mode, consuming Track 9 — a full-mode profile
-validates and runs, with the gaps recorded on each task (no collegiate profile approval, no SSC vendor portfolios).**
+validates and runs, with the gaps recorded on each task (no collegiate profile approval, no SSC vendor portfolios);
+M71 planned (T448–T461): the reference indicators shown at last, the index highlights on the main dashboard and a
+main dashboard whose panels each user chooses
+([docs/features/customizable-dashboard.md](docs/features/customizable-dashboard.md), S61), with the six product-owner
+decisions of 2026-12-03 recorded in S61 §12.**
 
 > **The index monitors; it never decides.** MIGR-TI/IA gates A→D stay the decision path: no service on
 > that path reads the index (enforced by `IcrIsNotADecisionInputTest`), the index is never registered as
@@ -1191,6 +1219,32 @@ validates and runs, with the gaps recorded on each task (no collegiate profile a
   - note: third line — schema version 117 (data only) grants `risk_index_view` to `ThirdLineAuditor`, and `RiskIndexShadowRule` lets `third_line_assurance` read previews, bridges, history and minutes during the shadow pilot (values still need global scope; T198 refuses every write); the dashboard values still follow the publication state
   - note: not delivered — SSC vendor portfolios (SSC-PORT; M48 does not sync them) and collegiate in-system profile approval: M47's committee decisions are per risk (`risk_committee_decisions.risk_id` NOT NULL), so approving a profile by k votes needs a new decision subject and voting flow; activation still needs `committee_decision_ref` and the minutes
 
+### [M71] Main dashboard: index highlights and user-chosen panels
+> outcome: The main dashboard shows the ICR headline, trend, contributing categories and asset-class
+> bands and the Vision One CRI as a reference indicator, and each user chooses which panels it shows,
+> in which order and size, with the layout stored per user on the server.
+> spec: S61
+> depends-on: M54, M57
+
+- [ ] T448 Expose `GET /RiskIndex/Indicators` with the Vision One CRI and its category levels, the asset-group subindex, the SecurityScorecard rating, the Tenable CES and the attack intensity, readable in shadow under a "not yet official" alert, and show the reference-indicator strip in the Cyber Risk Overview (S40, S61)
+  - note: product-owner decision of 2026-12-03 (P-1): the reference indicators are exempt from the shadow rule for `risk_index_view` holders, a deliberate deviation from S40 §11.3; every other value route stays closed in shadow
+  - note: closes the gap recorded on T249 and T271; the `securityPosture` payload must be observed against a live tenant before this closes (S61 §15)
+- [ ] T449 Expose `GET /RiskIndex/Indicators/History` as a daily series expanded from the piecewise-constant vendor readings, with gaps never interpolated (S61)
+- [ ] T450 Add the posture, attack-surface, Workbench and custom-tag sync options to the desktop Vision One connection form (S40, S61)
+- [ ] T451 Expose `GET /RiskIndex/Summary` — headline, categories, asset-class bands and a 90-day sparkline in one read — as a composition that keeps the scope, shadow and redaction rules (S61)
+- [ ] T452 Add the `user_dashboard_layouts` table and the caller-only `/DashboardLayouts` API with server-side shape and size validation and optimistic concurrency (S61)
+- [ ] T453 Add the dashboard layout model, the panel catalogue, the flow packing, the permission-derived default layout and the layout editor as pure logic (S61)
+- [ ] T454 Rebuild the main dashboard as a panel host with per-panel loading, empty, partial, shadow, no-access and error states and a per-panel refresh cadence, porting the four existing panels (S61)
+- [ ] T455 Add the customise mode — add, remove, reorder and resize panels by button and keyboard, save, cancel and restore the default — persisted per user (S61)
+- [ ] T456 Reorder dashboard panels by drag and drop, as a second path to the editor's move operation that buttons and keyboard already cover (S61)
+- [ ] T457 Add the ICR panels to the catalogue: headline, trend, contributing categories, asset-class bands, monthly summary, risk factors, inventory visibility, data quality, Top Risks and governance indicators (S61)
+- [ ] T458 Require the owning module's permission on each `/Statistics` action and establish by test whether the statistics honour entity scope (S61)
+  - note: existing defect, reported by S61 §10.1: `StatisticsController` requires only a valid user. Product-owner decision of 2026-12-03 (P-3): restrict. Users without `riskmanagement` or `vulnerabilities` lose those panels; the permission guarding `SecurityControls` is still to be named, and the behaviour of an older desktop against the restricted routes must be checked before the restriction is switched on
+- [ ] T459 Add the vendor and control panels to the catalogue: the Vision One CRI with its own series, the other reference indicators and the security controls by framework (S61)
+- [ ] T460 Add an organisation default layout — its own table, read by every user, written and removed only with `configuration`, audited, never naming a unit — that applies to users with no layout of their own, filtered by each user's permissions (S61)
+- [ ] T461 Establish against a live tenant whether the Vision One API returns the index history and, if it does, backfill the CRI series behind a per-connection option (S61)
+  - note: the 2026-12-03 documentation search found no such route (S61 §2.1); if none exists nothing is built and the finding is recorded here
+
 ## Track 11 — Agent Co-work (NetRisk MCP Server)
 
 The desktop GUI hosts a NetRisk MCP server so an AI agent can read and edit items **as the logged user, with
@@ -1402,6 +1456,8 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 - [x] T430 Show the reason the server gives when it refuses to close a risk
 - [x] T409 Rework the desktop Notifications window as a window-width card list with unread emphasis, severity stripes, an empty state and a "mark all as read" button
   - note: there is no bulk endpoint, so "mark all as read" is a client-side fan-out of the single-message call, four at a time, reloading afterwards so anything the server refused stays unread; a server-side bulk endpoint would be one request; not exercised against a live server, and the window was not rendered visually here
+- [ ] T446 Run the security-key ceremony inside the desktop window, without the system browser, through the platform's own FIDO2 interface (S60)
+  - note: out of scope of M70; moving origin binding into the client needs its own threat model first
 - [ ] T408 Add a master-key re-encryption command that decrypts every stored credential under the old key and re-encrypts it under the new one in one transaction, so rotating the key stops meaning re-entering every credential (S57)
   - note: found while specifying S57; today `docs/security/SECRETS.md` §3.7 rotates by re-entering every credential
 
@@ -1524,3 +1580,5 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S57 | Plugin distribution: the job host syncs its plugins from the API | docs/features/plugin-distribution.md |
 | S58 | Global entity scope without administration: the `global_scope` permission | docs/features/global-scope-permission.md |
 | S59 | FerroGate machine token on BastionVault App ID logins | docs/features/ferrogate-machine-token-appid.md |
+| S60 | Security-key sign-in (FIDO2 / YubiKey) in place of the password | docs/features/security-key-login.md |
+| S61 | Customisable main dashboard and risk-index highlights | docs/features/customizable-dashboard.md |
