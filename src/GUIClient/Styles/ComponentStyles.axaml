@@ -1,6 +1,7 @@
 ﻿<Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:multiSelect="clr-namespace:AvaloniaExtraControls.MultiSelect;assembly=AvaloniaExtraControls">
+        xmlns:multiSelect="clr-namespace:AvaloniaExtraControls.MultiSelect;assembly=AvaloniaExtraControls"
+        xmlns:msbox="clr-namespace:MsBox.Avalonia.Controls;assembly=MsBox.Avalonia">
     <Design.PreviewWith>
         <Border Padding="20">
             <!-- Add Controls for Previewer Here -->
@@ -27,6 +28,55 @@
         <Setter Property="HeaderBackground" Value="{DynamicResource NrSurfaceTab}"/>
         <Setter Property="AvailableHeaderBackground" Value="{DynamicResource NrAccentPrimary}"/>
         <Setter Property="SelectedHeaderBackground" Value="{DynamicResource NrAccentPrimaryHover}"/>
+    </Style>
+
+    <!--
+        MsBox.Avalonia message boxes (every error box and ConfirmationDialog) bound back to the app's look.
+        MsBoxStandardView declares its own UserControl.Styles, closer to its buttons than this sheet, so a
+        plain "Button" setter here loses to them; every selector below carries a class, which gives it
+        StyleTrigger priority. Measured in GUIClient.UiTests/Layout/MessageBoxLayoutTest: the library's
+        VerticalContentAlignment=Stretch in a 24px button drew the caption at the top; the 180px window
+        floor (WindowStyles, enforced by the OS) stretched the content's star rows into dead space above
+        the buttons; and the buttons were unclassed grey instead of the §4.1 primary/secondary look.
+    -->
+
+    <!-- A window that takes its size from its content in both directions has no use for the general
+         window floor: the content already decides, and the floor can only add dead space. Both axes,
+         so the OS is never left a floor to enforce on a box that measured itself smaller. No NetRisk
+         view sizes in both directions (they use SizeToContent="Height"); the MsBox window does, and its
+         view keeps its own 200px MinWidth. -->
+    <Style Selector="Window[SizeToContent=WidthAndHeight]">
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="MinHeight" Value="0"/>
+    </Style>
+
+    <Style Selector="msbox|MsBoxStandardView Button.button">
+        <Setter Property="MinHeight" Value="{DynamicResource ButtonDefaultHeight}"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="10 0 0 0"/>
+        <Setter Property="Background" Value="{DynamicResource NrAccentNeutral}"/>
+        <Setter Property="Foreground" Value="{DynamicResource NrTextOnAccent}"/>
+    </Style>
+
+    <Style Selector="msbox|MsBoxStandardView Button.ok, msbox|MsBoxStandardView Button.yes">
+        <Setter Property="Background" Value="{DynamicResource NrAccentPrimary}"/>
+    </Style>
+
+    <!-- The message stays a read-only TextBox (the library's Ctrl+C copy depends on it) but loses the
+         theme's input metrics — a 32px floor and 12px side padding that pushed a one-line message
+         away from the icon and padded its height. -->
+    <Style Selector="msbox|MsBoxStandardView TextBox.styled">
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="Foreground" Value="{DynamicResource NrTextPrimary}"/>
+    </Style>
+
+    <!-- The message column: centred on the icon while it is shorter than the icon, top-aligned with it
+         once it is taller (it then decides the row's height). -->
+    <Style Selector="msbox|MsBoxStandardView Grid.MsBoxStandardContainer > Grid">
+        <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
 </Styles>

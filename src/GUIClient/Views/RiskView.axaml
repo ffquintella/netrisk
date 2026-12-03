@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:track9="clr-namespace:GUIClient.Views.Track9"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -272,8 +272,13 @@
                 </Border>
             </StackPanel>
 
-            <ScrollViewer Grid.Row="1" Name="DetailsScroll">
-            <Grid  RowDefinitions="Auto, Auto, *" IsVisible="{Binding SelectedRisk, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0 0 10 0"
+            <ScrollViewer Grid.Row="1" Name="DetailsScroll" HorizontalScrollBarVisibility="Disabled">
+            <!-- The detail reads in two columns: what the risk is (identification, scenario, chain, notes) on the
+                 left, how it is scored and handled (scoring, impact types, IRP, mitigation, review, techniques,
+                 files) on the right. Text wraps inside its column; the pane never scrolls sideways.
+                 Every label/value grid declares label, value, label, value… as direct siblings: RiskScreen.DetailValue
+                 (GUIClient.UiTests) reads a value as the next text after its label in the same panel. -->
+            <Grid  RowDefinitions="Auto, Auto, Auto, *" IsVisible="{Binding SelectedRisk, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0 0 10 0"
                    MinHeight="{Binding #DetailsScroll.Viewport.Height}">
                 <StackPanel Grid.Row="0">
                     <TextBlock Classes="header2" Text="{Binding StrDetails, Mode=OneTime}" HorizontalAlignment="Stretch"/>
@@ -290,223 +295,322 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-                <Grid Grid.Row="1" ColumnDefinitions="4*, *" Margin=" 5 0 0 0 ">
-                    <StackPanel Grid.Column="0">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text=" "/>
-                            <StackPanel Orientation="Horizontal" Width="100"><TextBlock Text="{Binding StrIdLabel}" Classes="label"/><TextBlock Text="{Binding SelectedRiskId}" Classes="formData"/></StackPanel>
-                            <StackPanel Orientation="Horizontal" Width="80"><TextBlock Text="{Binding StrCtrlNumber}" Classes="label"/><TextBlock Text="{Binding SelectedRiskCtrlNumber}" Classes="formData"/></StackPanel>
-                            <StackPanel Orientation="Horizontal" Width="180"><TextBlock Text="{Binding StrStatus}" Classes="label"/><TextBlock Text="{Binding SelectedRiskStatus}" Foreground="{Binding SelectedRiskStatus, Converter={StaticResource StatusToColourConverter}}" Classes="formData" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Status, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Status}"/></StackPanel>
-                            <StackPanel Orientation="Horizontal" Width="120"><TextBlock Text="{Binding StrDate}" Classes="label"/><TextBlock Text="{Binding StrCreation}" Classes="label"/><TextBlock Text="{Binding SelectedRiskSubmissionDate, Converter={StaticResource DateToFormatedStringConverter}}" Classes="formData"/></StackPanel>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrSubject}" Classes="label"/><TextBlock Text="{Binding SelectedRisk.Subject}" Classes="formData" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Subject, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Subject}"/></StackPanel>
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrSource}" Classes="label"/><TextBlock Text="{Binding HdRisk.Source}" Classes="formData" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Source, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Source}"/></StackPanel>
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrCategory}" Classes="label"/><TextBlock Text="{Binding HdRisk.Category}" Classes="formData" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Category, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Category}"/></StackPanel>
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrSubmittedBy}" Classes="label"/><TextBlock Text="{Binding HdRisk.SubmittedBy}" Width="150" Classes="formData"/></StackPanel>
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrOwner}" Classes="label"/><TextBlock Text="{Binding HdRisk.Owner}" Width="150" Classes="formData" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Owner, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Owner}"/><TextBlock Text="{Binding StrManager}" Classes="label"/><TextBlock Text="{Binding HdRisk.Manager}" Width="150" Classes="formData"/></StackPanel>
-                        <StackPanel Orientation="Horizontal" IsVisible="{Binding HdRisk.Entity, Converter={x:Static ObjectConverters.IsNotNull}}"><TextBlock Text="{Binding StrEntity}" Classes="label"/><TextBlock Text="{Binding HdRisk.EntityName}" Classes="formData"/></StackPanel>
+                <Grid Grid.Row="1" Margin="5 0 0 0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*"/>
+                        <ColumnDefinition Width="2*" MinWidth="340"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- LEFT COLUMN — what the risk is -->
+                    <StackPanel Grid.Column="0" Spacing="5">
+                        <!-- IDENTIFICATION -->
+                        <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding StrSubject}" Classes="label" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding SelectedRisk.Subject}" Classes="formData" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Subject, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Subject}"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding StrIdLabel}" Classes="label" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedRiskId}" Classes="formData"/>
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding StrCtrlNumber}" Classes="label" VerticalAlignment="Top" Margin="10 5 3 0"/>
+                            <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding SelectedRiskCtrlNumber}" Classes="formData"/>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding StrStatus}" Classes="label" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedRiskStatus}" Foreground="{Binding SelectedRiskStatus, Converter={StaticResource StatusToColourConverter}}" Classes="formData" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Status, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Status}"/>
+                            <StackPanel Grid.Row="2" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="10 0 0 0">
+                                <TextBlock Text="{Binding StrDate}" Classes="label"/>
+                                <TextBlock Text="{Binding StrCreation}" Classes="label"/>
+                            </StackPanel>
+                            <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding SelectedRiskSubmissionDate, Converter={StaticResource DateToFormatedStringConverter}}" Classes="formData"/>
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding StrSource}" Classes="label" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HdRisk.Source}" Classes="formData" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Source, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Source}"/>
+                            <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding StrCategory}" Classes="label" VerticalAlignment="Top" Margin="10 5 3 0"/>
+                            <TextBlock Grid.Row="3" Grid.Column="3" Text="{Binding HdRisk.Category}" Classes="formData" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Category, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Category}"/>
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding StrOwner}" Classes="label" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding HdRisk.Owner}" Classes="formData" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Owner, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Owner}"/>
+                            <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding StrManager}" Classes="label" VerticalAlignment="Top" Margin="10 5 3 0"/>
+                            <TextBlock Grid.Row="4" Grid.Column="3" Text="{Binding HdRisk.Manager}" Classes="formData"/>
+
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding StrSubmittedBy}" Classes="label" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding HdRisk.SubmittedBy}" Classes="formData"/>
+                            <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding StrEntity}" Classes="label" VerticalAlignment="Top" Margin="10 5 3 0"
+                                       IsVisible="{Binding HdRisk.Entity, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                            <TextBlock Grid.Row="5" Grid.Column="3" Text="{Binding HdRisk.EntityName}" Classes="formData"
+                                       IsVisible="{Binding HdRisk.Entity, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                        </Grid>
 
                         <!-- Stage 9.2 (S42 §7): the structured scenario and the evidence confidence. Every row
                              is always shown; an empty field reads "not informed", which is what a legacy
                              risk honestly is. -->
-                        <StackPanel Margin="0 5 0 0">
+                        <StackPanel>
                             <TextBlock Classes="header2" Text="{Binding StrStructuredScenario}" HorizontalAlignment="Stretch"/>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrScenarioCause}" Classes="label"/><TextBlock Text="{Binding ScenarioCauseSummary}" Classes="formData" TextWrapping="Wrap" MaxWidth="700" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=ScenarioCause, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=ScenarioCause}"/></StackPanel>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrScenarioVulnerability}" Classes="label"/><TextBlock Text="{Binding ScenarioVulnerabilitySummary}" Classes="formData" TextWrapping="Wrap" MaxWidth="700" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=ScenarioVulnerability, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=ScenarioVulnerability}"/></StackPanel>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrScenarioCentralEvent}" Classes="label"/><TextBlock Text="{Binding ScenarioCentralEventSummary}" Classes="formData" TextWrapping="Wrap" MaxWidth="700" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=ScenarioCentralEvent, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=ScenarioCentralEvent}"/></StackPanel>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrScenarioConsequences}" Classes="label"/><TextBlock Text="{Binding ScenarioConsequencesSummary}" Classes="formData" TextWrapping="Wrap" MaxWidth="700" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=ScenarioConsequences, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=ScenarioConsequences}"/></StackPanel>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrEvidenceConfidence}" Classes="label"/><TextBlock Text="{Binding EvidenceConfidenceSummary}" Classes="formData"/></StackPanel>
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding StrScenarioCause}" Classes="label" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ScenarioCauseSummary}" Classes="formData" TextWrapping="Wrap" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=ScenarioCause, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=ScenarioCause}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding StrScenarioVulnerability}" Classes="label" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ScenarioVulnerabilitySummary}" Classes="formData" TextWrapping="Wrap" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=ScenarioVulnerability, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=ScenarioVulnerability}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding StrScenarioCentralEvent}" Classes="label" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ScenarioCentralEventSummary}" Classes="formData" TextWrapping="Wrap" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=ScenarioCentralEvent, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=ScenarioCentralEvent}"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding StrScenarioConsequences}" Classes="label" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ScenarioConsequencesSummary}" Classes="formData" TextWrapping="Wrap" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=ScenarioConsequences, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=ScenarioConsequences}"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding StrEvidenceConfidence}" Classes="label" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding EvidenceConfidenceSummary}" Classes="formData"/>
+                            </Grid>
                         </StackPanel>
 
                         <!-- Stage 9.1 (S41 §7): the linkage chain, five levels always shown — a missing
                              link reads "not informed" rather than disappearing. The Entity row above is
                              the legacy field and stays. -->
-                        <StackPanel IsVisible="{Binding SelectedRiskChain, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0 5 0 0">
-                            <TextBlock Classes="header2" Text="{Binding StrLinkageChain}" HorizontalAlignment="Stretch"/>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrChainObjective}" Classes="label"/><TextBlock Text="{Binding ChainObjectiveSummary}" Classes="formData"/></StackPanel>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrChainProcess}" Classes="label"/><TextBlock Text="{Binding ChainProcessSummary}" Classes="formData"/></StackPanel>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrChainItService}" Classes="label"/><TextBlock Text="{Binding ChainItServiceSummary}" Classes="formData"/></StackPanel>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrChainData}" Classes="label"/><TextBlock Text="{Binding ChainDataSummary}" Classes="formData"/></StackPanel>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding StrChainAsset}" Classes="label"/><TextBlock Text="{Binding ChainAssetSummary}" Classes="formData"/></StackPanel>
-                            <Button Classes="type2" HorizontalAlignment="Left" Margin="0 5 0 0"
-                                    Command="{Binding BtEditChainClicked}"
-                                    IsEnabled="{Binding IsEditChainEnabled}">
-                                <StackPanel Orientation="Horizontal">
-                                    <material:MaterialIcon Kind="LinkVariant" Width="20" Height="20" Margin="0 0 5 0"/>
-                                    <TextBlock Text="{Binding StrEditChain}"/>
-                                </StackPanel>
-                            </Button>
+                        <StackPanel IsVisible="{Binding SelectedRiskChain, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Classes="header2" Text="{Binding StrLinkageChain}" HorizontalAlignment="Stretch"/>
+                                <Button Grid.Column="1" Classes="type2" Margin="5 0 0 0"
+                                        Command="{Binding BtEditChainClicked}"
+                                        IsEnabled="{Binding IsEditChainEnabled}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <material:MaterialIcon Kind="LinkVariant" Width="20" Height="20" Margin="0 0 5 0"/>
+                                        <TextBlock Text="{Binding StrEditChain}"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding StrChainObjective}" Classes="label" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ChainObjectiveSummary}" Classes="formData"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding StrChainProcess}" Classes="label" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ChainProcessSummary}" Classes="formData"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding StrChainItService}" Classes="label" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ChainItServiceSummary}" Classes="formData"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding StrChainData}" Classes="label" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ChainDataSummary}" Classes="formData"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding StrChainAsset}" Classes="label" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ChainAssetSummary}" Classes="formData"/>
+                            </Grid>
                         </StackPanel>
 
-                        <!-- Stage 9.4 (T302, S45 §7.3): the scenario's ATT&CK techniques — its own control and
-                             view-model; hidden for anyone outside RequireRiskmanagement and on a failed read. -->
-                        <views:AttackTechniquesPanel DataContext="{Binding RiskTechniques}" Width="450"
-                                                     HorizontalAlignment="Left"/>
+                        <!-- NOTES -->
+                        <StackPanel Orientation="Vertical">
+                            <TextBlock Text="{Binding StrNotes}" Classes="label"/>
+                            <TextBox Text="{Binding SelectedRisk.Notes}" IsReadOnly="True" TextWrapping="Wrap" Height="80" VerticalContentAlignment="Top" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Notes, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Notes}"/>
+                        </StackPanel>
                     </StackPanel>
-                    <!-- Incident Response PLAN -->
-                    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*">
-                        <TextBlock Grid.Row="0" Text="{Binding StrIrp}" Classes="header2" TextAlignment="Center" FontWeight="Bold" Margin="2 1 0 0"/>
-                        <StackPanel Grid.Row="3" IsVisible="{Binding !SelectedRiskHasIncidentResponsePlan}" Orientation="Horizontal" Margin="2 0 0 0 ">
-                            <Button Classes="subButton" Command="{Binding BtAddIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToAccessIncidentResponsePlans}">
-                                <material:MaterialIcon Kind="Plus" />
-                            </Button>
-                        </StackPanel>
-                        
-                        <TextBlock Grid.Row="1" Classes="warning2" IsVisible="{Binding !SelectedRiskHasIncidentResponsePlan}" Text="{Binding StrNoIRPFound, Mode=OneTime}"/>
-                        <StackPanel Grid.Row="1" IsVisible="{Binding SelectedRiskHasIncidentResponsePlan}" Orientation="Horizontal" Margin="2 0 0 0 ">
-                            <TextBlock Text="{Binding StrIrpDate}" Classes="label"/>
-                            <TextBlock Text="{Binding IrpDate, Converter={StaticResource DateToFormatedStringConverter}}" Classes="formData"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="2" IsVisible="{Binding SelectedRiskHasIncidentResponsePlan}" Orientation="Horizontal" Margin="2 0 0 0 ">
-                            <TextBlock Text="{Binding StrApproved, Mode=OneTime}" Classes="label"/>
-                            <material:MaterialIcon Kind="Check" Margin="2 4 0 0 " IsVisible="{Binding IrpIsApproved}"/>
-                            <material:MaterialIcon Kind="Close" Margin="2 4 0 0 " IsVisible="{Binding !IrpIsApproved}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="3" IsVisible="{Binding SelectedRiskHasIncidentResponsePlan}" Orientation="Horizontal" Margin="2 0 0 0 ">
-                            <Button Classes="subButton" Command="{Binding BtViewIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToAccessIncidentResponsePlans}">
-                                <material:MaterialIcon Kind="Eye"/>
-                            </Button>
-                            <Button Classes="subButton" Command="{Binding BtEditIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToAccessIncidentResponsePlans}">
-                                <material:MaterialIcon Kind="Pencil"/>
-                            </Button>
-                            <Button Classes="subButton type3" Command="{Binding BtDeleteIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToDeleteIncidentResponsePlans}">
-                                <material:MaterialIcon Kind="Delete"/>
-                            </Button>
-                        </StackPanel>
-                        
-                    </Grid>
-                </Grid>
-                <Grid Grid.Row="2" RowDefinitions="Auto, *" Margin="5 5 0 0">
-                  <StackPanel Grid.Row="0" Orientation="Vertical" Spacing="5">
 
-                    <StackPanel Orientation="Horizontal">
+                    <!-- RIGHT COLUMN — how the risk is scored and handled -->
+                    <StackPanel Grid.Column="1" Spacing="5" Margin="10 0 0 0">
+                        <!-- Risk scoring panel. One grid so the values line up; a coloured row paints its band
+                             with a Border behind its two cells. Those bands are always light swatches, so the
+                             text on them takes riskHeader (dark on light) — the default light text was unreadable. -->
+                        <StackPanel>
+                            <TextBlock Classes="header2" Text="{Binding StrScoring}" HorizontalAlignment="Stretch"/>
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                                <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Background="{Binding HdRisk.Scoring.CalculatedRisk, Converter={StaticResource RiskValueToColourConverter}}"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding StrValue}" Classes="riskHeader"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding HdRisk.Scoring.CalculatedRisk, StringFormat=N2}" Classes="riskHeader" Margin="5 0"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding StrProbability}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HdRisk.Likelihood}" Margin="5 0"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding StrImpact}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding HdRisk.Impact}" Margin="5 0"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding StrContributingRisk}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HdRisk.Scoring.ContributingScore, StringFormat=N2}" Margin="5 0"/>
+
+                                <Border Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Background="{Binding TotalRiskScore, Converter={StaticResource RiskValueToColourConverter}}"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding StrTotalScore}" Classes="riskHeader"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding TotalRiskScore, StringFormat=N2}" Classes="riskHeader" Margin="5 0" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Score, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Score}"/>
+
+                                <!-- Track 8 milestone 8.2.2 — the post-treatment score beside the
+                                     pre-treatment one, with the reduction. The delta is the number that
+                                     says whether the treatment is doing anything; before this the
+                                     register carried only one score and the question was unanswerable
+                                     from the data. Hidden entirely when the residual has never been
+                                     assessed, because a blank is honest and a zero would not be. -->
+                                <Border Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" IsVisible="{Binding HasResidual}"
+                                        Background="{Binding ResidualRiskScore, Converter={StaticResource RiskValueToColourConverter}}"/>
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding StrResidual}" Classes="riskHeader" IsVisible="{Binding HasResidual}"/>
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding ResidualRiskScore, StringFormat=N2}" Classes="riskHeader" Margin="5 0" IsVisible="{Binding HasResidual}"/>
+
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding StrResidualDelta}" IsVisible="{Binding HasResidual}"/>
+                                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding ResidualDelta, StringFormat=N2}" Margin="5 0" IsVisible="{Binding HasResidual}"/>
+
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding StrBusinessRank}" IsVisible="{Binding HasBusinessRank}"/>
+                                <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding SelectedRisk.BusinessRank}" Margin="5 0" IsVisible="{Binding HasBusinessRank}"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- IMPACT TYPES -->
                         <StackPanel Orientation="Vertical">
                             <TextBlock Text="{Binding StrImpactTypes}" Classes="label"/>
                             <!-- Risk Catalog List -->
-                            <ListBox Grid.Row="1" Name="LstCatalogs"  
+                            <ListBox Name="LstCatalogs"
                                      ItemsSource="{Binding HdRisk.ImpactTypes}" SelectionMode="Single"
                                      IsEnabled="True" Focusable="False"
-                                     HorizontalAlignment="Center" Width="380" Height="100"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Visible">
+                                     MaxHeight="100"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Number}"/><TextBlock Text=": "/>
-                                            <TextBlock Text="{Binding Name}" MaxLines="3" TextWrapping="Wrap" MaxWidth="300"/>
-                                        </StackPanel>
+                                        <Grid ColumnDefinitions="Auto,Auto,*">
+                                            <TextBlock Grid.Column="0" Text="{Binding Number}"/><TextBlock Grid.Column="1" Text=": "/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Name}" MaxLines="3" TextWrapping="Wrap"/>
+                                        </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
                         </StackPanel>
-                        <!-- Risk scoring panel -->
-                        <StackPanel Orientation="Vertical" Margin="10 0">
-                            <TextBlock Text="{Binding StrScoring}" Classes="label"/>
-                            <StackPanel Orientation="Horizontal" Background="{Binding HdRisk.Scoring.CalculatedRisk, Converter={StaticResource RiskValueToColourConverter}}">
-                                <TextBlock Text="{Binding StrValue}" />
-                                <TextBlock Text="{Binding HdRisk.Scoring.CalculatedRisk, StringFormat=N2}" Margin="5 0"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding StrProbability}" />
-                                <TextBlock Text="{Binding HdRisk.Likelihood}" Margin="5 0"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding StrImpact}" />
-                                <TextBlock Text="{Binding HdRisk.Impact}" Margin="5 0"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding StrContributingRisk}" />
-                                <TextBlock Text="{Binding HdRisk.Scoring.ContributingScore, StringFormat=N2}" Margin="5 0"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Background="{Binding TotalRiskScore, Converter={StaticResource RiskValueToColourConverter}}">
-                                <TextBlock Text="{Binding StrTotalScore}" />
-                                <TextBlock Text="{Binding TotalRiskScore, StringFormat=N2}" Margin="5 0" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Score, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Score}"/>
-                            </StackPanel>
 
-                            <!-- Track 8 milestone 8.2.2 — the post-treatment score beside the
-                                 pre-treatment one, with the reduction. The delta is the number that
-                                 says whether the treatment is doing anything; before this the
-                                 register carried only one score and the question was unanswerable
-                                 from the data. Hidden entirely when the residual has never been
-                                 assessed, because a blank is honest and a zero would not be. -->
-                            <StackPanel Orientation="Horizontal" IsVisible="{Binding HasResidual}"
-                                        Background="{Binding ResidualRiskScore, Converter={StaticResource RiskValueToColourConverter}}">
-                                <TextBlock Text="{Binding StrResidual}" />
-                                <TextBlock Text="{Binding ResidualRiskScore, StringFormat=N2}" Margin="5 0"/>
+                        <!-- Incident Response PLAN — one Grid under its header: the UI tests reach the block
+                             as the header's parent Grid. Without a plan: the warning and the add button on one
+                             row; with one: date and approval on the left, the actions beside them. -->
+                        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Text="{Binding StrIrp}" Classes="header2" HorizontalAlignment="Stretch"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Classes="warning2" TextWrapping="Wrap" VerticalAlignment="Center"
+                                       IsVisible="{Binding !SelectedRiskHasIncidentResponsePlan}" Text="{Binding StrNoIRPFound, Mode=OneTime}"/>
+                            <Button Grid.Row="1" Grid.Column="2" Classes="subButton" IsVisible="{Binding !SelectedRiskHasIncidentResponsePlan}"
+                                    Command="{Binding BtAddIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToAccessIncidentResponsePlans}">
+                                <material:MaterialIcon Kind="Plus" />
+                            </Button>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding StrIrpDate}" Classes="label" VerticalAlignment="Top"
+                                       IsVisible="{Binding SelectedRiskHasIncidentResponsePlan}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding IrpDate, Converter={StaticResource DateToFormatedStringConverter}}" Classes="formData"
+                                       IsVisible="{Binding SelectedRiskHasIncidentResponsePlan}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding StrApproved, Mode=OneTime}" Classes="label" VerticalAlignment="Top"
+                                       IsVisible="{Binding SelectedRiskHasIncidentResponsePlan}"/>
+                            <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" IsVisible="{Binding SelectedRiskHasIncidentResponsePlan}">
+                                <material:MaterialIcon Kind="Check" Margin="2 4 0 0 " IsVisible="{Binding IrpIsApproved}"/>
+                                <material:MaterialIcon Kind="Close" Margin="2 4 0 0 " IsVisible="{Binding !IrpIsApproved}"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" IsVisible="{Binding HasResidual}">
-                                <TextBlock Text="{Binding StrResidualDelta}" />
-                                <TextBlock Text="{Binding ResidualDelta, StringFormat=N2}" Margin="5 0"/>
+                            <StackPanel Grid.Row="1" Grid.RowSpan="2" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                                        IsVisible="{Binding SelectedRiskHasIncidentResponsePlan}">
+                                <Button Classes="subButton" Command="{Binding BtViewIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToAccessIncidentResponsePlans}">
+                                    <material:MaterialIcon Kind="Eye"/>
+                                </Button>
+                                <Button Classes="subButton" Command="{Binding BtEditIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToAccessIncidentResponsePlans}">
+                                    <material:MaterialIcon Kind="Pencil"/>
+                                </Button>
+                                <Button Classes="subButton type3" Command="{Binding BtDeleteIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToDeleteIncidentResponsePlans}">
+                                    <material:MaterialIcon Kind="Delete"/>
+                                </Button>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" IsVisible="{Binding HasBusinessRank}">
-                                <TextBlock Text="{Binding StrBusinessRank}" />
-                                <TextBlock Text="{Binding SelectedRisk.BusinessRank}" Margin="5 0"/>
-                            </StackPanel>
+                        </Grid>
+
+                        <!-- MITIGATION -->
+                        <Panel IsVisible="{Binding SelectedRisk, Converter={x:Static ObjectConverters.IsNotNull}}" >
+                            <TextBlock Text="{Binding StrMitigationNotPlanned}" Margin="0 5" TextWrapping="Wrap" IsVisible="{Binding !IsMitigationVisible}"/>
+                            <Grid ColumnDefinitions="Auto, *, Auto, *"
+                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+                                  IsVisible="{Binding IsMitigationVisible, Mode=OneWay}">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="4" Classes="label" Text="{Binding StrMitigation}" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" VerticalAlignment="Top">Dt Sub</TextBlock>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HdRisk.Mitigation.SubmissionDate}" Classes="formData"/>
+                                <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" Text="{Binding StrUpdate, Mode=OneTime}" VerticalAlignment="Top" Margin="10 5 3 0"/>
+                                <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding HdRisk.Mitigation.LastUpdate}" Classes="formData"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="{Binding StrStrategy, Mode=OneTime}" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedMitigationStrategy}" Classes="formData"/>
+                                <TextBlock Grid.Row="2" Grid.Column="2" Classes="label" VerticalAlignment="Top" Margin="10 5 3 0">Dt Plan</TextBlock>
+                                <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding HdRisk.Mitigation.PlanningDate}" Classes="formData"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" VerticalAlignment="Top">%</TextBlock>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HdRisk.Mitigation.MitigationPercent}" Classes="formData"/>
+                                <!-- Mitigation Effort -->
+                                <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="4" Classes="label" Text="{Binding StrProjected, Mode=OneTime}"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Classes="label" Text="{Binding StrCost, Mode=OneTime}" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SelectedMitigationCost}" Classes="formData"
+                                           Foreground="{Binding SelectedMitigationCostId, Converter={StaticResource IntStatusToColourConverter}}"/>
+                                <TextBlock Grid.Row="5" Grid.Column="2" Classes="label" Text="{Binding StrEffort, Mode=OneTime}" VerticalAlignment="Top" Margin="10 5 3 0"/>
+                                <TextBlock Grid.Row="5" Grid.Column="3" Text="{Binding SelectedMitigationEffort}" Classes="formData"
+                                           Foreground="{Binding SelectedMitigationEffortId, Converter={StaticResource IntStatusToColourConverter}}"/>
+                            </Grid>
+                        </Panel>
+
+                        <!-- REVIEW -->
+                        <Panel IsVisible="{Binding SelectedRisk, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <TextBlock Text="{Binding StrReviewNotDonne}" Margin="0 5" TextWrapping="Wrap" IsVisible="{Binding !HasReviews}"/>
+                            <!-- One label column, not two: "Resultado da revisão:" sets the label width, and in a
+                                 340px column a second label/value pair left the dates ~60px and broke them
+                                 mid-number. -->
+                            <Grid ColumnDefinitions="Auto, *"
+                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+                                  IsVisible="{Binding HasReviews}">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Classes="label" Text="{Binding StrLastReview}"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" VerticalAlignment="Top">Dt:</TextBlock>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LastReview.SubmissionDate}" Classes="formData"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="{Binding StrManager}" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedReviewer}" Classes="formData"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="{Binding StrNext}" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding LastReview.NextReview}" Classes="formData"/>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Classes="label" Text="{Binding StrReviewDecision}" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding LastReview.ReviewNavigation.Name}" Classes="formData"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Classes="label" Text="{Binding StrNextStep}" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding LastReview.NextStepNavigation.Name}" Classes="formData"/>
+                            </Grid>
+                        </Panel>
+
+                        <!-- Stage 9.4 (T302, S45 §7.3): the scenario's ATT&CK techniques — its own control and
+                             view-model; hidden for anyone outside RequireRiskmanagement and on a failed read. -->
+                        <views:AttackTechniquesPanel DataContext="{Binding RiskTechniques}"/>
+
+                        <!-- FILES -->
+                        <StackPanel Orientation="Vertical" >
+                            <TextBlock Text="{Binding StrFiles}" Classes="label"/>
+                            <Grid ColumnDefinitions="*, Auto">
+                                <ItemsControl Name="LstDocs"  Grid.Column="0"
+                                              HorizontalAlignment="Left"
+                                              ScrollViewer.HorizontalScrollBarVisibility="Visible"
+                                              ItemsSource="{Binding SelectedRiskFiles}"
+                                              ScrollViewer.VerticalScrollBarVisibility="Visible">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <!-- A Grid rather than a horizontal StackPanel: a long file name wraps
+                                                 inside the column instead of pushing its buttons out of view. -->
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                                <material:MaterialIcon Grid.Column="0" Kind="{Binding Type, Converter={StaticResource TypeToIconConverter}}" Width="15" Height="15" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" TextWrapping="Wrap" Margin="5 0 0 0 " VerticalAlignment="Center"/>
+                                                <Button Grid.Column="2" Classes="subButton" Name="btDownload"
+                                                        Padding="2"
+                                                        VerticalAlignment="Center"
+                                                        Margin="5 0 0 0"
+                                                        Command="{Binding $parent[ItemsControl].DataContext.BtFileDownloadClicked}"
+                                                        CommandParameter="{Binding }"
+                                                        >
+                                                    <material:MaterialIcon Kind="Download" Width="15" Height="15"/>
+                                                </Button>
+                                                <Button Grid.Column="3" Classes="subButton" Name="BtDelete"
+                                                        Padding="2"
+                                                        VerticalAlignment="Center"
+                                                        Margin="5 0 0 0"
+                                                        Command="{Binding $parent[ItemsControl].DataContext.BtFileDeleteClicked}"
+                                                        CommandParameter="{Binding }"
+                                                >
+                                                    <material:MaterialIcon Kind="Delete" Width="15" Height="15"/>
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Grid.Column="1" Orientation="Vertical">
+                                    <Button Classes="subButton" Name="BtAddFile"
+                                        Command="{Binding BtFileAddClicked}"
+                                        >
+                                        <material:MaterialIcon Kind="Add"/>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </StackPanel>
-                    <!-- MITIGATION -->
-                    <Panel IsVisible="{Binding SelectedRisk, Converter={x:Static ObjectConverters.IsNotNull}}" >
-                        <Grid ColumnDefinitions="Auto, *, Auto" IsVisible="{Binding !IsMitigationVisible}">
-                            <TextBlock Grid.Column="0" Text="{Binding StrMitigationNotPlanned}" Margin="0 5"/>
-                        </Grid>
-                        <Grid ColumnDefinitions="Auto, Auto, Auto, Auto, *, Auto"
-                              RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
-                              IsVisible="{Binding IsMitigationVisible, Mode=OneWay}">
-                            <TextBlock Grid.Row="0" Grid.Column="0"  Classes="label" Text="{Binding StrMitigation}" />
-                            
-                            <TextBlock Grid.Row="1" Grid.Column="0"  Classes="label" Margin="5 5">Dt Sub</TextBlock>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HdRisk.Mitigation.SubmissionDate}" Margin="5 5"/>
-                            
-                            <TextBlock Grid.Row="1" Grid.Column="2"  Classes="label" Text="{Binding StrUpdate, Mode=OneTime}" Margin="5 5"/>
-                            <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding HdRisk.Mitigation.LastUpdate}" Margin="5 5"/>
-                            
-                            <TextBlock Grid.Row="2" Grid.Column="0"  Classes="label" Text="{Binding StrStrategy, Mode=OneTime}" Margin="5 5"/>
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedMitigationStrategy}" Margin="5 5"/>
-                            
-                            <TextBlock Grid.Row="2" Grid.Column="2"  Classes="label" Margin="5 5">Dt Plan</TextBlock>
-                            <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding HdRisk.Mitigation.PlanningDate}" Margin="5 5"/>
-                            
-                            <TextBlock Grid.Row="3" Grid.Column="0"  Classes="label" Margin="5 5">%</TextBlock>
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HdRisk.Mitigation.MitigationPercent}" Margin="5 5"/>
-                            <!-- Mitigation Effort -->
-                            <TextBlock Grid.Row="4" Grid.Column="0"  Classes="label" Text="{Binding StrProjected, Mode=OneTime}" Margin="5 5"/>
-                            
-                            <TextBlock Grid.Row="5" Grid.Column="0"  Classes="label" Text="{Binding StrCost, Mode=OneTime}" Margin="5 5"/>
-                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SelectedMitigationCost}" Margin="5 5"
-                                       Foreground="{Binding SelectedMitigationCostId, Converter={StaticResource IntStatusToColourConverter}}"/>
-                            
-                            <TextBlock Grid.Row="5" Grid.Column="2"  Classes="label" Text="{Binding StrEffort, Mode=OneTime}" Margin="5 5"/>
-                            <TextBlock Grid.Row="5" Grid.Column="3" Text="{Binding SelectedMitigationEffort}" Margin="5 5"
-                                       Foreground="{Binding SelectedMitigationEffortId, Converter={StaticResource IntStatusToColourConverter}}"/>
-                            
-                        </Grid>
-                    </Panel>
-                    <!-- REVIEW -->
-                    <Panel IsVisible="{Binding SelectedRisk, Converter={x:Static ObjectConverters.IsNotNull}}">
-                        <Grid ColumnDefinitions="Auto, *, Auto" IsVisible="{Binding !HasReviews}">
-                            <TextBlock Grid.Column="0" Text="{Binding StrReviewNotDonne}" Margin="0 5"/>
-                        </Grid>
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto, *, Auto" 
-                              RowDefinitions="Auto,Auto,Auto,Auto"
-                              IsVisible="{Binding HasReviews}">
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding StrLastReview}" Margin="0 5"/>
-                            
-                            <TextBlock Grid.Row="1" Grid.Column="0"  Classes="label" Margin="5 5">Dt:</TextBlock>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LastReview.SubmissionDate}" Margin="5 5"/>
-                            
-                            <TextBlock Grid.Row="1" Grid.Column="2"  Classes="label" Margin="5 5" Text="{Binding StrManager}" />
-                            <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding SelectedReviewer}" Margin="5 5"/>
-                            
-                            <TextBlock Grid.Row="1" Grid.Column="4"  Classes="label" Margin="5 5" Text="{Binding StrNext}" />
-                            <TextBlock Grid.Row="1" Grid.Column="5" Text="{Binding LastReview.NextReview}" Margin="5 5"/>
-                            
-                            <TextBlock Grid.Row="2" Grid.Column="0"  Classes="label" Margin="5 5" Text="{Binding StrReviewDecision}" /> 
-                            <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding LastReview.ReviewNavigation.Name}" Margin="5 5"/>
-                            
-                            <TextBlock Grid.Row="3" Grid.Column="0"   Classes="label" Margin="5 5" Text="{Binding StrNextStep}" />
-                            <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding LastReview.NextStepNavigation.Name}" Margin="5 5"/>
+                </Grid>
 
-                        </Grid>
-                    </Panel>
+                <!-- FULL WIDTH: the Track 9 workspace and, for a closed risk, the closure. -->
+                <StackPanel Grid.Row="2" Orientation="Vertical" Spacing="5" Margin="5 5 0 0">
                     <Expander Header="{Binding StrTrack9Workspace}" IsExpanded="{Binding IsTrack9Expanded, Mode=TwoWay}" HorizontalAlignment="Stretch">
                         <StackPanel Spacing="12">
                             <track9:RiskFlagsPanel DataContext="{Binding Track9Flags}"/>
@@ -519,130 +623,79 @@
                             <track9:RiskAiModelsBlock DataContext="{Binding Track9AiModels}"/>
                         </StackPanel>
                     </Expander>
-                    <!-- NOTES -->
-                    <StackPanel Orientation="Vertical">
-                        <TextBlock Text="{Binding StrNotes}" Classes="label"/>
-                        <TextBox Text="{Binding SelectedRisk.Notes}" IsReadOnly="True" TextWrapping="Wrap" Height="80" Classes.agentChanged="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.IsLit}, ConverterParameter=Notes, FallbackValue=False}" ToolTip.Tip="{Binding AgentWatch.Highlights, Converter={x:Static convertes:AgentHighlightConverter.Tip}, ConverterParameter=Notes}"/>
-                    </StackPanel>
-                    <!-- FILES -->
-                    <StackPanel Orientation="Vertical" >
-                        <TextBlock Text="{Binding StrFiles}" Classes="label"/>
-                        <Grid ColumnDefinitions="*, Auto">
-                            <ItemsControl Name="LstDocs"  Grid.Column="0"
-                                          HorizontalAlignment="Left" MinWidth="400"
-                                          ScrollViewer.HorizontalScrollBarVisibility="Visible"
-                                          ItemsSource="{Binding SelectedRiskFiles}"
-                                          ScrollViewer.VerticalScrollBarVisibility="Visible">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <material:MaterialIcon Kind="{Binding Type, Converter={StaticResource TypeToIconConverter}}" Width="15" Height="15" />
-                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Margin="5 0 0 0 "/>
-                                            <Button Classes="subButton" Name="btDownload"
-                                                    Padding="2"
-                                                    VerticalAlignment="Center"
-                                                    Margin="5 0 0 0"
-                                                    Command="{Binding $parent[ItemsControl].DataContext.BtFileDownloadClicked}"
-                                                    CommandParameter="{Binding }"
-                                                    >
-                                                <material:MaterialIcon Kind="Download" Width="15" Height="15"/>
-                                            </Button>
-                                            <Button Classes="subButton" Name="BtDelete"
-                                                    Padding="2"
-                                                    VerticalAlignment="Center"
-                                                    Margin="5 0 0 0"
-                                                    Command="{Binding $parent[ItemsControl].DataContext.BtFileDeleteClicked}"
-                                                    CommandParameter="{Binding }"
-                                            >
-                                                <material:MaterialIcon Kind="Delete" Width="15" Height="15"/>
-                                            </Button>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <StackPanel Grid.Column="1" Orientation="Vertical">
-                                <Button Classes="subButton" Name="BtAddFile"
-                                    Command="{Binding BtFileAddClicked}"
-                                    >
-                                    <material:MaterialIcon Kind="Add"/>
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                    </StackPanel>
                     <!-- CLOSED INFO -->
                     <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowDefinitions="Auto"
-                          IsVisible="{Binding SelectedRisk.Status, 
+                          IsVisible="{Binding SelectedRisk.Status,
                                     Converter={StaticResource StringEqualConverter},
                                     ConverterParameter=Closed}">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Margin="5 0" Text="{Binding StrClosed, Mode=OneTime}"/> 
+                        <TextBlock Grid.Row="0" Grid.Column="0" Margin="5 0" Text="{Binding StrClosed, Mode=OneTime}"/>
                         <TextBlock Grid.Row="0" Grid.Column="1" Margin="5 0">Dt:</TextBlock>
                         <TextBlock Grid.Row="0" Grid.Column="2" Margin="5 0" Text="{Binding HdRisk.Closure.ClosureDate}" />
                         <TextBlock Grid.Row="0" Grid.Column="3" Margin="5 0" Text="{Binding StrReason, Mode=OneTime}"/>
                         <TextBlock Grid.Row="0" Grid.Column="4" Margin="5 0" Text="{Binding HdRisk.ClosureReason}"/>
                     </Grid>
-                  </StackPanel>
-                    <!-- VULNERABILITIES -->
-                    <Grid Grid.Row="1" RowDefinitions="Auto, *, Auto" Margin="0 5 0 0">
-                        <TextBlock Grid.Row="0" Text="{Binding StrVulnerabilities}" Classes="header2"
-                                   HorizontalAlignment="Stretch"/>
-                        <DataGrid Grid.Row="1" Name="VulnerabilitiesDataGrid" 
-                                  ItemsSource="{Binding  SelectedVulnerabilities}" 
-                                  AutoGenerateColumns="False"
-                                  IsVisible="True"
-                                  MinWidth="400"
-                                  MinHeight="270"
-                                  ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                                  SelectionMode="Single">
-                            <DataGrid.Columns>
-                            <DataGridTextColumn IsReadOnly="True" 
-                                                Header="ID" 
-                                                Binding="{Binding Id, Mode=OneWay}"/>
-                            
-                            <DataGridTemplateColumn Header="{Binding StrStatus}">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate DataType="entities:Vulnerability">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <material:MaterialIcon Kind="{Binding Status, 
-                                            Converter={StaticResource IntStatusToMaterialIconkindConverter}}"
-                                                                   Foreground="{Binding Status, Converter={StaticResource IntStatusToColorConverter}}"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            
-                            <DataGridTextColumn IsReadOnly="True" 
-                                                Header="{Binding StrTitle}" 
-                                                Binding="{Binding Title, Mode=OneWay}"/>
-                            <DataGridTextColumn IsReadOnly="True" 
-                                                Header="{Binding StrScore}" 
-                                                Binding="{Binding Score, Mode=OneWay, StringFormat=N2}"/>
-                            <DataGridTextColumn IsReadOnly="True" 
-                                                Header="{Binding StrImpact}" 
-                                                Binding="{Binding Severity, Mode=OneWay, 
-                                                Converter={StaticResource StringIdToImpactConverter} }"/>
-                            <DataGridTextColumn IsReadOnly="True" 
-                                                Header="{Binding StrFirstDetection}" 
-                                                Binding="{Binding FirstDetection, Mode=OneWay}"/>
-                            <DataGridTextColumn IsReadOnly="True" 
-                                                Header="{Binding StrFixTeam}" 
-                                                Binding="{Binding FixTeamId, Mode=OneWay, Converter={StaticResource TeamIdToTeamNameConverter}}"/>
-                            <DataGridTextColumn IsReadOnly="True" 
-                                                Header="{Binding StrAnalyst}" 
-                                                Binding="{Binding AnalystId, Mode=OneWay, Converter={StaticResource AnalystIdToAnalystNameConverter}}"/>
+                </StackPanel>
 
-                            </DataGrid.Columns>
-                            
-                        </DataGrid>
-                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Stretch" VerticalAlignment="Center">
-                            <Button Classes="operation" Command="{Binding PrevPage}">
-                                <material:MaterialIcon Kind="ArrowLeft"/>
-                            </Button>
-                            <Button Classes="operation" Command="{Binding NextPage}">
-                                <material:MaterialIcon Kind="ArrowRight"/>
-                            </Button>
-                            <TextBlock Text="P:" Margin="15 10 0 0 "/> <TextBlock Text="{Binding SelectedVulnerabilityPage}" Margin="5 10 0 0 "/><TextBlock Text="T:" Margin="15 10 0 0 "/> <TextBlock Text="{Binding TotalSelectedVulnerabilities}" Margin="5 10 0 0 "/>
-                        </StackPanel>
-                    </Grid>
+                <!-- VULNERABILITIES -->
+                <Grid Grid.Row="3" RowDefinitions="Auto, *, Auto" Margin="5 5 0 0">
+                    <TextBlock Grid.Row="0" Text="{Binding StrVulnerabilities}" Classes="header2"
+                               HorizontalAlignment="Stretch"/>
+                    <DataGrid Grid.Row="1" Name="VulnerabilitiesDataGrid"
+                              ItemsSource="{Binding  SelectedVulnerabilities}"
+                              AutoGenerateColumns="False"
+                              IsVisible="True"
+                              MinHeight="270"
+                              ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                              SelectionMode="Single">
+                        <DataGrid.Columns>
+                        <DataGridTextColumn IsReadOnly="True"
+                                            Header="ID"
+                                            Binding="{Binding Id, Mode=OneWay}"/>
+
+                        <DataGridTemplateColumn Header="{Binding StrStatus}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate DataType="entities:Vulnerability">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <material:MaterialIcon Kind="{Binding Status,
+                                        Converter={StaticResource IntStatusToMaterialIconkindConverter}}"
+                                                               Foreground="{Binding Status, Converter={StaticResource IntStatusToColorConverter}}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTextColumn IsReadOnly="True"
+                                            Header="{Binding StrTitle}"
+                                            Binding="{Binding Title, Mode=OneWay}"/>
+                        <DataGridTextColumn IsReadOnly="True"
+                                            Header="{Binding StrScore}"
+                                            Binding="{Binding Score, Mode=OneWay, StringFormat=N2}"/>
+                        <DataGridTextColumn IsReadOnly="True"
+                                            Header="{Binding StrImpact}"
+                                            Binding="{Binding Severity, Mode=OneWay,
+                                            Converter={StaticResource StringIdToImpactConverter} }"/>
+                        <DataGridTextColumn IsReadOnly="True"
+                                            Header="{Binding StrFirstDetection}"
+                                            Binding="{Binding FirstDetection, Mode=OneWay}"/>
+                        <DataGridTextColumn IsReadOnly="True"
+                                            Header="{Binding StrFixTeam}"
+                                            Binding="{Binding FixTeamId, Mode=OneWay, Converter={StaticResource TeamIdToTeamNameConverter}}"/>
+                        <DataGridTextColumn IsReadOnly="True"
+                                            Header="{Binding StrAnalyst}"
+                                            Binding="{Binding AnalystId, Mode=OneWay, Converter={StaticResource AnalystIdToAnalystNameConverter}}"/>
+
+                        </DataGrid.Columns>
+
+                    </DataGrid>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                        <Button Classes="operation" Command="{Binding PrevPage}">
+                            <material:MaterialIcon Kind="ArrowLeft"/>
+                        </Button>
+                        <Button Classes="operation" Command="{Binding NextPage}">
+                            <material:MaterialIcon Kind="ArrowRight"/>
+                        </Button>
+                        <TextBlock Text="P:" Margin="15 10 0 0 "/> <TextBlock Text="{Binding SelectedVulnerabilityPage}" Margin="5 10 0 0 "/><TextBlock Text="T:" Margin="15 10 0 0 "/> <TextBlock Text="{Binding TotalSelectedVulnerabilities}" Margin="5 10 0 0 "/>
+                    </StackPanel>
                 </Grid>
             </Grid>
             </ScrollViewer>

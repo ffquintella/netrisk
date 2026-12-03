@@ -55,6 +55,28 @@ public static class UiHost
     }
 
     /// <summary>
+    /// Gives <paramref name="window"/> the size a desktop window manager would: no smaller than its
+    /// <c>MinWidth</c>/<c>MinHeight</c>.
+    ///
+    /// The headless platform ignores a window's minimum size — a 119px message box with a 180px
+    /// MinHeight stays 119px here — while Windows, macOS and X11 all enforce it, and the window then
+    /// lays its content out in the larger client area. A layout test that measures geometry has to see
+    /// what the user sees, so it applies the minimum the way the OS would. Turning SizeToContent off is
+    /// part of that: the OS-clamped window keeps its size whatever the content asks for.
+    /// </summary>
+    public static void EnforceMinimumSize(Window window)
+    {
+        var width = Math.Max(window.Bounds.Width, window.MinWidth);
+        var height = Math.Max(window.Bounds.Height, window.MinHeight);
+        if (width <= window.Bounds.Width && height <= window.Bounds.Height) return;
+
+        window.SizeToContent = SizeToContent.Manual;
+        window.Width = width;
+        window.Height = height;
+        Settle(window);
+    }
+
+    /// <summary>
     /// Pumps the dispatcher until <paramref name="condition"/> holds. For work a view-model starts
     /// asynchronously (a load posted from an event, a debounced reaction). Fails with
     /// <paramref name="what"/> rather than hanging when it never does.
