@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Give the date filters of the incident backtesting screen their full width, so the Até and Entidade labels no longer overlap the date pickers beside them.
+
 ## [2.57.2] - 2026-12-03
 
 ### Fixed

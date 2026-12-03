@@ -24,13 +24,13 @@
             <TextBlock Classes="header_detail" Text="{Binding StrNoItems}" IsVisible="{Binding IsEmpty}"/>
         </StackPanel>
         <GroupBox Grid.Row="2" Classes="type1" Header="{Binding StrFilters}" Margin="0 5">
-            <Grid ColumnDefinitions="Auto,*,Auto,*,Auto,*,Auto">
-                <TextBlock Classes="form_label" Text="{Binding StrFrom}"/>
+            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
+                <TextBlock Classes="form_label" VerticalAlignment="Center" Margin="3 0 8 0" Text="{Binding StrFrom}"/>
                 <DatePicker Grid.Column="1" SelectedDate="{Binding From}"/>
-                <TextBlock Grid.Column="2" Classes="form_label" Text="{Binding StrTo}"/>
+                <TextBlock Grid.Column="2" Classes="form_label" VerticalAlignment="Center" Margin="16 0 8 0" Text="{Binding StrTo}"/>
                 <DatePicker Grid.Column="3" SelectedDate="{Binding To}"/>
-                <TextBlock Grid.Column="4" Classes="form_label" Text="{Binding StrEntityId}"/>
-                <ComboBox Grid.Column="5" ItemsSource="{Binding EntityChoices}" SelectedItem="{Binding SelectedEntity}"/>
+                <TextBlock Grid.Column="4" Classes="form_label" VerticalAlignment="Center" Margin="16 0 8 0" Text="{Binding StrEntityId}"/>
+                <ComboBox Grid.Column="5" HorizontalAlignment="Stretch" ItemsSource="{Binding EntityChoices}" SelectedItem="{Binding SelectedEntity}"/>
                 <Button Grid.Column="6" Classes="type2" Margin="8 0 0 0" Command="{Binding BtReloadClicked}">
                     <StackPanel Orientation="Horizontal">
                         <material:MaterialIcon Kind="Magnify" Width="20" Height="20" Margin="0 0 5 0"/>
