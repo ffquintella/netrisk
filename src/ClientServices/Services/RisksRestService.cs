@@ -421,22 +421,47 @@ public class RisksRestService(
     }
 
 
+    /// <summary>
+    /// Closes a risk (<c>POST /Risks/{id}/Closure</c>). The server refuses a close governance does not allow with a 422
+    /// carrying the reason (<c>invalid_transition</c> from the state machine, or the rule name of Gate A); that arrives
+    /// as a <see cref="RuleBrokenException"/> whose message is the server's sentence, so the dialog can show it. Any
+    /// other failure stays a <see cref="RestComunicationException"/>.
+    /// </summary>
     public void CloseRisk(Closure closure)
     {
-        using var client = RestService.GetClient();
-        
-        var request = new RestRequest($"/Risks/{closure.RiskId}/Closure");
-        
+        var route = $"/Risks/{closure.RiskId}/Closure";
+        using var client = MutatingClient(reportErrorResponses: true);
+
+        var request = new RestRequest(route, Method.Post);
+
         request.AddJsonBody(closure);
-        
+
         try
         {
-            var response = client.Post<Closure>(request);
+            var response = client.Execute(request);
 
-            if (response == null)
+            if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
             {
-                Logger.Error("Error closing risk");
-                throw new RestComunicationException("Error closing risk");
+                try
+                {
+                    ThrowIfRefused(response, route, "POST", "Error closing risk");
+                }
+                catch (InvalidHttpRequestException)
+                {
+                    // A 422 that names no rule is not one the screen can explain: report it as any other failure.
+                    throw new RestComunicationException("Error closing risk",
+                        new HttpRequestException("Error closing risk", null, response.StatusCode));
+                }
+            }
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+                authenticationService.DiscardAuthenticationToken();
+
+            if (!response.IsSuccessStatusCode || string.IsNullOrWhiteSpace(response.Content))
+            {
+                Logger.Error("Error closing risk: {Status}", response.StatusCode);
+                throw new RestComunicationException("Error closing risk",
+                    response.ErrorException ?? new HttpRequestException("Error closing risk", null, response.StatusCode));
             }
         }
         catch (HttpRequestException ex)

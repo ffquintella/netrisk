@@ -140,6 +140,22 @@ public class CloseRiskViewModel
 
             Close(new CloseRiskDialogResult { Action = ResultActions.Ok });
         }
+        catch (RuleBrokenException ex)
+        {
+            // Governance refused the close (state machine or Gate A). The server's sentence says why; it is plain
+            // text in a message box, never markdown. Only the rule name and message are logged.
+            Log.Warning("Refused closing risk by rule {Rule}: {Message}", ex.RuleName, ex.Message);
+
+            await MessageBoxManager
+                .GetMessageBoxStandard(new MessageBoxStandardParams
+                {
+                    ContentTitle = Localizer["Error"],
+                    ContentMessage = Localizer["RiskClosingErrorMSG"] + "\n" + ex.Message,
+                    Icon = Icon.Error,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner
+                })
+                .ShowAsync();
+        }
         catch (RestComunicationException ex)
         {
             Log.Warning("Rest error closing risk: {Message}", ex.Message);

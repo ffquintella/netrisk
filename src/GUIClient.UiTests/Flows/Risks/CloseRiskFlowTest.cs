@@ -110,6 +110,41 @@ public class CloseRiskFlowTest
     }
 
     /// <summary>
+    /// A close governance refuses (422) says why: the message box carries the server's sentence after the localized
+    /// heading, and the dialog stays open with the input intact. Compiled, not run, outside the release gate (S54 §3).
+    /// </summary>
+    [UiFact]
+    public async Task TestARefusedCloseShowsTheServerSentence()
+    {
+        const string sentence = "A risk cannot go from New to Closed without a management review.";
+        var server = ArrangeClosure();
+        server.Risks.When(r => r.CloseRisk(Arg.Any<Closure>()))
+            .Do(_ => throw new RuleBrokenException(sentence, "invalid_transition"));
+
+        var screen = await OpenAsync(RiskUsers.Manager);
+        await screen.SelectAsync(LeakSubject);
+        UiInput.Click(screen.Bar("BtCloseRisk"));
+        var dialog = await screen.WaitForDialogAsync<CloseRiskWindow>();
+        await UiInput.ChooseAsync(dialog.Find<ComboBox>(), "Aceito pela diretoria");
+
+        UiInput.Click(dialog.Find<Button>(b => b.Name == "BtSave"));
+
+        var error = await UiMessageBoxes.WaitForAsync("the refusal reason");
+        var text = UiMessageBoxes.Text(error);
+        Assert.Contains(Localized("RiskClosingErrorMSG"), text);
+        Assert.Contains(sentence, text);
+        await UiMessageBoxes.AnswerAsync(error, "OK");
+
+        Assert.True(dialog.IsVisible);
+        Assert.Equal("Aceito pela diretoria", UiInput.TextOf(dialog.Find<ComboBox>()));
+
+        UiInput.Click(dialog.Find<Button>(b => b.Name == "BtCancel"));
+        await screen.WaitForDialogsToCloseAsync("the close dialog to close on Cancel");
+
+        UiHost.AssertClean();
+    }
+
+    /// <summary>
     /// Reopen asks first, naming the risk; No changes nothing, Yes deletes the closure and the risk comes back to the
     /// open register, still selected.
     /// </summary>

@@ -562,6 +562,57 @@ public class RisksRestServiceStubTest : BaseServiceTest
         Assert.Throws<RestComunicationException>(() => _service.CloseRisk(OneClosure()));
     }
 
+    // The bodies below are what RisksController.CloseRisk answers 422 with (MVC web defaults: camelCase),
+    // written out by hand as literals rather than produced by the code under test.
+
+    [Fact]
+    public void TestCloseRiskRefusedByTheStateMachineRaisesTheServerSentence()
+    {
+        _backend.OnContent(Method.Post, "/Risks/1/Closure",
+            "{\"error\":\"invalid_transition\",\"fromState\":\"New\",\"toState\":\"Closed\"," +
+            "\"message\":\"A risk cannot go from New to Closed without a management review.\"}",
+            "application/json", HttpStatusCode.UnprocessableEntity);
+
+        var ex = Assert.Throws<RuleBrokenException>(() => _service.CloseRisk(OneClosure()));
+
+        Assert.Equal("A risk cannot go from New to Closed without a management review.", ex.Message);
+        Assert.Equal("invalid_transition", ex.RuleName);
+    }
+
+    [Fact]
+    public void TestCloseRiskRefusedByGateAKeepsTheRuleNameAndTheServerSentence()
+    {
+        _backend.OnContent(Method.Post, "/Risks/1/Closure",
+            "{\"error\":\"gate_a_non_discretionary\",\"message\":\"The risk carries a non-discretionary condition.\"}",
+            "application/json", HttpStatusCode.UnprocessableEntity);
+
+        var ex = Assert.Throws<RuleBrokenException>(() => _service.CloseRisk(OneClosure()));
+
+        Assert.Equal("The risk carries a non-discretionary condition.", ex.Message);
+        Assert.Equal("gate_a_non_discretionary", ex.RuleName);
+    }
+
+    [Fact]
+    public void TestCloseRiskRefusedWithoutARuleNameStaysACommunicationError()
+    {
+        _backend.OnContent(Method.Post, "/Risks/1/Closure", "{\"title\":\"Unprocessable\"}", "application/json",
+            HttpStatusCode.UnprocessableEntity);
+
+        var ex = Assert.Throws<RestComunicationException>(() => _service.CloseRisk(OneClosure()));
+        Assert.Equal("Error closing risk", ex.Message);
+    }
+
+    [Fact]
+    public void TestCloseRiskServerErrorWithABodyStaysACommunicationError()
+    {
+        _backend.OnContent(Method.Post, "/Risks/1/Closure",
+            "{\"error\":\"boom\",\"message\":\"internal detail\"}", "application/json",
+            HttpStatusCode.InternalServerError);
+
+        var ex = Assert.Throws<RestComunicationException>(() => _service.CloseRisk(OneClosure()));
+        Assert.Equal("Error closing risk", ex.Message);
+    }
+
     // ----------------------------------------------------------- ReopenRiskAsync
 
     [Fact]
