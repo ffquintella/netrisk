@@ -9316,4 +9316,160 @@ Switch agent co-work on?</value>
   <data name="FerroGateMachineIdUnknown" xml:space="preserve">
     <value>Machine ID unknown until the agent issues a token: run `mia status` on the host and fill in Machine ID.</value>
   </data>
+  <data name="Connectors" xml:space="preserve">
+    <value>Connectors</value>
+  </data>
+  <data name="Connector" xml:space="preserve">
+    <value>Connector</value>
+  </data>
+  <data name="ConnectorsHintMSG" xml:space="preserve">
+    <value>Connections of the connector plugins installed on the server. Each form is built from the fields its connector declares.</value>
+  </data>
+  <data name="ConnectorNoPluginsMSG" xml:space="preserve">
+    <value>No connector plugin is installed on the server. Install one under Administration &gt; Plugins.</value>
+  </data>
+  <data name="ConnectorCredentials" xml:space="preserve">
+    <value>Credentials</value>
+  </data>
+  <data name="ConnectorSecretsWriteOnlyMSG" xml:space="preserve">
+    <value>Stored secrets are never shown. Type a value to replace one, choose a vault secret or clear it; leave it blank to keep it.</value>
+  </data>
+  <data name="ConnectorSecretsReentryMSG" xml:space="preserve">
+    <value>A field that decides where credentials are sent has changed: enter every stored secret again, or clear it, before saving.</value>
+  </data>
+  <data name="ConnectorTestNeedsSaveMSG" xml:space="preserve">
+    <value>Save the changes before testing: the test always runs against the stored connection.</value>
+  </data>
+  <data name="ConnectorClearSecret" xml:space="preserve">
+    <value>Clear the stored secret</value>
+  </data>
+  <data name="ConnectorRevertSecret" xml:space="preserve">
+    <value>Keep the stored value</value>
+  </data>
+  <data name="ConnectorProbeSteps" xml:space="preserve">
+    <value>Connection test</value>
+  </data>
+  <data name="ConnectorStepPassed" xml:space="preserve">
+    <value>Passed</value>
+  </data>
+  <data name="ConnectorStepFailed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="ConnectorSaveBlockedMSG" xml:space="preserve">
+    <value>Correct the highlighted fields before saving.</value>
+  </data>
+  <data name="ConnectorDeleteConsequenceMSG" xml:space="preserve">
+    <value>Its stored secrets are removed. Its sync history, hosts, findings and readings stay.</value>
+  </data>
+  <data name="ConnectorTestPassedMSG" xml:space="preserve">
+    <value>The connection test passed.</value>
+  </data>
+  <data name="ConnectorTestFailedMSG" xml:space="preserve">
+    <value>The connection test failed; see the steps.</value>
+  </data>
+  <data name="ConnectorSyncQueuedMSG" xml:space="preserve">
+    <value>Synchronization queued (log #{0}); the job host runs it.</value>
+  </data>
+  <data name="ConnectorFieldRequiredMSG" xml:space="preserve">
+    <value>{0} is required.</value>
+  </data>
+  <data name="ConnectorFieldTooLongMSG" xml:space="preserve">
+    <value>{0} accepts at most {1} characters.</value>
+  </data>
+  <data name="ConnectorFieldControlCharsMSG" xml:space="preserve">
+    <value>{0} may not contain control characters or line breaks.</value>
+  </data>
+  <data name="ConnectorFieldNoSpacesMSG" xml:space="preserve">
+    <value>{0} may not contain spaces.</value>
+  </data>
+  <data name="ConnectorFieldIdentifierMSG" xml:space="preserve">
+    <value>{0} may contain only letters, digits, '-', '_' and '.'.</value>
+  </data>
+  <data name="ConnectorFieldNotNumberMSG" xml:space="preserve">
+    <value>{0} must be a whole number.</value>
+  </data>
+  <data name="ConnectorFieldBelowMinimumMSG" xml:space="preserve">
+    <value>{0} must be at least {1}.</value>
+  </data>
+  <data name="ConnectorFieldAboveMaximumMSG" xml:space="preserve">
+    <value>{0} must be at most {1}.</value>
+  </data>
+  <data name="ConnectorFieldNotBooleanMSG" xml:space="preserve">
+    <value>{0} must be true or false.</value>
+  </data>
+  <data name="ConnectorSecretRequiredMSG" xml:space="preserve">
+    <value>{0} is required: type it or choose it from a vault.</value>
+  </data>
+  <data name="ConnectorSecretWhitespaceMSG" xml:space="preserve">
+    <value>{0} starts or ends with a space, which is refused rather than trimmed.</value>
+  </data>
+  <data name="ConnectorSecretLooksStoredMSG" xml:space="preserve">
+    <value>{0} looks like a stored value; to use a vault secret, choose it with the vault button.</value>
+  </data>
+  <data name="ConnectorSecretReenterMSG" xml:space="preserve">
+    <value>{0} must be entered again, or cleared: a field that decides where credentials are sent has changed.</value>
+  </data>
+  <data name="ConnectorSecretSet" xml:space="preserve">
+    <value>Set</value>
+  </data>
+  <data name="ConnectorSecretSetFromVault" xml:space="preserve">
+    <value>Set, from vault secret {0}</value>
+  </data>
+  <data name="ConnectorSecretNotSet" xml:space="preserve">
+    <value>Not set</value>
+  </data>
+  <data name="ConnectorSecretWillReplace" xml:space="preserve">
+    <value>Will be replaced when saved</value>
+  </data>
+  <data name="ConnectorSecretWillUseVault" xml:space="preserve">
+    <value>Will use vault secret {0} when saved</value>
+  </data>
+  <data name="ConnectorSecretWillClear" xml:space="preserve">
+    <value>Will be cleared when saved</value>
+  </data>
+  <data name="ConnectorSecretVaultUnreadable" xml:space="preserve">
+    <value>an unreadable vault reference</value>
+  </data>
+  <data name="ConnectorNameInvalidMSG" xml:space="preserve">
+    <value>The name is required, up to 120 characters, with no control characters.</value>
+  </data>
+  <data name="ConnectorIntervalInvalidMSG" xml:space="preserve">
+    <value>The sync interval is between 1 and 168 hours.</value>
+  </data>
+  <data name="ConnectorKindMissingMSG" xml:space="preserve">
+    <value>The plugin of this connection is not installed on the server. Only its name, its enabled flag and its secrets can be changed, or it can be deleted.</value>
+  </data>
+  <data name="ConnectorKindDisabledMSG" xml:space="preserve">
+    <value>The plugin of this connector is disabled. Only the name, the enabled flag and the secrets of its connections can be changed, or they can be deleted.</value>
+  </data>
+  <data name="ConnectorKindRefusedMSG" xml:space="preserve">
+    <value>The server refused this connector plugin: {0}</value>
+  </data>
+  <data name="ConnectorDeclarationInvalidMSG" xml:space="preserve">
+    <value>This connector declares an invalid connection editor ({0}). Its settings cannot be edited until the plugin is fixed; its secrets can still be rotated or cleared.</value>
+  </data>
+  <data name="ConnectorEngineBuiltinMSG" xml:space="preserve">
+    <value>This connector kind is still run by the built-in connector; its connections cannot be changed here until it is adopted.</value>
+  </data>
+  <data name="ConnectorEnginePausedMSG" xml:space="preserve">
+    <value>An adoption of this connector kind is in progress; try again when it finishes.</value>
+  </data>
+  <data name="ConnectorStringsProblemMSG" xml:space="preserve">
+    <value>The connector's messages could not be loaded ({0}); its test steps show their keys.</value>
+  </data>
+  <data name="ConnectorSyncRunningMSG" xml:space="preserve">
+    <value>A synchronization of this connection is already running.</value>
+  </data>
+  <data name="ConnectorConnectionDisabledMSG" xml:space="preserve">
+    <value>The connection is disabled; enable and save it before synchronizing.</value>
+  </data>
+  <data name="ConnectorTest_NotInstalled" xml:space="preserve">
+    <value>The connector plugin is not installed on the server.</value>
+  </data>
+  <data name="ConnectorTest_Disabled" xml:space="preserve">
+    <value>The connector plugin is disabled.</value>
+  </data>
+  <data name="ConnectorTest_Incompatible" xml:space="preserve">
+    <value>The connector plugin cannot run this connection: it was built for another contract version or another kind.</value>
+  </data>
 </root>

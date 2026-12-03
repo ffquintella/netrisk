@@ -1200,6 +1200,11 @@
             </Grid>
         </TabItem>
 
+        <!-- T30: plugin-hosted connectors, edited from the fields each connector declares. -->
+        <TabItem Header="{Binding Connectors.StrConnectors}">
+            <admin:ConnectorsView DataContext="{Binding Connectors}"/>
+        </TabItem>
+
         <!-- =====================================================================================
              External secret vaults.
 

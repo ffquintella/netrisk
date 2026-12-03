@@ -13,6 +13,7 @@ using Serilog;
 using Serilog.Core;
 using Serilog.Events;
 using ServerServices.Integrations;
+using ServerServices.Integrations.Connectors;
 using ServerServices.Integrations.Tenable;
 using ServerServices.Interfaces;
 using ServerServices.Services;
@@ -52,7 +53,7 @@ public class TenableServiceTest : InMemoryServiceTestBase
         var tracker = new IntegrationSyncTracker(logger, dal, GetService<IIntegrationSyncNotifier>());
         return new TenableService(logger, dal, GetService<ISecretProtector>(), resolver, client,
             GetService<IFindingIngestionService>(), GetService<IFindingLifecycleService>(), tracker,
-            GetService<IExploitationSignalsSyncService>());
+            GetService<IExploitationSignalsSyncService>(), new SettingsConnectorEngineSwitch(dal));
     }
 
     private static TenableConnectionUpsert Upsert(string name = "Tenable FGV", string? access = TenableFixtures.AccessKey,

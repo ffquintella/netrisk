@@ -175,6 +175,30 @@ public class AgentToolInventoryTest
         Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys, NamesForbiddenAction);
     }
 
+    [Fact]
+    public async Task TestEveryListedEditToolSaysItNeedsAReadWriteLeaseAndNoReadToolDoes()
+    {
+        // T425: edit tools are listed under any lease, so the definition itself tells the agent what running one takes.
+        var admin = AgentReadRig.Everything();
+        admin.IsAdmin = true;
+        var definitions = await AgentReadRig.OverAllFixtures(user: admin, mode: AgentAccessMode.Read).ListDefinitionsAsync();
+
+        var edits = 0;
+        foreach (var definition in definitions)
+        {
+            var name = (string)definition!["name"]!;
+            var description = (string)definition["description"]!;
+            if (AgentToolInventory.Reviewed.TryGetValue(name, out var reviewed) && reviewed.RequiresEdit)
+            {
+                edits++;
+                Assert.EndsWith(McpDispatcher.EditLeaseNote, description);
+            }
+            else
+                Assert.DoesNotContain(McpDispatcher.EditLeaseNote, description);
+        }
+        Assert.Equal(AgentToolInventory.Reviewed.Values.Count(t => t.RequiresEdit), edits);
+    }
+
     [Theory]
     [InlineData("delete_risk")]
     [InlineData("bulk_delete_findings")]

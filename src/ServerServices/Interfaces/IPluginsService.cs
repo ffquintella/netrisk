@@ -86,6 +86,13 @@ public interface IPluginsService
     public Task<ServerServices.Plugins.ConnectorResolution> ResolveConnectorAsync(string pluginName);
 
     /// <summary>
+    /// Every loaded integration-connector plugin, newest version per name, enabled or not, each with the
+    /// refusal (contract version or kind collision) that stops it from running. A returned instance has
+    /// been initialised with no logger.
+    /// </summary>
+    public Task<IReadOnlyList<ServerServices.Plugins.ConnectorCandidate>> GetConnectorsAsync();
+
+    /// <summary>
     /// Installs an uploaded plugin package (a .zip) into the host's <c>Plugins</c> directory and
     /// reloads, so the plugin becomes available without a redeploy.
     /// </summary>

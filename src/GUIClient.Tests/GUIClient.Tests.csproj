@@ -146,6 +146,9 @@
          for the same reason: the validation rules an operator sees enforced in the picker and in the
          connection editor are worth testing without a window. -->
     <Compile Include="..\GUIClient\Tools\PluginFieldState.cs" LinkBase="Tools" />
+    <!-- T30: the plugin-hosted connector editor's pure half (fields, write-only secrets, BindsSecrets re-entry,
+         culture fallback, probe wording). No Avalonia; ConnectorsViewModel only wires it to commands. -->
+    <Compile Include="..\GUIClient\Tools\Connectors\*.cs" LinkBase="Tools/Connectors" />
     <!-- T418: when the FerroGate registration helper shows, its rows and how a state reads. -->
     <Compile Include="..\GUIClient\Tools\FerroGateRegistrationPanel.cs" LinkBase="Tools" />
     <!-- Which window a toast lands on. Deliberately Avalonia-free so the rule that keeps

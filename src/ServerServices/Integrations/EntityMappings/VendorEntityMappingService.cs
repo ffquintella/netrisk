@@ -344,8 +344,9 @@ public sealed class VendorEntityMappingService(IDalService dalService, ILogger l
             throw VendorEntityMappingException.BadRequest(VendorEntityMappingErrors.ValueTooLong,
                 $"The value and the label hold at most {VendorTagText.MaxLength} characters.");
 
+        // A Tenable connection is looked up in the store its engine switch makes authoritative (connector spec S6 §5; T36).
         var connectionExists = provider == IntegrationKind.Tenable
-            ? await db.TenableConnections.AsNoTracking().AnyAsync(c => c.Id == request.ConnectionId, ct)
+            ? await Tenable.TenableConnectionStore.ExistsAsync(db, request.ConnectionId, ct)
             : await db.TrendMicroConnections.AsNoTracking().AnyAsync(c => c.Id == request.ConnectionId, ct);
         if (!connectionExists)
             throw VendorEntityMappingException.BadRequest(VendorEntityMappingErrors.ConnectionNotFound,

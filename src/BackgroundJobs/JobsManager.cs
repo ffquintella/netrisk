@@ -163,6 +163,12 @@ public static class JobsManager
             .AddOrUpdate<TenableSyncJob>(TenableSyncJob.JobId,
                 x => x.Run(), TenableSyncJob.Cron);
 
+        // T11 (connector spec S4 §6): the generic connector engine on the same tick. It claims only kinds switched to a
+        // plugin, so while tenable-vm stays builtin it leaves the Tenable queue to the job above.
+        jobs
+            .AddOrUpdate<ConnectorSyncJob>(ConnectorSyncJob.JobId,
+                x => x.Run(), ConnectorSyncJob.Cron);
+
         // Hourly, at :10 so it never starts in the same minute as the syncs above. A run left
         // Running by a killed process both misreports as live work and refuses the next sync of that
         // connection, so the horizon that matters is "how long until an operator can retry", not

@@ -57,6 +57,53 @@ public class AgentEditToolTest
         f.Incidents.DidNotReceive().AddTimelineEntryAsync(Arg.Any<int>(), Arg.Any<string>());
     }
 
+    // ---- T425: listed whatever the lease (the client caches tools/list), run only under a read-write lease ---------
+
+    /// <summary>A rig over the fixtures under <paramref name="lease"/>: "none" (granted, then ended), "read" or "read_write".</summary>
+    private static (AgentReadRig Rig, AgentEditFixtures Fixtures) RigUnder(string lease)
+    {
+        var fixtures = new AgentEditFixtures();
+        var rig = AgentReadRig.OverAllFixtures(mode: lease == "read" ? AgentAccessMode.Read : AgentAccessMode.ReadWrite,
+            edits: fixtures);
+        if (lease == "none") rig.Rig.Leases.End(rig.Agent.Id, LeaseEndReason.EndedByUser);
+        return (rig, fixtures);
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("read")]
+    [InlineData("read_write")]
+    public async Task TestCreateRiskAndUpdateRiskAreListedWhateverTheLease(string lease)
+    {
+        var (rig, _) = RigUnder(lease);
+
+        // Both ways a client lists: with the key header, and with none (a client that passes the key as an argument).
+        foreach (var listed in new[] { await rig.ListAsync(), await rig.ListAsync(asAgent: false) })
+        {
+            Assert.Contains("create_risk", listed);
+            Assert.Contains("update_risk", listed);
+        }
+    }
+
+    [Theory]
+    [InlineData("none", "create_risk", "access_expired")]
+    [InlineData("none", "update_risk", "access_expired")]
+    [InlineData("read", "create_risk", "read_only")]
+    [InlineData("read", "update_risk", "read_only")]
+    public async Task TestAnEditWithoutAReadWriteLeaseIsRefusedAndReachesNoService(string lease, string tool, string status)
+    {
+        var (rig, f) = RigUnder(lease);
+
+        var answer = await rig.CallAsync(tool);
+
+        Assert.True(answer.IsError);
+        Assert.Equal(status, answer.Status);
+        Assert.Contains("mode read_write", (string?)answer.Structured["message"]);
+        Assert.Empty(f.Risks.ReceivedCalls()); // refused before the tool's fresh read, so before any write
+        Assert.Empty(f.Incidents.ReceivedCalls());
+        AssertNothingWritten(f);
+    }
+
     // ---- happy paths ---------------------------------------------------------------------------------------------
 
     [Fact]

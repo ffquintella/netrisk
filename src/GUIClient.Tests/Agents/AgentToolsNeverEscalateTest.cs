@@ -385,17 +385,41 @@ public class AgentToolsNeverEscalateTest
     private static bool WroteAnything(RefusingRestService api) =>
         api.Requests.Any(r => !r.StartsWith("GET ", StringComparison.Ordinal));
 
+    /// <summary>
+    /// T425 (rewritten from the T354 "listed only under a read-write lease"): an MCP client caches its first tools/list
+    /// and this server has no stream to say it changed, so the list depends on the user's permission only — under a
+    /// read-write lease, a read lease, no lease, and with no key at all. The lease is enforced by the gate (below).
+    /// </summary>
     [Theory]
     [MemberData(nameof(EditTools))]
-    public async Task TestAnEditToolIsListedOnlyForAUserHoldingItsPermissionUnderAReadWriteLease(string name)
+    public async Task TestAnEditToolIsListedForAUserHoldingItsPermissionWhateverTheLease(string name)
     {
         var tool = EditToolNamed(name);
         var holder = AgentRig.DefaultUser(tool.Permission.Keys.ToArray());
+        var noLease = AgentReadRig.OverAllFixtures(user: holder);
+        noLease.Rig.Leases.End(noLease.Agent.Id, LeaseEndReason.EndedByUser);
 
         Assert.Contains(name, await AgentReadRig.OverAllFixtures(user: holder).ListAsync());
-        Assert.DoesNotContain(name, await AgentReadRig.OverAllFixtures(user: holder, mode: AgentAccessMode.Read).ListAsync());
-        Assert.DoesNotContain(name, await AgentReadRig.OverAllFixtures(user: holder).ListAsync(asAgent: false));
+        Assert.Contains(name, await AgentReadRig.OverAllFixtures(user: holder, mode: AgentAccessMode.Read).ListAsync());
+        Assert.Contains(name, await noLease.ListAsync());
+        Assert.Contains(name, await AgentReadRig.OverAllFixtures(user: holder).ListAsync(asAgent: false));
         Assert.DoesNotContain(name, await AgentReadRig.OverAllFixtures(user: Lacking(tool)).ListAsync());
+    }
+
+    [Theory]
+    [MemberData(nameof(EditTools))]
+    public async Task TestAnEditToolWithoutALeaseIsRefusedWithTheWayForwardAndWritesNothing(string name)
+    {
+        var api = new RefusingRestService(HttpStatusCode.OK);
+        var rig = AgentReadRig.OverTools(new RealClientServices(api).All, mode: AgentAccessMode.ReadWrite);
+        rig.Rig.Leases.End(rig.Agent.Id, LeaseEndReason.EndedByUser);
+
+        var answer = await rig.CallAsync(name, new AgentEditFixtures().ArgumentsFor(name));
+
+        Assert.True(answer.IsError);
+        Assert.Equal("access_expired", answer.Status);
+        Assert.Contains("request_access with mode read_write", (string?)answer.Structured["message"]);
+        Assert.Empty(api.Requests); // not even the fresh read the tool makes first
     }
 
     [Theory]
@@ -446,6 +470,7 @@ public class AgentToolsNeverEscalateTest
         var answer = await rig.CallAsync(name, new AgentEditFixtures().ArgumentsFor(name));
 
         Assert.Equal("read_only", answer.Status);
+        Assert.Contains("request_access, mode read_write", (string?)answer.Structured["message"]);
         Assert.Empty(api.Requests);
     }
 

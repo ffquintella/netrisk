@@ -13,12 +13,26 @@ namespace ServerServices.Integrations.Tenable;
 public partial class TenableService
 {
     /// <summary>A Queued request the job host has not picked up in this long is settled, so it cannot refuse every retry.</summary>
-    public static readonly TimeSpan QueuedExpiry = TimeSpan.FromHours(24);
+    public static readonly TimeSpan QueuedExpiry = IntegrationSyncQueue.QueuedExpiry;
 
     public async Task<TenableSyncResult> RunPendingAsync(DateTime nowUtc, CancellationToken ct = default)
     {
         var total = new TenableSyncResult();
         var ranNow = new HashSet<int>();
+
+        // S6 §8 (T36): unless the switch is builtin, the generic engine owns the queue (plugin) or nobody does (paused) —
+        // so claim, run, advance and reap nothing, or the two engines would fail each other's queued runs.
+        var engine = await engineSwitch.GetAsync(Connectors.ConnectorIntegrationKinds.TenableVm, ct);
+        if (engine != Connectors.ConnectorEngine.Builtin)
+        {
+            // Paused is a stop an operator must see; plugin is the steady state after adoption, so it stays quiet.
+            Logger.Write(engine == Connectors.ConnectorEngine.Paused ? Serilog.Events.LogEventLevel.Information
+                    : Serilog.Events.LogEventLevel.Debug,
+                "The built-in Tenable engine is idle: the tenable-vm engine switch is {Engine}",
+                Connectors.ConnectorEngineRules.Text(engine));
+            total.Messages.Add($"The tenable-vm engine switch is {Connectors.ConnectorEngineRules.Text(engine)}.");
+            return total;
+        }
 
         await SettleStaleRowsAsync(nowUtc, ct);
 
@@ -39,9 +53,20 @@ public partial class TenableService
             var claimed = await ClaimQueuedAsync(request.Id, nowUtc, ct);
             if (claimed is null) continue;
 
+            // S6 §8: the claim is committed, so the switch is read now; once it moved, the request goes back unrun and the
+            // tick ends, leaving the queue and the cadence to the engine that owns them.
+            if (!await StillBuiltinAsync(total, ct))
+            {
+                await ReleaseQueuedAsync(request, ct);
+                return total;
+            }
+
             ranNow.Add(connectionId);
             Add(total, await RunClaimedAsync(claimed, ct));
         }
+
+        // The queued runs may have been long: a switch that moved meanwhile leaves every anchor where it is.
+        if (queued.Count > 0 && !await StillBuiltinAsync(total, ct)) return total;
 
         // 2. Scheduled runs: the anchored cadence of S40 §6.8, advanced before the run so a long one never stacks.
         foreach (var connectionId in await AdvanceDueAsync(nowUtc, ct))
@@ -50,7 +75,8 @@ public partial class TenableService
 
             try
             {
-                Add(total, await RunScheduledAsync(connectionId, ct));
+                if (await RunScheduledAsync(connectionId, total, ct) is not { } ran) return total;
+                Add(total, ran);
             }
             catch (IntegrationSyncBusyException ex)
             {
@@ -85,12 +111,8 @@ public partial class TenableService
     }
 
     /// <summary><c>anchor + k·interval</c> with the smallest <c>k ≥ 1</c> that is after <paramref name="nowUtc"/>.</summary>
-    internal static DateTime NextDue(DateTime anchor, int intervalHours, DateTime nowUtc)
-    {
-        var interval = TimeSpan.FromHours(Math.Clamp(intervalHours, MinIntervalHours, MaxIntervalHours));
-        var k = Math.Max(1L, (long)Math.Floor((nowUtc - anchor).Ticks / (double)interval.Ticks) + 1);
-        return anchor + TimeSpan.FromTicks(interval.Ticks * k);
-    }
+    internal static DateTime NextDue(DateTime anchor, int intervalHours, DateTime nowUtc) =>
+        Connectors.ConnectorSyncCadence.NextDue(anchor, intervalHours, nowUtc);
 
     /// <summary>Running rows past the heartbeat horizon are settled; Queued rows nobody picked up in a day are too.</summary>
     private async Task SettleStaleRowsAsync(DateTime nowUtc, CancellationToken ct)
@@ -120,28 +142,7 @@ public partial class TenableService
     internal async Task<IntegrationSyncLog?> ClaimQueuedAsync(int logId, DateTime nowUtc, CancellationToken ct)
     {
         await using var db = DalService.GetContext();
-
-        if (db.Database.IsRelational())
-        {
-            var won = await db.IntegrationSyncLogs
-                .Where(l => l.Id == logId && l.Status == IntegrationSyncStatus.Queued)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(l => l.Status, IntegrationSyncStatus.Running)
-                    .SetProperty(l => l.StartedAt, nowUtc)
-                    .SetProperty(l => l.HeartbeatAt, nowUtc)
-                    .SetProperty(l => l.Summary, (string?)null), ct) == 1;
-            return won ? await db.IntegrationSyncLogs.AsNoTracking().FirstAsync(l => l.Id == logId, ct) : null;
-        }
-
-        var row = await db.IntegrationSyncLogs.FirstOrDefaultAsync(
-            l => l.Id == logId && l.Status == IntegrationSyncStatus.Queued, ct);
-        if (row is null) return null;
-        row.Status = IntegrationSyncStatus.Running;
-        row.StartedAt = nowUtc;
-        row.HeartbeatAt = nowUtc;
-        row.Summary = null;
-        await db.SaveChangesAsync(ct);
-        return row;
+        return await IntegrationSyncQueue.ClaimAsync(db, logId, nowUtc, ct);
     }
 
     private async Task<TenableSyncResult> RunClaimedAsync(IntegrationSyncLog claimed, CancellationToken ct)
@@ -165,17 +166,80 @@ public partial class TenableService
         return await RunAsync(connection, run, ct);
     }
 
-    private async Task<TenableSyncResult> RunScheduledAsync(int connectionId, CancellationToken ct)
+    /// <summary>
+    /// A scheduled run under the single-flight claim, which is committed before the switch is re-read (S6 §8). Null when
+    /// the switch moved: the claim is taken back unannounced and nothing ran.
+    /// </summary>
+    private async Task<TenableSyncResult?> RunScheduledAsync(int connectionId, TenableSyncResult total, CancellationToken ct)
     {
         TenableConnection connection;
+        IntegrationSyncLog claimed;
         await using (var db = DalService.GetContext())
         {
             connection = await LoadAsync(db, connectionId, ct);
         }
 
-        await using var run = await tracker.BeginAsync(IntegrationKind.Tenable, connection.Id, connection.Name,
-            TenableClient.ProviderLabel, singleFlight: true, ct);
+        // What tracker.BeginAsync(singleFlight: true) claims, without its announcement until the switch is re-read.
+        await using (var db = DalService.GetContext())
+        {
+            claimed = await IntegrationSyncLedger.ClaimAsync(db, IntegrationKind.Tenable, connection.Id, connection.Name,
+                TenableClient.ProviderLabel, DateTime.UtcNow, ct);
+        }
+
+        if (!await StillBuiltinAsync(total, ct))
+        {
+            await ReleaseScheduledAsync(claimed.Id, ct);
+            return null;
+        }
+
+        await using var run = await tracker.OpenAsync(claimed, TenableClient.ProviderLabel, ct);
         return await RunAsync(connection, run, ct);
+    }
+
+    /// <summary>
+    /// S6 §8, read after a claim committed its Running row and before anything runs: a transition committed before this
+    /// read is seen here, and one committed after it is followed by a drain that sees the claimed row and waits for the run.
+    /// </summary>
+    private async Task<bool> StillBuiltinAsync(TenableSyncResult total, CancellationToken ct)
+    {
+        var engine = await engineSwitch.GetAsync(Connectors.ConnectorIntegrationKinds.TenableVm, ct);
+        if (engine == Connectors.ConnectorEngine.Builtin) return true;
+
+        var text = Connectors.ConnectorEngineRules.Text(engine);
+        Logger.Information("The tenable-vm engine switch moved to {Engine} during the tick; the built-in engine left the " +
+                           "rest of it to the engine that owns the kind", text);
+        total.Messages.Add($"The tenable-vm engine switch moved to {text} during the tick; the rest was left unrun.");
+        return false;
+    }
+
+    /// <summary>A request claimed by a tick that lost the kind goes back in the queue as it was queued.</summary>
+    private async Task ReleaseQueuedAsync(IntegrationSyncLog request, CancellationToken ct)
+    {
+        try
+        {
+            await using var db = DalService.GetContext();
+            await IntegrationSyncQueue.ReleaseAsync(db, request, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Left Running, it is a stale row the next owner's reaper settles; nothing ran under it.
+            Logger.Error("The Tenable sync request {Log} could not be returned to the queue ({Type})", request.Id,
+                ex.GetType().Name);
+        }
+    }
+
+    /// <summary>A scheduled claim nothing ran under is taken back: no row, no run, no failure.</summary>
+    private async Task ReleaseScheduledAsync(int logId, CancellationToken ct)
+    {
+        try
+        {
+            await using var db = DalService.GetContext();
+            await IntegrationSyncLedger.ReleaseAsync(db, logId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.Error("The Tenable sync claim {Log} could not be taken back ({Type})", logId, ex.GetType().Name);
+        }
     }
 
     /// <summary>

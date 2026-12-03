@@ -40,7 +40,7 @@ public class CommandSettingsSurfaceTest
             new[]
             {
                 nameof(CalculationSettings), nameof(CiSettings), nameof(DatabaseSettings),
-                nameof(KeysSettings), nameof(RegistrationSettings), nameof(SettingsSettings),
+                nameof(IntegrationsSettings), nameof(KeysSettings), nameof(RegistrationSettings), nameof(SettingsSettings),
                 nameof(TechnologySettings), nameof(UserSettings), nameof(VaultSettings),
                 nameof(WebsiteSettings)
             },

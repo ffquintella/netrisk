@@ -131,11 +131,12 @@ async def run(bridge, discovery, transcript_path):
             t.call("tools/call get_status", args)
             t.answer(summary(record(t, "get_status", await session.call_tool("get_status", args))))
 
-            t.call("tools/list (this MCP session now belongs to the agent; read lease)")
+            # T425: the list does not depend on the lease (clients cache it); the edit call below is refused by the gate.
+            t.call("tools/list (read lease; edit tools stay listed, the lease gate refuses them)")
             tools = await session.list_tools()
             names = sorted(x.name for x in tools.tools)
             t.answer(f"{len(names)} tools; edit tools listed: "
-                     + str([n for n in names if n.startswith(("update_", "add_", "answer_", "comment_"))]))
+                     + str([n for n in names if n.startswith(("create_", "update_", "add_", "answer_", "comment_"))]))
 
             args = {"agent_key": key}
             t.call("tools/call search_risks", args)

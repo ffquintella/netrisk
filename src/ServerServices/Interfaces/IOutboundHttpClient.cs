@@ -163,6 +163,12 @@ public class OutboundHttpResponse
     public bool CertificatePinMismatch { get; init; }
 
     /// <summary>
+    /// The body exceeded <see cref="OutboundHttpRequest.MaxResponseBytes"/> and was abandoned (status 0). Lets a caller tell
+    /// "too large" from "unreachable": a retry of the former reads the same oversized body again (connector spec S2 §3).
+    /// </summary>
+    public bool ResponseTooLarge { get; init; }
+
+    /// <summary>
     /// SHA-256 of the leaf certificate the server presented, colon-separated uppercase hex, when the request carried pins.
     /// A fingerprint is not a secret.
     /// </summary>

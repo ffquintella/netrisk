@@ -190,6 +190,25 @@ public static class IntegrationSyncLedger
 
         throw new IntegrationSyncBusyException(provider, connectionName, incumbent.StartedAt);
     }
+
+    /// <summary>
+    /// Takes back a claim nothing ran under, as a lost claim is taken back: the row goes, so no run is reported. For a
+    /// connector engine that claimed and then found its engine switch moved (connector spec S6 §8). Only a Running row.
+    /// </summary>
+    public static async Task<bool> ReleaseAsync(AuditableContext db, int logId, CancellationToken ct = default)
+    {
+        if (db.Database.IsRelational())
+            return await db.IntegrationSyncLogs
+                .Where(l => l.Id == logId && l.Status == IntegrationSyncStatus.Running)
+                .ExecuteDeleteAsync(ct) == 1;
+
+        var row = await db.IntegrationSyncLogs.FirstOrDefaultAsync(
+            l => l.Id == logId && l.Status == IntegrationSyncStatus.Running, ct);
+        if (row is null) return false;
+        db.IntegrationSyncLogs.Remove(row);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
 }
 
 /// <summary>

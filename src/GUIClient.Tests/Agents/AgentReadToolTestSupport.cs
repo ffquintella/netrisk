@@ -196,7 +196,7 @@ internal sealed class AgentReadRig
 
     /// <summary>
     /// Every reviewed tool, read and edit, over fixtures, with a lease of <paramref name="mode"/> (read-write by default,
-    /// so the edit tools are listed and run; confirm-each-write off unless the test turns it on).
+    /// so the edit tools run; they are listed under any lease, T425; confirm-each-write off unless the test turns it on).
     /// </summary>
     public static AgentReadRig OverAllFixtures(AuthenticatedUserInfo? user = null,
         AgentAccessMode mode = AgentAccessMode.ReadWrite, AgentEditFixtures? edits = null, ScriptedPrompter? prompter = null,
@@ -232,13 +232,17 @@ internal sealed class AgentReadRig
         return new ToolAnswer(response.Body, result);
     }
 
-    /// <param name="asAgent">Send the agent key as the Authorization header (T354: edit tools are listed only to an agent
-    /// holding a read-write lease).</param>
-    public async Task<IReadOnlyList<string>> ListAsync(bool asAgent = true)
+    /// <param name="asAgent">Send the agent key as the Authorization header (T425: the list must not depend on it — it
+    /// depends on the signed-in user's permissions only).</param>
+    public async Task<IReadOnlyList<string>> ListAsync(bool asAgent = true) =>
+        (await ListDefinitionsAsync(asAgent)).Select(t => (string)t!["name"]!).ToList();
+
+    /// <summary>The tool definitions tools/list returns: name, description and input schema.</summary>
+    public async Task<JsonArray> ListDefinitionsAsync(bool asAgent = true)
     {
         var response = await Rig.SendAsync(AgentRig.Post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}",
             authorization: asAgent ? "Bearer " + Key : null));
-        return JsonNode.Parse(response.Body)!["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToList();
+        return JsonNode.Parse(response.Body)!["result"]!["tools"]!.AsArray();
     }
 
     /// <summary>Every permission any catalog tool reads, so the rig's default user passes every tool.</summary>

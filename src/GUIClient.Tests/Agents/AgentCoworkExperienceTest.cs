@@ -3,8 +3,10 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using DAL.Entities;
 using GUIClient.Agents;
 using JetBrains.Annotations;
+using NSubstitute;
 using Xunit;
 
 namespace GUIClient.Tests.Agents;
@@ -212,12 +214,15 @@ public class AgentCoworkExperienceTest
         Assert.Null(runtime.Presence.ChangedSince(new AgentItemRef(AgentItemKinds.Risk, 1), DateTimeOffset.MinValue));
     }
 
-    // ---- T354 listing: an MCP client that passes its key as an argument still learns its edit tools --------------
+    // ---- T425 listing: the client keeps its first tools/list, so the edit tools are in it; the gate decides --------
+    // (Rewritten from the T354 test "a session that authenticated once lists its edit tools and a read lease never": a
+    // client such as Claude Code lists once, before it has a key, and never asks again, so it never saw them.)
 
     [Fact]
-    public async Task TestASessionThatAuthenticatedOnceListsItsEditToolsAndAReadLeaseNever()
+    public async Task TestASessionsFirstListHoldsTheEditToolsThatOnlyAReadWriteLeaseRuns()
     {
-        var rig = AgentReadRig.OverAllFixtures();
+        var edits = new AgentEditFixtures();
+        var rig = AgentReadRig.OverAllFixtures(mode: AgentAccessMode.Read, edits: edits);
         var init = await rig.Rig.SendAsync(AgentRig.Post(
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"));
         var session = init.Header("Mcp-Session-Id")!;
@@ -228,15 +233,25 @@ public class AgentCoworkExperienceTest
             return JsonNode.Parse(r.Body)!["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToArray();
         }
 
-        Assert.DoesNotContain("update_risk", await List());
-        await rig.Rig.SendAsync(AgentRig.Post(AgentRig.ToolCall(3, McpDispatcher.GetStatusTool, $"{{\"agent_key\":\"{rig.Key}\"}}"),
-            sessionId: session));
-        Assert.Contains("update_risk", await List());
+        // The first list, before this session made any authenticated call: the one the client keeps.
+        var first = await List();
+        Assert.Contains("update_risk", first);
+        Assert.Contains("create_risk", first);
+        Assert.Contains("get_risk", first);
 
+        // Under the read lease the edit is refused with the way forward, before any service is called.
+        var refused = await rig.CallAsync("update_risk");
+        Assert.Equal("read_only", refused.Status);
+        Assert.Contains("mode read_write", (string?)refused.Structured["message"]);
+        Assert.Empty(edits.Risks.ReceivedCalls());
+
+        // The user grants read-write: the list the client cached is unchanged and now usable.
         rig.Rig.Leases.End(rig.Agent.Id, LeaseEndReason.EndedByUser);
-        rig.Rig.Grant(rig.Agent, 1, AgentAccessMode.Read);
-        Assert.DoesNotContain("update_risk", await List());
-        Assert.Contains("get_risk", await List());
+        rig.Rig.Grant(rig.Agent, 1, AgentAccessMode.ReadWrite);
+        Assert.Equal(first, await List());
+        var written = await rig.CallAsync("update_risk");
+        Assert.False(written.IsError, written.Status);
+        edits.Risks.Received(1).SaveRisk(Arg.Any<Risk>());
     }
 
     private static async Task WaitUntil(Func<bool> condition)

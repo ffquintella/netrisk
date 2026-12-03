@@ -32,5 +32,11 @@ public enum IntegrationKind
     Tenable = 7,
 
     /// <summary>The Consolidated Risk Index's daily snapshot (M53, T247; S40 §9.3): one row per run, with its counts.</summary>
-    RiskIndex = 8
+    RiskIndex = 8,
+
+    /// <summary>
+    /// A plugin-supplied connector whose kind has no value of its own (connector spec S6 §5); the row's connection, in
+    /// <c>integration_connections</c>, names the kind. <c>tenable-vm</c> keeps <see cref="Tenable"/>.
+    /// </summary>
+    Connector = 9
 }

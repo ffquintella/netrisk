@@ -146,6 +146,40 @@ public class VendorEntityMappingServiceTest : InMemoryServiceTestBase
         Assert.Equal(400, thrown.Status);
     }
 
+    /// <summary>
+    /// T36 (connector spec S6 §5): whether a Tenable connection exists is asked of the store the engine switch names, so a
+    /// rule is accepted for an adopted connection and refused for one only the frozen built-in table still holds.
+    /// </summary>
+    [Theory]
+    [InlineData(null, true, false, true)]
+    [InlineData(null, false, true, false)]
+    [InlineData("plugin", false, true, true)]
+    [InlineData("plugin", true, false, false)]
+    [InlineData("paused", true, false, true)]
+    [InlineData("paused", false, true, true)]
+    public async Task TestATenableRuleNeedsTheConnectionInTheStoreTheSwitchNames(string? engine, bool builtin, bool generic,
+        bool accepted)
+    {
+        const int tenable = 70;
+        Seed(ctx =>
+        {
+            if (engine is not null) ctx.Settings.Add(new Setting { Name = ConnectorEngineSettingKeys.For("tenable-vm"), Value = engine });
+            if (builtin)
+                ctx.TenableConnections.Add(new TenableConnection
+                    { Id = tenable, Name = "Tenable", BaseUrl = "https://cloud.tenable.com", CreatedAt = Now });
+            if (generic)
+                ctx.IntegrationConnections.Add(new IntegrationConnection
+                {
+                    Id = tenable, Kind = "tenable-vm", PluginName = "TenablePlugin", Name = "Tenable", AdoptedFromId = tenable,
+                    CreatedAt = Now
+                });
+        });
+        var rule = Rule("site: rio", kind: VendorMatchKind.TenableTag, connection: tenable, provider: (int)IntegrationKind.Tenable);
+
+        if (accepted) Assert.Equal(tenable, (await _svc.CreateAsync(rule, 0)).ConnectionId);
+        else Assert.Equal(VendorEntityMappingErrors.ConnectionNotFound, await CodeOf(() => _svc.CreateAsync(rule, 0)));
+    }
+
     [Fact]
     public async Task TestAValueLongerThanTheColumnIsRefused()
     {

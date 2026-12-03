@@ -87,4 +87,26 @@
           SkipUnchangedFiles="true"
           Condition="Exists('%(ConnectorPluginFixture.FullPath)')" />
   </Target>
+  <!--
+    The real Tenable connector plugin (plugin repo T22, parity of S5 §3), built in its own repository and never
+    referenced. Staged into PluginFixtures.Tenable when its Release build exists; the parity and end-to-end tests skip
+    with the reason when it does not. -p:BuildTenablePlugin=true runs `make build` in that repository first.
+  -->
+  <PropertyGroup>
+    <TenablePluginRepo Condition="'$(TenablePluginRepo)' == ''">$(MSBuildThisFileDirectory)..\..\..\netrisk-plugin-tenable-integration</TenablePluginRepo>
+    <TenablePluginOutput>$(TenablePluginRepo)\src\TenablePlugin\bin\Release\net11.0</TenablePluginOutput>
+  </PropertyGroup>
+  <Target Name="BuildTenablePlugin" BeforeTargets="StageTenablePlugin"
+          Condition="'$(BuildTenablePlugin)' == 'true' And Exists('$(TenablePluginRepo)\Makefile')">
+    <Exec Command="make build" WorkingDirectory="$(TenablePluginRepo)" ContinueOnError="true" />
+  </Target>
+  <Target Name="StageTenablePlugin" AfterTargets="Build">
+    <ItemGroup>
+      <TenablePluginArtifact Include="$(TenablePluginOutput)\TenablePlugin.dll;$(TenablePluginOutput)\TenablePlugin.deps.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(TenablePluginArtifact)"
+          DestinationFolder="$(OutDir)PluginFixtures.Tenable"
+          SkipUnchangedFiles="true"
+          Condition="Exists('%(TenablePluginArtifact.FullPath)')" />
+  </Target>
 </Project>

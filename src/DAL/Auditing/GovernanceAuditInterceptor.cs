@@ -247,6 +247,17 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
     };
 
     /// <summary>
+    /// <c>settings</c> rows audited by key prefix: the same allowlist as <see cref="AuditedSettingNames"/>, for a family of
+    /// keys with one row per connector kind. T36 (connector spec S6 §8, O6.3): who moved a kind's engine switch, and when.
+    /// </summary>
+    public static readonly IReadOnlyList<string> AuditedSettingPrefixes = [ConnectorEngineSettingKeys.Prefix];
+
+    /// <summary>Whether a <c>settings</c> row is recorded: a listed key, or a key under a listed prefix.</summary>
+    public static bool IsAuditedSetting(string? name) =>
+        name is not null && (AuditedSettingNames.Contains(name) ||
+                             AuditedSettingPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)));
+
+    /// <summary>
     /// Fields never worth a row: the primary key (already the row's subject) and the churn columns
     /// every save touches. A trail whose signal is buried under `last_update` changes is not read.
     /// Matched by property name across every audited type; no two audited types share one of these
@@ -337,7 +348,7 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
 
                 if (entry.Entity is Setting setting)
                 {
-                    if (AuditedSettingNames.Contains(setting.Name))
+                    if (IsAuditedSetting(setting.Name))
                         rows.AddRange(SettingRowsFor(entry, setting, userId, actor, correlationId, occurredAt));
                     continue;
                 }

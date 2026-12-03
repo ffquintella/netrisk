@@ -12,11 +12,28 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
-## [2.56.1] - 2026-12-02
-
 ### Fixed
 
 - Centre the text of the dashboard sub-header bands vertically, so Numbers, Groups, Business process, Verified, Imports and SLA line up across the four quadrants.
+- List the agent edit tools the signed-in user may use in the MCP `tools/list` under any lease, because clients cache that list before they hold a key and never saw `create_risk` or `update_risk` after a read-write grant, while a call without a read-write lease is still refused, now naming `request_access` with mode `read_write` (T425, S55)
+
+## [2.57.0] - 2026-12-02
+
+### Added
+
+- Load integration connector plugins from disk, resolve one by name and refuse one built for a contract version the host does not run, with the reason in the administration list (T427, S40)
+- Store connector connections and their secrets generically in `integration_connections` and `integration_connection_secrets` (database version 120), audited without cursors or secrets and counted by the vault reference registries (T427, S40)
+- Run connector syncs through a generic engine and sink with a queued claim, anchored cadence, single flight, step-committed cursors and redaction of every secret in every channel, and expose them through `/Connectors` and the `ConnectorSync` job (T427, S40)
+- Add `netrisk-console integrations status|adopt|rollback|abort` and a per-kind engine switch, so a Tenable connection moves between the built-in connector and the plugin in one transaction with its ids, secrets as stored and cursors converted (T428, S40)
+- Add a Connectors tab to the desktop Integrations screen, built from the fields each connector declares, with write-only secrets (T429, S40)
+
+### Changed
+
+- Route `/Tenable` by the engine switch of `tenable-vm`, so only the engine that owns the kind claims, runs or reaps its connections (T428, S40)
+
+### Security
+
+- Refuse a connector plugin whose kind collides with a built-in importer or another connector, and guard each plugin's constructor and identity getters so one broken plugin cannot take down the others (T427, S40)
 
 ## [2.56.0] - 2026-12-02
 

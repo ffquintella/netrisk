@@ -126,7 +126,10 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   NetRisk then does by itself: it notifies the subscribers of new risks or incidents, and a new incident may start the
   response plans whose automation matches it.
 
-Under a read grant the edit tools do not exist for the agent; if it tries one anyway it is refused as `read_only`.
+The agent sees the edit tools you are allowed to use even before you grant anything, because AI clients read the tool
+list once when they connect and do not ask again. Seeing them gives it nothing: under a read grant, or with no grant, an
+edit is refused (`read_only` or `access_expired`) before anything is read or written, and the agent is told to ask you
+for **Read and edit**.
 
 ## Confirm each change
 

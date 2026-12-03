@@ -96,13 +96,14 @@ public partial class TenableService
 
             foreach (var asset in chunk)
             {
-                var host = index.Match(asset, identities);
+                var identity = Identity(asset);
+                var host = index.Match(identity, identities);
                 var created = host is null;
                 MappingOutcome? outcome;
 
                 if (host is null)
                 {
-                    host = NewHost(connection, asset);
+                    host = VendorAssetHosts.NewHost(identity, ProviderName, connection.EntityId);
                     var winner = VendorEntityMappingRules.Winner(rules, asset.Tags);
                     outcome = winner is null ? null : MappingOutcome.Assign;
                     if (winner is not null)
@@ -115,7 +116,7 @@ public partial class TenableService
                 }
                 else
                 {
-                    Refresh(host, asset);
+                    VendorAssetHosts.Refresh(host, identity, ProviderName);
                     var winner = VendorEntityMappingRules.Winner(rules, asset.Tags);
                     // Never over a manual or CMDB assignment (M58, T282, S39 D-20).
                     outcome = winner is null ? null : VendorEntityMappingRules.ApplyTo(host, winner);
@@ -132,7 +133,7 @@ public partial class TenableService
             foreach (var (asset, host, created, rule) in applied)
             {
                 if (created) index.Add(host); // now with its id, so a later chunk naming the same asset finds it
-                RecordIdentity(db, identities, connection, asset, host, now);
+                VendorAssetHosts.RecordIdentity(db, identities, ProviderName, connection.Id, Identity(asset), host, now);
 
                 var details = asset.LastAssessedAt is { } at
                     ? JsonSerializer.Serialize(new { lastAssessedAt = at.ToString("O") })
@@ -155,110 +156,8 @@ public partial class TenableService
         }
     }
 
-    private static void RecordIdentity(NRDbContext db, Dictionary<string, HostExternalId> identities,
-        TenableConnection connection, TenableAsset asset, Host host, DateTime now)
-    {
-        var tags = asset.Tags.Count == 0
-            ? null
-            : JsonSerializer.Serialize(asset.Tags.Order(StringComparer.OrdinalIgnoreCase).ToList());
-
-        if (identities.TryGetValue(asset.Id, out var row))
-        {
-            row.HostId = host.Id;
-            row.ConnectionId = connection.Id;
-            row.Tags = tags;
-            row.LastSeenAt = now;
-            row.UpdatedAt = now;
-            return;
-        }
-
-        row = new HostExternalId
-        {
-            HostId = host.Id, Provider = ProviderName, ConnectionId = connection.Id, ExternalId = asset.Id, Tags = tags,
-            FirstSeenAt = now, LastSeenAt = now, CreatedAt = now
-        };
-        db.HostExternalIds.Add(row);
-        identities[asset.Id] = row;
-    }
-
-    /// <summary>A host for an asset NetRisk has never seen, under the connection's default entity (a rule may override).</summary>
-    private static Host NewHost(TenableConnection connection, TenableAsset asset) => new()
-    {
-        HostName = asset.DisplayName ?? asset.Id,
-        Fqdn = asset.Fqdns.FirstOrDefault(),
-        Ip = asset.Ipv4s.FirstOrDefault(),
-        MacAddress = asset.MacAddresses.FirstOrDefault(),
-        Os = asset.OperatingSystem,
-        Source = ProviderName,
-        Status = 1,
-        RegistrationDate = DateTime.UtcNow,
-        LastVerificationDate = DateTime.UtcNow,
-        EntityId = connection.EntityId,
-        ExternalId = asset.Id,
-        ExternalProvider = ProviderName
-    };
-
-    /// <summary>
-    /// Fills only what the host lacks — a name a person typed beats one a scanner guessed — and never touches the external
-    /// id another provider owns: Tenable's identity lives in <c>host_external_ids</c>. Criticality is never written.
-    /// </summary>
-    private static void Refresh(Host host, TenableAsset asset)
-    {
-        if (string.IsNullOrWhiteSpace(host.ExternalProvider))
-        {
-            host.ExternalProvider = ProviderName;
-            host.ExternalId = asset.Id;
-        }
-
-        host.HostName ??= asset.DisplayName;
-        host.Fqdn ??= asset.Fqdns.FirstOrDefault();
-        host.Ip ??= asset.Ipv4s.FirstOrDefault();
-        host.MacAddress ??= asset.MacAddresses.FirstOrDefault();
-        host.Os ??= asset.OperatingSystem;
-        host.LastVerificationDate = DateTime.UtcNow;
-    }
-
-    /// <summary>
-    /// The identity chain of S40 §9.4 over one read of <c>hosts</c>: the Tenable asset id in <c>host_external_ids</c>,
-    /// then any MAC, FQDN, hostname and IPv4 the asset reports, in that order (external id before IP, D-14). Keys compare
-    /// case-insensitively, as the database collation does, and each keeps its lowest-id host.
-    /// </summary>
-    private sealed class HostIdentityIndex
-    {
-        private readonly Dictionary<int, Host> _byId = new();
-        private readonly Dictionary<string, Host> _byMac = New(), _byFqdn = New(), _byName = New(), _byIp = New();
-
-        private static Dictionary<string, Host> New() => new(StringComparer.OrdinalIgnoreCase);
-
-        public static async Task<HostIdentityIndex> LoadAsync(NRDbContext db, CancellationToken ct)
-        {
-            var index = new HostIdentityIndex();
-            foreach (var host in await db.Hosts.OrderBy(h => h.Id).ToListAsync(ct)) index.Add(host);
-            return index;
-        }
-
-        public void Add(Host host)
-        {
-            if (host.Id != 0) _byId.TryAdd(host.Id, host);
-            if (!string.IsNullOrWhiteSpace(host.MacAddress)) _byMac.TryAdd(host.MacAddress, host);
-            if (!string.IsNullOrWhiteSpace(host.Fqdn)) _byFqdn.TryAdd(host.Fqdn, host);
-            if (!string.IsNullOrWhiteSpace(host.HostName)) _byName.TryAdd(host.HostName, host);
-            if (!string.IsNullOrWhiteSpace(host.Ip)) _byIp.TryAdd(host.Ip, host);
-        }
-
-        public Host? Match(TenableAsset asset, IReadOnlyDictionary<string, HostExternalId> identities)
-        {
-            if (identities.TryGetValue(asset.Id, out var identity) && _byId.TryGetValue(identity.HostId, out var known))
-                return known;
-            return First(_byMac, asset.MacAddresses) ?? First(_byFqdn, asset.Fqdns) ?? First(_byName, asset.HostNames)
-                ?? First(_byIp, asset.Ipv4s);
-        }
-
-        private static Host? First(Dictionary<string, Host> map, IEnumerable<string> keys)
-        {
-            foreach (var key in keys)
-                if (map.TryGetValue(key, out var host)) return host;
-            return null;
-        }
-    }
+    /// <summary>The asset as the shared matching chain reads it (<see cref="VendorAssetHosts"/>).</summary>
+    private static VendorAssetIdentity Identity(TenableAsset asset) =>
+        new(asset.Id, asset.DisplayName, asset.HostNames, asset.Fqdns, asset.Ipv4s, asset.MacAddresses, asset.OperatingSystem,
+            asset.Tags);
 }

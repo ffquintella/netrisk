@@ -23,13 +23,44 @@ public static class ConnectorCompatibility
         return null;
     }
 
-    public static string? Refusal(INetriskIntegrationConnectorPlugin plugin) =>
-        Refusal(plugin.ContractMajor, plugin.ContractMinor);
+    /// <summary>Third-party getters: one that throws is a refusal of that plugin, never an exception for its caller.</summary>
+    public static string? Refusal(INetriskIntegrationConnectorPlugin plugin)
+    {
+        int major, minor;
+        try
+        {
+            major = plugin.ContractMajor;
+            minor = plugin.ContractMinor;
+        }
+        catch (Exception ex)
+        {
+            return $"The connector plugin's contract version could not be read ({ex.GetType().Name}).";
+        }
+
+        return Refusal(major, minor);
+    }
 }
 
 /// <summary>
-/// The answer to "give me the connector plugin called X". <see cref="Plugin"/> is set only when it
-/// is installed and compatible. <see cref="Refusal"/> is set when it is installed but cannot run;
-/// both null means no such connector is installed.
+/// The answer to "give me the connector plugin called X". <see cref="Plugin"/> is set only when it is installed and
+/// compatible. <see cref="Refusal"/> is set when it is installed but cannot run; both null means none is installed.
+/// <see cref="KindRefused"/> tells a kind collision (<see cref="ConnectorKindRules"/>) from a contract-version refusal,
+/// <see cref="Broken"/> a plugin whose constructor or identity getter threw. A plugin handed out here has been
+/// initialised with no logger (S2 §2, SEC-1b).
 /// </summary>
-public sealed record ConnectorResolution(INetriskIntegrationConnectorPlugin? Plugin, string? Refusal);
+public sealed record ConnectorResolution(INetriskIntegrationConnectorPlugin? Plugin, string? Refusal,
+    bool KindRefused = false, bool Broken = false);
+
+/// <summary>
+/// One loaded connector plugin (newest version per name) as the connection store sees it. <see cref="Plugin"/> is
+/// null when <see cref="Refusal"/> is set. To decide that, the host constructs the plugin and reads its identity —
+/// <c>PluginName</c>, <c>PluginVersion</c>, <c>ConnectorKind</c>, <c>ContractMajor</c>/<c>ContractMinor</c> — each
+/// guarded (ConnectorPluginHostRulesTest); a refused connector is never initialised, described, probed or run.
+/// </summary>
+public sealed record ConnectorCandidate(
+    INetriskIntegrationConnectorPlugin? Plugin,
+    string PluginName,
+    string? Kind,
+    bool Enabled,
+    string? Refusal,
+    bool KindRefused);

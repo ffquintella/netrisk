@@ -9323,4 +9323,160 @@ Ligar o co-trabalho com agentes?</value>
   <data name="FerroGateMachineIdUnknown" xml:space="preserve">
     <value>ID da máquina desconhecido até o agente emitir um token: execute `mia status` no host e preencha o ID da máquina.</value>
   </data>
+  <data name="Connectors" xml:space="preserve">
+    <value>Conectores</value>
+  </data>
+  <data name="Connector" xml:space="preserve">
+    <value>Conector</value>
+  </data>
+  <data name="ConnectorsHintMSG" xml:space="preserve">
+    <value>Conexões dos plugins conectores instalados no servidor. Cada formulário é montado a partir dos campos que o conector declara.</value>
+  </data>
+  <data name="ConnectorNoPluginsMSG" xml:space="preserve">
+    <value>Nenhum plugin conector está instalado no servidor. Instale um em Administração &gt; Plugins.</value>
+  </data>
+  <data name="ConnectorCredentials" xml:space="preserve">
+    <value>Credenciais</value>
+  </data>
+  <data name="ConnectorSecretsWriteOnlyMSG" xml:space="preserve">
+    <value>Segredos armazenados nunca são exibidos. Digite um valor para substituí-lo, escolha um segredo do cofre ou limpe-o; deixe em branco para mantê-lo.</value>
+  </data>
+  <data name="ConnectorSecretsReentryMSG" xml:space="preserve">
+    <value>Um campo que decide para onde as credenciais são enviadas mudou: informe novamente cada segredo armazenado, ou limpe-o, antes de salvar.</value>
+  </data>
+  <data name="ConnectorTestNeedsSaveMSG" xml:space="preserve">
+    <value>Salve as alterações antes de testar: o teste sempre usa a conexão armazenada.</value>
+  </data>
+  <data name="ConnectorClearSecret" xml:space="preserve">
+    <value>Limpar o segredo armazenado</value>
+  </data>
+  <data name="ConnectorRevertSecret" xml:space="preserve">
+    <value>Manter o valor armazenado</value>
+  </data>
+  <data name="ConnectorProbeSteps" xml:space="preserve">
+    <value>Teste de conexão</value>
+  </data>
+  <data name="ConnectorStepPassed" xml:space="preserve">
+    <value>Aprovado</value>
+  </data>
+  <data name="ConnectorStepFailed" xml:space="preserve">
+    <value>Falhou</value>
+  </data>
+  <data name="ConnectorSaveBlockedMSG" xml:space="preserve">
+    <value>Corrija os campos destacados antes de salvar.</value>
+  </data>
+  <data name="ConnectorDeleteConsequenceMSG" xml:space="preserve">
+    <value>Seus segredos armazenados são removidos. O histórico de sincronização, os hosts, os achados e as leituras permanecem.</value>
+  </data>
+  <data name="ConnectorTestPassedMSG" xml:space="preserve">
+    <value>O teste de conexão foi aprovado.</value>
+  </data>
+  <data name="ConnectorTestFailedMSG" xml:space="preserve">
+    <value>O teste de conexão falhou; veja as etapas.</value>
+  </data>
+  <data name="ConnectorSyncQueuedMSG" xml:space="preserve">
+    <value>Sincronização enfileirada (registro #{0}); o servidor de tarefas a executa.</value>
+  </data>
+  <data name="ConnectorFieldRequiredMSG" xml:space="preserve">
+    <value>{0} é obrigatório.</value>
+  </data>
+  <data name="ConnectorFieldTooLongMSG" xml:space="preserve">
+    <value>{0} aceita no máximo {1} caracteres.</value>
+  </data>
+  <data name="ConnectorFieldControlCharsMSG" xml:space="preserve">
+    <value>{0} não pode conter caracteres de controle nem quebras de linha.</value>
+  </data>
+  <data name="ConnectorFieldNoSpacesMSG" xml:space="preserve">
+    <value>{0} não pode conter espaços.</value>
+  </data>
+  <data name="ConnectorFieldIdentifierMSG" xml:space="preserve">
+    <value>{0} pode conter apenas letras, dígitos, '-', '_' e '.'.</value>
+  </data>
+  <data name="ConnectorFieldNotNumberMSG" xml:space="preserve">
+    <value>{0} deve ser um número inteiro.</value>
+  </data>
+  <data name="ConnectorFieldBelowMinimumMSG" xml:space="preserve">
+    <value>{0} deve ser no mínimo {1}.</value>
+  </data>
+  <data name="ConnectorFieldAboveMaximumMSG" xml:space="preserve">
+    <value>{0} deve ser no máximo {1}.</value>
+  </data>
+  <data name="ConnectorFieldNotBooleanMSG" xml:space="preserve">
+    <value>{0} deve ser verdadeiro ou falso.</value>
+  </data>
+  <data name="ConnectorSecretRequiredMSG" xml:space="preserve">
+    <value>{0} é obrigatório: digite-o ou escolha-o em um cofre.</value>
+  </data>
+  <data name="ConnectorSecretWhitespaceMSG" xml:space="preserve">
+    <value>{0} começa ou termina com espaço, o que é recusado em vez de removido.</value>
+  </data>
+  <data name="ConnectorSecretLooksStoredMSG" xml:space="preserve">
+    <value>{0} parece um valor armazenado; para usar um segredo do cofre, escolha-o com o botão do cofre.</value>
+  </data>
+  <data name="ConnectorSecretReenterMSG" xml:space="preserve">
+    <value>{0} deve ser informado novamente, ou limpo: um campo que decide para onde as credenciais são enviadas mudou.</value>
+  </data>
+  <data name="ConnectorSecretSet" xml:space="preserve">
+    <value>Definido</value>
+  </data>
+  <data name="ConnectorSecretSetFromVault" xml:space="preserve">
+    <value>Definido, pelo segredo do cofre {0}</value>
+  </data>
+  <data name="ConnectorSecretNotSet" xml:space="preserve">
+    <value>Não definido</value>
+  </data>
+  <data name="ConnectorSecretWillReplace" xml:space="preserve">
+    <value>Será substituído ao salvar</value>
+  </data>
+  <data name="ConnectorSecretWillUseVault" xml:space="preserve">
+    <value>Usará o segredo do cofre {0} ao salvar</value>
+  </data>
+  <data name="ConnectorSecretWillClear" xml:space="preserve">
+    <value>Será limpo ao salvar</value>
+  </data>
+  <data name="ConnectorSecretVaultUnreadable" xml:space="preserve">
+    <value>uma referência de cofre ilegível</value>
+  </data>
+  <data name="ConnectorNameInvalidMSG" xml:space="preserve">
+    <value>O nome é obrigatório, com até 120 caracteres e sem caracteres de controle.</value>
+  </data>
+  <data name="ConnectorIntervalInvalidMSG" xml:space="preserve">
+    <value>O intervalo de sincronização fica entre 1 e 168 horas.</value>
+  </data>
+  <data name="ConnectorKindMissingMSG" xml:space="preserve">
+    <value>O plugin desta conexão não está instalado no servidor. Só o nome, a ativação e os segredos podem ser alterados, ou ela pode ser excluída.</value>
+  </data>
+  <data name="ConnectorKindDisabledMSG" xml:space="preserve">
+    <value>O plugin deste conector está desativado. Só o nome, a ativação e os segredos de suas conexões podem ser alterados, ou elas podem ser excluídas.</value>
+  </data>
+  <data name="ConnectorKindRefusedMSG" xml:space="preserve">
+    <value>O servidor recusou este plugin conector: {0}</value>
+  </data>
+  <data name="ConnectorDeclarationInvalidMSG" xml:space="preserve">
+    <value>Este conector declara um editor de conexão inválido ({0}). As configurações não podem ser editadas até o plugin ser corrigido; os segredos ainda podem ser trocados ou limpos.</value>
+  </data>
+  <data name="ConnectorEngineBuiltinMSG" xml:space="preserve">
+    <value>Este tipo de conector ainda é executado pelo conector embutido; suas conexões não podem ser alteradas aqui até a adoção.</value>
+  </data>
+  <data name="ConnectorEnginePausedMSG" xml:space="preserve">
+    <value>Uma adoção deste tipo de conector está em andamento; tente novamente quando terminar.</value>
+  </data>
+  <data name="ConnectorStringsProblemMSG" xml:space="preserve">
+    <value>As mensagens do conector não puderam ser carregadas ({0}); as etapas de teste mostram suas chaves.</value>
+  </data>
+  <data name="ConnectorSyncRunningMSG" xml:space="preserve">
+    <value>Uma sincronização desta conexão já está em execução.</value>
+  </data>
+  <data name="ConnectorConnectionDisabledMSG" xml:space="preserve">
+    <value>A conexão está desativada; ative-a e salve antes de sincronizar.</value>
+  </data>
+  <data name="ConnectorTest_NotInstalled" xml:space="preserve">
+    <value>O plugin conector não está instalado no servidor.</value>
+  </data>
+  <data name="ConnectorTest_Disabled" xml:space="preserve">
+    <value>O plugin conector está desativado.</value>
+  </data>
+  <data name="ConnectorTest_Incompatible" xml:space="preserve">
+    <value>O plugin conector não pode executar esta conexão: foi construído para outra versão de contrato ou outro tipo.</value>
+  </data>
 </root>
