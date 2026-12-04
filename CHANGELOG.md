@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.58.3] - 2026-12-04
+
+### Fixed
+
+- Ask the browser for a hardware security key in both security-key ceremonies, so it no longer offers the generic passkey picker and ignores a plugged-in YubiKey.
+
 ## [2.58.2] - 2026-12-04
 
 ### Fixed

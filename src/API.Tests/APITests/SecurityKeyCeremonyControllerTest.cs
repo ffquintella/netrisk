@@ -310,6 +310,16 @@ public class SecurityKeyCeremonyControllerTest : BaseControllerTest
         Assert.DoesNotContain("http", script.Content);
     }
 
+    [Fact]
+    public void BothCeremoniesAskTheBrowserForAHardwareKeyRatherThanTheGenericPasskeyPicker()
+    {
+        // Sign-in uses an empty allowCredentials, so without the hint the browser lists every passkey provider
+        // and can ignore the YubiKey that is plugged in.
+        var script = Controller().Script().Content;
+
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(script, @"o\.hints = \['security-key'\];").Count);
+    }
+
     [Theory]
     [InlineData(null, "en", "NetRisk security key")]
     [InlineData("en-GB,en;q=0.8", "en", "NetRisk security key")]

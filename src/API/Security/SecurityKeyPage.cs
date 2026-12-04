@@ -122,6 +122,7 @@ public static class SecurityKeyPage
             delete o.status; delete o.errorMessage;
             o.challenge = toBuffer(o.challenge);
             (o.allowCredentials || []).forEach(function (c) { c.id = toBuffer(c.id); });
+            o.hints = ['security-key'];
             return o;
           }
           function creationOptions(json) {
@@ -130,6 +131,7 @@ public static class SecurityKeyPage
             o.challenge = toBuffer(o.challenge);
             o.user.id = toBuffer(o.user.id);
             (o.excludeCredentials || []).forEach(function (c) { c.id = toBuffer(c.id); });
+            o.hints = ['security-key'];
             return o;
           }
           function assertionJson(c) {
