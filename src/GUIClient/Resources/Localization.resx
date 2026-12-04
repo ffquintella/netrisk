@@ -9618,4 +9618,14 @@ Switch agent co-work on?</value>
   <data name="AttackTechniqueOpenMSG" xml:space="preserve"><value>Open the technique on attack.mitre.org</value></data>
   <data name="AttackCatalogueStatusAppliedMSG" xml:space="preserve"><value>Version {0}, applied on {1} — {2} techniques ({3} revoked, {4} deprecated, {5} no longer in the latest bundle)</value></data>
   <data name="AttackCatalogueStatusNeverAppliedMSG" xml:space="preserve"><value>No catalogue version applied yet</value></data>
+  <data name="EntitiesFilterTip" xml:space="preserve"><value>Filters (Ctrl+Shift+F)</value></data>
+  <data name="EntitiesFilterByName" xml:space="preserve"><value>Filter by name</value></data>
+  <data name="EntitiesFilterByType" xml:space="preserve"><value>Filter by type</value></data>
+  <data name="EntitiesShowInactive" xml:space="preserve"><value>Show inactive</value></data>
+  <data name="EntitiesClearFilter" xml:space="preserve"><value>Clear filters</value></data>
+  <data name="EntitiesAllTypes" xml:space="preserve"><value>All types</value></data>
+  <data name="EntitiesTypesSelectedMSG" xml:space="preserve"><value>{0} type(s)</value></data>
+  <data name="EntitiesFilterCountMSG" xml:space="preserve"><value>{0} of {1} entities</value></data>
+  <data name="EntitiesSortByTypeTip" xml:space="preserve"><value>Grouped by type, then name. Click to sort by name only.</value></data>
+  <data name="EntitiesSortByNameTip" xml:space="preserve"><value>Sorted by name. Click to group by type.</value></data>
 </root>

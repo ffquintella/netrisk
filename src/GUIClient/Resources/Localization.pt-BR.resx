@@ -9625,4 +9625,14 @@ Ligar o co-trabalho com agentes?</value>
   <data name="AttackTechniqueOpenMSG" xml:space="preserve"><value>Abrir a técnica em attack.mitre.org</value></data>
   <data name="AttackCatalogueStatusAppliedMSG" xml:space="preserve"><value>Versão {0}, aplicada em {1} — {2} técnicas ({3} revogadas, {4} obsoletas, {5} ausentes do último pacote)</value></data>
   <data name="AttackCatalogueStatusNeverAppliedMSG" xml:space="preserve"><value>Nenhuma versão do catálogo aplicada ainda</value></data>
+  <data name="EntitiesFilterTip" xml:space="preserve"><value>Filtros (Ctrl+Shift+F)</value></data>
+  <data name="EntitiesFilterByName" xml:space="preserve"><value>Filtrar por nome</value></data>
+  <data name="EntitiesFilterByType" xml:space="preserve"><value>Filtrar por tipo</value></data>
+  <data name="EntitiesShowInactive" xml:space="preserve"><value>Mostrar inativas</value></data>
+  <data name="EntitiesClearFilter" xml:space="preserve"><value>Limpar filtros</value></data>
+  <data name="EntitiesAllTypes" xml:space="preserve"><value>Todos os tipos</value></data>
+  <data name="EntitiesTypesSelectedMSG" xml:space="preserve"><value>{0} tipo(s)</value></data>
+  <data name="EntitiesFilterCountMSG" xml:space="preserve"><value>{0} de {1} entidades</value></data>
+  <data name="EntitiesSortByTypeTip" xml:space="preserve"><value>Agrupado por tipo e depois por nome. Clique para ordenar só por nome.</value></data>
+  <data name="EntitiesSortByNameTip" xml:space="preserve"><value>Ordenado por nome. Clique para agrupar por tipo.</value></data>
 </root>

@@ -154,6 +154,34 @@
     <SolidColorBrush x:Key="NrChartGrid" Color="{DynamicResource SemiGrey2Color}" />
     <SolidColorBrush x:Key="NrChartAxis" Color="{DynamicResource SemiGrey6Color}" />
 
+    <!-- ===== Entity type families (S64 §6) =================================================== -->
+
+    <!--
+        The Entities tree colours each icon by the meaning of its type (Tools/Entities/EntityTypeColors):
+        seven families plus grey for a type this build does not know. Semi aliases, so the light and dark
+        palettes each supply their own value. The icon step clears 3:1 (WCAG 1.4.11) on SemiBackground2
+        in the dark palette and on white in the light one; the Text step, one further from the surface in
+        both palettes, clears 4.5:1 for the 11 px type label. Dark-palette luminance is spread from 0.30 to
+        0.82 so families that share a hue axis differ in lightness, and the icon shape stays a second cue.
+    -->
+    <SolidColorBrush x:Key="NrEntityOrganization" Color="{DynamicResource SemiIndigo6Color}" />
+    <SolidColorBrush x:Key="NrEntityPeople" Color="{DynamicResource SemiGreen6Color}" />
+    <SolidColorBrush x:Key="NrEntityProcess" Color="{DynamicResource SemiOrange6Color}" />
+    <SolidColorBrush x:Key="NrEntityItService" Color="{DynamicResource SemiTeal7Color}" />
+    <SolidColorBrush x:Key="NrEntityApplication" Color="{DynamicResource SemiBlue6Color}" />
+    <SolidColorBrush x:Key="NrEntityData" Color="{DynamicResource SemiPink6Color}" />
+    <SolidColorBrush x:Key="NrEntityStrategy" Color="{DynamicResource SemiAmber7Color}" />
+    <SolidColorBrush x:Key="NrEntityNeutral" Color="{DynamicResource SemiGrey6Color}" />
+
+    <SolidColorBrush x:Key="NrEntityOrganizationText" Color="{DynamicResource SemiIndigo7Color}" />
+    <SolidColorBrush x:Key="NrEntityPeopleText" Color="{DynamicResource SemiGreen7Color}" />
+    <SolidColorBrush x:Key="NrEntityProcessText" Color="{DynamicResource SemiOrange7Color}" />
+    <SolidColorBrush x:Key="NrEntityItServiceText" Color="{DynamicResource SemiTeal8Color}" />
+    <SolidColorBrush x:Key="NrEntityApplicationText" Color="{DynamicResource SemiBlue7Color}" />
+    <SolidColorBrush x:Key="NrEntityDataText" Color="{DynamicResource SemiPink7Color}" />
+    <SolidColorBrush x:Key="NrEntityStrategyText" Color="{DynamicResource SemiAmber8Color}" />
+    <SolidColorBrush x:Key="NrEntityNeutralText" Color="{DynamicResource SemiGrey7Color}" />
+
     <!-- ===== Semi overrides ================================================================= -->
 
     <!--

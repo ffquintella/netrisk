@@ -295,6 +295,28 @@ public class EntitiesRestService(
         }
     }
 
+    /// <summary>
+    /// Puts the server's copy of a saved entity in every list already cached for it ("All" and its definition's),
+    /// in the place the old copy held, so no read serves an older copy and none answers without the entity.
+    /// A list that was never loaded stays unloaded: the next read fetches it whole.
+    /// </summary>
+    private void ReplaceInCachedLists(Entity saved)
+    {
+        foreach (var key in new[] { "All", saved.DefinitionName }.Distinct())
+        {
+            if (!_memoryCacheService.HasCache<List<Entity>>(key)) continue;
+
+            var cached = _memoryCacheService.Get<List<Entity>>(key);
+            if (cached == null) continue;
+
+            var index = cached.FindIndex(e => e.Id == saved.Id);
+            if (index >= 0) cached[index] = saved;
+            else cached.Add(saved);
+
+            _memoryCacheService.Set<List<Entity>>(key, cached);
+        }
+    }
+
     public Entity? SaveEntity(EntityDto entityDto)
     {
         return SaveEntityAsync(entityDto).GetAwaiter().GetResult();
@@ -323,11 +345,8 @@ public class EntitiesRestService(
             _cachedEntities.Add(response);
             */
             
-            var cached = GetCachedEntities("All");
-            cached.RemoveAll( e => e.Id == entityDto.Id);
-            _memoryCacheService.Set<List<Entity>>("All", cached);
-            
-            
+            ReplaceInCachedLists(response);
+
             return response;
             
         }

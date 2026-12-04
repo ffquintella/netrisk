@@ -177,6 +177,27 @@ the previously logged 162 (a doubled log count). 102 were fixed and 4 waived wit
 - [x] T336 Explain a duplicate risk subject in the session language (S54)
   - note: delivered on 2026-10-13; the validation message was the literal "Subject already exists."; it is `RiskSubjectExistsMSG` in all three resources; regression test `EditRiskFlowTest.TestASubjectAnotherRiskHasCannotBeSaved`
 
+### [M74] Entities screen usability
+> outcome: The desktop Entities screen keeps the selected entity and every expansion across saves,
+> edits, deletes, creations and restarts, defaults a new entity from the selected structure, groups
+> siblings by type and filters the tree by type, name and status.
+> spec: S64
+
+- [x] T479 Keep the selected entity and every node's expansion across reload, save, edit, delete and add, and restore them with the type filter, sort mode and filter bar after a restart from a per-user JSON file of ids (S64)
+  - note: delivered 2026-12-04 and simulated in the running desktop client against a live server: selection and the FGV and DTI expansion survive Reload, and a restart restores the selection, the expansion and the open form; the free-text name filter is deliberately not persisted (typed text may be a person's name); save, edit and delete were not simulated (they change real data)
+- [x] T480 Default a new entity's type and parent from the selected entity — its first allowed child type under it, or a sibling when its type allows no children — and resolve the dialog's parent by id instead of by name (S64)
+  - note: delivered 2026-12-04; simulated: with a person selected the dialog opened as `person` under its parent, with a business process selected as `activity` under it; the edit dialog now awaits its save before reloading (it was fire-and-forget and raced the reload)
+- [x] T481 Order the entity tree's siblings by type (the parent's `allowedChildren` order, then the YAML order), then by name, with the type's name after the first node of each group and a toolbar toggle to sort by name only (S64)
+  - note: delivered 2026-12-04; simulated: roots group organisations, then the organisation unit, then the strategic objective, the children of DTI group by type, and the toolbar toggle to sort by name keeps the selection
+- [x] T482 Add a collapsible filter bar (types, name, show inactive, clear, Ctrl+Shift+F) that keeps the path to every match, auto-expands it without touching the saved expansion and shows "N of M entities" (S64)
+  - note: delivered 2026-12-04; simulated: the name filter `teste` read `28 of 59 entities`, kept and expanded every ancestor, and clearing it restored the selection and the user's own expansion; the type flyout and show-inactive were not exercised, and the N-of-M line was not checked with the bar closed
+- [x] T483 Cover the state store, the creation defaults, the ordering and the filter with unit tests over Avalonia-free code (S64)
+  - note: delivered 2026-12-04 in `GUIClient.Tests/Tools/Entities`; GUIClient.Tests 2870 passed, 0 failed, 1 skipped
+- [x] T484 Colour the entity tree's icons, type labels and type filter entries by type family (seven families plus a neutral fallback) through theme-aware tokens and style classes (S64)
+  - note: delivered 2026-12-04; simulated on the dark theme: orange processes, green people and teams, blue applications, indigo organisations, pink data, amber objectives, and the selected row stays readable; contrast computed against Semi.Avalonia 12.1.0.2's palette; the grey fallback and the light theme (the client ships dark only) were not seen on screen
+- [x] T485 Stop a fixed-size dialog that sizes itself to its content from being pinned to the height measured when it opens (S64)
+  - note: the create/edit entity dialog opened 941 px tall around 285 px of fields because `DialogWindowBase.ApplySizeContract` pinned `MinHeight` and `MaxHeight` to that first measure; `DialogSizeContract.PinsHeight` now leaves the height to the content (`DialogSizeContractTest`), which also covers `SecurityKeyEnrolmentWindow`, not opened here; its `*` row became `Auto` and `AutoSizedWindowRowsTest` fails on a `SizeToContent=Height` window with a `*` row and neither a `MaxHeight` nor a `ScrollViewer`; observed in the client: 941 px before, 480×285 after
+
 ## Track 2 — GRC Core & Reporting Engine
 
 GRC core features, incident workflows, and data output templates. Detailed specifications:
@@ -1598,6 +1619,8 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
   - note: an agent with a shell as the same OS user bypasses the MCP layer altogether (the M61 assumption); a closing tool raises the cost of that, and the warning is the only mitigation today
 - [ ] T478 Decide whether to add a manual "sync now" for the ATT&CK catalogue (`POST /ExploitationSignals/Attack/Sync`), which means amending S45 D11 and `ExploitationSignalsAuthorizationTest.TestNoActionTriggersASync` first (S62)
   - note: deliberately not built in T466: today "sync now" is the Hangfire job or `netrisk-console attack-catalogue import`; only worth doing if the product wants an API trigger, and then its authorization and a one-run-at-a-time 409 are open design questions
+- [x] T486 Put the saved entity back in `EntitiesRestService`'s cached lists, so the lists and the entity form's dropdowns keep showing it (S64)
+  - note: `SaveEntityAsync` removed the entity from the "All" cache and nothing re-added it; it now puts the server's copy in the place the old one held, in "All" and in its definition's list when those are loaded, adds it when a loaded list lacks it, and no longer throws when no list was loaded (it used to fail the call after the server had saved); `EntitiesRestServiceTest` pinned the defect as a known limitation, now replaced by five tests that failed on the old code (ClientServices.Tests 1895 passed); not observed in the running client, whose three `ClearCache` calls (reload, edit, delete) stay
 ## Specs
 
 | ID | Title | Path |
@@ -1665,3 +1688,4 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S61 | Customisable main dashboard and risk-index highlights | docs/features/customizable-dashboard.md |
 | S62 | MITRE ATT&CK catalogue: weekly sync, offline import, server validation of technique ids | docs/features/attack-catalogue.md |
 | S63 | Stale finding cleanup: close findings unseen by any scan for 90 days | docs/features/stale-finding-cleanup.md |
+| S64 | Entities screen usability: kept selection and expansion, defaults from the parent, type ordering, filters, type colours | docs/features/entities-screen-usability.md |

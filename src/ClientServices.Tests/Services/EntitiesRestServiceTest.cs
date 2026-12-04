@@ -498,17 +498,63 @@ public class EntitiesRestServiceTest : BaseServiceTest
     }
 
     [Fact]
-    public async Task TestSaveEntityAsyncEvictsTheOldEntityWithoutCachingTheNewOne()
+    public async Task TestSaveEntityAsyncReplacesTheCachedEntityWithTheSavedOneInPlace()
     {
-        // Known limitation: the update path removes the stale entity from the "All" cache but never
-        // puts the freshly saved one back, so the next GetAll answers without it until the cache is
-        // reloaded.
-        _cache.Set<List<Entity>>("All", [NamedEntity(5, "Epsilon")]);
+        _cache.Set<List<Entity>>("All", [NamedEntity(4, "Delta"), NamedEntity(5, "Epsilon"), NamedEntity(6, "Zeta")]);
         _backend.OnPut("/Entities/5", NamedEntity(5, "Epsilon renamed"));
 
         await _service.SaveEntityAsync(NamedDto(5, "Epsilon renamed"));
 
-        Assert.Empty(_cache.Get<List<Entity>>("All")!);
+        var cached = _cache.Get<List<Entity>>("All")!;
+        Assert.Equal([4, 5, 6], cached.Select(e => e.Id));
+        Assert.Equal("Epsilon renamed", cached.Single(e => e.Id == 5).EntitiesProperties.First().Value);
+    }
+
+    [Fact]
+    public async Task TestSaveEntityAsyncKeepsTheSavedEntityInTheListsAGetAllReads()
+    {
+        _cache.Set<List<Entity>>("All", [NamedEntity(5, "Epsilon")]);
+        _backend.OnPut("/Entities/5", NamedEntity(5, "Epsilon renamed"));
+
+        await _service.SaveEntityAsync(NamedDto(5, "Epsilon renamed"));
+        var all = await _service.GetAllAsync();
+
+        Assert.Equal("Epsilon renamed", Assert.Single(all).EntitiesProperties.First().Value);
+    }
+
+    [Fact]
+    public async Task TestSaveEntityAsyncAddsTheSavedEntityWhenTheCachedListDoesNotHoldIt()
+    {
+        _cache.Set<List<Entity>>("All", [NamedEntity(4, "Delta")]);
+        _backend.OnPut("/Entities/5", NamedEntity(5, "Epsilon"));
+
+        await _service.SaveEntityAsync(NamedDto(5, "Epsilon"));
+
+        Assert.Equal([4, 5], _cache.Get<List<Entity>>("All")!.Select(e => e.Id));
+    }
+
+    [Fact]
+    public async Task TestSaveEntityAsyncAlsoUpdatesTheListCachedForItsDefinition()
+    {
+        _cache.Set<List<Entity>>("All", [NamedEntity(5, "Epsilon")]);
+        _cache.Set<List<Entity>>("Server", [NamedEntity(5, "Epsilon")]);
+        _backend.OnPut("/Entities/5", NamedEntity(5, "Epsilon renamed"));
+
+        await _service.SaveEntityAsync(NamedDto(5, "Epsilon renamed"));
+
+        var byDefinition = _cache.Get<List<Entity>>("Server")!;
+        Assert.Equal("Epsilon renamed", Assert.Single(byDefinition).EntitiesProperties.First().Value);
+    }
+
+    [Fact]
+    public async Task TestSaveEntityAsyncSucceedsWhenNoListHasBeenCachedYet()
+    {
+        _backend.OnPut("/Entities/5", NamedEntity(5, "Epsilon"));
+
+        var saved = await _service.SaveEntityAsync(NamedDto(5, "Epsilon"));
+
+        Assert.Equal(5, saved!.Id);
+        Assert.False(_cache.HasCache<List<Entity>>("All"));
     }
 
     [Fact]

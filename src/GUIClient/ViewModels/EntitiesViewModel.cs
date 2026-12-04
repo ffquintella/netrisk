@@ -1,7 +1,7 @@
 ﻿using Avalonia.Threading;
 using System.Reactive.Linq;
+using System.Reactive.Subjects;
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -10,15 +10,15 @@ using ClientServices.Interfaces;
 using DAL.Entities;
 using GUIClient.Models;
 using GUIClient.Navigation;
+using GUIClient.Tools.Entities;
 using GUIClient.Tools.Navigation;
 using GUIClient.Views;
+using Material.Icons;
 using Model.Entities;
 using ReactiveUI;
 using ReactiveUI.Binding;
 using RxVoid = ReactiveUI.Primitives.RxVoid;
-using System.Reactive;
 using System.Threading.Tasks;
-using Avalonia;
 using GUIClient.ViewModels.Dialogs;
 using GUIClient.ViewModels.Dialogs.Results;
 using MsBox.Avalonia;
@@ -34,10 +34,38 @@ namespace GUIClient.ViewModels;
 public class EntitiesViewModel: ViewModelBase, ISelectableModule
 {
     #region LANGUAGE STRINGS
-    
+
     public string StrEntities { get; }
     public string StrEntity { get; }
-    
+    public string StrAdd => Localizer["Add"];
+    public string StrEdit => Localizer["Edit"];
+    public string StrDelete => Localizer["Delete"];
+    public string StrReload => Localizer["Reload"];
+    public string StrSearch => Localizer["Search"];
+    public string StrFilterTip => Localizer["EntitiesFilterTip"];
+    public string StrFilterByName => Localizer["EntitiesFilterByName"];
+    public string StrFilterByType => Localizer["EntitiesFilterByType"];
+    public string StrShowInactive => Localizer["EntitiesShowInactive"];
+    public string StrClearFilter => Localizer["EntitiesClearFilter"];
+
+    /// <summary>The type filter button's caption: every type, or how many are chosen.</summary>
+    public string StrTypeFilter
+    {
+        get
+        {
+            var chosen = TypeFilterOptions.Count(o => o.IsSelected);
+            return chosen == 0
+                ? Localizer["EntitiesAllTypes"]
+                : string.Format(Localizer["EntitiesTypesSelectedMSG"], chosen);
+        }
+    }
+
+    /// <summary>"N of M entities" while a filter is set (S64 §4).</summary>
+    public string StrFilterCount => string.Format(Localizer["EntitiesFilterCountMSG"], _tree.MatchCount, _tree.Total);
+
+    public string StrSortTip => _tree.State.SortMode == EntityTreeSortMode.TypeThenName
+        ? Localizer["EntitiesSortByTypeTip"]
+        : Localizer["EntitiesSortByNameTip"];
 
     #endregion
 
@@ -49,32 +77,28 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
         get => _entities ??= new ObservableCollection<Entity>();
         set => this.RaiseAndSetIfChanged(ref _entities, value);
     }
-    
+
     private ObservableCollection<TreeNode>? _nodes;
     public ObservableCollection<TreeNode>? Nodes
     {
         get => _nodes;
         set => this.RaiseAndSetIfChanged(ref _nodes, value);
     }
-    
+
     private TreeNode? _selectedNode;
     public TreeNode? SelectedNode
     {
         get => _selectedNode;
         set
         {
-            if (value != null) CreateEntityForm(value.EntityId);
-            else
-            {
-                IsTrack9DataEntity = false;
-                this.RaisePropertyChanged(nameof(ShowTrack9DataCatalogue));
-                _ = Track9ThirdParties.LoadEntityAsync(null);
-                _ = Track9DataCatalogue.LoadEntityAsync(null);
-            }
-            this.RaiseAndSetIfChanged(ref _selectedNode, value);
+            // While the tree's items are replaced the tree view drops its selection and reports it; the rebuild
+            // decides the selection itself (S64 §1).
+            if (_rebuildingTree) return;
+            ApplySelection(value);
+            _tree.Select(value?.EntityId);
         }
     }
-    
+
     /// <summary>Contextual supplier and data governance under the selected entity form.</summary>
     public GUIClient.ViewModels.Track9.EntityThirdPartiesBlockViewModel Track9ThirdParties { get; } = new();
     public GUIClient.ViewModels.Track9.DataCatalogueRecordBlockViewModel Track9DataCatalogue { get; } = new();
@@ -96,24 +120,68 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
     public ContinuityPanelViewModel ContinuityPanelViewModel { get; } = new();
 
     private bool _isSearchVisible;
-    
+
     public bool IsSearchVisible
     {
         get => _isSearchVisible;
         set => this.RaiseAndSetIfChanged(ref _isSearchVisible, value);
     }
-    
+
     private string _searchText = "";
-    
+
     public string SearchText
     {
         get => _searchText;
         set => this.RaiseAndSetIfChanged(ref _searchText, value);
     }
 
+    private bool _isFilterVisible;
+
+    /// <summary>The filter bar above the tree (S64 §4); remembered with the screen's state.</summary>
+    public bool IsFilterVisible
+    {
+        get => _isFilterVisible;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _isFilterVisible, value);
+            _tree.SetFilterVisible(value);
+        }
+    }
+
+    private string _filterText = "";
+
+    /// <summary>The name filter: contains, without case or accents. Not saved (S64 §1).</summary>
+    public string FilterText
+    {
+        get => _filterText;
+        set => this.RaiseAndSetIfChanged(ref _filterText, value);
+    }
+
+    private bool _showInactive = true;
+    public bool ShowInactive
+    {
+        get => _showInactive;
+        set
+        {
+            if (_showInactive == value) return;
+            this.RaiseAndSetIfChanged(ref _showInactive, value);
+            if (_syncingFilter) return;
+            _tree.SetShowInactive(value);
+            RebuildTree();
+        }
+    }
+
+    /// <summary>One check box per definition, labelled in the session language.</summary>
+    public ObservableCollection<EntityTypeFilterOption> TypeFilterOptions { get; } = new();
+
+    public bool IsFilterActive => _tree.Filter.IsActive;
+
+    public MaterialIconKind SortIcon => _tree.State.SortMode == EntityTreeSortMode.TypeThenName
+        ? MaterialIconKind.FormatListGroup
+        : MaterialIconKind.SortAlphabeticalAscending;
 
     #endregion
-    
+
     #region COMMANDS
     public ReactiveCommand<RxVoid, RxVoid> BtAddEntClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtEditEntClicked { get; }
@@ -121,27 +189,42 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
     public ReactiveCommand<RxVoid, RxVoid> BtShowSearchClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtExecuteSearchClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtReloadClicked { get; }
-    
+    public ReactiveCommand<RxVoid, RxVoid> BtShowFilterClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtClearFilterClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtToggleSortClicked { get; }
+
     #endregion
 
     #region PRIVATE FIELDS
-    
+
     private readonly IAuthenticationService _autenticationService;
     private readonly IEntitiesService _entitiesService;
     private readonly IDialogService _dialogService;
 
     private EntitiesConfiguration? _entitiesConfiguration;
     private UserControl? _parentWindow;
-    
+
     private Panel? _entityPanel = null;
 
     /// <summary>The first load, started as the module is built or the user signs in; a link's selection waits for it.</summary>
     private Task? _firstLoad;
-    
-    private Dictionary<int,bool> _expandedNodes = new();
-    
+
+    /// <summary>Selection, expansion, filter and sort: what survives a rebuild of the tree (S64).</summary>
+    private readonly EntityTreePresenter _tree;
+
+    /// <summary>The signed-in user's state file; null before sign-in or for a user with no id (memory only).</summary>
+    private EntityTreeStateStore? _stateStore;
+    private readonly Subject<(EntityTreeStateStore Store, EntityTreeViewState State)> _stateSaves = new();
+
+    private bool _rebuildingTree;
+    private bool _syncingFilter;
+    private readonly Dictionary<string, string> _typeLabels = new(StringComparer.Ordinal);
+
+    /// <summary>The copy of the entity the form on screen was built from: a rebuild around the same copy keeps the form.</summary>
+    private Entity? _formEntity;
+
     #endregion
-    
+
     #region CONSTRUCTOR
 
     /// <summary>
@@ -152,13 +235,13 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
     {
         // The tree still loading would land after the selection and replace it.
         await RecordNavigation.AwaitLoadAsync(_firstLoad, ex => Logger.Warning("The entity tree did not load: {Message}", ex.Message));
-        var node = Nodes is { } loaded ? FindLeafNode(id, loaded) : null;
+        var node = Entities.Any(e => e.Id == id) ? SelectAndReveal(id) : null;
         if (node is null)
         {
             try
             {
                 await LoadDataAsync();
-                node = Nodes is { } reloaded ? FindLeafNode(id, reloaded) : null;
+                node = Entities.Any(e => e.Id == id) ? SelectAndReveal(id) : null;
             }
             catch (Exception ex)
             {
@@ -203,36 +286,47 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
 
     public EntitiesViewModel()
     {
+        _tree = new EntityTreePresenter(TypeLabel, TypeIcon);
+        _tree.StateChanged += ScheduleStateSave;
+        // One write per burst of changes (expanding a branch node by node, typing in the filter), off the UI thread.
+        _stateSaves.Throttle(TimeSpan.FromMilliseconds(500)).Subscribe(save => save.Store.Save(save.State));
+
         _agentWatch = new GUIClient.ViewModels.Agents.AgentItemWatcher(GUIClient.Agents.AgentItemKinds.Entity,
             () => SelectedNode?.EntityId, RefreshEntityAfterAgentChangeAsync);
         StrEntities = Localizer["Entities"];
         StrEntity = Localizer["Entity"];
-        
+
         BtAddEntClicked = ReactiveCommand.CreateFromTask(ExecuteAddEntity);
         BtEditEntClicked = ReactiveCommand.CreateFromTask(ExecuteEditEntity);
         BtDeleteEntClicked = ReactiveCommand.CreateFromTask(ExecuteDeleteEntity);
         BtShowSearchClicked = ReactiveCommand.CreateFromTask(ExecuteShowSearch);
+        BtShowFilterClicked = ReactiveCommand.Create(() => { IsFilterVisible = !IsFilterVisible; });
+        BtClearFilterClicked = ReactiveCommand.Create(ClearFilter);
+        BtToggleSortClicked = ReactiveCommand.Create(ToggleSort);
 
-        // Debounced so a fast typist does not trigger a tree walk per keystroke. The tree walk
-        // touches realised containers, so it is marshalled back onto the UI thread.
+        // Debounced so a fast typist does not trigger a tree walk per keystroke, and marshalled back onto the UI thread.
         this.WhenAnyValue(x => x.SearchText)
             .Throttle(TimeSpan.FromMilliseconds(250))
             .Subscribe(text => Dispatcher.UIThread.Post(() => { _ = ExecuteLiveSearch(); }));
+        this.WhenAnyValue(x => x.FilterText)
+            .Skip(1)
+            .Throttle(TimeSpan.FromMilliseconds(250))
+            .Subscribe(_ => Dispatcher.UIThread.Post(ApplyFilterText));
         BtExecuteSearchClicked = ReactiveCommand.CreateFromTask(ExecuteSearch);
         BtReloadClicked = ReactiveCommand.CreateFromTask(Reload);
-        
+
         _autenticationService = GetService<IAuthenticationService>();
         _entitiesService = GetService<IEntitiesService>();
         _dialogService = GetService<IDialogService>();
-        
+
         _autenticationService.AuthenticationSucceeded += (_, _) =>
         {
             this.RaisePropertyChanged(nameof(CanManageEntities));
             _firstLoad = InitializeAsync();
         };
-        
+
     }
-    
+
     #endregion
 
     #region METHODS
@@ -248,9 +342,53 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
     {
         if (_parentWindow == null) throw new Exception("View is null");
         _entityPanel = _parentWindow.FindControl<Panel>("EntityPanel");
-        
+
+        OpenStateStore();
         await LoadDataAsync();
 
+    }
+
+    /// <summary>
+    /// Reads the signed-in user's saved state (S64 §1). Signing in again as the same user keeps the state in memory,
+    /// which is newer than the file; a user with no id keeps it in memory only.
+    /// </summary>
+    private void OpenStateStore()
+    {
+        var userId = _autenticationService.AuthenticatedUserInfo?.UserId;
+        if (userId is null)
+        {
+            _stateStore = null;
+            return;
+        }
+
+        var path = EntityTreeStateStore.DefaultPath(userId.Value);
+        if (_stateStore?.FilePath == path) return;
+
+        _stateStore = new EntityTreeStateStore(path,
+            (message, ex) => Logger.Debug(ex, "Entities screen state: {Message}", message));
+        _tree.ReplaceState(_stateStore.Load());
+        _tree.FilterText = "";
+
+        _syncingFilter = true;
+        try
+        {
+            FilterText = "";
+            ShowInactive = _tree.State.ShowInactive;
+            foreach (var option in TypeFilterOptions) option.Sync(_tree.State.TypeFilter.Contains(option.Key));
+        }
+        finally
+        {
+            _syncingFilter = false;
+        }
+
+        _isFilterVisible = _tree.State.IsFilterVisible;
+        this.RaisePropertyChanged(nameof(IsFilterVisible));
+        RaiseTreeSummary();
+    }
+
+    private void ScheduleStateSave()
+    {
+        if (_stateStore is { } store) _stateSaves.OnNext((store, _tree.State.Copy()));
     }
 
     private async Task ExecuteEditEntity()
@@ -265,7 +403,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
                     Icon = Icon.Warning,
                     WindowStartupLocation = WindowStartupLocation.CenterOwner
                 });
-                            
+
             _ = msgBox1.ShowAsync();
             return;
         }
@@ -284,24 +422,17 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
             Name = entity.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")!.Value,
             Type = entity.DefinitionName,
             IsNew = false,
-            Parent = entity.Parent != null ? Entities.FirstOrDefault(e => e.Id == entity.Parent) : null
+            Parent = entity.Parent != null ? Entities.FirstOrDefault(e => e.Id == entity.Parent) : null,
+            Entities = Entities.ToList()
         };
-        
-        var dialogEdit = await _dialogService.ShowDialogAsync<EntityDialogResult, EntityDialogParameter>(nameof(EditEntityDialogViewModel), parameter);
-        
-        if(dialogEdit == null) return;
-        
-        Logger.Debug("Edit entity dialog result: {@Result}", dialogEdit.Result);
-        
-        if(dialogEdit.Result == 0) return;
-      
-        var nodesCopy = Nodes;
 
-        if (nodesCopy == null)
-        {
-            Logger.Error("Nodes is null and it should not be");
-            throw new Exception("Nodes is null");
-        }
+        var dialogEdit = await _dialogService.ShowDialogAsync<EntityDialogResult, EntityDialogParameter>(nameof(EditEntityDialogViewModel), parameter);
+
+        if(dialogEdit == null) return;
+
+        Logger.Debug("Edit entity dialog result: {@Result}", dialogEdit.Result);
+
+        if(dialogEdit.Result == 0) return;
 
         if (dialogEdit.Name == null)
         {
@@ -309,35 +440,24 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
             throw new Exception("Name is null");
         }
 
-        var parent = dialogEdit.Parent?.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")!.Value;
-
-        Entity? parentEntity = null;
-        if (parent == null)
-        {
-            parent = "---";
-        }
-        else
-        {
-            parentEntity = Entities.FirstOrDefault(e => e.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")!.Value == parent);
-        }
+        // By id: names are not unique, and resolving the chosen parent by name could pick another entity (S64 §2).
+        var parentEntity = dialogEdit.Parent is { DefinitionName: not "---" } chosen
+            ? Entities.FirstOrDefault(e => e.Id == chosen.Id)
+            : null;
 
         var properties = new List<EntitiesPropertyDto>();
 
         foreach (var property in entity.EntitiesProperties)
         {
-            if(property.Type == "name")
-            {
-                property.Value = dialogEdit.Name;
-            }
             properties.Add(new EntitiesPropertyDto()
             {
                 Id = property.Id,
                 Name = property.Name,
                 Type = property.Type,
-                Value = property.Value
+                Value = property.Type == "name" ? dialogEdit.Name : property.Value
             });
         }
-        
+
         var updated = new EntityDto()
         {
             Id = entity.Id,
@@ -354,46 +474,22 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
             Toasts.Warning(conflict);
             return;
         }
-        _ = _entitiesService.SaveEntityAsync(updated);
- 
 
-        var idx = Entities.ToList().FindIndex(e => e.Id == SelectedNode.EntityId);
-        
-        Entities[idx].Parent = parentEntity?.Id;
-        
-        _entityPanel!.Children.Clear();
-        SelectedNode = null;
-        SaveExpansionStatus();
+        // Awaited: the reload below used to race this write and could show the entity as it was before the edit.
+        try
+        {
+            await _entitiesService.SaveEntityAsync(updated);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning(ex, "Saving entity {Id} failed", entity.Id);
+            Toasts.Error(ExplainError(ex));
+            return;
+        }
+
+        // The selection and every expansion survive the reload; a move under another parent is revealed there.
         _entitiesService.ClearCache();
         await LoadDataAsync();
-        ApplyExpansionStatus();
-
-
-    }
-
-    private bool UpdateNode(int entityId, ref ObservableCollection<TreeNode> nodes, string name, string parent)
-    {
-        var node = nodes.FirstOrDefault(nd => nd.EntityId == entityId);
-        if (node != null)
-        {
-            var nodeIdx = nodes.IndexOf(node);
-            nodes[nodeIdx].Title = name;
-            return true;
-        }
-
-        foreach (var subNode in nodes)
-        {
-            var subNodes = subNode.SubNodes;
-            
-            if(subNodes == null) continue;
-
-            if (!UpdateNode(entityId, ref subNodes, name, parent)) continue;
-            subNode.SubNodes = subNodes;
-            return true;
-
-
-        }
-        return false;
     }
 
     private async Task ExecuteDeleteEntity()
@@ -413,85 +509,62 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
             return;
         }
 
-        if (await ConfirmationDialog.ConfirmDeleteAsync(SelectedNode.Title,
-                Localizer["DeleteEntityCascadeMSG"]))
-        {
-            
-            var ent = Entities.FirstOrDefault(e => e.Id == SelectedNode.EntityId);
-            if (ent != null)
-            {
-                DeleteNode(ent.Id);
-            }
+        if (!await ConfirmationDialog.ConfirmDeleteAsync(SelectedNode.Title,
+                Localizer["DeleteEntityCascadeMSG"])) return;
 
-            _entityPanel!.Children.Clear();
-            SelectedNode = null;
-            SaveExpansionStatus();
-            _entitiesService.ClearCache();
-            await LoadDataAsync();
-            ApplyExpansionStatus();
+        var entity = Entities.FirstOrDefault(e => e.Id == SelectedNode.EntityId);
+        if (entity == null) return;
+
+        try
+        {
+            DeleteSubtree(entity.Id);
+            // The deleted entity's parent takes the selection (S64 §1).
+            _tree.Select(entity.Parent);
         }
-        
+        catch (Exception ex)
+        {
+            Logger.Warning(ex, "Deleting entity {Id} failed", entity.Id);
+            Toasts.Error(ExplainError(ex));
+        }
+
+        _entitiesService.ClearCache();
+        await LoadDataAsync();
     }
 
-    private TreeNode? FindLeafNode(int entityId, ObservableCollection<TreeNode> nodes)
+    /// <summary>Deletes the entity's descendants, deepest first, then the entity itself.</summary>
+    private void DeleteSubtree(int entityId)
     {
-        var rootNode = nodes.FirstOrDefault(nd => nd.EntityId == entityId);
-        if (rootNode != null) return rootNode;
+        foreach (var child in Entities.Where(e => e.Parent == entityId).Select(e => e.Id).ToList())
+            DeleteSubtree(child);
 
-        foreach (var node in nodes)
-        {
-            var resultNode = FindLeafNode(entityId, node.SubNodes!);
-            if (resultNode != null) return resultNode;
-        }
-
-        return null;
-    }
-    
-    private void DeleteNode(int entityId)
-    {
-        //Let´s find the node
-        //var rootNode = Nodes?.FirstOrDefault(nd => nd.EntityId == entityId);
-        var rootNode = FindLeafNode(entityId, Nodes!);
-
-        //Now let´s delete the children 
-        if (rootNode != null)
-        {
-            foreach (var subNode in rootNode.SubNodes!)
-            {
-                DeleteNode(subNode.EntityId);
-            }
-            var ent = Entities.FirstOrDefault(e => e.Id == entityId);
-            _entitiesService.Delete(rootNode.EntityId);
-            
-            
-            var node = Nodes!.FirstOrDefault(nd => nd.EntityId == entityId);
-
-            if (node != null)
-            {
-                node.IsVisible = false;
-                Nodes!.Remove(node);
-                
-            }
-            
-            SelectedNode = null;
-            
-            if(ent != null) Entities.Remove(ent);
-            
-        }
+        _entitiesService.Delete(entityId);
     }
 
     private async Task ExecuteAddEntity()
     {
-        
-        SaveExpansionStatus();
-        
-        var result = await _dialogService.ShowDialogAsync<EntityDialogResult>(nameof(EditEntityDialogViewModel));
-        
+        // A new entity starts from the selected structure: under the selection, or beside it (S64 §2).
+        var selected = SelectedNode is { } node ? Entities.FirstOrDefault(e => e.Id == node.EntityId) : null;
+        var defaults = _entitiesConfiguration is { } configuration
+            ? EntityCreationDefaults.For(selected, Entities, configuration)
+            : EntityCreationDefault.None;
+
+        var parameter = new EntityDialogParameter
+        {
+            Title = Localizer["CreateEntity"],
+            IsNew = true,
+            Type = defaults.Type,
+            Parent = defaults.ParentId is { } parentDefault ? Entities.FirstOrDefault(e => e.Id == parentDefault) : null,
+            Entities = Entities.ToList()
+        };
+
+        var result = await _dialogService.ShowDialogAsync<EntityDialogResult, EntityDialogParameter>(
+            nameof(EditEntityDialogViewModel), parameter);
+
         if(result == null) return;
-        
+
         Logger.Debug("Add entity dialog result: {@Result}", result.Result);
         if(result.Result == 0) return;
-        
+
         Logger.Debug("Creating new entity named: {@Entity}", result.Name);
 
         int? parentId = null;
@@ -503,15 +576,15 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
             throw new Exception("Error creating entity: type is null");
         }
         var properties = await _entitiesService.GetMandatoryPropertiesAsync(result.Type);
-        
+
         var nameIndex = properties.FindIndex(p => p.Type == "name");
-        
+
         if (result.Name == null)
         {
             Logger.Error("Error creating entity: Name is null");
             throw new Exception("Error creating entity: Name is null");
         }
-        
+
         properties[nameIndex].Value = result.Name;
 
         foreach (var property in properties)
@@ -527,7 +600,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
                 property.Value = result.Parent!.Id.ToString();
             }
         }
-        
+
         // Definitions whose mandatory properties reference a parent (the "Parent" sentinel
         // default value) require a parent entity to be selected. Validate here so the user
         // gets clear feedback instead of a server-side 500 ("Parent is required").
@@ -563,44 +636,16 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
 
             var entity = _entitiesService.CreateEntity(entityDto);
             if (entity == null) throw new Exception("Error creating entity");
-           
+
             Entities.Add(entity);
-            var icon = _entitiesConfiguration!.Definitions[entity.DefinitionName].GetIcon();
-            var node = new TreeNode(entity.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")!.Value,
-                entity.Id, icon, CreateChildNodes(Entities.ToList(), entity.Id));
 
-            if (entity.Parent != null)
-            {
-                var nodes = Nodes;
-                AddSubNode(ref nodes!, node, entity.Parent.Value);
-                Nodes = new ObservableCollection<TreeNode>(nodes);
-            }
-            else Nodes!.Add(node);
-            
-            SelectedNode = node;
-            ApplyExpansionStatus();
-
-            if (_parentWindow == null)
-            {
-                Logger.Error("View is null");
-                throw new Exception("View is null");
-            }
-            
-            var treeView = _parentWindow.FindControl<TreeView>("EntitiesTree");
-            //treeView.ItemsSource = Nodes;
-            
-            if(treeView == null)
-            {
-                Logger.Error("TreeView is null");
-                throw new Exception("TreeView is null");
-            }
-            
-            ExpandNodes(node, treeView.GetRealizedTreeContainers());
+            // Selected and revealed under its parent; every other expansion stays as it was.
+            SelectAndReveal(entity.Id);
 
         }catch(Exception ex)
         {
             Logger.Error("Error creating entity: {Message}", ex.Message);
-            
+
             var msgOk = MessageBoxManager
                 .GetMessageBoxStandard(new MessageBoxStandardParams
                 {
@@ -611,146 +656,89 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
                 });
 
             await msgOk.ShowAsync();
-           
+
         }
-        
+
 
     }
-    
-    private void SaveExpansionStatus()
+
+    /// <summary>
+    /// Selects an entity of <see cref="Entities"/> and makes it visible: its ancestors expanded and, when the filter
+    /// hides it, the filter cleared (S64 §4).
+    /// </summary>
+    private TreeNode? SelectAndReveal(int entityId)
     {
-        if (_parentWindow == null) throw new Exception("View is null");
-        var treeView = _parentWindow.FindControl<TreeView>("EntitiesTree");
-        if(treeView == null) throw new Exception("TreeView is null");
-     
-        _expandedNodes.Clear();
-        
-        var nodes = treeView.GetRealizedTreeContainers();
-        foreach (var node in nodes)
+        _tree.Select(entityId);
+        RebuildTree();
+        if (_tree.Find(entityId) is null && _tree.IsHiddenByFilter(entityId))
         {
-            var tvItem = (TreeViewItem) node;
-            if(tvItem.IsExpanded)
-            {
-                var nodeId = ((TreeNode) tvItem.DataContext!).EntityId;
-                _expandedNodes[nodeId] = true;
-            }
+            ClearFilterCriteria();
+            RebuildTree();
         }
+
+        return _tree.Find(entityId);
     }
 
-    private void ApplyExpansionStatus()
-    {
-        if (_parentWindow == null) throw new Exception("View is null");
-        var treeView = _parentWindow.FindControl<TreeView>("EntitiesTree");
-        if(treeView == null) throw new Exception("TreeView is null");
-        var nodes = treeView.GetRealizedTreeContainers();
-
-        foreach (var node in nodes)
-        {
-            var tvItem = (TreeViewItem) node;
-            var nodeId =  ((TreeNode) tvItem.DataContext!).EntityId;
-            if(_expandedNodes.ContainsKey(nodeId))
-            {
-                tvItem.IsExpanded = true;
-            }
-        }
-        
-    }
-
-    private void ExpandNodes(TreeNode destinationNode, IEnumerable<Control> controls)
-    {
-
-        var treeView = _parentWindow!.FindControl<TreeView>("EntitiesTree");
-        if(treeView == null) throw new Exception("TreeView is null");
-        
-        foreach (var control in controls)
-        {
-            var tvItem = (TreeViewItem) control;
-            if(IsNodeParent(tvItem.ItemsSource, destinationNode))
-            {
-                //tvItem.IsExpanded = true;
-
-                treeView.ExpandSubTree(tvItem);
-
-                var inControls = tvItem.GetRealizedContainers();
-                
-                ExpandNodes(destinationNode, inControls);
-            }
-
-            
-        }
-
-    }
-
-    private bool IsNodeParent(IEnumerable? nodes, TreeNode searchNode)
-    {
-        if(nodes == null) return false;
-        
-        foreach (TreeNode node in nodes)
-        {
-            if(node.EntityId == searchNode.EntityId) return true;
-            if (IsNodeParent(node.SubNodes!, searchNode)) return true;
-        }
-        
-        return false;
-    }
-
-    private void AddSubNode(ref ObservableCollection<TreeNode> nodes, TreeNode subNode, int parentId)
-    {
-        var parent = nodes.FirstOrDefault(nd => nd.EntityId == parentId);
-        if (parent != null)
-        {
-            parent.SubNodes!.Add(subNode);
-            return;
-        }
-
-        foreach (var nd in nodes)
-        {
-            var subNodes = nd.SubNodes;
-            if (subNodes == null) continue;
-            AddSubNode(ref subNodes, subNode, parentId);
-            nd.SubNodes = subNodes;
-        }
-    }
-    
+    /// <summary>The entity form saved: the node takes the new name in place, keeping the selection and the form.</summary>
     private void c_EntitySaved(object? sender, EntitySavedEventHandlerArgs e)
     {
         if(e.Entity == null) return;
-        
-        int index = Entities.ToList().FindIndex(en => en.Id == e.Entity.Id);
-        
+
+        var index = Entities.ToList().FindIndex(en => en.Id == e.Entity.Id);
+        if (index < 0) return;
+
         Entities[index] = e.Entity;
-        
-        var nodesCopy = Nodes;
-        
-        if(nodesCopy == null)
+        _formEntity = e.Entity;
+
+        _rebuildingTree = true;
+        try
         {
-            Logger.Error("Nodes is null and it should not be");
-            throw new Exception("Nodes is null");
+            _tree.Rename(e.Entity.Id, e.Entity.DisplayName);
+        }
+        finally
+        {
+            _rebuildingTree = false;
         }
 
-        var parent = e.Entity.Parent;
-        string parentStr = "";
-        if(parent != null) parentStr = parent.Value.ToString();
-        
-        UpdateNode(e.Entity.Id, ref nodesCopy, e.Entity.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")!.Value, parentStr);
-
-        Nodes = new ObservableCollection<TreeNode>(nodesCopy);
+        // A move among the siblings may have cost the tree view its selection; tell it again.
+        this.RaisePropertyChanged(nameof(SelectedNode));
     }
-    
-    private void CreateEntityForm(int entityId)
+
+    /// <summary>Shows <paramref name="node"/>'s form, or clears it, and records the node as selected.</summary>
+    private void ApplySelection(TreeNode? node)
+    {
+        if (node != null) ShowEntityForm(node.EntityId);
+        else ClearEntityForm();
+        this.RaiseAndSetIfChanged(ref _selectedNode, node, nameof(SelectedNode));
+    }
+
+    private void ClearEntityForm()
+    {
+        _entityPanel?.Children.Clear();
+        _formEntity = null;
+        IsTrack9DataEntity = false;
+        this.RaisePropertyChanged(nameof(ShowTrack9DataCatalogue));
+        _ = Track9ThirdParties.LoadEntityAsync(null);
+        _ = Track9DataCatalogue.LoadEntityAsync(null);
+    }
+
+    private void ShowEntityForm(int entityId)
     {
         if (_entityPanel == null) throw new Exception("Entity panel is null");
         if (_entitiesConfiguration == null) throw new Exception("Entities configuration is null");
-        
-        //var entity = await _entitiesService.GetAsync(entityId);
+
         var entity = Entities.FirstOrDefault(e => e.Id == entityId);
         if (entity == null) return;
-        
+
+        // The form already shows this copy: a rebuild of the tree or a save must not throw away the user's place in it.
+        if (ReferenceEquals(entity, _formEntity) && _entityPanel.Children.Count > 0) return;
+
         var entityForm = new EntityForm(entity, _entitiesConfiguration, LoadedAt(entityId));
         entityForm.EntitySaved += c_EntitySaved;
-        
+
         _entityPanel.Children.Clear();
         _entityPanel.Children.Add(entityForm);
+        _formEntity = entity;
 
         IsTrack9DataEntity = entity.DefinitionName == "organizationData";
         this.RaisePropertyChanged(nameof(CanReadTrack9ThirdParties));
@@ -763,20 +751,42 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
             entity.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")?.Value ?? "#" + entity.Id);
     }
 
-    private void LoadTree(List<Entity> rootEntities)
+    /// <summary>
+    /// Builds the tree from <see cref="Entities"/> with the remembered expansion, filter and sort, then selects the
+    /// remembered entity and expands its ancestors (S64 §1). A filtered-out selection is cleared on screen but kept in
+    /// the state, so it comes back when the filter lets it through.
+    /// </summary>
+    private void RebuildTree()
     {
-        var nodes = new ObservableCollection<TreeNode>();
-        
-        foreach (var entity in rootEntities)
+        if (_entitiesConfiguration == null) return;
+
+        var items = Entities.Select(EntityTreeItem.From).ToList();
+        _tree.Prune(items, _entitiesConfiguration);
+
+        _rebuildingTree = true;
+        try
         {
-            var icon = _entitiesConfiguration!.Definitions[entity.DefinitionName].GetIcon();
-            nodes.Add(new TreeNode(entity.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")!.Value,
-                entity.Id,
-                icon,
-                CreateChildNodes(Entities.ToList(), entity.Id)));
+            Nodes = _tree.Build(items, _entitiesConfiguration);
+
+            var node = _tree.State.SelectedEntityId is { } id ? _tree.Find(id) : null;
+            if (node != null) EntityTreePresenter.Reveal(node);
+            ApplySelection(node);
+        }
+        finally
+        {
+            _rebuildingTree = false;
         }
 
-        Nodes = new ObservableCollection<TreeNode>(nodes.OrderBy(nd => nd.Title));
+        RaiseTreeSummary();
+    }
+
+    private void RaiseTreeSummary()
+    {
+        this.RaisePropertyChanged(nameof(IsFilterActive));
+        this.RaisePropertyChanged(nameof(StrFilterCount));
+        this.RaisePropertyChanged(nameof(StrTypeFilter));
+        this.RaisePropertyChanged(nameof(SortIcon));
+        this.RaisePropertyChanged(nameof(StrSortTip));
     }
 
     /// <summary>
@@ -789,31 +799,85 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
 
         var allEntities = await _entitiesService.GetAllAsync();
         // The list may come from the service's cache. That is safe for the guard: SaveEntityAsync (the agent's write too)
-        // drops the saved entity from the cache, so a list read after an agent's write never holds its older copy.
+        // replaces the saved entity with the server's copy, so a list read after an agent's write never holds its older copy.
         _listLoadedAt = DateTimeOffset.UtcNow;
         _refreshedAt.Clear();
         Entities = new ObservableCollection<Entity>(allEntities);
 
-        var rootEntities = allEntities.Where(e => e.Parent == null).ToList();
-
-        LoadTree(rootEntities);
+        EnsureTypeFilterOptions();
+        RebuildTree();
     });
 
-    private ObservableCollection<TreeNode> CreateChildNodes(List<Entity> entities, int rootId)
+    /// <summary>The type filter's check boxes, in the YAML order, built once the configuration is known.</summary>
+    private void EnsureTypeFilterOptions()
     {
-        var children = entities.Where(e => e.Parent == rootId).ToList();
-        var nodes = new ObservableCollection<TreeNode>();
-        foreach (var child in children)
-        {
-            var icon = _entitiesConfiguration!.Definitions[child.DefinitionName].GetIcon();
-            nodes.Add(new TreeNode(child.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")!.Value,
-                child.Id,
-                icon,
-                CreateChildNodes(entities, child.Id)));
-        }
+        if (_entitiesConfiguration == null || TypeFilterOptions.Count > 0) return;
 
-        return  new ObservableCollection<TreeNode>(nodes.OrderBy(tn => tn.Title));
+        foreach (var type in new EntityTypeOrder(_entitiesConfiguration).Types)
+            TypeFilterOptions.Add(new EntityTypeFilterOption(type, TypeLabel(type), TypeIcon(type),
+                _tree.State.TypeFilter.Contains(type), OnTypeFilterChanged));
     }
+
+    private void OnTypeFilterChanged()
+    {
+        if (_syncingFilter) return;
+        _tree.SetTypeFilter(TypeFilterOptions.Where(o => o.IsSelected).Select(o => o.Key));
+        RebuildTree();
+    }
+
+    private void ApplyFilterText()
+    {
+        if (_tree.FilterText == FilterText) return;
+        _tree.FilterText = FilterText;
+        RebuildTree();
+    }
+
+    private void ClearFilter()
+    {
+        ClearFilterCriteria();
+        RebuildTree();
+    }
+
+    /// <summary>Resets the three criteria and their controls without a rebuild per control.</summary>
+    private void ClearFilterCriteria()
+    {
+        _tree.ClearFilter();
+        _syncingFilter = true;
+        try
+        {
+            FilterText = "";
+            ShowInactive = true;
+            foreach (var option in TypeFilterOptions) option.Sync(false);
+        }
+        finally
+        {
+            _syncingFilter = false;
+        }
+    }
+
+    private void ToggleSort()
+    {
+        _tree.SetSortMode(_tree.State.SortMode == EntityTreeSortMode.TypeThenName
+            ? EntityTreeSortMode.Name
+            : EntityTreeSortMode.TypeThenName);
+        RebuildTree();
+    }
+
+    /// <summary>The definition's name in the session language, as the create dialog shows it; the key when untranslated.</summary>
+    private string TypeLabel(string type)
+    {
+        if (_typeLabels.TryGetValue(type, out var label)) return label;
+
+        var localized = Localizer[type];
+        label = localized.ResourceNotFound || string.IsNullOrEmpty(localized.Value) ? type : localized.Value;
+        _typeLabels[type] = label;
+        return label;
+    }
+
+    private MaterialIconKind TypeIcon(string type) =>
+        _entitiesConfiguration?.Definitions.TryGetValue(type, out var definition) == true
+            ? definition.GetIcon()
+            : MaterialIconKind.Forbid;
 
     private Task ExecuteShowSearch()
     {
@@ -834,13 +898,14 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
 
     private Task ExecuteSearch() => SearchAsync(reportNotFound: true);
 
+    /// <summary>Jumps to the first visible entity, in tree order, whose name starts with the search text.</summary>
     private async Task SearchAsync(bool reportNotFound)
     {
         if (string.IsNullOrWhiteSpace(SearchText)) return;
 
-        var entity = await Entities.ToAsyncEnumerable().FirstOrDefaultAsync(e => e.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")!.Value.ToLower().StartsWith(SearchText.ToLower()));
-        
-        if(entity == null)
+        var node = _tree.FindFirstStartingWith(SearchText);
+
+        if(node == null)
         {
             if (!reportNotFound) return;
 
@@ -856,24 +921,11 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
             await msgBox.ShowAsync();
             return;
         }
-        
-        //var node = Nodes?.FirstOrDefault(nd => nd.EntityId == entity.Id);
-        
-        var node = FindLeafNode(entity.Id, Nodes!);
-        
-        if(node == null)throw new Exception("Node is null");
-        
-        var treeView = _parentWindow!.FindControl<TreeView>("EntitiesTree");
-        if(treeView == null) throw new Exception("TreeView is null");
 
-        var controls = treeView.GetRealizedTreeContainers();
-        
-        ExpandNodes(node, controls);
-        
+        EntityTreePresenter.Reveal(node);
         SelectedNode = node;
-        
     }
 
     #endregion
-    
+
 }

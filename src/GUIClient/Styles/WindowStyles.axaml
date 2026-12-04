@@ -453,6 +453,58 @@
         <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
 
+    <!-- S64 §6: an entity's colour family (Tools/Entities/EntityTypeColors), on its icon and, one step
+         stronger, on its 11 px type label. Bound per item through behaviors:StyleClassBinding.Class.
+         After TextBlock.listSubtitle on purpose: the later style wins the Foreground. -->
+    <Style Selector="avalonia|MaterialIcon.entityFamilyOrganization">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityOrganization}"/>
+    </Style>
+    <Style Selector="avalonia|MaterialIcon.entityFamilyPeople">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityPeople}"/>
+    </Style>
+    <Style Selector="avalonia|MaterialIcon.entityFamilyProcess">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityProcess}"/>
+    </Style>
+    <Style Selector="avalonia|MaterialIcon.entityFamilyItService">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityItService}"/>
+    </Style>
+    <Style Selector="avalonia|MaterialIcon.entityFamilyApplication">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityApplication}"/>
+    </Style>
+    <Style Selector="avalonia|MaterialIcon.entityFamilyData">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityData}"/>
+    </Style>
+    <Style Selector="avalonia|MaterialIcon.entityFamilyStrategy">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityStrategy}"/>
+    </Style>
+    <Style Selector="avalonia|MaterialIcon.entityFamilyNeutral">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityNeutral}"/>
+    </Style>
+    <Style Selector="TextBlock.listSubtitle.entityFamilyOrganization">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityOrganizationText}"/>
+    </Style>
+    <Style Selector="TextBlock.listSubtitle.entityFamilyPeople">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityPeopleText}"/>
+    </Style>
+    <Style Selector="TextBlock.listSubtitle.entityFamilyProcess">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityProcessText}"/>
+    </Style>
+    <Style Selector="TextBlock.listSubtitle.entityFamilyItService">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityItServiceText}"/>
+    </Style>
+    <Style Selector="TextBlock.listSubtitle.entityFamilyApplication">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityApplicationText}"/>
+    </Style>
+    <Style Selector="TextBlock.listSubtitle.entityFamilyData">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityDataText}"/>
+    </Style>
+    <Style Selector="TextBlock.listSubtitle.entityFamilyStrategy">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityStrategyText}"/>
+    </Style>
+    <Style Selector="TextBlock.listSubtitle.entityFamilyNeutral">
+        <Setter Property="Foreground" Value="{DynamicResource NrEntityNeutralText}"/>
+    </Style>
+
     <Style Selector="TextBlock.footer">
         <Setter Property="Margin" Value="0 0 0 0"/>
         <Setter Property="Foreground" Value="{DynamicResource NrTextTertiary}"/>

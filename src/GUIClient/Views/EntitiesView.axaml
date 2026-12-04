@@ -16,9 +16,10 @@
         <viewModels:EntitiesViewModel/>
     </Design.DataContext>
 
-    <!-- Keyboard accessibility: Ctrl+F toggles the search panel. -->
+    <!-- Keyboard accessibility: Ctrl+F toggles the search panel, Ctrl+Shift+F the filter bar (S64 §4). -->
     <UserControl.KeyBindings>
         <KeyBinding Gesture="Ctrl+F" Command="{Binding BtShowSearchClicked}"/>
+        <KeyBinding Gesture="Ctrl+Shift+F" Command="{Binding BtShowFilterClicked}"/>
     </UserControl.KeyBindings>
 
     <Grid ColumnDefinitions="250, 1, *">
@@ -29,10 +30,52 @@
                                Foreground="CornflowerBlue" ZIndex="1000"/>
 
         <!-- LEFT SIDE AREA -->
-        <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto,Auto" ColumnDefinitions="*">
+        <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnDefinitions="*">
             <TextBlock Grid.Row="0" Classes="header2" Text="{Binding StrEntities}" HorizontalAlignment="Stretch"/>
-            <!-- Entities Tree -->
-            <TreeView Grid.Row="1" ItemsSource="{Binding Nodes}"
+            <!-- FILTERS (S64 §4): name, types, inactive; the path to every match stays visible. -->
+            <StackPanel Grid.Row="1" Name="EntitiesFilterBar" Spacing="4" Margin="4"
+                        IsVisible="{Binding IsFilterVisible}">
+                <TextBox Text="{Binding FilterText}" PlaceholderText="{Binding StrFilterByName}" MaxLength="100"
+                         behaviors:FocusOnVisible.Enabled="True"/>
+                <Grid ColumnDefinitions="*,Auto">
+                    <Button Grid.Column="0" Name="BtTypeFilter" Classes="type2" HorizontalAlignment="Stretch"
+                            ToolTip.Tip="{Binding StrFilterByType}">
+                        <StackPanel Orientation="Horizontal">
+                            <material:MaterialIcon Kind="ShapeOutline" Margin="0 0 5 0"/>
+                            <TextBlock Text="{Binding StrTypeFilter}"/>
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft">
+                                <ScrollViewer MaxHeight="320">
+                                    <ItemsControl ItemsSource="{Binding TypeFilterOptions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:EntityTypeFilterOption">
+                                                <CheckBox IsChecked="{Binding IsSelected}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <material:MaterialIcon Kind="{Binding Icon}" Margin="0 0 5 0"
+                                                                               behaviors:StyleClassBinding.Class="{Binding ColorKey}"/>
+                                                        <TextBlock Text="{Binding Label}"/>
+                                                    </StackPanel>
+                                                </CheckBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Grid.Column="1" Name="BtClearFilter" Classes="subButton type2" Margin="5 0 0 0"
+                            Command="{Binding BtClearFilterClicked}" ToolTip.Tip="{Binding StrClearFilter}">
+                        <material:MaterialIcon Classes="subButton" Kind="FilterRemove"/>
+                    </Button>
+                </Grid>
+                <CheckBox IsChecked="{Binding ShowInactive}" Content="{Binding StrShowInactive}"/>
+            </StackPanel>
+            <!-- Shown whenever a filter is set, even with the bar closed, so a hidden filter is never silent. -->
+            <TextBlock Grid.Row="2" Classes="hint" Margin="4 0 4 4" Text="{Binding StrFilterCount}"
+                       IsVisible="{Binding IsFilterActive}"/>
+            <!-- Entities Tree: expansion and selection live in the view-model and survive every rebuild (S64 §1). -->
+            <TreeView Grid.Row="3" ItemsSource="{Binding Nodes}"
                       SelectedItem="{Binding SelectedNode}" 
                       Name="EntitiesTree"
                       AutoScrollToSelectedItem="True"
@@ -41,41 +84,52 @@
                 <TreeView.Styles>
                     <Style Selector="TreeViewItem" x:DataType="models:TreeNode">
                         <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-                        <Setter Property="IsVisible" Value="{Binding IsVisible, Mode=TwoWay}" />
                     </Style>
                 </TreeView.Styles>
                 <TreeView.DataTemplates>
                     <TreeDataTemplate ItemsSource="{Binding SubNodes}" DataType="models:TreeNode" >
-                        <StackPanel Orientation="Horizontal" >
-                            <material:MaterialIcon Kind="{Binding Icon}" Margin="0 0 5 0 "/>
-                            <TextBlock Text="{Binding Title}" IsVisible="{Binding IsVisible}"/>
+                        <!-- S64 §3: the type names where each run of one type starts; every node has it as tooltip. -->
+                        <StackPanel Orientation="Horizontal" ToolTip.Tip="{Binding TypeLabel}">
+                            <!-- S64 §6: the type's colour family, as a style class; the shape stays the second cue. -->
+                            <material:MaterialIcon Kind="{Binding Icon}" Margin="0 0 5 0 "
+                                                   behaviors:StyleClassBinding.Class="{Binding ColorKey}"/>
+                            <TextBlock Text="{Binding Title}"/>
+                            <TextBlock Classes="listSubtitle" Text="{Binding TypeLabel}" Margin="6 0 0 0"
+                                       VerticalAlignment="Center" IsVisible="{Binding ShowTypeLabel}"
+                                       behaviors:StyleClassBinding.Class="{Binding ColorKey}"/>
                         </StackPanel>
                     </TreeDataTemplate>
                 </TreeView.DataTemplates>
             </TreeView>
-            <Grid Grid.Row="2" ColumnDefinitions="*,Auto" IsVisible="{Binding IsSearchVisible}" VerticalAlignment="Center" >
+            <Grid Grid.Row="4" ColumnDefinitions="*,Auto" IsVisible="{Binding IsSearchVisible}" VerticalAlignment="Center" >
                 <!-- SEARCH -->
                 <TextBox Grid.Column="0" Text="{Binding SearchText}"
                          behaviors:FocusOnVisible.Enabled="True"/>
-                <Button Grid.Column="1" Classes="type2" Command="{Binding BtExecuteSearchClicked}">
+                <Button Grid.Column="1" Classes="type2" Command="{Binding BtExecuteSearchClicked}" ToolTip.Tip="{Binding StrSearch}">
                     <material:MaterialIcon Kind="Magnify"/>
                 </Button>
             </Grid>
-            <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto">
-                <Button Grid.Column="0" Name="BtAddEntity" Classes="subButton" Command="{Binding BtAddEntClicked}" IsEnabled="{Binding CanManageEntities}">
+            <Grid Grid.Row="5" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto">
+                <Button Grid.Column="0" Name="BtAddEntity" Classes="subButton" Command="{Binding BtAddEntClicked}" IsEnabled="{Binding CanManageEntities}" ToolTip.Tip="{Binding StrAdd}">
                     <material:MaterialIcon Kind="Add" />
                 </Button>
-                <Button Grid.Column="1" Name="BtEditEntity" Classes="subButton type2" Command="{Binding BtEditEntClicked}" IsEnabled="{Binding CanManageEntities}">
+                <Button Grid.Column="1" Name="BtEditEntity" Classes="subButton type2" Command="{Binding BtEditEntClicked}" IsEnabled="{Binding CanManageEntities}" ToolTip.Tip="{Binding StrEdit}">
                     <material:MaterialIcon Kind="Edit" />
                 </Button>
-                <Button Grid.Column="2" Name="BtShowSearch" Classes="subButton type2" Command="{Binding BtShowSearchClicked}">
+                <Button Grid.Column="2" Name="BtShowSearch" Classes="subButton type2" Command="{Binding BtShowSearchClicked}" ToolTip.Tip="{Binding StrSearch}">
                     <material:MaterialIcon Kind="Magnify" />
                 </Button>
+                <Button Grid.Column="3" Name="BtShowFilter" Classes="subButton type2" Command="{Binding BtShowFilterClicked}" ToolTip.Tip="{Binding StrFilterTip}">
+                    <material:MaterialIcon Kind="FilterVariant" />
+                </Button>
+                <Button Grid.Column="4" Name="BtToggleSort" Classes="subButton type2" Command="{Binding BtToggleSortClicked}" ToolTip.Tip="{Binding StrSortTip}">
+                    <material:MaterialIcon Kind="{Binding SortIcon}" />
+                </Button>
 
-                <Button Grid.Column="4" Name="BtReloade" Classes="subButton type2" Command="{Binding BtReloadClicked}">
+                <Button Grid.Column="6" Name="BtReloade" Classes="subButton type2" Command="{Binding BtReloadClicked}" ToolTip.Tip="{Binding StrReload}">
                     <material:MaterialIcon Kind="Reload" />
                 </Button>
-                <Button Grid.Column="5" Name="BtDeleteEntity" Classes="subButton type3" Command="{Binding BtDeleteEntClicked}" IsEnabled="{Binding CanManageEntities}">
+                <Button Grid.Column="7" Name="BtDeleteEntity" Classes="subButton type3" Command="{Binding BtDeleteEntClicked}" IsEnabled="{Binding CanManageEntities}" ToolTip.Tip="{Binding StrDelete}">
                     <material:MaterialIcon Kind="Delete" />
                 </Button>
             </Grid>

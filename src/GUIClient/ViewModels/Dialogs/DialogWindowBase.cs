@@ -96,7 +96,10 @@ public class DialogWindowBase<TResult> : Window
         }
 
         MaxWidth = MinWidth = width;
-        MaxHeight = MinHeight = height;
+
+        var sizesToContentHeight = SizeToContent is SizeToContent.Height or SizeToContent.WidthAndHeight;
+        if (GUIClient.Tools.Window.DialogSizeContract.PinsHeight(CanResize, sizesToContentHeight))
+            MaxHeight = MinHeight = height;
     }
 
     private void SubscribeToViewModelEvents() => ViewModel.CloseRequested += ViewModelOnCloseRequested!;

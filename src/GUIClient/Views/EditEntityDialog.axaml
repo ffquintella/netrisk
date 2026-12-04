@@ -6,7 +6,7 @@
         xmlns:dvm="clr-namespace:GUIClient.ViewModels" x:DataType="dvm:EditEntityDialogViewModel" x:Class="GUIClient.Views.EditEntityDialog"
         xmlns:material="using:Material.Icons.Avalonia"
         xmlns:vm="using:GUIClient.ViewModels"
-        xmlns:convertes="clr-namespace:GUIClient.Converters"
+        xmlns:entities="clr-namespace:DAL.Entities;assembly=DAL"
         Width="480" SizeToContent="Height" MinWidth="400" CanResize="False"
         WindowStartupLocation="CenterOwner"
         Name="WinCreateEntityDialog"
@@ -16,11 +16,8 @@
         <vm:EditEntityDialogViewModel/>
     </Design.DataContext>
     
-    <Window.Resources>
-        <convertes:EntityListToStringListConverter x:Key="EntityListToStringListConverter"/>
-    </Window.Resources>
-    
-    <Grid RowDefinitions="Auto,*,Auto">
+    <!-- Auto rows only: with SizeToContent="Height" Avalonia measures against the screen height, and a "*" row fills it. -->
+    <Grid RowDefinitions="Auto,Auto,Auto">
         <TextBlock Grid.Row="0" Text="{Binding StrTitle}" TextAlignment="Center" Classes="header"/>
         <StackPanel Grid.Row="1" Orientation="Vertical" Spacing="4" Margin="24 16 24 8">
             <TextBlock Text="{Binding StrName, Mode=OneTime}" Classes="form_label"/>
@@ -38,12 +35,13 @@
             <TextBlock Text="{Binding StrParent , Mode=OneTime}" Classes="form_label" Margin="0 8 0 0"/>
             <ComboBox Name="CmbParent" HorizontalAlignment="Stretch" TabIndex="3"
                       IsEnabled="{Binding SelectedEntityType, Converter={x:Static ObjectConverters.IsNotNull}}"
-                      ItemsSource="{Binding FilteredEntities, Converter={StaticResource EntityListToStringListConverter} }"
-                      SelectedItem="{Binding SelectedEntity, Mode=TwoWay}"
+                      ItemsSource="{Binding FilteredEntities}"
+                      SelectedItem="{Binding SelectedParent, Mode=TwoWay}"
                       >
+                <!-- S64 §2: the parent is the entity itself, so two entities with one name stay two choices. -->
                 <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding }" />
+                    <DataTemplate x:DataType="entities:Entity">
+                        <TextBlock Text="{Binding DisplayName}" />
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>

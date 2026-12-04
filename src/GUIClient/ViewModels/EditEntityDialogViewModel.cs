@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -65,6 +65,11 @@ public class EditEntityDialogViewModel: ParameterizedDialogViewModelBaseAsync<En
         
         
         private string? _selectedEntityType;
+
+        /// <summary>
+        /// The type, by its localized name. Setting it narrows the candidate parents to the entities whose definition
+        /// allows that type as a child, and keeps the chosen parent when it is still a candidate (S64 §2).
+        /// </summary>
         public string? SelectedEntityType
         {
             get => _selectedEntityType;
@@ -72,15 +77,19 @@ public class EditEntityDialogViewModel: ParameterizedDialogViewModelBaseAsync<En
             {
                 if(value == null) return;
 
-                if (!_entityTypesTranslations.ContainsKey(value)) return;
-                
-                FilteredEntities = new ObservableCollection<Entity>(Entities!.AsParallel().Where(e =>
+                if (!_entityTypesTranslations.TryGetValue(value, out var typeKey)) return;
+
+                var previousParent = SelectedParent;
+                var candidates = new ObservableCollection<Entity>(Entities!.Where(e =>
                 {
                     if(e.DefinitionName == "---") return true;
-                    var allowedChildren = _entitiesConfiguration!.Definitions[e.DefinitionName].AllowedChildren;
-                    return allowedChildren != null && allowedChildren.Contains(_entityTypesTranslations[value]);
-                    
+                    return _entitiesConfiguration!.Definitions.TryGetValue(e.DefinitionName, out var definition)
+                           && definition.AllowedChildren != null && definition.AllowedChildren.Contains(typeKey);
+
                 }).OrderBy(e => e.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")?.Value).ToList());
+                FilteredEntities = candidates;
+                // Replacing the list may have cleared the combo box's selection; the parent stays if it still fits.
+                SelectedParent = previousParent is null ? null : candidates.FirstOrDefault(e => e.Id == previousParent.Id);
                 this.RaiseAndSetIfChanged(ref _selectedEntityType, value);
             }
         }
@@ -99,15 +108,16 @@ public class EditEntityDialogViewModel: ParameterizedDialogViewModelBaseAsync<En
             set => this.RaiseAndSetIfChanged(ref _filteredEntities, value);
         }
 
-        private string? _selectedEntity;
-        public string? SelectedEntity
+        private Entity? _selectedParent;
+
+        /// <summary>
+        /// The chosen parent, carried as the entity itself: names are not unique, so the parent is never looked up by
+        /// name (S64 §2). The <c>---</c> placeholder means "no parent".
+        /// </summary>
+        public Entity? SelectedParent
         {
-            get => _selectedEntity;
-            set
-            {
-                if (value == null) return;
-                this.RaiseAndSetIfChanged(ref _selectedEntity, value);   
-            }
+            get => _selectedParent;
+            set => this.RaiseAndSetIfChanged(ref _selectedParent, value);
         }
 
         private string? _name = "";
@@ -137,6 +147,9 @@ public class EditEntityDialogViewModel: ParameterizedDialogViewModelBaseAsync<En
 
     private IEntitiesService _entitiesService;
     private EntitiesConfiguration? _entitiesConfiguration;
+
+    /// <summary>The types and the entities, read once; <see cref="ActivateAsync"/> waits for this same load.</summary>
+    private readonly Task _loading;
     
 
     
@@ -158,8 +171,7 @@ public class EditEntityDialogViewModel: ParameterizedDialogViewModelBaseAsync<En
         BtSaveClicked = ReactiveCommand.Create(ExecuteSave);
         BtCancelClicked = ReactiveCommand.Create(ExecuteCancel);
 
-        _= LoadEntitesTypesAsync();
-        _= LoadEntitiesAsync();
+        _loading = LoadAsync();
         
         this.ValidationRule(
             viewModel => viewModel.Name, 
@@ -187,7 +199,7 @@ public class EditEntityDialogViewModel: ParameterizedDialogViewModelBaseAsync<En
             Result.Result = 1;
             Result.Name = Name;
             Result.Type = _entityTypesTranslations[SelectedEntityType];
-            Result.Parent = Entities!.FirstOrDefault(e => e.EntitiesProperties.Any(ep => ep.Type == "name" && ep.Value == SelectedEntity));
+            Result.Parent = SelectedParent;
             Close(Result);
         }
     }
@@ -247,16 +259,25 @@ public class EditEntityDialogViewModel: ParameterizedDialogViewModelBaseAsync<En
         
     }
 
+    private async Task LoadAsync()
+    {
+        await LoadEntitesTypesAsync();
+        await LoadEntitiesAsync();
+    }
+
     public override async Task ActivateAsync(EntityDialogParameter parameter, CancellationToken cancellationToken = default)
     {
-
-        await LoadEntitiesAsync();
-        await LoadEntitesTypesAsync();
-        StrTitle = parameter.Title;
-        Name = parameter.Name;
+        await _loading;
+        if (parameter.Entities is { } shown)
+            Entities = new ObservableCollection<Entity>(Entities!.Where(e => e.DefinitionName == "---").Concat(shown));
+        if (parameter.Title != null) StrTitle = parameter.Title;
+        Name = parameter.Name ?? "";
         IsNew = parameter.IsNew;
-        SelectedEntityType = _entityTypesTranslations.FirstOrDefault(et => et.Value == parameter.Type).Key;
-        SelectedEntity = parameter.Parent?.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")?.Value;
-            
+        // The type first: it decides which entities may be the parent (S64 §2).
+        var typeLabel = _entityTypesTranslations.FirstOrDefault(et => et.Value == parameter.Type).Key;
+        if (typeLabel != null) SelectedEntityType = typeLabel;
+        SelectedParent = parameter.Parent is { } parent
+            ? FilteredEntities?.FirstOrDefault(e => e.Id == parent.Id)
+            : null;
     }
 }

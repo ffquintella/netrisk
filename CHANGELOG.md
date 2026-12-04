@@ -12,6 +12,22 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.61.0] - 2026-12-04
+
+### Added
+
+- Keep the selected entity and every expanded node across reload, save, edit, delete and add on the Entities screen, and restore them with the filter bar and sort mode after a restart from a per-user file of ids, with unit tests over the Avalonia-free state, defaults, ordering and filter code (T479, T483, S64).
+- Open the new-entity dialog on the selected structure: its first allowed child type under the selected entity, or a sibling when that type takes no children (T480, S64).
+- Group the entity tree's siblings by type, name the type after the first node of each group and add a toolbar toggle to sort by name only (T481, S64).
+- Filter the entity tree by type, name and status from a collapsible bar (Ctrl+Shift+F) that keeps and expands the path to every match and shows "N of M entities" (T482, S64).
+- Colour the entity tree's icons, type labels and type filter entries by type family, with a grey fallback for a type the configuration adds later (T484, S64).
+
+### Fixed
+
+- Stop the create and edit entity dialog opening 941 px tall around 285 px of fields: a fixed-size dialog that sizes itself to its content is no longer pinned to the height measured when it opens (T485, S64).
+- Choose the parent in the entity dialog by entity instead of by name, so two entities with one name stay two choices, and wait for the edit dialog's save before reloading the tree (T480, S64).
+- Keep an entity in the cached entity lists after it is saved, instead of dropping it from them until the cache is cleared, so the lists and the form's dropdowns still show it (T486, S64).
+
 ## [2.60.0] - 2026-12-04
 
 ### Added

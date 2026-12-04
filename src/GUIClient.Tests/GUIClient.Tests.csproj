@@ -74,6 +74,11 @@
     <!-- What an entity form's Integer and Boolean fields load and save (T241/T242 review): a nullable field with
          nothing stored stays not set and saves nothing, so a rename never declares criticality 0. Pure. -->
     <Compile Include="..\GUIClient\Tools\EntityFieldValues.cs" LinkBase="Tools" />
+    <!-- S64 (M74): the Entities screen's tree — ordering, filter, saved state, creation defaults — and the node model
+         it builds. TreeNode is ReactiveUI plus the Avalonia-free MaterialIconKind, so no Avalonia comes with it. -->
+    <Compile Include="..\GUIClient\Tools\Entities\*.cs" LinkBase="Tools/Entities" />
+    <Compile Include="..\GUIClient\Tools\Window\DialogSizeContract.cs" LinkBase="Tools/Window" />
+    <Compile Include="..\GUIClient\Models\TreeNode.cs" LinkBase="Models" />
     <!-- The Users screen reads a user's FaceID state only while the FaceID plugin is active. Pure. -->
     <Compile Include="..\GUIClient\Tools\FaceIdEnrollmentLoader.cs" LinkBase="Tools" />
     <!-- The requests a save on the Users screen makes: one for an existing user and their permissions. Pure. -->
