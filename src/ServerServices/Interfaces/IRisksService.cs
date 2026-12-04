@@ -381,4 +381,12 @@ public interface IRisksService
     /// <param name="riskId"> the Id of the risk</param>
     /// <param name="incidentResponsePlanId">the Id of the incident response Plan</param>
     public Task AssocianteRiskToIncidentResponsePlanAsync(int riskId, int incidentResponsePlanId);
+
+    /// <summary>
+    /// Removes the link between a risk and its incident response plan (M72 D6). The plan itself is kept, and the
+    /// risk's <c>LastUpdate</c> is not touched — the same as linking. A risk with no plan is left as it is.
+    /// </summary>
+    /// <param name="riskId">The id of the risk.</param>
+    /// <exception cref="Model.Exceptions.DataNotFoundException">The risk does not exist or is outside the caller's scope.</exception>
+    public Task UnlinkRiskFromIncidentResponsePlanAsync(int riskId);
 }

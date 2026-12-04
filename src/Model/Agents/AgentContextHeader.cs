@@ -32,6 +32,57 @@ public static class AgentContextHeader
         c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_';
 
     /// <summary>
+    /// M72 D5: the optional name the agent's registration carries on the desktop. A label for the server's log line only,
+    /// written there as declared: never an identity, never the audit actor, never read by authorization.
+    /// </summary>
+    public const string DeclaredNameHeader = "X-NetRisk-Agent-Name";
+
+    public const int MaxDeclaredNameLength = 48;
+
+    /// <summary>
+    /// The declared name in a received header, or null. Validated whole and never cleaned or cut: 1 to 48 printable ASCII
+    /// characters other than <c>&lt; &gt; " \ ` { }</c>, not blank. Anything else is dropped entire.
+    /// </summary>
+    public static string? ParseDeclaredName(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length > MaxDeclaredNameLength) return null;
+        return value.All(IsDeclaredNameChar) && value.Trim().Length > 0 ? value : null;
+    }
+
+    private static bool IsDeclaredNameChar(char c) => c is >= ' ' and <= '~' and not ('<' or '>' or '"' or '\\' or '`' or '{' or '}');
+
+    /// <summary>
+    /// What the client sends for a registration's display name, or null: invisible and control characters dropped, each
+    /// run of spaces or line breaks one space, accents removed, any other character '?', at most 48 characters. The result
+    /// always passes <see cref="ParseDeclaredName"/>.
+    /// </summary>
+    public static string? DeclaredName(string? displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName)) return null;
+        var text = new System.Text.StringBuilder();
+        var space = false;
+        foreach (var rune in displayName.Normalize(System.Text.NormalizationForm.FormD).EnumerateRunes())
+        {
+            if (System.Text.Rune.IsWhiteSpace(rune))
+            {
+                space = text.Length > 0;
+                continue;
+            }
+            if (System.Text.Rune.GetUnicodeCategory(rune) is System.Globalization.UnicodeCategory.Control
+                or System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.Surrogate
+                or System.Globalization.UnicodeCategory.PrivateUse or System.Globalization.UnicodeCategory.OtherNotAssigned
+                or System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.EnclosingMark
+                or System.Globalization.UnicodeCategory.SpacingCombiningMark)
+                continue;
+            if (text.Length + (space ? 2 : 1) > MaxDeclaredNameLength) break;
+            if (space) text.Append(' ');
+            space = false;
+            text.Append(rune.Value < 0x80 && IsDeclaredNameChar((char)rune.Value) ? (char)rune.Value : '?');
+        }
+        return ParseDeclaredName(text.ToString().Trim());
+    }
+
+    /// <summary>
     /// The audit actor of a write made through an agent: <c>"&lt;login&gt; via agent &lt;id&gt;"</c>, at most
     /// <paramref name="maxLength"/> characters. The login is always kept whole (cut only if it alone exceeds the column);
     /// the agent annotation is what gets shortened. Without a valid agent id, the login.

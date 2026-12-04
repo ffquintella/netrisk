@@ -167,6 +167,7 @@ public class Program
                     config.AddCommand<VaultCommand>("vault");
                     config.AddCommand<IntegrationsCommand>("integrations");
                     config.AddCommand<FindingsCommand>("findings");
+                    config.AddCommand<AttackCatalogueCommand>("attack-catalogue");
                 });
 
                 services.AddSingleton(app);

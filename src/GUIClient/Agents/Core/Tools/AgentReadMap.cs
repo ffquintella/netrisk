@@ -25,14 +25,18 @@ public static class AgentReadMap
         Title(r.ReferenceId), Title(r.CategoryNavigation?.Name), r.Owner, Title(r.OwnerUser?.Name), r.SubmissionDate,
         r.LastUpdate, r.EntityId, r.ReviewRequested);
 
-    public static AgentRiskDetail RiskDetail(Risk r, RiskScoring? s) => new(r.Id, Required(r.Subject), Required(r.Status),
+    /// <param name="entityId">The entity associated through <c>GET /Risks/{id}/Entity</c>: part of the version only.</param>
+    /// <param name="closure">M72: the closed risk's closure, already mapped; null while open.</param>
+    /// <param name="mitigationPercent">M72: the progress of the risk's mitigation; null when it has none.</param>
+    public static AgentRiskDetail RiskDetail(Risk r, RiskScoring? s, int? entityId, AgentRiskClosure? closure = null,
+        int? mitigationPercent = null) => new(r.Id, Required(r.Subject), Required(r.Status),
         Title(r.ReferenceId), Title(r.ControlNumber), Title(r.CategoryNavigation?.Name), Title(r.SourceNavigation?.Name),
         r.Owner, Title(r.OwnerUser?.Name), r.Manager, Title(r.ManagerUser?.Name), r.SubmissionDate, r.LastUpdate,
         Text(r.Assessment), Text(r.Notes), Text(r.ScenarioCause), Text(r.ScenarioVulnerability),
         Text(r.ScenarioCentralEvent), Text(r.ScenarioConsequences), r.EntityId, r.MitigationId, r.IncidentResponsePlanId,
         r.ReviewRequested, Text(r.ReviewRequestedReason),
         s is null ? null : new AgentRiskScore(s.ScoringMethod, s.CalculatedRisk, s.ClassicLikelihood, s.ClassicImpact,
-            s.ResidualRisk, s.ContributingScore), AgentVersions.Risk(r));
+            s.ResidualRisk, s.ContributingScore), AgentVersions.Risk(r, s, entityId), r.CloseId, closure, mitigationPercent);
 
     public static AgentRiskMitigation Mitigation(Mitigation m) => new(m.Id, m.RiskId, m.SubmissionDate, m.LastUpdate,
         Title(m.PlanningStrategyNavigation?.Name), Title(m.MitigationEffortNavigation?.Name),

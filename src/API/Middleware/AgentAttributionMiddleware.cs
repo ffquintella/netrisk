@@ -14,6 +14,12 @@ namespace API.Middleware;
 /// </summary>
 public class AgentAttributionMiddleware(RequestDelegate next, ILogger logger)
 {
+    /// <summary>
+    /// M72 D5: the structured property that carries the agent name the client declared. Labelled declared because nothing
+    /// proves it: never in the line's text, never the audit actor, never read by authorization.
+    /// </summary>
+    public const string DeclaredNameProperty = "DeclaredAgentName";
+
     public async Task InvokeAsync(HttpContext context)
     {
         try
@@ -22,7 +28,13 @@ public class AgentAttributionMiddleware(RequestDelegate next, ILogger logger)
         }
         finally
         {
-            if (Describe(context) is { } line) logger.Information("Agent-assisted request: {Line}", line);
+            if (Describe(context) is { } line)
+            {
+                var log = AgentAttribution.DeclaredNameOf(context) is { } declared
+                    ? logger.ForContext(DeclaredNameProperty, declared)
+                    : logger;
+                log.Information("Agent-assisted request: {Line}", line);
+            }
         }
     }
 

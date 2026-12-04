@@ -26,6 +26,7 @@ public interface IAgentApprovalPrompter
 /// <see cref="NewItem"/> (T354): the item does not exist yet; every value is what the new item gets.
 /// <see cref="SideEffectsKey"/>: the localization key of what NetRisk itself does when it lands (notifications, automations).
 /// </summary>
+/// <param name="Acknowledgements">M72 D4: keys of facts the user must tick before Approve arms; null when none.</param>
 public sealed record WritePrompt(
     string AgentName,
     string AgentFingerprint,
@@ -35,7 +36,8 @@ public sealed record WritePrompt(
     IReadOnlyList<AgentFieldChange> Changes,
     int WaitingCount,
     bool NewItem = false,
-    string? SideEffectsKey = null);
+    string? SideEffectsKey = null,
+    IReadOnlyList<string>? Acknowledgements = null);
 
 /// <summary>
 /// The approval dialogs come forward on their own, possibly while the user is typing elsewhere: Deny has the focus,
@@ -45,6 +47,18 @@ public sealed record WritePrompt(
 public static class AgentApprovalTiming
 {
     public static readonly TimeSpan ArmDelay = TimeSpan.FromSeconds(1);
+}
+
+/// <summary>
+/// M72 D4: when the write dialog's Approve may be clicked. Pure, so it is tested without Avalonia
+/// (<c>AgentApprovalDialogSafetyTest.TestApproveStaysDisarmedUntilEveryAcknowledgementIsTicked</c>); the dialog's
+/// view-model binds its Approve command to it.
+/// </summary>
+public static class AgentWriteApproval
+{
+    /// <summary>True only after the arm delay and with exactly every required box ticked; impossible counts refuse.</summary>
+    public static bool CanApprove(bool armDelayElapsed, int ticked, int required) =>
+        armDelayElapsed && required >= 0 && ticked == required;
 }
 
 /// <summary>

@@ -94,6 +94,18 @@ public sealed class AgentArgs
         return text.Length == 0 ? null : text;
     }
 
+    /// <summary>
+    /// M72: refuses any argument but <paramref name="names"/> — for a tool that must not be stretched past its schema (the
+    /// people list takes a name to search and nothing else: no paging through the whole directory).
+    /// </summary>
+    public void Only(params string[] names)
+    {
+        // The name the agent sent is not repeated: it is the agent's text.
+        if (_arguments.Any(a => !names.Contains(a.Key, StringComparer.Ordinal)))
+            throw new AgentToolException(AgentToolErrors.Invalid,
+                "An argument this tool does not declare was sent; it takes only: " + string.Join(", ", names) + ".");
+    }
+
     public (int Page, int PageSize) Paging() =>
         (OptionalInt("page", 1, AgentResultLimits.MaxPage) ?? 1,
          OptionalInt("page_size", 1, AgentResultLimits.MaxPageSize) ?? AgentResultLimits.DefaultPageSize);

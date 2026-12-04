@@ -104,4 +104,69 @@ public class AgentContextHandlerTest
         Assert.Throws<ArgumentException>(() => AgentCallContext.Begin(value));
         Assert.Null(AgentContextHeader.Parse(value));
     }
+
+    // ---- M72 D5: the declared agent name ------------------------------------------------------------------------------
+
+    private sealed class NameRecorder : HttpMessageHandler
+    {
+        public List<string?> Seen { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Seen.Add(request.Headers.TryGetValues(AgentContextHeader.DeclaredNameHeader, out var values)
+                ? string.Join("|", values) : null);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        }
+    }
+
+    private static async Task<string?> SendForNameAsync(NameRecorder recorder, Action<HttpRequestMessage>? shape = null)
+    {
+        using var client = new HttpClient(RestService.ComposeHandlers(recorder, null), disposeHandler: false);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://127.0.0.1:5443/Risks");
+        shape?.Invoke(request);
+        await client.SendAsync(request);
+        return recorder.Seen.Last();
+    }
+
+    [Theory]
+    [InlineData("Claude Code", "Claude Code")]
+    [InlineData("  Revisão   de\r\nriscos\t", "Revisao de riscos")]                // accents, breaks and runs of space
+    [InlineData("Bot​‮evil⁦", "Botevil")]                          // invisible and bidirectional: dropped
+    [InlineData("<b>bot</b> \"x\" {y} `z` \\w", "?b?bot?/b? ?x? ?y? ?z? ?w")]         // markup-like: '?'
+    [InlineData("＜script＞ аdmin", "?script? ?dmin")]                // look-alikes and other scripts: '?'
+    public async Task TestTheRegistrationNameTravelsCleanedBesideTheId(string registered, string sent)
+    {
+        var recorder = new NameRecorder();
+        using (AgentCallContext.Begin(Registration, registered))
+            Assert.Equal(sent, await SendForNameAsync(recorder));
+
+        Assert.Equal(sent, AgentContextHeader.ParseDeclaredName(sent)); // the server accepts exactly what is sent
+        Assert.Null(await SendForNameAsync(recorder));                  // the scope ended: no name either
+    }
+
+    [Fact]
+    public async Task TestALongNameIsCutToFortyEightAndAnEmptyOneIsNotSent()
+    {
+        var recorder = new NameRecorder();
+        using (AgentCallContext.Begin(Registration, new string('n', 64)))
+            Assert.Equal(new string('n', AgentContextHeader.MaxDeclaredNameLength), await SendForNameAsync(recorder));
+        using (AgentCallContext.Begin(Registration, "​‮ \r\n"))
+            Assert.Null(await SendForNameAsync(recorder));
+        using (AgentCallContext.Begin(Registration))
+            Assert.Null(await SendForNameAsync(recorder));
+    }
+
+    [Fact]
+    public async Task TestACallerCannotPutItsOwnNameInTheHeader()
+    {
+        // Outside a scope no name goes, whatever the caller added; inside one, only the scope's.
+        var recorder = new NameRecorder();
+        void Forge(HttpRequestMessage r) => r.Headers.TryAddWithoutValidation(AgentContextHeader.DeclaredNameHeader, "Admin");
+
+        Assert.Null(await SendForNameAsync(recorder, Forge));
+        using (AgentCallContext.Begin(Registration, "Claude Code"))
+            Assert.Equal("Claude Code", await SendForNameAsync(recorder, Forge));
+        using (AgentCallContext.Suspend())
+            Assert.Null(await SendForNameAsync(recorder, Forge));
+    }
 }

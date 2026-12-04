@@ -461,7 +461,7 @@
                         <!-- Incident Response PLAN — one Grid under its header: the UI tests reach the block
                              as the header's parent Grid. Without a plan: the warning and the add button on one
                              row; with one: date and approval on the left, the actions beside them. -->
-                        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
+                        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
                             <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Text="{Binding StrIrp}" Classes="header2" HorizontalAlignment="Stretch"/>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Classes="warning2" TextWrapping="Wrap" VerticalAlignment="Center"
@@ -469,6 +469,28 @@
                             <Button Grid.Row="1" Grid.Column="2" Classes="subButton" IsVisible="{Binding !SelectedRiskHasIncidentResponsePlan}"
                                     Command="{Binding BtAddIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToAccessIncidentResponsePlans}">
                                 <material:MaterialIcon Kind="Plus" />
+                            </Button>
+
+                            <!-- M72 D6: link an existing plan the user can read. Enabled with the risk audience and the
+                                 plan permission (RiskRecordAccess.CanLinkResponsePlan); the button waits for a choice. -->
+                            <ComboBox Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Name="CbLinkExistingPlan" Margin="0 4 5 0"
+                                      HorizontalAlignment="Stretch"
+                                      IsVisible="{Binding !SelectedRiskHasIncidentResponsePlan}"
+                                      IsEnabled="{Binding CanLinkResponsePlan}"
+                                      PlaceholderText="{Binding StrLinkExistingPlan}"
+                                      ItemsSource="{Binding LinkablePlans}"
+                                      SelectedItem="{Binding SelectedLinkablePlan, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Grid.Row="3" Grid.Column="2" Name="BtLinkExistingPlan" Classes="subButton" Margin="0 4 0 0"
+                                    IsVisible="{Binding !SelectedRiskHasIncidentResponsePlan}"
+                                    ToolTip.Tip="{Binding StrLinkExistingPlan}"
+                                    Command="{Binding BtLinkExistingPlanClicked}">
+                                <material:MaterialIcon Kind="LinkVariant" />
                             </Button>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding StrIrpDate}" Classes="label" VerticalAlignment="Top"
@@ -488,6 +510,11 @@
                                 </Button>
                                 <Button Classes="subButton" Command="{Binding BtEditIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToAccessIncidentResponsePlans}">
                                     <material:MaterialIcon Kind="Pencil"/>
+                                </Button>
+                                <!-- M72 D6: removes the link only; the plan is kept (deleting it is the button beside). -->
+                                <Button Name="BtUnlinkPlan" Classes="subButton" ToolTip.Tip="{Binding StrUnlinkPlan}"
+                                        Command="{Binding BtUnlinkPlanClicked}">
+                                    <material:MaterialIcon Kind="LinkVariantOff"/>
                                 </Button>
                                 <Button Classes="subButton type3" Command="{Binding BtDeleteIncidentResponsePlanClicked}" IsEnabled="{Binding UserHasPermissionToDeleteIncidentResponsePlans}">
                                     <material:MaterialIcon Kind="Delete"/>

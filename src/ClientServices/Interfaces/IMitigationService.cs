@@ -19,6 +19,15 @@ public interface IMitigationService
     /// <param name="id"></param>
     /// <returns></returns>
     public Task<Mitigation?> GetByRiskIdAsync(int id);
+
+    /// <summary>
+    /// Gets the mitigation of a risk without hiding why there is none: null only when the server answers 404 (the risk has
+    /// no mitigation); any other answer that is not 200 (401, 403, 5xx) or a transport failure throws
+    /// <see cref="Model.Exceptions.RestComunicationException"/>. <see cref="GetByRiskIdAsync"/> answers null for all of them,
+    /// which a caller that decides on "no mitigation" (an agent closing a risk) cannot tell apart from an outage.
+    /// </summary>
+    /// <param name="id">Risk Id</param>
+    public Task<Mitigation?> GetByRiskIdOrThrowAsync(int id);
     
     /// <summary>
     /// Gets mitigation by id

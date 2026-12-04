@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reactive.Linq;
 using GUIClient.Agents;
 using GUIClient.ViewModels.Dialogs;
 using GUIClient.ViewModels.Dialogs.Parameters;
@@ -24,6 +26,31 @@ public class AgentWriteChangeRow
     public string Size { get; init; } = "";
 }
 
+/// <summary>M72 D4: one fact the user must tick before Approve arms; each tick is counted by the dialog.</summary>
+public class AgentWriteAcknowledgementRow : ReactiveObject
+{
+    private readonly Action _changed;
+
+    public AgentWriteAcknowledgementRow(string text, Action changed)
+    {
+        Text = text;
+        _changed = changed;
+    }
+
+    public string Text { get; }
+
+    private bool _isTicked;
+    public bool IsTicked
+    {
+        get => _isTicked;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _isTicked, value);
+            _changed();
+        }
+    }
+}
+
 /// <summary>
 /// "An AI agent wants to change an item" (T357): the agent, the tool, the item and every field's old and new value.
 /// Deny has the focus and Approve arms late (M61 safety rules); closing it any other way, or access ending while it is
@@ -42,6 +69,7 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
     public string StrNotice { get; } = Localizer["AgentWriteNoticeMSG"];
     public string StrApprove { get; } = Localizer["AgentWriteApprove"];
     public string StrDeny { get; } = Localizer["AgentDeny"];
+    public string StrAcknowledgementsRequired { get; } = Localizer["AgentAckRequiredMSG"];
 
     private string _agentName = "";
     public string AgentName
@@ -107,6 +135,35 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
         set => this.RaiseAndSetIfChanged(ref _changes, value);
     }
 
+    private List<AgentWriteAcknowledgementRow> _acknowledgements = new();
+    /// <summary>M72 D4: the boxes the user must tick, none ticked when the dialog opens.</summary>
+    public List<AgentWriteAcknowledgementRow> Acknowledgements
+    {
+        get => _acknowledgements;
+        set => this.RaiseAndSetIfChanged(ref _acknowledgements, value);
+    }
+
+    private bool _hasAcknowledgements;
+    public bool HasAcknowledgements
+    {
+        get => _hasAcknowledgements;
+        set => this.RaiseAndSetIfChanged(ref _hasAcknowledgements, value);
+    }
+
+    private int _requiredAcknowledgements;
+    public int RequiredAcknowledgements
+    {
+        get => _requiredAcknowledgements;
+        set => this.RaiseAndSetIfChanged(ref _requiredAcknowledgements, value);
+    }
+
+    private int _tickedAcknowledgements;
+    public int TickedAcknowledgements
+    {
+        get => _tickedAcknowledgements;
+        set => this.RaiseAndSetIfChanged(ref _tickedAcknowledgements, value);
+    }
+
     private bool _isDecisionArmed;
     /// <summary>False until the dialog has been on screen for the arm delay; Approve is disabled until then.</summary>
     public bool IsDecisionArmed
@@ -120,8 +177,12 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
 
     public AgentWriteDialogViewModel()
     {
+        // M72 D4: armed after the delay and only with every acknowledgement ticked (AgentWriteApproval.CanApprove).
         BtApproveClicked = ReactiveCommand.Create(() => Close(new DialogResultBase { Action = ResultActions.Ok }),
-            this.WhenAnyValue(x => x.IsDecisionArmed));
+            this.WhenAnyValue(x => x.IsDecisionArmed).CombineLatest(
+                this.WhenAnyValue(x => x.TickedAcknowledgements, x => x.RequiredAcknowledgements,
+                    (ticked, required) => (Ticked: ticked, Required: required)),
+                (armed, boxes) => AgentWriteApproval.CanApprove(armed, boxes.Ticked, boxes.Required)));
         BtDenyClicked = ReactiveCommand.Create(Dismiss);
     }
 
@@ -146,6 +207,12 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
                 prompt.ItemLabel);
         HasSideEffects = prompt.SideEffectsKey is not null;
         SideEffectsText = prompt.SideEffectsKey is { } sideEffects ? Localizer[sideEffects].Value : "";
+        // M72 D4: one unticked box per fact the tool asks the user to acknowledge.
+        Acknowledgements = (prompt.Acknowledgements ?? Array.Empty<string>())
+            .Select(key => new AgentWriteAcknowledgementRow(Localizer[key].Value, CountTicked)).ToList();
+        RequiredAcknowledgements = Acknowledgements.Count;
+        HasAcknowledgements = Acknowledgements.Count > 0;
+        CountTicked();
         HasQueue = prompt.WaitingCount > 0;
         QueueText = string.Format(Localizer["AgentWriteQueueMSG"], prompt.WaitingCount);
         var empty = Localizer["AgentWriteEmptyValue"];
@@ -164,6 +231,8 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
             };
         }).ToList();
     }
+
+    private void CountTicked() => TickedAcknowledgements = Acknowledgements.Count(a => a.IsTicked);
 
     /// <summary>The localized name of an item kind (risk, finding…), shared by the status bar and the activity panel.</summary>
     public static string KindLabel(string kind) => kind switch

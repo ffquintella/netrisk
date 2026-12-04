@@ -148,7 +148,31 @@ public class AgentToolsNeverEscalateTest
         ["create_risk"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && Holds(u, "submit_risks")
                                && !ThirdLine(u),
         ["create_incident"] = u => (AdminClaim(u) || Holds(u, "incident_management")) && !ThirdLine(u),
-        ["add_incident_timeline_entry"] = u => (AdminClaim(u) || Holds(u, "incident_management")) && !ThirdLine(u)
+        ["add_incident_timeline_entry"] = u => (AdminClaim(u) || Holds(u, "incident_management")) && !ThirdLine(u),
+
+        // M72 (T464). The review lists: GET /Users/Listings (UsersController, RequireValidUser) and GET /Risks/CloseReasons,
+        // /Probabilities, /Impacts (valid user).
+        ["list_risk_assignees"] = _ => true,
+        ["list_risk_review_options"] = _ => true,
+        // GET /Risks, /Risks/{id}/Entity, /Scoring and /ScoreValue (RequireRiskmanagement), PUT /Risks/{id} and
+        // PUT /Risks/{id}/Scoring (RequireSubmitRisk), PUT /Risks/{id}/Entity (RequireRiskmanagement), the lists (valid user).
+        ["update_risk_classification"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
+                                              && Holds(u, "submit_risks") && !ThirdLine(u),
+        // GET /Risks, /Risks/{id}/Mitigation, /RiskFlags/Risks/{id} (RequireRiskmanagement); POST /Risks/{id}/Closure
+        // (RequireCloseRisk: the role Admin or close_risks); the reviews are read only by a user who holds their policy.
+        ["close_risk"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
+                              && (AdminClaim(u) || Holds(u, "close_risks")) && !ThirdLine(u),
+        // GET /Risks (RequireRiskmanagement), GET /IncidentResponsePlans/{id} and PATCH/DELETE /Risks/{id}/IncidentResponsePlan
+        // (RequireRiskmanagement + [PermissionAuthorize("incident-response-plans")]).
+        ["set_risk_response_plan"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
+                                          && (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u),
+        // M72 techniques: GET /Risks and GET …/Risks/{id}/Techniques (RequireRiskmanagement); the catalogue routes
+        // Attack/Status and Attack/Techniques (RequireValidUser); POST and DELETE …/Risks/{id}/Techniques
+        // (RequireRiskmanagement, and ThirdLineReadOnlyRequirement on every write).
+        ["get_risk_techniques"] = u => u.UserRole == "Administrator" || Holds(u, "riskmanagement"),
+        ["search_attack_techniques"] = _ => true,
+        ["add_risk_techniques"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        ["unlink_risk_techniques"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u)
     };
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
@@ -158,7 +182,12 @@ public class AgentToolsNeverEscalateTest
     {
         "search_entities", "get_entity", "get_entity_relationships",
         // T354: the lists create_risk takes ids from keep the risk module's rule; the endpoints need a valid user only.
-        "list_risk_categories_and_sources"
+        "list_risk_categories_and_sources",
+        // M72: likewise the review lists (the people list also refuses the third line, which sets no owner or manager);
+        // and set_risk_response_plan also asks for submit_risks — the update_risk rule plus the plan permission (spec D1).
+        "list_risk_assignees", "list_risk_review_options", "set_risk_response_plan",
+        // and the technique writes take the update_risk rule (submit_risks too), stricter than the routes (spec M72 table).
+        "add_risk_techniques", "unlink_risk_techniques"
     };
 
     /// <summary>Users that probe every policy shape: no permission, each role variant, each single permission, all.</summary>
@@ -491,6 +520,177 @@ public class AgentToolsNeverEscalateTest
         }
         Assert.Contains("search_findings", listed); // reads are not writes
         Assert.Empty(api.Requests);
+    }
+
+    // ---- M72 (T464): each permission of a review tool's rule, removed on its own ---------------------------------------
+
+    /// <summary>(tool, what the user lacks): each permission the tool's AND names, and the third line.</summary>
+    public static TheoryData<string, string> ReviewToolWithoutOnePermission() => new()
+    {
+        { "close_risk", "close_risks" }, { "close_risk", "riskmanagement" }, { "close_risk", "third-line" },
+        { "set_risk_response_plan", "incident-response-plans" }, { "set_risk_response_plan", "submit_risks" },
+        { "set_risk_response_plan", "riskmanagement" }, { "set_risk_response_plan", "third-line" },
+        { "update_risk_classification", "submit_risks" }, { "update_risk_classification", "riskmanagement" },
+        { "update_risk_classification", "third-line" },
+        // The people list: the risk module's permission, and never the third line.
+        { "list_risk_assignees", "riskmanagement" }, { "list_risk_assignees", "third-line" },
+        { "list_risk_review_options", "riskmanagement" },
+        // M72 techniques: each piece of the update_risk rule the writes take, and the read's risk permission.
+        { "add_risk_techniques", "submit_risks" }, { "add_risk_techniques", "riskmanagement" },
+        { "add_risk_techniques", "third-line" }, { "unlink_risk_techniques", "submit_risks" },
+        { "unlink_risk_techniques", "riskmanagement" }, { "unlink_risk_techniques", "third-line" },
+        { "get_risk_techniques", "riskmanagement" }
+    };
+
+    [Theory]
+    [MemberData(nameof(ReviewToolWithoutOnePermission))]
+    public async Task TestAReviewToolLackingAnyPermissionOfItsRuleIsHiddenAndRefusedBeforeTheApi(string tool, string lacking)
+    {
+        // Everything else held, not an administrator: one missing piece of the AND is enough to refuse with no request.
+        var user = AgentRig.DefaultUser(lacking == "third-line"
+            ? AgentReadRig.AllCatalogKeys().Append(Model.DecisionCycle.ThirdLineAssurance.PermissionKey).ToArray()
+            : AgentReadRig.AllCatalogKeys().Where(k => k != lacking).ToArray());
+        var api = new RefusingRestService(HttpStatusCode.OK);
+        var rig = AgentReadRig.OverAllRealServices(new RealClientServices(api), user);
+
+        Assert.DoesNotContain(tool, await rig.ListAsync());
+        var answer = await rig.CallAsync(tool, AgentAllTools.ArgumentsFor(tool));
+
+        Assert.True(answer.IsError);
+        Assert.Equal("forbidden", answer.Status);
+        Assert.Null(answer.Data);
+        Assert.Empty(api.Requests);
+    }
+
+    [Theory]
+    [InlineData("list_risk_assignees")]
+    [InlineData("list_risk_review_options")]
+    public async Task TestTheThirdLineReadsTheReviewOptionsButNotThePeopleList(string tool)
+    {
+        var auditor = AgentRig.DefaultUser(Model.DecisionCycle.ThirdLineAssurance.PermissionKey, "riskmanagement");
+        var listed = await AgentReadRig.OverFixtures(user: auditor).ListAsync();
+
+        Assert.Equal(tool == "list_risk_review_options", listed.Contains(tool));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "refused")]
+    [InlineData(HttpStatusCode.UnprocessableEntity, "refused_by_rule")]
+    public async Task TestAClosingTheApiRefusesAtTheWriteIsACleanErrorWithNoServerText(HttpStatusCode refusal, string status)
+    {
+        // Every read the tool makes is answered; the user approves; then the server refuses the POST itself — a 403, or a
+        // governance rule (422). The answer is a fixed status and sentence: no data, and never the server's own text.
+        var api = new RefusingRestService(HttpStatusCode.NotFound);
+        var risk = new DAL.Entities.Risk
+        {
+            Id = 1, Subject = "Payroll fraud", Status = "New", Notes = "", Assessment = "", ReferenceId = "",
+            RiskCatalogMapping = "", ThreatCatalogMapping = "", LastUpdate = new DateTime(2026, 2, 1)
+        };
+        api.Responder = (method, path) => (method, path) switch
+        {
+            ("GET", "/Risks") => (HttpStatusCode.OK, System.Text.Json.JsonSerializer.Serialize(new[] { risk })),
+            ("GET", "/Risks/1/Entity") => (HttpStatusCode.OK, "7"),
+            ("GET", "/Risks/1/Mitigation") => (HttpStatusCode.OK, "{\"id\":3,\"riskId\":1,\"mitigationPercent\":100}"),
+            ("GET", "/Risks/CloseReasons") => (HttpStatusCode.OK, "[{\"value\":1,\"name\":\"Mitigated\"}]"),
+            ("GET", "/Risks/1/MgmtReviews") => (HttpStatusCode.OK, "[]"),
+            ("GET", "/RiskFlags/Risks/1") => (HttpStatusCode.OK, "{\"riskId\":1,\"flags\":[],\"gateA\":{\"holds\":false}}"),
+            ("POST", "/Risks/1/Closure") => (refusal,
+                "{\"error\":\"invalid_transition\",\"message\":\"server text vault:v1:9:c2VjcmV0\"}"),
+            _ => null
+        };
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var rig = AgentReadRig.OverTools(new RealClientServices(api).All, AgentClassificationOptions.Off,
+            AgentReadRig.Everything(), prompter: prompter);
+        var version = (string?)(await rig.CallAsync("get_risk", new JsonObject { ["risk_id"] = 1 })).Data!["version"];
+
+        var answer = await rig.CallAsync("close_risk", new JsonObject
+        {
+            ["risk_id"] = 1, ["version"] = version, ["close_reason_id"] = 1, ["reason"] = "No longer applies after the review."
+        });
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.Contains("POST /Risks/1/Closure", api.Requests);
+        Assert.True(answer.IsError, answer.Body);
+        Assert.Equal(status, answer.Status);
+        Assert.Equal(2, answer.Structured.Count); // status and message, nothing else
+        Assert.DoesNotContain("server text", answer.Body);
+        Assert.DoesNotContain("vault:v1", answer.Body);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "{\"title\":\"Forbidden\",\"detail\":\"server text vault:v1:9:c2VjcmV0\"}", "refused")]
+    [InlineData(HttpStatusCode.BadRequest,
+        "{\"error\":\"unknown_technique\",\"techniqueId\":\"T1059\",\"message\":\"server text vault:v1:9:c2VjcmV0\"}",
+        "unknown_technique")]
+    [InlineData(HttpStatusCode.BadRequest,
+        "{\"error\":\"revoked_technique\",\"techniqueId\":\"T1059\",\"replacementTechniqueId\":\"T1059.001\"," +
+        "\"message\":\"server text vault:v1:9:c2VjcmV0\"}", "revoked_technique")]
+    public async Task TestATechniqueLinkTheApiRefusesAtTheWriteIsACleanErrorWithNoServerText(HttpStatusCode refusal,
+        string body, string status)
+    {
+        // Over the real REST services: every read answered, the user approves, then the server refuses the POST itself — a
+        // 403, or the loaded catalogue's typed refusal. A fixed status and sentence: no data, never the server's own text.
+        var api = new RefusingRestService(HttpStatusCode.NotFound);
+        var risk = new DAL.Entities.Risk
+        {
+            Id = 1, Subject = "Payroll fraud", Status = "New", Notes = "", Assessment = "", ReferenceId = "",
+            RiskCatalogMapping = "", ThreatCatalogMapping = "", LastUpdate = new DateTime(2026, 2, 1)
+        };
+        api.Responder = (method, path) => (method, path) switch
+        {
+            ("GET", "/Risks") => (HttpStatusCode.OK, System.Text.Json.JsonSerializer.Serialize(new[] { risk })),
+            ("GET", "/ExploitationSignals/Risks/1/Techniques") => (HttpStatusCode.OK, "[]"),
+            ("GET", "/ExploitationSignals/Attack/Status") => (HttpStatusCode.OK, "{\"loaded\":true,\"version\":\"17.1\"}"),
+            ("GET", "/ExploitationSignals/Attack/Techniques/T1059") =>
+                (HttpStatusCode.OK, "{\"techniqueId\":\"T1059\",\"name\":\"Command and Scripting Interpreter\"}"),
+            ("POST", "/ExploitationSignals/Risks/1/Techniques") => (refusal, body),
+            _ => null
+        };
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var rig = AgentReadRig.OverTools(new RealClientServices(api).All, AgentClassificationOptions.Off,
+            AgentReadRig.Everything(), prompter: prompter);
+        var read = await rig.CallAsync("get_risk_techniques", new JsonObject { ["risk_id"] = 1 });
+        Assert.False(read.IsError, read.Body);
+
+        var answer = await rig.CallAsync("add_risk_techniques", new JsonObject
+        {
+            ["risk_id"] = 1, ["techniques_version"] = (string?)read.Data!["techniques_version"],
+            ["technique_ids"] = new JsonArray("T1059")
+        });
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.Contains("POST /ExploitationSignals/Risks/1/Techniques", api.Requests);
+        Assert.True(answer.IsError, answer.Body);
+        Assert.Equal(status, answer.Status);
+        Assert.Equal(2, answer.Structured.Count); // status and message, nothing else
+        Assert.DoesNotContain("server text", answer.Body);
+        Assert.DoesNotContain("vault:v1", answer.Body);
+        if (status == "revoked_technique") Assert.Contains("T1059.001", (string?)answer.Structured["message"]);
+    }
+
+    [Fact]
+    public async Task TestEveryToolCallDeclaresTheRegistrationsNameCleanedAndTheUsersOwnCallsDoNot()
+    {
+        // M72 D5: beside the id, the registration's name travels as a declared label — accents removed, anything else not
+        // printable ASCII (or markup-like) a '?', at most 48 characters. The user's own calls carry neither header.
+        var api = new RefusingRestService(HttpStatusCode.Forbidden);
+        var services = new RealClientServices(api);
+        var rig = new AgentRig(tools: services.Catalog, user: AgentReadRig.Everything());
+        var (agent, key) = rig.RegisterApproved("Revisão de riscos <IA> \"agente\" ＜x＞ com nome longo demais aqui");
+        rig.Grant(agent, 1, AgentAccessMode.Read);
+
+        await rig.SendAsync(AgentRig.Post(AgentRig.ToolCall(1, "search_risks", $"{{\"agent_key\":\"{key}\"}}")));
+        var declared = api.AgentNameHeaders.ToList();
+        try { await services.Read.Risks.GetAllRisksAsync(); } catch (Exception) { /* refused, as configured */ }
+
+        Assert.NotEmpty(declared);
+        var name = Assert.Single(declared.Distinct());
+        Assert.NotNull(name);
+        Assert.StartsWith("Revisao de riscos ?IA? ?agente? ?x? com nome", name);
+        Assert.True(name!.Length <= Model.Agents.AgentContextHeader.MaxDeclaredNameLength, name);
+        Assert.Equal(name, Model.Agents.AgentContextHeader.ParseDeclaredName(name)); // what the server accepts as is
+        Assert.Null(api.AgentNameHeaders.Last());                                  // the screens' own call
+        Assert.Null(api.AgentHeaders.Last());
     }
 
     [Fact]

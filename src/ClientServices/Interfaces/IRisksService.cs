@@ -205,5 +205,12 @@ public interface IRisksService
     /// <returns></returns>
     public Task AssociateRiskToIncidentResponsePlanAsync(int riskId, int planId);
 
+    /// <summary>
+    /// Removes the risk's link to its incident response plan (<c>DELETE /Risks/{riskId}/IncidentResponsePlan</c>); the
+    /// plan is kept. Throws <see cref="DataNotFoundException"/> for a missing risk, <see cref="InvalidHttpRequestException"/>
+    /// (status kept) for a refusal such as a 403, and <see cref="RestComunicationException"/> for a failure.
+    /// </summary>
+    public Task UnlinkIncidentResponsePlanAsync(int riskId);
+
     Task<List<Risk>> GetFilteredAsync(string? filter = null);
 }

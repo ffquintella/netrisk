@@ -82,7 +82,11 @@ public class MitigationRestService: RestServiceBase, IMitigationService
         }
     }
 
-    public async Task<Mitigation?> GetByRiskIdAsync(int id)
+    public Task<Mitigation?> GetByRiskIdOrThrowAsync(int id) => FetchByRiskIdAsync(id, strict: true);
+
+    public Task<Mitigation?> GetByRiskIdAsync(int id) => FetchByRiskIdAsync(id, strict: false);
+
+    private async Task<Mitigation?> FetchByRiskIdAsync(int id, bool strict)
     {
         var client = RestService.GetClient();
         
@@ -94,7 +98,12 @@ public class MitigationRestService: RestServiceBase, IMitigationService
             if (response.StatusCode != HttpStatusCode.OK)
             {
                 Logger.Warning("Error getting mitigation for risk {Id}", id);
-                return null;
+
+                // Strict callers decide on "no mitigation": only the server's 404 says so; the rest is "could not tell".
+                if (!strict || response.StatusCode == HttpStatusCode.NotFound) return null;
+
+                if (response.StatusCode == HttpStatusCode.Unauthorized) _authenticationService.DiscardAuthenticationToken();
+                throw new RestComunicationException($"Error getting risk mitigation: the server answered {(int)response.StatusCode}");
             }
             var options = new JsonSerializerOptions
             {
@@ -104,6 +113,7 @@ public class MitigationRestService: RestServiceBase, IMitigationService
             //return response.Content == null ? null : JsonSerializer.Deserialize<Mitigation>(response.Content, options);
             if (response.Content == null)
             {
+                if (strict) throw new RestComunicationException("Error getting risk mitigation: the server sent no content");
                 return null;
             }
             else

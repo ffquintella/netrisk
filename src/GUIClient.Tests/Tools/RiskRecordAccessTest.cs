@@ -101,6 +101,45 @@ public class RiskRecordAccessTest
         Assert.False(RiskRecordAccess.CanDelete(empty));
     }
 
+    /// <summary>
+    /// M72 D6: linking and unlinking a response plan carry <c>RequireRiskmanagement</c> (the <c>riskmanagement</c>
+    /// permission or the <c>Administrator</c> role) AND <c>incident-response-plans</c> (the permission or the Admin
+    /// claim) — the mirror of <c>RisksControllerTest.TestLinkingAPlanRequiresThePlanPermission</c> and
+    /// <c>TestUnlinkingAPlanRequiresThePlanPermission</c>. Either half alone is not enough.
+    /// </summary>
+    [Fact]
+    public void TestLinkingAPlanNeedsTheRiskAudienceAndThePlanPermission()
+    {
+        Assert.True(RiskRecordAccess.CanLinkResponsePlan(User("incident-response-plans")));
+        Assert.False(RiskRecordAccess.CanLinkResponsePlan(User()));
+        Assert.False(RiskRecordAccess.CanLinkResponsePlan(new AuthenticatedUserInfo
+        {
+            UserRole = "Analyst", UserPermissions = ["incident-response-plans"]
+        }));
+
+        var administrator = new AuthenticatedUserInfo { UserRole = "Administrator", UserPermissions = [] };
+        Assert.False(RiskRecordAccess.CanLinkResponsePlan(administrator));
+        administrator.UserPermissions = ["incident-response-plans"];
+        Assert.True(RiskRecordAccess.CanLinkResponsePlan(administrator));
+
+        // The Admin claim admits the plan permission, not the risk audience.
+        var admin = new AuthenticatedUserInfo { IsAdmin = true, UserRole = "Admin", UserPermissions = [] };
+        Assert.False(RiskRecordAccess.CanLinkResponsePlan(admin));
+        admin.UserPermissions = ["riskmanagement"];
+        Assert.True(RiskRecordAccess.CanLinkResponsePlan(admin));
+    }
+
+    [Fact]
+    public void TestTheThirdLineCannotLinkOrUnlinkAPlan()
+    {
+        var auditor = User("incident-response-plans", ThirdLineAssurance.PermissionKey);
+        auditor.IsAdmin = true;
+
+        Assert.False(RiskRecordAccess.CanLinkResponsePlan(auditor));
+        Assert.False(RiskRecordAccess.CanLinkResponsePlan(null));
+        Assert.False(RiskRecordAccess.CanLinkResponsePlan(new AuthenticatedUserInfo { UserPermissions = null }));
+    }
+
     private static AuthenticatedUserInfo User(params string[] permissions)
     {
         var granted = new List<string> { "riskmanagement" };

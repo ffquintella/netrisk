@@ -48,4 +48,43 @@ public class RisksRestServiceTest: BaseServiceTest
 
         await Assert.ThrowsAsync<DataNotFoundException>(async () => await service.AssociateRiskToIncidentResponsePlanAsync(2,2));
     }
+
+    /// <summary>
+    /// M72 D6: unlinking sends <c>DELETE /Risks/{id}/IncidentResponsePlan</c> — through the mutating client, so not
+    /// through <see cref="MockSetup"/> (see the test above) — and maps a missing risk to
+    /// <see cref="DataNotFoundException"/>.
+    /// </summary>
+    [Fact]
+    public async Task TestUnlinkIncidentResponsePlanAsync()
+    {
+        using var backend = new StubRestBackend();
+        var service = ResolveWith<IRisksService>(backend);
+
+        backend.OnStatus(Method.Delete, "/Risks/1/IncidentResponsePlan", HttpStatusCode.OK);
+        backend.OnStatus(Method.Delete, "/Risks/2/IncidentResponsePlan", HttpStatusCode.NotFound);
+
+        await service.UnlinkIncidentResponsePlanAsync(1);
+        Assert.Equal("DELETE", backend.LastRequest.Method);
+        Assert.Equal("/Risks/1/IncidentResponsePlan", backend.LastRequest.Path);
+
+        await Assert.ThrowsAsync<DataNotFoundException>(async () => await service.UnlinkIncidentResponsePlanAsync(2));
+    }
+
+    /// <summary>
+    /// A refusal is told apart from a failure: a 403 (the plan permission, or the third line) keeps its status, and a
+    /// server error stays a communication error. Neither is reported as success.
+    /// </summary>
+    [Fact]
+    public async Task TestUnlinkIncidentResponsePlanAsyncRaisesARefusalAndAFailure()
+    {
+        using var backend = new StubRestBackend();
+        var service = ResolveWith<IRisksService>(backend);
+
+        backend.OnStatus(Method.Delete, "/Risks/3/IncidentResponsePlan", HttpStatusCode.Forbidden);
+        backend.OnStatus(Method.Delete, "/Risks/4/IncidentResponsePlan", HttpStatusCode.InternalServerError);
+
+        var refused = await Assert.ThrowsAsync<InvalidHttpRequestException>(() => service.UnlinkIncidentResponsePlanAsync(3));
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        await Assert.ThrowsAsync<RestComunicationException>(() => service.UnlinkIncidentResponsePlanAsync(4));
+    }
 }

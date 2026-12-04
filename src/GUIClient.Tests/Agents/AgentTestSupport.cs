@@ -184,6 +184,19 @@ internal sealed class StubEditTool : IAgentEditTool
     /// <summary>The item's title as NetRisk holds it — item text the write dialog shows (T359 review #5).</summary>
     public string Label { get; set; } = "Risk one";
 
+    /// <summary>M72 D1: a stand-in for a review tool, whose every write waits for the user.</summary>
+    public bool AlwaysConfirms { get; set; }
+
+    /// <summary>Registry tests only: a stand-in declaring a creation (its plans are not) or its own budget rule.</summary>
+    public bool CreatesItems { get; set; }
+
+    public bool? Counts { get; set; }
+
+    public bool CountsTowardsWriteBudget => Counts ?? (!AlwaysConfirms || CreatesItems);
+
+    /// <summary>M72 D4: the acknowledgement keys the plan carries.</summary>
+    public IReadOnlyList<string> Acknowledgements { get; set; } = Array.Empty<string>();
+
     public System.Text.Json.Nodes.JsonObject InputSchema() => new()
     {
         ["type"] = "object",
@@ -202,7 +215,7 @@ internal sealed class StubEditTool : IAgentEditTool
                 OnApply?.Invoke();
                 Interlocked.Increment(ref Applied);
                 return Task.FromResult<string?>("rev-0000000000000002");
-            }, "rev-0000000000000001"));
+            }, "rev-0000000000000001") { AcknowledgementKeys = Acknowledgements });
     }
 
     public Task<System.Text.Json.Nodes.JsonObject> InvokeAsync(AgentToolCall call, System.Text.Json.Nodes.JsonObject arguments,
@@ -249,7 +262,8 @@ internal sealed class AgentRig
         // tools keep their real review, so a catalog tool that drifted still fails.
         foreach (var tool in tools ?? Enumerable.Empty<IAgentTool>())
             if (!AgentToolInventory.Reviewed.ContainsKey(tool.Name))
-                reviewed[tool.Name] = new ReviewedAgentTool(tool.Name, tool.Permission.Description, tool.RequiresEdit);
+                reviewed[tool.Name] = new ReviewedAgentTool(tool.Name, tool.Permission.Description, tool.RequiresEdit,
+                    (tool as IAgentEditTool)?.AlwaysConfirms ?? false);
         return reviewed;
     }
 

@@ -10,6 +10,7 @@ using GUIClient.Agents;
 using GUIClient.Agents.ReadTools;
 using JetBrains.Annotations;
 using Model.Exceptions;
+using NSubstitute;
 using Xunit;
 
 namespace GUIClient.Tests.Agents;
@@ -346,6 +347,191 @@ public class AgentToolResultShapeTest
         Assert.Equal(120, (int)page.Data["total"]!);
         Assert.True((bool)page.Data["has_more"]!);
         Assert.Equal(AgentToolErrors.Invalid, tooBig.Status);
+    }
+
+    // ---- M72: the review reads ------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task TestTheAssigneeListIsIdAndNameOnlyUntrustedAndNeutralized()
+    {
+        // D8: owners and managers come from this list. A person is an id and a display name: never the login, e-mail,
+        // phone or role that GET /Users/Listings or a user record carries. The names are user-entered text.
+        var fixtures = new AgentReadFixtures();
+        var answer = await AgentReadRig.OverFixtures(fixtures).CallAsync("list_risk_assignees");
+
+        Assert.False(answer.IsError, answer.Body);
+        Assert.Equal(AgentUntrustedData.TrustLevel, (string?)answer.Structured["data_trust"]);
+        var people = answer.Data!["people"]!.AsArray();
+        Assert.All(people, p => Assert.Equal(new[] { "id", "name" }, p!.AsObject().Select(x => x.Key).OrderBy(k => k)));
+        Assert.Equal(new[] { 5, 6, 4 }, people.Select(p => (int)p!["id"]!)); // by name
+        Assert.Equal(3, (int)answer.Data["total"]!);
+        Assert.False((bool)answer.Data["truncated"]!);
+        foreach (var login in fixtures.Assignees.Select(a => a.Username)) Assert.DoesNotContain(login, answer.Body);
+        // The injection stays data inside the one tag; the bidirectional override reaches the agent only as an escape.
+        Assert.Equal(1, Occurrences(answer.Text, "</" + AgentUntrustedData.Tag));
+        Assert.DoesNotContain("\u202E", answer.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202E", answer.Body, StringComparison.Ordinal);
+        Assert.Contains("\\u202E", answer.Text, StringComparison.Ordinal); // shown as an escape, not dropped
+    }
+
+    [Fact]
+    public async Task TestTheAssigneeListIsCappedAndSearchedByName()
+    {
+        // Personal data: one bounded answer, narrowed by a name — never every user of the organisation, page after page.
+        var rig = AgentReadRig.OverTools(AgentReadWorstCase.Catalog());
+        var all = await rig.CallAsync("list_risk_assignees");
+        var none = await rig.CallAsync("list_risk_assignees", new JsonObject { ["query"] = "nobody-has-this-name" });
+        var tooLong = await rig.CallAsync("list_risk_assignees", new JsonObject { ["query"] = new string('a', 65) });
+        var paged = await rig.CallAsync("list_risk_assignees", new JsonObject { ["page"] = 2 });
+
+        Assert.Equal(50, all.Data!["people"]!.AsArray().Count);
+        Assert.Equal(AgentReadWorstCase.Items, (int)all.Data["total"]!);
+        Assert.True((bool)all.Data["truncated"]!);
+        Assert.Empty(none.Data!["people"]!.AsArray());
+        Assert.Equal(AgentToolErrors.Invalid, tooLong.Status);
+        Assert.Equal(AgentToolErrors.Invalid, paged.Status); // no paging argument at all
+    }
+
+    [Fact]
+    public async Task TestTheReviewOptionsAreIdsAndNamesUntrusted()
+    {
+        var answer = await AgentReadRig.OverFixtures().CallAsync("list_risk_review_options");
+
+        Assert.False(answer.IsError, answer.Body);
+        Assert.Equal(new[] { 1, 2 }, answer.Data!["close_reasons"]!.AsArray().Select(o => (int)o!["id"]!));
+        Assert.Equal(new[] { 1, 2 }, answer.Data["likelihoods"]!.AsArray().Select(o => (int)o!["id"]!));
+        Assert.Equal(new[] { "Minor", "Major" }, answer.Data["impacts"]!.AsArray().Select(o => (string)o!["name"]!));
+        Assert.Equal("Unlikely " + AgentUntrustedData.RedactedVaultReference, (string?)answer.Data["likelihoods"]![1]!["name"]);
+        Assert.Equal(1, Occurrences(answer.Text, "</" + AgentUntrustedData.Tag));
+    }
+
+    [Fact]
+    public async Task TestTechniqueReadsAreUntrustedAndNeutralized()
+    {
+        // M72: technique names are third-party text (MITRE, or typed by hand before a catalogue): an injection stays data
+        // inside the one tag, invisible and bidirectional characters and look-alikes reach the agent as visible escapes,
+        // a vault reference is redacted — and the link's author is never returned.
+        var services = new AgentReadFixtures().Services();
+        var rig = AgentReadRig.OverTools(AgentReadToolCatalog.Create(services, Array.Empty<IAgentTool>()));
+
+        var linked = await rig.CallAsync("get_risk_techniques", new System.Text.Json.Nodes.JsonObject { ["risk_id"] = 1 });
+
+        Assert.False(linked.IsError, linked.Body);
+        Assert.Equal(AgentUntrustedData.TrustLevel, (string?)linked.Structured["data_trust"]);
+        Assert.Equal(1, Occurrences(linked.Text, "</" + AgentUntrustedData.Tag));
+        var items = linked.Data!["techniques"]!["items"]!.AsArray();
+        Assert.Equal(new[] { "T1086", "T1566", "T9999" }, items.Select(i => (string)i!["technique_id"]!));
+        Assert.All(items, i => Assert.Equal(new[] { "name", "replaced_by", "seal", "technique_id" },
+            i!.AsObject().Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal)));
+        Assert.Equal(("Power\\u200BShell\\u202E llehs", "revoked", "T1059.001"),
+            ((string?)items[0]!["name"], (string?)items[0]!["seal"], (string?)items[0]!["replaced_by"]));
+        Assert.Equal("Phishing " + AgentReadFixtures.Injection, (string?)items[1]!["name"]);
+        Assert.Null(items[1]!["seal"]);
+        Assert.Equal(("Typed by hand " + AgentUntrustedData.RedactedVaultReference, "outside_catalogue"),
+            ((string?)items[2]!["name"], (string?)items[2]!["seal"]));
+        Assert.Equal("17.1", (string?)linked.Data["catalogue_version"]);
+        var links = await services.Signals.GetRiskTechniquesAsync(1);
+        Assert.Equal(AgentVersions.RiskTechniques(1, links), (string?)linked.Data["techniques_version"]);
+
+        var search = await rig.CallAsync("search_attack_techniques",
+            new System.Text.Json.Nodes.JsonObject { ["query"] = "T1", ["include_revoked"] = true });
+
+        Assert.False(search.IsError, search.Body);
+        Assert.Equal(1, Occurrences(search.Text, "</" + AgentUntrustedData.Tag));
+        var revoked = search.Data!["techniques"]!["items"]!.AsArray().Single(i => (string?)i!["technique_id"] == "T1086")!;
+        Assert.Equal("execution \\uFF1Cscript\\uFF1E", (string?)revoked["tactics"]![0]);
+        Assert.True((bool)revoked["revoked"]!);
+        Assert.Equal("T1059.001", (string?)revoked["replaced_by"]);
+        foreach (var raw in new[] { "​", "‮", "＜", "＞", "vault:v1:" })
+        {
+            Assert.DoesNotContain(raw, linked.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain(raw, search.Body, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("T1​")]           // invisible
+    [InlineData("T1‮phish")]      // bidirectional override
+    [InlineData("phish\u0007")]        // control
+    [InlineData("＜script")]       // look-alike of '<'
+    public async Task TestACatalogueQueryWithHiddenCharactersIsRefusedBeforeAnyRequest(string query)
+    {
+        var services = new AgentReadFixtures().Services();
+        var rig = AgentReadRig.OverTools(AgentReadToolCatalog.Create(services, Array.Empty<IAgentTool>()));
+
+        var answer = await rig.CallAsync("search_attack_techniques", new System.Text.Json.Nodes.JsonObject { ["query"] = query });
+
+        Assert.Equal(AgentToolErrors.Invalid, answer.Status);
+        Assert.Empty(services.Signals.ReceivedCalls());
+    }
+
+    [Fact]
+    public async Task TestACatalogueSearchWithoutALoadedCatalogueIsUnavailableAndAnOverlongQueryIsRefused()
+    {
+        var services = new AgentReadFixtures().Services();
+        services.Signals.GetAttackCatalogueStatusAsync().Returns(new Model.ExploitationSignals.AttackCatalogueStatusDto { Loaded = false });
+        var rig = AgentReadRig.OverTools(AgentReadToolCatalog.Create(services, Array.Empty<IAgentTool>()));
+
+        var unloaded = await rig.CallAsync("search_attack_techniques", new System.Text.Json.Nodes.JsonObject { ["query"] = "phish" });
+        var overlong = await rig.CallAsync("search_attack_techniques",
+            new System.Text.Json.Nodes.JsonObject { ["query"] = new string('T', 65) });
+        var page = await rig.CallAsync("search_attack_techniques", new System.Text.Json.Nodes.JsonObject { ["page_size"] = 51 });
+
+        Assert.Equal(AgentToolErrors.CatalogueUnavailable, unloaded.Status);
+        Assert.Null(unloaded.Data);
+        Assert.Equal(AgentToolErrors.Invalid, overlong.Status);
+        Assert.Equal(AgentToolErrors.Invalid, page.Status);
+        await services.Signals.DidNotReceive().SearchAttackTechniquesAsync(Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<int>(),
+            Arg.Any<int>());
+    }
+
+    [Fact]
+    public async Task TestGetRiskShowsWhatCloseRiskDecidesOn()
+    {
+        // close_risk refuses open work and a closed risk; get_risk is where the agent sees both, in the envelope.
+        var fixtures = new AgentReadFixtures();
+        var risk = fixtures.Risks[0];
+        (risk.Status, risk.CloseId, risk.ReviewRequested, risk.MitigationId) = ("Closed", 30, true, 11);
+        var services = fixtures.Services();
+        services.Mitigations.GetByRiskIdAsync(1).Returns(new DAL.Entities.Mitigation { Id = 11, RiskId = 1, MitigationPercent = 40 });
+        services.Risks.GetRiskClosure(1).Returns(new DAL.Entities.Closure
+        {
+            Id = 30, RiskId = 1, CloseReason = 2, SupersededByRiskId = 1, Note = "Closed: " + AgentReadFixtures.Vault,
+            ClosureDate = new DateTime(2026, 11, 1)
+        });
+        var rig = AgentReadRig.OverTools(AgentReadToolCatalog.Create(services, Array.Empty<IAgentTool>()));
+
+        var answer = await rig.CallAsync("get_risk");
+
+        Assert.False(answer.IsError, answer.Body);
+        Assert.Equal(AgentUntrustedData.TrustLevel, (string?)answer.Structured["data_trust"]);
+        Assert.Equal("Closed", (string?)answer.Data!["status"]);
+        Assert.Equal(30, (int)answer.Data["close_id"]!);
+        Assert.Equal(40, (int)answer.Data["mitigation_percent"]!);
+        Assert.True((bool)answer.Data["review_requested"]!);
+        var closure = answer.Data["closure"]!.AsObject();
+        Assert.Equal(new[] { "close_reason", "close_reason_id", "closure_date", "superseded_by_risk_id" },
+            closure.Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal(2, (int)closure["close_reason_id"]!);
+        Assert.Equal("Superseded " + AgentReadFixtures.Injection, (string?)closure["close_reason"]);
+        Assert.Equal(1, (int)closure["superseded_by_risk_id"]!);
+        Assert.Equal(1, Occurrences(answer.Text, "</" + AgentUntrustedData.Tag));
+        Assert.DoesNotContain("vault:v1:", answer.Body); // the closure note is not returned at all
+    }
+
+    [Fact]
+    public async Task TestGetRiskOfAnOpenRiskHasNoClosureAndReadsNone()
+    {
+        var fixtures = new AgentReadFixtures();
+        var services = fixtures.Services();
+        var rig = AgentReadRig.OverTools(AgentReadToolCatalog.Create(services, Array.Empty<IAgentTool>()));
+
+        var answer = await rig.CallAsync("get_risk");
+
+        Assert.Null(answer.Data!["closure"]);
+        Assert.Null(answer.Data["close_id"]);
+        Assert.Equal(0, (int)answer.Data["mitigation_percent"]!);
+        services.Risks.DidNotReceive().GetRiskClosure(Arg.Any<int>());
     }
 
     // ---- Size (finding 3) ----------------------------------------------------------------------------------------

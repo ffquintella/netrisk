@@ -449,7 +449,24 @@ public class RisksService(
         if(irp == null) throw new DataNotFoundException("incident response plan", incidentResponsePlanId.ToString());
         
         risk.IncidentResponsePlan = irp;
-        
+
+        await context.SaveChangesAsync();
+    }
+
+    public async Task UnlinkRiskFromIncidentResponsePlanAsync(int riskId)
+    {
+        await using var context = dalService.GetContext();
+
+        // The scoped context hides a risk outside the caller's entities, so it is "not found" like a missing one.
+        var risk = await context.Risks.FirstOrDefaultAsync(r => r.Id == riskId);
+
+        if (risk == null) throw new DataNotFoundException("risk", riskId.ToString());
+
+        if (risk.IncidentResponsePlanId == null) return;
+
+        // Only the link: the plan stays, and LastUpdate is left alone, as AssocianteRiskToIncidentResponsePlanAsync does.
+        risk.IncidentResponsePlanId = null;
+
         await context.SaveChangesAsync();
     }
     

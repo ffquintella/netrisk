@@ -58,6 +58,10 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
         nameof(MgmtReview),
         nameof(RiskAcceptance),
         nameof(RiskAppetite),
+
+        // M72 (S55 D5, T465): the closure of a risk — who closed it, why and when — and its removal, which is the reopening.
+        // The author and the date are stamped by the server (RisksController.CloseRisk), so the row is evidence.
+        nameof(Closure),
         nameof(RiskReviewCampaignItem),
         nameof(EntityRiskReviewer),
         nameof(Host),

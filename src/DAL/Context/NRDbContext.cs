@@ -602,6 +602,20 @@ public partial class NRDbContext : DbContext
             entity.Property(e => e.UserId)
                 .HasColumnType("int(11)")
                 .HasColumnName("user_id");
+
+            // M72 D6 (T465/T467): the risk that supersedes the closed one. Born compliant (Track 6): snake_case
+            // column, idx_/fk_ names, a configured navigation. SET NULL: deleting the superseding risk clears the
+            // link instead of blocking the delete; reopening deletes the closure row, and the link with it.
+            entity.Property(e => e.SupersededByRiskId)
+                .HasColumnType("int(11)")
+                .HasColumnName("superseded_by_risk_id");
+
+            entity.HasIndex(e => e.SupersededByRiskId, "idx_closures_superseded_by_risk_id");
+
+            entity.HasOne(e => e.SupersededByRisk).WithMany()
+                .HasForeignKey(e => e.SupersededByRiskId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_closures_superseded_by_risk_id");
         });
 
         modelBuilder.Entity<Comment>(entity =>

@@ -1243,6 +1243,34 @@ public class RisksRestService(
         }
     }
 
+    public async Task UnlinkIncidentResponsePlanAsync(int riskId)
+    {
+        var route = $"/Risks/{riskId}/IncidentResponsePlan";
+        using var client = MutatingClient(reportErrorResponses: true);
+        var request = new RestRequest(route, Method.Delete);
+
+        RestResponse response;
+        try
+        {
+            response = await client.ExecuteAsync(request);
+        }
+        catch (HttpRequestException ex)
+        {
+            Logger.Error("Error unlinking the response plan of risk {RiskId}: {Message}", riskId, ex.Message);
+            throw new RestComunicationException("Error unlinking the response plan", ex);
+        }
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            Logger.Warning("Risk {RiskId} not found when unlinking its response plan", riskId);
+            throw new DataNotFoundException("risk", riskId.ToString());
+        }
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+
+        ThrowIfRefused(response, route, "DELETE", "Error unlinking the response plan");
+    }
+
     public async Task<List<Risk>> GetFilteredAsync(string? filter = null)
     {
         using var client = RestService.GetClient();

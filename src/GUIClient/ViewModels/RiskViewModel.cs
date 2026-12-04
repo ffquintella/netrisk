@@ -34,6 +34,7 @@ using MsBox.Avalonia;
 using MsBox.Avalonia.Dto;
 using MsBox.Avalonia.Enums;
 using ReactiveUI;
+using ReactiveUI.Binding;
 using RxVoid = ReactiveUI.Primitives.RxVoid;
 using Serilog;
 using Tools.Risks;
@@ -270,6 +271,32 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
         get => _selectedRiskIncidentResponsePlan;
         set => this.RaiseAndSetIfChanged(ref _selectedRiskIncidentResponsePlan, value);
     }
+
+    // M72 D6: link an existing plan / unlink the plan. Both routes need the risk audience AND the plan permission
+    // (RiskRecordAccess.CanLinkResponsePlan mirrors them); the choices are the plans the user can read.
+    public string StrLinkExistingPlan { get; } = Localizer["LinkExistingPlanLabel"];
+    public string StrUnlinkPlan { get; } = Localizer["UnlinkPlanLabel"];
+
+    private bool _canLinkResponsePlan;
+    public bool CanLinkResponsePlan
+    {
+        get => _canLinkResponsePlan;
+        set => this.RaiseAndSetIfChanged(ref _canLinkResponsePlan, value);
+    }
+
+    private IReadOnlyList<IncidentResponsePlan> _linkablePlans = [];
+    public IReadOnlyList<IncidentResponsePlan> LinkablePlans
+    {
+        get => _linkablePlans;
+        set => this.RaiseAndSetIfChanged(ref _linkablePlans, value);
+    }
+
+    private IncidentResponsePlan? _selectedLinkablePlan;
+    public IncidentResponsePlan? SelectedLinkablePlan
+    {
+        get => _selectedLinkablePlan;
+        set => this.RaiseAndSetIfChanged(ref _selectedLinkablePlan, value);
+    }
     
     private int? _selectedRiskId;
     public int? SelectedRiskId
@@ -417,10 +444,9 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
 
             var plan = await RisksService.GetIncidentResponsePlanAsync(risk.Id);
             if (!IsCurrentRiskSelection(generation, risk.Id)) return;
-            SelectedRiskIncidentResponsePlan = plan;
-            IrpDate = plan?.LastUpdate;
-            IrpIsApproved = plan?.HasBeenApproved ?? false;
-            SelectedRiskHasIncidentResponsePlan = plan is not null;
+            ShowSelectedRiskPlan(plan);
+            if (plan is null) await LoadLinkablePlansAsync();
+            if (!IsCurrentRiskSelection(generation, risk.Id)) return;
 
             var page = await RisksService.GetOpenVulnerabilitiesPageAsync(risk.Id, 1, 10);
             if (!IsCurrentRiskSelection(generation, risk.Id)) return;
@@ -910,6 +936,8 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
     public ReactiveCommand<RxVoid, RxVoid> BtViewIncidentResponsePlanClicked { get; } 
     public ReactiveCommand<RxVoid, RxVoid> BtEditIncidentResponsePlanClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtDeleteIncidentResponsePlanClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtLinkExistingPlanClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtUnlinkPlanClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtFilterViewClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> PrevPage { get; }
     public ReactiveCommand<RxVoid, RxVoid> NextPage { get; }
@@ -1176,6 +1204,11 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
         BtViewIncidentResponsePlanClicked = ReactiveCommand.CreateFromTask(ExecuteViewIncidentResponsePlanAsync);
         BtEditIncidentResponsePlanClicked = ReactiveCommand.CreateFromTask(ExecuteEditIncidentResponsePlanAsync);
         BtDeleteIncidentResponsePlanClicked = ReactiveCommand.CreateFromTask(ExecuteDeleteIncidentResponsePlanAsync);
+        BtLinkExistingPlanClicked = ReactiveCommand.CreateFromTask(ExecuteLinkExistingPlanAsync,
+            this.WhenAnyValue(x => x.CanLinkResponsePlan, x => x.SelectedLinkablePlan,
+                (can, plan) => can && plan is not null));
+        BtUnlinkPlanClicked = ReactiveCommand.CreateFromTask(ExecuteUnlinkPlanAsync,
+            this.WhenAnyValue(x => x.CanLinkResponsePlan));
         BtFilterViewClicked = ReactiveCommand.Create(ExecuteShowFilter);
         PrevPage = ReactiveCommand.CreateFromTask(ExecutePrevPage);
         NextPage = ReactiveCommand.CreateFromTask(ExecuteNextPage);
@@ -1203,6 +1236,8 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
                 AutenticationService.AuthenticatedUserInfo);
             
             UserHasPermissionToDeleteIncidentResponsePlans = PermissionTool.VerifyPermission("irp-delete", AutenticationService.AuthenticatedUserInfo);
+
+            CanLinkResponsePlan = RiskRecordAccess.CanLinkResponsePlan(AutenticationService.AuthenticatedUserInfo);
 
         };
         
@@ -1656,10 +1691,117 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
 
         if (result?.Action != ResultActions.Ok) return;
 
+        _readablePlans = null;
         var selectedRiskId = SelectedRisk.Id;
         await ExecuteReloadRiskAsync();
         SelectedRisk = Risks!.FirstOrDefault(r => r.Id == selectedRiskId);
     }
+
+    /// <summary>Shows <paramref name="plan"/> (or "no plan") in the plan block of the selected risk.</summary>
+    private void ShowSelectedRiskPlan(IncidentResponsePlan? plan)
+    {
+        SelectedRiskIncidentResponsePlan = plan;
+        IrpDate = plan?.LastUpdate;
+        IrpIsApproved = plan?.HasBeenApproved ?? false;
+        SelectedRiskHasIncidentResponsePlan = plan is not null;
+    }
+
+    // The plans the user can read, fetched once and dropped whenever a plan is created, deleted, linked or unlinked.
+    private List<IncidentResponsePlan>? _readablePlans;
+
+    /// <summary>
+    /// Fills the "link an existing plan" choices — only for a user who may link (M72 D6), so a user without the plan
+    /// permission never asks the plan list for anything.
+    /// </summary>
+    private async Task LoadLinkablePlansAsync()
+    {
+        SelectedLinkablePlan = null;
+        if (!CanLinkResponsePlan)
+        {
+            LinkablePlans = [];
+            return;
+        }
+
+        try
+        {
+            _readablePlans ??= await _incidentResponsePlansService.GetAllAsync() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("Could not load the response plans to link: {Message}", ex.Message);
+            _readablePlans = null;
+        }
+
+        LinkablePlans = RiskReviewChoices.LinkablePlans(_readablePlans);
+    }
+
+    /// <summary>Reads the selected risk's plan again after a link or an unlink, and refreshes the choices.</summary>
+    private async Task RefreshSelectedRiskPlanAsync(int riskId)
+    {
+        _readablePlans = null;
+        var plan = await RisksService.GetIncidentResponsePlanAsync(riskId);
+        if (SelectedRisk?.Id != riskId) return;
+        ShowSelectedRiskPlan(plan);
+        if (plan is null) await LoadLinkablePlansAsync();
+    }
+
+    private async Task ExecuteLinkExistingPlanAsync()
+    {
+        if (SelectedRisk is null || SelectedLinkablePlan is null || !CanLinkResponsePlan) return;
+        var riskId = SelectedRisk.Id;
+
+        try
+        {
+            await RisksService.AssociateRiskToIncidentResponsePlanAsync(riskId, SelectedLinkablePlan.Id);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("Could not link a response plan to risk {RiskId}: {Message}", riskId, ex.Message);
+            await ShowPlanLinkErrorAsync();
+        }
+
+        await RefreshSelectedRiskPlanAsync(riskId);
+    }
+
+    private async Task ExecuteUnlinkPlanAsync()
+    {
+        if (SelectedRisk is null || SelectedRiskIncidentResponsePlan is null || !CanLinkResponsePlan) return;
+        var riskId = SelectedRisk.Id;
+
+        var confirm = await MessageBoxManager
+            .GetMessageBoxStandard(new MessageBoxStandardParams
+            {
+                ContentTitle = Localizer["Warning"],
+                ContentMessage = string.Format(Localizer["UnlinkPlanConfirmMSG"], SelectedRiskIncidentResponsePlan.Name),
+                Icon = Icon.Question,
+                ButtonDefinitions = ButtonEnum.YesNo,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            })
+            .ShowAsync();
+        if (confirm != ButtonResult.Yes) return;
+
+        try
+        {
+            await RisksService.UnlinkIncidentResponsePlanAsync(riskId);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("Could not unlink the response plan of risk {RiskId}: {Message}", riskId, ex.Message);
+            await ShowPlanLinkErrorAsync();
+        }
+
+        await RefreshSelectedRiskPlanAsync(riskId);
+    }
+
+    private static Task ShowPlanLinkErrorAsync() => MessageBoxManager
+        .GetMessageBoxStandard(new MessageBoxStandardParams
+        {
+            ContentTitle = Localizer["Error"],
+            ContentMessage = Localizer["PlanLinkErrorMSG"],
+            Icon = Icon.Error,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        })
+        .ShowAsync();
 
     private async Task ExecuteDeleteIncidentResponsePlanAsync()
     {
@@ -1669,6 +1811,7 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
             try
             {
                 _= _incidentResponsePlansService.DeleteAsync(SelectedRiskIncidentResponsePlan!.Id);
+                _readablePlans = null;
                 SelectedRiskIncidentResponsePlan = null;
                 SelectedRiskHasIncidentResponsePlan = false;
             }
@@ -1686,7 +1829,7 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
         var result = await DialogService
             .ShowDialogAsync<CloseRiskDialogResult, CloseRiskDialogParameter>(
                 nameof(CloseRiskViewModel),
-                new CloseRiskDialogParameter { Risk = SelectedRisk });
+                new CloseRiskDialogParameter { Risk = SelectedRisk, Register = AllRisks?.ToList() });
 
         if (result?.Action != ResultActions.Ok) return;
 

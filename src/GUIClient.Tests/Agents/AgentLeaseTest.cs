@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using GUIClient.Agents;
 using JetBrains.Annotations;
+using NSubstitute;
 using Xunit;
 
 namespace GUIClient.Tests.Agents;
@@ -473,6 +474,39 @@ public class AgentLeaseTest
         Assert.Equal("ok", (string?)(await CallAsync(rig, "edit_item", $"{{\"agent_key\":\"{key}\"}}"))["status"]);
         Assert.Single(read.Invocations);
         Assert.Equal(1, edit.Applied);
+    }
+
+    [Theory]
+    [InlineData("update_risk_classification")]
+    [InlineData("close_risk")]
+    [InlineData("set_risk_response_plan")]
+    [InlineData("add_risk_techniques")]
+    [InlineData("unlink_risk_techniques")]
+    public async Task TestEachReviewToolRunsOnlyUnderAReadWriteLeaseAndThenStillAsks(string tool)
+    {
+        // M72: a read lease (or none) refuses before the tool reads anything; a read-write lease runs it — and, the lease
+        // asking for no confirmation, the user is still asked (AlwaysConfirms).
+        var read = new AgentEditFixtures();
+        var underRead = await AgentReadRig.OverAllFixtures(mode: AgentAccessMode.Read, edits: read).CallAsync(tool);
+        Assert.Equal("read_only", underRead.Status);
+        Assert.Empty(read.Risks.ReceivedCalls());
+        Assert.Empty(read.Signals.ReceivedCalls()); // the technique tools' reads and writes
+
+        var none = new AgentEditFixtures();
+        var noLease = AgentReadRig.OverAllFixtures(edits: none);
+        noLease.Rig.Leases.End(noLease.Agent.Id, LeaseEndReason.EndedByUser);
+        Assert.Equal("access_expired", (await noLease.CallAsync(tool)).Status);
+        Assert.Empty(none.Risks.ReceivedCalls());
+        Assert.Empty(none.Signals.ReceivedCalls());
+
+        var f = new AgentEditFixtures();
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var readWrite = AgentReadRig.OverAllFixtures(edits: f, prompter: prompter);
+        readWrite.Rig.Leases.End(readWrite.Agent.Id, LeaseEndReason.EndedByUser);
+        readWrite.Rig.Grant(readWrite.Agent, 1, AgentAccessMode.ReadWrite, confirmEachWrite: false);
+
+        Assert.Equal("ok", (await readWrite.CallAsync(tool)).Status);
+        Assert.Equal(tool, Assert.Single(prompter.WritePrompts).ToolName);
     }
 
     // T425: an MCP client keeps the first tools/list it gets and this server cannot tell it the list changed, so an edit

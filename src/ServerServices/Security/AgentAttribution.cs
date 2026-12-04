@@ -20,6 +20,18 @@ public static class AgentAttribution
     }
 
     /// <summary>
+    /// M72 D5: the agent name the client declared — for the request log line only, as a property labelled declared. Null
+    /// unless the request is authenticated, carries a valid agent id and exactly one valid name (re-validated here, never
+    /// cleaned or cut). Never part of <see cref="AuditActor"/>, never an identity, never read by authorization.
+    /// </summary>
+    public static string? DeclaredNameOf(HttpContext? http)
+    {
+        if (AgentOf(http) is null) return null;
+        var values = http!.Request.Headers[AgentContextHeader.DeclaredNameHeader];
+        return values.Count == 1 ? AgentContextHeader.ParseDeclaredName(values[0]) : null;
+    }
+
+    /// <summary>
     /// The <c>audit_logs.actor</c> of a save: the authenticated login, plus <c>" via agent &lt;id&gt;"</c> when the
     /// request came through an agent tool; the system actor without an authenticated principal (the header is ignored).
     /// </summary>

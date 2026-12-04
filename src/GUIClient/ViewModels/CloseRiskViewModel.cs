@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using ClientServices.Interfaces;
 using DAL.Entities;
 using GUIClient.Interfaces;
+using GUIClient.Tools;
 using GUIClient.Validation;
 using GUIClient.ViewModels.Dialogs;
 using GUIClient.ViewModels.Dialogs.Parameters;
@@ -35,6 +36,7 @@ public class CloseRiskViewModel
         public string StrCloseRisk { get; } = Localizer["CloseRisk"];
         public string StrReason { get; } = Localizer["Reason"];
         public string StrNotes { get; } = Localizer["Notes"];
+        public string StrSupersededBy { get; } = Localizer["RiskSupersededByLabel"];
         public new string StrSave { get; } = Localizer["Save"];
         public new string StrCancel { get; } = Localizer["Cancel"];
 
@@ -68,6 +70,22 @@ public class CloseRiskViewModel
         {
             get => _notes;
             set => this.RaiseAndSetIfChanged(ref _notes, value);
+        }
+
+        // M72 D6: the optional successor — "none" first, then the open risks of the register other than this one
+        // (RiskReviewChoices.SupersedingOptions). The server re-checks every rule (RisksController.CloseRisk).
+        private IReadOnlyList<SupersedingRiskOption> _supersedingOptions = [];
+        public IReadOnlyList<SupersedingRiskOption> SupersedingOptions
+        {
+            get => _supersedingOptions;
+            set => this.RaiseAndSetIfChanged(ref _supersedingOptions, value);
+        }
+
+        private SupersedingRiskOption? _selectedSupersedingOption;
+        public SupersedingRiskOption? SelectedSupersedingOption
+        {
+            get => _selectedSupersedingOption;
+            set => this.RaiseAndSetIfChanged(ref _selectedSupersedingOption, value);
         }
 
     #endregion
@@ -119,6 +137,10 @@ public class CloseRiskViewModel
     public override void Activate(CloseRiskDialogParameter parameter)
     {
         _risk = parameter.Risk;
+
+        SupersedingOptions = RiskReviewChoices.SupersedingOptions(parameter.Register, _risk?.Id ?? 0,
+            Localizer["RiskSupersededByNone"]);
+        SelectedSupersedingOption = SupersedingOptions[0];
     }
 
     private async Task ExecuteSaveAsync()
@@ -127,18 +149,29 @@ public class CloseRiskViewModel
 
         try
         {
-            var closure = new Closure
-            {
-                RiskId = _risk.Id,
-                UserId = _authenticationService.AuthenticatedUserInfo!.UserId!.Value,
-                ClosureDate = DateTime.Now,
-                CloseReason = SelectedCloseReason.Value,
-                Note = Notes
-            };
+            var closure = RiskReviewChoices.NewClosure(_risk.Id,
+                _authenticationService.AuthenticatedUserInfo!.UserId!.Value, SelectedCloseReason.Value, Notes,
+                SelectedSupersedingOption);
 
             _risksService.CloseRisk(closure);
 
             Close(new CloseRiskDialogResult { Action = ResultActions.Ok });
+        }
+        catch (RuleBrokenException ex) when (RiskReviewChoices.IsSupersedingRefusal(ex.RuleName))
+        {
+            // The server refused the successor (itself, gone or not visible, or closed). The screen says it in its own
+            // words; the dialog stays open so another successor, or none, can be chosen.
+            Log.Warning("Refused closing risk by rule {Rule}", ex.RuleName);
+
+            await MessageBoxManager
+                .GetMessageBoxStandard(new MessageBoxStandardParams
+                {
+                    ContentTitle = Localizer["Error"],
+                    ContentMessage = Localizer["RiskClosingErrorMSG"] + "\n" + Localizer["RiskSupersededByInvalidMSG"],
+                    Icon = Icon.Error,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner
+                })
+                .ShowAsync();
         }
         catch (RuleBrokenException ex)
         {

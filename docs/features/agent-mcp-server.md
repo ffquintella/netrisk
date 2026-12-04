@@ -7,7 +7,10 @@ Status: **M61 implemented** (host, registration, keys, leases — see [Implement
 disclosure, data-class exclusion, user guide, observation harness — see [Implementation notes (M64)](#implementation-notes-m64)
 and [Observed run](#observed-run)); the T359 security review and the T360 run against the real GUI are still open. The T354
 and T356 remainders (creation, incident timeline, per-control highlight) are in [Implementation notes (T354/T356)](#implementation-notes-t354t356).
-**M65 implemented** (one-click registration — see [Implementation notes (M65)](#implementation-notes-m65)). User
+**M65 implemented** (one-click registration — see [Implementation notes (M65)](#implementation-notes-m65)). **M72 implemented in
+code and tests on 2026-12-04** (systematic risk review through an agent: classification, closure, response plan and ATT&CK
+techniques — see [Risk review through an agent (M72)](#risk-review-through-an-agent-m72)); its **human gates are still open**
+(ESI, DPO) and the desktop screens were not seen running. User
 guide: [docs/product-guides/agent-co-work.md](../product-guides/agent-co-work.md). The rest of this page is the design.
 
 The desktop GUI hosts a **NetRisk MCP server** so an external AI agent (Claude Code, Claude Desktop, any
@@ -109,9 +112,12 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
 
-**Never exposed:** delete, bulk delete, approvals/sign-offs/gates/committee actions, role and permission
+**Never exposed:** delete, bulk delete, reopening a closed risk, approvals/sign-offs/gates/committee actions, role and permission
 administration, settings, plugin and integration configuration, backups, anything that returns a secret
-(credential columns, vault references, keys) — keep it so ([Security Conventions](../../CLAUDE.md)).
+(credential columns, vault references, keys) — keep it so ([Security Conventions](../../CLAUDE.md)). The M72 additions to this list (creating or editing response plans, TAXII,
+ATT&CK mitigations, groups, software and CVE-to-technique mappings, deleting catalogue rows, a configurable-upward size cap)
+are in [Risk review through an agent (M72)](#risk-review-through-an-agent-m72); that milestone also adds risk
+classification, closure, response-plan and technique tools to the Risks row above, each always confirmed.
 Edits are single-item, validated by the same rules as the GUI, and use the item's concurrency token: a
 stale write fails and the agent must re-read.
 
@@ -218,7 +224,9 @@ Windows and Linux packages do not ship the bridge yet (T373).
 
 - Each call carries an agent-context header the GUI adds (`X-NetRisk-Agent: <registration id>`); the API
   records it in the audit trail next to the user. The header is informational — **it never changes
-  authorization**, and a test proves a call with and without it is authorised identically.
+  authorization**, and a test proves a call with and without it is authorised identically. (M72 D5, delivered: an optional
+  declared agent name in the log line only, and the server stamping a risk closure's author — see
+  [Decisions taken during delivery](#decisions-taken-during-delivery), D10-f.)
 - Local log (agent id, tool, item id, outcome, timings) with no field *values* for personal data.
 - Registration, approval, denial, lease grant/expiry/revocation are audit events.
 
@@ -247,6 +255,7 @@ Windows and Linux packages do not ship the bridge yet (T373).
 - Observed at runtime: a real MCP client registering, being approved, being refused after expiry — [Observed run](#observed-run).
 - `AgentDataClassExclusionTest` (T362): a withheld item is never returned by any read tool, any search or any edit tool;
   included items are unaffected; whatever cannot be classified is withheld.
+- M72: the rule-to-test map in [Risk review through an agent (M72)](#rule--test-map) — every name there was checked against the code on 2026-12-04.
 
 ## Implementation notes (M61)
 
@@ -414,7 +423,7 @@ Evidence: `AgentEditToolTest`, `AgentWriteConfirmationTest`, `AgentCoworkExperie
 
 | Tool | ClientServices calls | Rule | May set | Never sets |
 |---|---|---|---|---|
-| `update_risk` | `GetAllRisksAsync`, `RiskSubjectExists`, `SaveRisk` | role Administrator or `riskmanagement`, claim `submit_risks` | subject (required, unique — `EditRiskViewModel`'s rules), notes, the four scenario fields | status, owner, manager, category, source, catalogs, scoring, closure/reopen, reviews, acceptance, entity link, review-request flags, submission date |
+| `update_risk` | `GetAllRisksAsync`, `RiskSubjectExists`, `SaveRisk` | role Administrator or `riskmanagement`, claim `submit_risks` | subject (required, unique — `EditRiskViewModel`'s rules), notes, the four scenario fields | status, owner, manager, category, source, catalogs, scoring, closure/reopen, reviews, acceptance, entity link, review-request flags, submission date — **decision (M72 D2):** `update_risk` stays limited to these text fields and is not widened; classification (including owner and manager), closure, the response plan and ATT&CK techniques are the separate, always-confirmed M72 tools (`update_risk_classification`, `close_risk`, `set_risk_response_plan`, `add_risk_techniques`/`unlink_risk_techniques`), delivered, see [M72](#risk-review-through-an-agent-m72). Reopening stays human-only |
 | `update_finding_status` | `GetOneAsync`, `UpdateLifecycleStatusAsync` | `vulnerabilities` + `vulnerabilities_update` | lifecycle `active` or `verified`, a justification | FalsePositive, OutOfScope, Duplicate (suppress/merge), RiskAccepted (needs an acceptance), Mitigated (closes); the register's workflow status; close/reopen |
 | `update_finding_assignment` | `GetOneAsync`, `ITeamsService.GetAllAsync`, `UpdateAsync` | `vulnerabilities` + `vulnerabilities_create` | fix team (an id on the team list) | analyst (a user picker = personal data, pending the DPO), risk links (sent back unchanged), every other field |
 | `add_finding_note` | `GetOneAsync`, `AddActionAsync` | `vulnerabilities` | one appended action note | existing notes |
@@ -893,7 +902,8 @@ bounded by `AgentEditLimits.ActionNoteLength` (255), refused before any dialog
   the risk to `Mitigation Planned` and requires an owner (a person), strategy, effort, cost and date. A draft needs new
   storage, i.e. a schema change (numbered SQL), which needs the coordinator's decision.
 - **Finding analyst assignment.** The analyst is a person picked from the user list; per the M63 rule people and assignee
-  fields stay human-set (and personal data stays out pending the DPO). Excluded.
+  fields stay human-set (and personal data stays out pending the DPO). Excluded. *(M72 D8 amends that rule for the **risk's**
+  owner and manager only, through `update_risk_classification`; the finding analyst stays human-set.)*
 - **Attachments.** Arbitrary file content is a new risk surface (malware, data exfiltration into the register); no
   ClientServices call limits type or content. Out.
 - **The timeline entry is not visible in the GUI**: the incident screen has no timeline/actions view, and `GET /Incidents`
@@ -910,7 +920,8 @@ bounded by `AgentEditLimits.ActionNoteLength` (255), refused before any dialog
 - **Always confirming creations** overrides a lease without confirm-each-write, on purpose (a new register item is larger
   than a field edit and carries the agent's category).
 - **The screen's own required fields are not filled.** The risk screen requires a manager and an entity, the incident screen
-  a reporter, an impacted entity and an assignee — all people or entity links the agent may not set. The items are created
+  a reporter, an impacted entity and an assignee — all people or entity links the agent may not set (M72 D8 lets
+  `update_risk_classification` set a risk's owner and manager later; `create_risk` itself still does not). The items are created
   without them; the user's next save on the screen requires them.
 - **The reporter is `ReportedById`** (the system-user column, Track 6), which the incident screen does not show (it shows
   the free-text or person-entity reporter).
@@ -1123,6 +1134,423 @@ tool filters) go too — the diff shows them; the ChatGPT desktop app rewrites `
 close-it-first residual as Claude Code applies; VS Code non-default profiles (`User/profiles/<id>/mcp.json`) are not detected —
 *Choose file…* covers them; the view-model is not unit-tested (Avalonia), and GUIClient.UiTests were not run (S54 §3);
 the log line records client, action and outcome only — no path (it names the OS user) and no file content.
+
+## Risk review through an agent (M72)
+
+Status: **implemented in code and tests on 2026-12-04; human gates still open.** Every tool, argument, route, column,
+header, setting and test named below exists, and each test name in the [rule → test map](#rule--test-map) was checked
+against the code on that date. A claim that has no test says so; a claim traced in the code but never observed running says
+so too ([Residuals and gaps](#residuals-and-gaps-found-at-delivery)). **Not done:** the desktop screens (risk screen, close
+dialog, write dialog, technique panel) were not seen running and `GUIClient.UiTests` were not run (S54 §3); the catalogue sync
+was never run against the real MITRE source; and nothing below is presumed approved by the ESI or the DPO
+([Human gates still open](#human-gates-still-open)). An independent review of the delivery found defects that were fixed on the
+same date, each with a test that failed first: the catalogue version with Unicode digits (`AttackCatalogueVersion`, `AttackTechniqueIds`,
+`CveIds` now `[0-9]`), the closure body's `Id` (`closure.Id = 0`, `RisksControllerTest.TestCloseRiskStampsTheCallerNotTheBodyUser`),
+importing a special file (see attack-catalogue.md §9), the open-mitigation check of `close_risk` failing open (a strict read,
+`IMitigationService.GetByRiskIdOrThrowAsync`; a read that cannot be completed answers `no_answer`;
+`AgentEditToolTest.TestCloseRiskRefusesWhenTheMitigationReadFailsEvenWithoutAMitigationId`) and the successor not re-checked for withholding
+at the write (`AgentDataClassExclusionTest.TestCloseRiskRefusesASuccessorThatBecameWithheldWhileTheDialogWasOpen`). Milestone M72 in [ROADMAP.md](../../ROADMAP.md); the ATT&CK catalogue it
+relies on is its own spec, [attack-catalogue.md](attack-catalogue.md) (S62).
+
+**Purpose.** A user doing a *systematic review* of the risk register — walking every risk to check its classification,
+close what no longer applies, link the right response plan and tag the ATT&CK techniques of the scenario — hands the
+mechanical part to an agent and keeps every decision. Until now an agent could only rewrite the text of a risk
+(`update_risk`) or create one; classification, closure, plan and techniques were human-only screens. M72 adds the
+smallest set of tools that makes that review possible, and no more.
+
+The decisions below were **approved by the product owner** before this section was written. They are recorded as
+decisions, with the reason and the alternative that was rejected, not as exceptions to the principles above: each one
+still obeys "the agent is the user, never more than the user" and "humans keep the decisions" — the human decides by
+clicking *Approve* on a dialog that shows the change in words.
+
+### Decisions
+
+**D1 — New tools, all under a `read_write` lease, all always confirmed.** The tools are listed in the table below. Each
+edit tool declares a new property, **`IAgentEditTool.AlwaysConfirms`** (the sibling of `CreatesItems`, T354): its write
+waits for the user whatever the lease says, including a lease without confirm-each-write. Unlike `CreatesItems`, a tool
+with `AlwaysConfirms` is **outside the 20-write budget** (`AgentWriteBudget.WritesWithoutConfirmation`): a write that is
+always confirmed cannot be the one that tips a lease from "unconfirmed" to "confirmed", and cannot be used up by an agent
+in a loop to reach a state where a later, cheaper tool runs unconfirmed. `CreatesItems` keeps counting against the budget
+exactly as today (`AgentEditToolTest.TestACreationCountsAgainstTheWriteBudget` is not changed). *Why:* classification and
+closure move a risk's band, its owner and its life-cycle; a review is a few dozen risks, so a click each is the right
+price, and the approval-fatigue answer is the diff (D4), not fewer clicks. *Rejected:* letting these tools use the budget
+and the confirm-each-write option like `update_risk` — a lease with the option off would let an agent close twenty risks
+unseen.
+
+**D2 — `update_risk` does not change.** It keeps writing exactly the subject, the notes and the four scenario fields. The
+row of the M63 tool table that said what it "never sets" is rewritten (see [Implementation notes (M63)](#implementation-notes-m63))
+as the recorded decision: *classification, closure, plan and techniques are not part of `update_risk`; they live in the
+M72 tools, which have their own confirmation, version and diff.* A regression test pins it so the boundary cannot
+move by accident: `AgentEditToolTest.TestUpdateRiskWritesOnlyItsTextFields` — after a write status, owner, manager,
+category, source, entity, score, plan, closure and techniques are intact, and the tool's schema has exactly 8 properties
+(the risk id, the `version` and the six content fields). *Why:* the budget and the unconfirmed path stay for the low-stakes text
+edit they were designed for; widening the existing tool would have moved high-stakes fields into it.
+
+**D3 — One `version` token for the risk tools, a separate one for techniques.** The `version` the read tool returns, and
+that `update_risk`, `update_risk_classification`, `set_risk_response_plan` and `close_risk` require (the same token for
+the four), covers today what an agent can read of the risk plus the record's stamp (`AgentVersions`). It is widened to
+also cover `IncidentResponsePlanId`, `CloseId`, `StatusId`, `MitigationId`, `ReviewRequested`,
+`ScoringMethod`/`ClassicLikelihood`/`ClassicImpact` and the id of the associated entity, so a classification, a plan, a
+closure or an entity move by anyone makes the others `stale`. Techniques have their own **`techniques_version`**: an
+ordered digest of the (association id, technique id) pairs, returned by `get_risk_techniques` and required by
+`add_risk_techniques` and `unlink_risk_techniques`. **Every `version` an agent obtained before the update is `stale`
+exactly once** (the digest changes): harmless — the agent reads again — and documented here so it is not mistaken for a
+bug. As today the check is made at prepare and again at the write (`TestEachReviewToolRefusesAStaleVersionAtPrepareAndAtWrite`). As delivered, the token covers the mitigation's *id* but not its progress: `close_risk` re-reads the open work at the write and stops if some appeared since the dialog was prepared.
+*Rejected:* server-side `If-Match` on the risk endpoints — that is T369, a cross-cutting change to six endpoints; M72
+does not wait for it and does not claim to close what only it closes (gap D9-d).
+
+**D4 — The dialog shows the review as words, not as ids.** Each field is a readable line through `AgentWriteDisplay.Line`
+or `AgentWriteDisplay.Block` (no invisible characters survive it), old → new:
+
+| Change | What the dialog shows |
+|---|---|
+| category, source | the **name** old → new (not the id) |
+| entity | `Name (#id)` old → new |
+| owner, manager | the person's **name** old → new (see D8) |
+| likelihood, impact | `value (name)` old → new, plus a line `calculated score X → Y` |
+| closure | status → `Closed`, the close reason by name, the `reason` as a block, `superseded by #id subject` when given |
+| response plan | `Old name (#id) → New name (#id)`, or `→ (none)` when removing; the side effect on the risk index (below) |
+| techniques | `added:` and `removed:` lists of `T####[.###] Name (catalogue vX)` |
+
+Some changes also need the user to **acknowledge** a fact before *Approve* works: a closure that goes ahead with open work
+(see `close_risk` below) shows a checkbox the user must tick. *Approve* arms only after the existing `ArmDelay` **and** every
+required box is ticked — the rule is the pure function **`AgentWriteApproval.CanApprove`**, testable without Avalonia.
+A plan carrying acknowledgements from a tool that does **not** declare `AlwaysConfirms` is a bug and **fails closed**: the
+dispatcher refuses it (`tool_failed`, nothing written), because an acknowledgement is only worth something if the dialog
+is certain to appear.
+
+**D5 — The server stamps the closure; the agent's name is only a label.**
+- *Closure.* Today `POST /Risks/{id}/Closure` stores the body as sent: `UserId` and `ClosureDate` are whatever the client
+  wrote (`RisksService.CreateRiskClosure` adds the entity unchanged), so a closure's author is forgeable by any caller.
+  M72 makes the server set `UserId` and `ClosureDate` (UTC) from the authenticated caller and ignore both in the body (and, as delivered, reset the body's `Id` to 0 so the database generates it),
+  and adds `Closure` to `GovernanceAuditInterceptor.AuditedTypes` so a closure and its removal reach `audit_logs`. This is
+  a fix of an existing defect that the agent tool would otherwise inherit; it benefits the GUI's own close dialog too.
+- *Agent name.* Only the registration id reaches the server today (`X-NetRisk-Agent`; `audit_logs.actor` =
+  `"<login> via agent <id>"`). The id is meaningful only on the user's desktop. M72 adds an **optional header
+  `X-NetRisk-Agent-Name`**: the agent's registration display name, cleaned on the client and re-validated on the server
+  (as delivered the rule is stricter than first written: see [D10-f](#decisions-taken-during-delivery)), and written **only as a structured property of the
+  `Agent-assisted request` log line, labelled "declared"**. It is **never** put in `audit_logs.actor` and never read by any
+  authorization source, so the T358 guarantee (a call with and without the agent headers is authorised identically,
+  `AgentContextHeaderTest`) stands and is extended to the new header. *Rejected:* a server-side registry of agents — the
+  direction of T371 (agent-scoped server tokens), a larger change that M72 does not make.
+
+**D6 — Schema (two numbered versions, no EF-only path).** `Structure/123.sql` + `Data/123.sql`:
+`closures.superseded_by_risk_id` `int NULL`, index `idx_closures_superseded_by_risk_id`, foreign key
+`fk_closures_superseded_by_risk_id` **`ON DELETE SET NULL`** (reopening deletes the closure, so the link goes with it; a
+deleted superseding risk clears the link instead of blocking the delete). `Structure/124.sql` + `Data/124.sql`: the
+`attack_techniques` table, `exploitation_signal_syncs.content_sha256 varchar(64)` and the `MitreAttack = 3` value of
+`ExploitationSignalFeed` — column list in [attack-catalogue.md §4](attack-catalogue.md#4-data-model). There is **no foreign
+key from `risk_attack_techniques` to the catalogue**: a link survives a catalogue that loses or renames a row. Both follow
+the upgrade contract of CLAUDE.md (no transaction in Structure, every statement guarded, Data pure DML in a transaction
+with the `db_version` bump as its last statement). Delivered as versions **123 and 124** (`DatabaseInformation.yaml` `targetVersion: 124`; EF migrations
+`20261204133202_ClosureSupersededByRisk` and `20261204140215_AttackCatalogue`). Version 124 also adds
+`exploitation_signal_syncs.discarded_count` (`int NOT NULL DEFAULT 0`), which this design did not list, and
+`SignalSyncOutcome.Unchanged = 6` is a new enum value (no schema change). A new route
+**`DELETE /Risks/{riskId}/IncidentResponsePlan`** unlinks a plan; `PATCH` and `DELETE` on that route now also require the
+`incident-response-plans` permission (today `PATCH` requires only `RequireRiskmanagement`).
+
+**D7 — The ATT&CK catalogue is synchronized after all.** This **reverses** the exclusion in
+[S45 §3](../roadmap/track9/9.4-exploitation-signals.md) and in T164's note ("the STIX bundle exceeds the outbound size
+cap"). That reason no longer holds: `IOutboundHttpClient.DownloadToFileAsync` takes a `MaxBytes` per request and
+`PluginSyncReceiver` already uses it for archives larger than the 16 MiB default. The catalogue is what lets the server
+refuse an invented technique id and lets the agent search by name. Full design, limits and integrity rules:
+[attack-catalogue.md](attack-catalogue.md) (S62). A technique still never changes the priority band (S45 D7).
+
+**D8 — The agent may set a risk's owner and manager. This amends the M63/T354 rule.** M63/T354 fixed that **people and
+assignee fields stay human-set** (finding analyst, incident assignee and reporter, risk owner and manager on creation —
+see the "Not delivered" lists of [M63](#implementation-notes-m63) and [T354/T356](#implementation-notes-t354t356)). The
+product owner decided that **`update_risk_classification` may change `owner_id` and `manager_id`**, because a systematic
+review of a register is largely about who answers for each risk, and a review that cannot fix a stale owner stops short.
+**Declared by the product owner as approved by the DPO; the DPO's record reference is still to be attached.** (No
+document number, date or name is stated here because none was supplied; the reference is a pending human gate, below.)
+What the amendment is, exactly, and what it is not:
+- it covers **risk owner and manager only**. Finding analyst, incident assignee and reporter, entity `person` records and
+  `create_risk`'s owner/manager stay as before; `create_risk` still fixes the owner to the signed-in user and sets no manager;
+- the values come from a new **read tool `list_risk_assignees`** that returns **id and display name only** — no e-mail,
+  phone or other contact data (the `AgentDataPolicy.WithholdPersonalContactData` rule stays) — from the **user list the GUI's risk screen uses to fill
+  the owner and manager pickers** (`GET /Users/Listings`, `RequireValidUser`). As delivered the tool is **stricter than that
+  route**: it needs the risk rule (role `Administrator` or `riskmanagement`) and is never offered to the third line
+  ([D10-b](#decisions-taken-during-delivery)); the tool refuses an id not on that list, with no dialog;
+- the user sees the old and new person **by name** in the dialog, through `AgentWriteDisplay`;
+- note that the server today checks **no permission per field** on `PUT /Risks/{id}` (only `submit_risks`): the safeguard is
+  the tool's own rule — the AND of every route it calls plus "not the third line" — not the server (gap D9-a).
+
+**D9 — Gaps found while designing, not fixed here.** Recorded as Backlog tasks and not implemented in M72:
+(a) `PUT /Risks/{id}` checks no permission per field and accepts status `Closed` with only `submit_risks`, without creating a
+closure (Track 7); (b) the techniques routes are written under the *read* audience `RequireRiskmanagement`; (c) linking
+an entity is `Clean` + `Add`, not atomic, and `risk_to_entity` is outside `audit_logs` (the residual is recorded); (d) the
+window between the write's own fresh read and its whole-record `PUT` closes only with T369 (`If-Match`); (e) an agent with a
+shell as the same OS user bypasses the MCP layer altogether (the M61 assumption) — the access dialog's warning should be
+repeated prominently when a closing tool is listed. The tasks are in the Backlog of the roadmap (T469 to T472; (d) is a
+note on T369).
+
+### Decisions taken during delivery
+
+D1–D9 are the product owner's and were fixed before the build. The decisions below were **taken while building**, were not in
+that list, and stay open to being revisited. Each names the code or the test that pins it.
+
+**D10-a — There is no `POST /ExploitationSignals/Attack/Sync`.** The design left its authorization open
+([attack-catalogue.md §14](attack-catalogue.md#14-unverified-assumptions-and-open-points)); it was **not built**.
+`ExploitationSignalsAuthorizationTest.TestNoActionTriggersASync` (S45 D11) fails on any non-GET action whose name contains
+"Sync", and S62 §2 says the synchronization runs in the job host, off the request path, so that an authenticated request
+cannot start an outbound call and a bulk write. Today "sync now" means: trigger the Hangfire job, or run
+`netrisk-console attack-catalogue import` (which reads a local file; it downloads nothing). Reopening the question means
+amending S45 D11 **and** that test; it is Backlog task T478, to be done only if the product wants it.
+
+**D10-b — `list_risk_assignees` is stricter than the route it reads, and returns little.** It needs the risk rule
+(role `Administrator` or `riskmanagement`) **and** a non-third-line user (`AgentToolInventory`: `RiskRule + NotThirdLine`),
+where `GET /Users/Listings` asks only `RequireValidUser`: personal data and a tool that can reassign accountability justify the
+smaller audience. It returns `id` and display name only (no login, e-mail, phone or role), at most **50** people, with `total`
+and `truncated`, a name search `query` of at most 64 characters, and **no paging**; the list is read from the API on every call.
+**Residual, for the DPO:** the cap makes bulk reading slower, not impossible — successive narrower queries return other
+slices, so the cap erodes — and `total` reveals the size of the asset-owner directory to whoever may call the tool. Pinned by
+`AgentToolResultShapeTest.TestTheAssigneeListIsCappedAndSearchedByName` and
+`AgentToolInventoryTest.TestTheReviewListsAreReadToolsAndThePeopleListIsNeverTheThirdLines`.
+
+**D10-c — A new read tool, `list_risk_review_options`, answers the open point of the design.** The design left undecided where
+the agent learns the valid close reasons, likelihoods and impacts. A sibling of `list_risk_categories_and_sources` was chosen
+over extending it: one call returns the close reasons (`close_reason_id`), the likelihood levels and the impact levels, each as
+`id` and `name`, under the risk rule (the third line may read it). Every review tool still refuses a value that is not on the
+server's lists (`TestUpdateRiskClassificationRefusesAValueOutsideNetRisksListsWithoutADialog`,
+`TestCloseRiskRefusesAClosedRiskAndAnUnknownReason`).
+
+**D10-d — `AgentWriteApproval`, `AlwaysConfirms` and `AcknowledgementKeys` as delivered.**
+`IAgentEditTool.AlwaysConfirms` defaults to `CreatesItems`, so a creating tool always confirmed and still does;
+`CountsTowardsWriteBudget` is `!AlwaysConfirms || CreatesItems`. `AgentToolInventory.Reviewed` pins `AlwaysConfirms` by tool
+name and the registry refuses a tool whose declaration differs from its review
+(`AgentToolInventoryTest.TestTheRegistryRefusesAToolWhoseConfirmationDiffersFromItsReview`). A plan carries
+`AcknowledgementKeys` (localization keys, one box each); the dispatcher refuses — `tool_failed`, nothing written — a plan with
+any key from a tool that does not always confirm, or with a blank key (`McpDispatcher`). The two keys delivered are
+`AgentAckActiveMitigationMSG` and `AgentAckReviewRequestedMSG` (a closure with an active mitigation or a pending review
+request), and the plan-link side effect is `AgentRiskPlanSideEffectsMSG`; all three resolve in the three `.resx` files
+(`AgentEditToolTest.TestEveryAcknowledgementAndSideEffectKeyOfTheReviewToolsResolvesIn`). `AgentWriteApproval.CanApprove(
+armDelayElapsed, ticked, required)` is true only after the arm delay and with exactly every required box ticked, and the write
+dialog's view-model binds *Approve* to it.
+
+**D10-e — `techniques_version` is separate from the risk's `version`, and why.** A technique link is a row of its own
+(`risk_attack_techniques`), not a field of the risk's whole-record `PUT`. If it shared the risk's token, adding a technique
+would make every classification, plan or closure the agent had prepared `stale`, and a classification would invalidate a
+technique batch, for no real conflict. The token is a digest of the (association id, technique id) pairs in a fixed order,
+tagged so it never equals the risk's own token (`AgentVersions.RiskTechniques`;
+`TestTheRiskTechniquesVersionIgnoresOrderAndMovesWithEachAssociation`). The price: two tokens to carry, and a technique link
+that changes after a risk's `version` was read does not make that `version` stale.
+
+**D10-f — The agent's name: what is accepted, and what guards it.** The client sends `X-NetRisk-Agent-Name` only beside a valid
+`X-NetRisk-Agent` id, from the registration's display name reduced to printable ASCII (accents removed, any other character
+`?`, runs of white space one space, at most 48 characters) — `AgentContextHeader.DeclaredName`. The server accepts it only on
+an authenticated request with a valid agent id and **exactly one** header value, and only if it is **1 to 48 printable ASCII
+characters other than the seven in `` < > " \ ` { } ``** and not blank (`AgentContextHeader.ParseDeclaredName`); anything else is **dropped
+whole**, never cleaned or cut. It is written only as the `DeclaredAgentName` property of the `Agent-assisted request` log
+line — never in the line's text, never in `audit_logs.actor`, never in authorization. (The first design said "no `Cc`/`Cf`
+characters"; the delivered rule is a whitelist and is stricter.) What actually guarantees it: the behavioural test
+`AgentContextHeaderTest.TestEveryActionPolicyDecidesIdenticallyWhateverAgentNameIsDeclared`. **The textual scan
+`TestOnlyTheAttributionLogLineReadsTheDeclaredName` is a heuristic**, not a proof: it reads the source of `API`,
+`ServerServices` and `DAL` for the strings `DeclaredName` and `X-NetRisk-Agent-Name`; it does **not** catch code that reads
+headers generically (for example by enumerating `Request.Headers`), and it does **not** cover `BackgroundJobs`, `WebSite` or the
+plugins.
+
+**D10-g — The technique writes use `MovesVersion = false`.** Linking or unlinking a technique is shown and highlighted, but
+does not mark an open risk form's copy stale, because the risk's own record did not change (`AgentRiskTechniqueTools`; the same
+flag the finding note and the incident timeline entry already used, T356). The cost is the one in D10-e.
+
+### Residuals and gaps found at delivery
+
+Recorded honestly; none is hidden behind a claim. Those that are Backlog tasks say so.
+- **Window between the fresh read and the whole-record `PUT`** (D3, D9-d): the version is checked at prepare and re-read at the
+  write, but `PUT /Risks/{id}` carries no `If-Match`; the window closes only with T369. The tools do not claim otherwise.
+- **`written_partially`**: `update_risk_classification` makes up to three calls with no transaction; a failure after the first
+  leaves what landed, answers `written_partially` with `not_written` and tells the agent to read again
+  (`TestUpdateRiskClassificationReportsWhatDidNotLandWhenALaterWriteFails`). The same for a technique batch
+  (`TestAnAddThatFailsMidwayIsWrittenPartiallyAndNamesWhatDidNotLand`).
+- **The score step re-reads the score after the risk and entity writes, with no new check**: it reads the current scoring just
+  before `PUT …/Scoring`, so a score changed by someone else between the first write and the third is overwritten. Inside the
+  window above, not closed by anything in M72.
+- **`close_risk` pre-checks more than the server does when the state machine is off**: before asking, it refuses what the
+  server's governance would refuse (Gate A; the latest review asking for another review; a pending counter-signature). Gate A
+  holds whatever the configuration (`RiskWorkflowService.EnsureTransitionAllowedAsync` runs it before the state-machine
+  switch), but the review and counter-signature rules belong to the state machine, so with that switch off the server would let
+  the closure through and the tool is stricter than the server. The server's own refusal stays the last word.
+  In the other direction, the pre-check (`EnsureTheServerWouldCloseAsync`) does not look for the state machine's rule "no
+  management review and no live risk acceptance on record": such a risk passes the pre-check, the user is asked, and the server
+  refuses afterwards (`refused_by_rule`, nothing written). No test pins this case.
+- **Up to 100 sequential catalogue reads** in `get_risk_techniques`: the seals (revoked, deprecated, outside the catalogue) are
+  one `GET Attack/Techniques/{id}` per linked technique, and the answer carries at most `AgentResultLimits.MaxNestedItems` = 100
+  links. Slow for a risk with that many, correct; no bulk read exists.
+- **The effect of a plan link on the risk index was traced in the code, not observed running.** The path: `RegisterFactsReader`
+  sets `ScenarioFacts.ApprovedResponsePlan` and `ResponsePlanLastTest` from the linked plan → `IcrAnchors.Irp` gives 0 (approved
+  and tested within `irp_teste_validade`), 0.5 (approved, not recently tested) or 1 (no plan, or not approved) →
+  `RiskIndexObjectCollector` writes the `CTL.RESP` row, **only when the `IncidentResponsePlans` source is switched on**, and **at
+  the next computation**, scaled also by the ramp on the credit signal (`IrpRamp`). The dialog's sentence
+  (`AgentRiskPlanSideEffectsMSG`) says none / half / full and omits the ramp and the source switch. Nobody ran an index
+  computation before and after a link.
+- **Entity link not atomic and outside `audit_logs`** (D9-c): unchanged, T471; `update_risk_classification` reports it as
+  `written_partially` instead of hiding it.
+- **The agent access dialog does not yet repeat the same-user shell warning** when a closing tool is listed (D9-e): T472.
+- **`PUT /Risks/{id}` copies `IncidentResponsePlanId` and `CloseId` from the body** (`risk.Adapt(dbRisk)` in
+  `RisksService.SaveRiskAsync`): a user holding only `submit_risks` links or unlinks a plan without `incident-response-plans` and
+  can change `CloseId`. The `incident-response-plans` requirement added to the dedicated plan routes does not reach this path;
+  the comment in `RisksController` next to "linking a plan also needs the plan permission" holds only for those routes and should
+  be qualified (not edited here). Recorded in T469.
+- **The UI was not seen running**, the acknowledgement boxes included; `GUIClient.UiTests` were not run ("UI tests not run
+  (S54 §3)"); the view-models are covered by pure-logic tests (`RiskReviewChoicesTest`, `AttackCatalogueChoicesTest`,
+  `AttackTechniquesPanelSourceTest`), not by a rendered window.
+
+### Tools
+
+Rules are the **AND of the policies of every route the tool calls, plus "not the third line"** (`ThirdLineReadOnlyRequirement`
+refuses that audience every write), mirrored exactly from `PermissionPolicyProvider` and the controllers; none of it is
+looser than the server. All edit tools below are `kind=edit`, declare `AlwaysConfirms`, and are outside the write budget.
+
+| Tool | Kind | Routes it calls | Rule | Arguments |
+|---|---|---|---|---|
+| `update_risk_classification` | edit | `PUT /Risks/{id}`, `PUT /Risks/{id}/Entity`, `PUT /Risks/{id}/Scoring` (fixed order, below) | role `Administrator` or `riskmanagement`, claim `submit_risks`, not third line (the `update_risk` rule) | `risk_id`, `version`, and **at least one** of `category_id`, `source_id`, `entity_id`, `owner_id`, `manager_id`, `likelihood`, `impact` |
+| `close_risk` | edit | `POST /Risks/{id}/Closure` (+ the reads it needs) | role **`Administrator`** or `riskmanagement` (`RequireRiskmanagement`) **and** `close_risks` or role **`Admin`** (`RequireCloseRisk`), not third line — each mirrored exactly, they are not the same role name | `risk_id`, `version`, `close_reason_id`, `reason`, optional `superseded_by_risk_id`, optional `accept_open_work` |
+| `set_risk_response_plan` | edit | `PATCH /Risks/{id}/IncidentResponsePlan/{planId}` or the new `DELETE` | the `update_risk` rule **and** `incident-response-plans` | `risk_id`, `version`, and **either** `plan_id` **or** `clear: true` |
+| `add_risk_techniques` | edit | `POST /ExploitationSignals/Risks/{id}/Techniques` | the `update_risk` rule (stricter than the server, which asks only `RequireRiskmanagement`) | `risk_id`, `techniques_version`, `technique_ids` 1 to 5 |
+| `unlink_risk_techniques` | edit | `DELETE /ExploitationSignals/Risks/{id}/Techniques/{associationId}` | the `update_risk` rule | `risk_id`, `techniques_version`, `technique_ids` 1 to 5 |
+| `get_risk_techniques` | read | `GET /ExploitationSignals/Risks/{id}/Techniques` | role `Administrator` or `riskmanagement` | `risk_id`; returns the techniques and `techniques_version`, in the untrusted-data envelope |
+| `search_attack_techniques` | read | `GET /ExploitationSignals/Attack/Techniques` | a valid user (the catalogue is public MITRE data; a pending ESI confirmation, below) | `query` (≤ 64), optional `include_revoked`, paging |
+| `list_risk_assignees` | read | `GET /Users/Listings` (the GUI's owner/manager pickers), read from the API on every call, never from the REST client's process-wide cache | role `Administrator` or `riskmanagement`, **not third line** — stricter than the route, which asks only `RequireValidUser` (D10-b) | optional `query` (part of a name, ≤ 64); returns `people` (`id`, `name`), `total` and `truncated`; at most 50 people, no paging |
+| `list_risk_review_options` | read | `GET /Risks/CloseReasons`, `/Probabilities`, `/Impacts` (each `RequireValidUser`) | the risk rule (role `Administrator` or `riskmanagement`; stricter than the routes); the third line may read it | none; returns the close reasons, likelihoods and impacts, each as `id` and `name` (D10-c) |
+
+Notes that bind each tool:
+- **Naming.** The two removal tools are called `unlink_…`, not `remove_…`: `AgentToolInventoryTest` rejects a name matching
+  delete/approve/sign/permission/secret and bars `remove_`, and the thing removed is a *reversible, audited association*
+  (the technique is still in the catalogue; it can be added again), not a record. `AgentToolInventoryTest.TestOnlyTheUnlinkToolsDeleteAnyRow`
+  pins that, among the risk-review tools, an association is removed only by these two and by `set_risk_response_plan` with
+  `clear` (a plan association), and that no tool deletes a record.
+- **`update_risk_classification`.** Likelihood and impact are `1` to `5`, taken **only from the values of the server's
+  lists**, and only while the risk's `ScoringMethod` is *classic*; a risk scored another way is refused (`scoring_method`),
+  and `0` is refused (the REST client's answer when the score call fails — the same rule `create_risk` already applies).
+  Category, source, entity, owner and manager are ids that must be on the lists the agent read; the entity must be one the
+  caller may see and that is not withheld by the exclusion policy (T362). Order of writes is **fixed**: `PUT /Risks` (category,
+  source, owner, manager) → `PUT …/Entity` → `PUT …/Scoring`. A failure in the middle answers **`written_partially`** with
+  `not_written: [...]` naming the fields that did not land, and never says "nothing was written" when something was; the
+  agent must read again. (The server offers no transaction across the three, as for `create_risk`'s score.)
+- **`close_risk`.** `close_reason_id` is on the server's list; `reason` is **required, 10 to 1,000 characters, at most 20
+  lines**, with the existing secret screening (`AgentSecretNames`, `AgentDataPolicy.LooksLikeSecretValue`) and the
+  control-character refusal; it is stored as the closure's note. `superseded_by_risk_id` is optional and must be a risk
+  that **exists, is visible to the caller, is not the risk itself and is not `Closed`** (and is not withheld by the
+  exclusion policy — see the retention test below). **Open work.** A risk with an active mitigation
+  (`MitigationPercent` below 100) or with `ReviewRequested` set is refused with **`open_work`** unless the agent passes
+  `accept_open_work: true`; then the dialog requires the **acknowledgement box** (D4) to be ticked before *Approve* arms.
+  **Refusals without a dialog:** when the server would refuse anyway — a management review asking for a new review, a
+  pending counter-signature, Gate A (`RuleBrokenException`, S46 §4.7), the transition rule (`InvalidStateTransitionException`)
+  — the tool refuses at prepare with the reason, so the user is not asked to approve something that cannot happen. (The
+  server's own refusals stay the last word; today it deletes the closure row it just wrote when it refuses the
+  transition.) **There is no `reopen_risk`**: reopening a closed risk (`DELETE /Risks/{id}/Closure`) stays human-only.
+- **`set_risk_response_plan`.** Only a plan that **already exists** and that the user can read — the rule of
+  `get_response_plan`, permission `incident-response-plans`. A non-existent id is refused. Removing a link needs the same
+  confirmation as every write. The dialog and the tool description state the side effect: **changing the
+  link has a side effect on the risk index** (declared by the product owner; the mechanism was traced in the code at delivery, not
+  observed running — see [Residuals and gaps](#residuals-and-gaps-found-at-delivery)), so the tool and the dialog say it before the user approves.
+  Creating or editing plans stays out of scope.
+- **`add_risk_techniques` / `unlink_risk_techniques`.** 1 to 5 ids per call; **30 per risk** for the agent (the server's own
+  cap is 100 per risk, [attack-catalogue.md §8](attack-catalogue.md#8-server-rules)). Ids only — never a name: the canonical
+  name comes from the catalogue. With **no catalogue loaded** the agent's add is refused, `catalogue_unavailable`, and
+  writes nothing (the human screens keep the shape-only rule, nothing regresses for them). An id outside a loaded catalogue
+  is `unknown_technique`; a revoked one `revoked_technique` naming its replacement. The dialog lists `added:` and `removed:`.
+- **`get_risk_techniques` / `search_attack_techniques` / `list_risk_assignees` / `list_risk_review_options`** return their data in the untrusted-data
+  envelope with invisible, bidirectional and look-alike characters escaped, like every read tool. Technique names are
+  third-party text; names of people are user-entered text.
+
+### What "never exposed" now includes
+
+Added to the list at the top of this page, for this milestone: **reopening a closed risk**; **deleting a risk**; reviews,
+approvals, risk acceptance, votes and gates in any form; roles and permissions; **creating or editing response plans**;
+TAXII; the ATT&CK **mitigations, groups, software and CVE-to-technique mappings**; **deleting rows of the catalogue**; and a
+**size cap that a configuration could raise** (the catalogue download limit is a constant of the server).
+
+### Threat model additions
+
+| Threat | Answer | Evidence (checked against the code, 2026-12-04) |
+|---|---|---|
+| **A compromised or prompt-injected agent fills the scenario** of many risks with junk, links or lures | `update_risk` is unchanged: eight properties, bounded text (titles 300, text 4,000, notes 2,000), secret screening, control characters refused, one risk per call; after 20 unconfirmed writes every write is confirmed (existing); the dialog shows cleaned text. The new tools add no free text beyond the closure `reason` (≤ 1,000, ≤ 20 lines) | `AgentEditToolTest.TestUpdateRiskWritesOnlyItsTextFields` |
+| **An invented technique id** (a hallucinated or hostile `T1xyz`) is attached to a risk and later read as fact | With the catalogue loaded the server refuses an id that is not in it (`unknown_technique`) and a revoked one (`revoked_technique`); the canonical name wins over any supplied name; the agent sends ids only and cannot add without a loaded catalogue (`catalogue_unavailable`) | `AgentEditToolTest.TestAddTechniquesWithoutALoadedCatalogueWritesNothing`; server tests below |
+| **Mass closure** — an agent closes the register | One risk per call; every call waits for a click, outside the budget so it cannot be reached by exhausting it; a reason of at least 10 characters and the open-work acknowledgement; the dialog states status → `Closed`; no reopen tool (a wrong close is undone by a human). **Residual:** a user who approves without reading can still close many risks — approval fatigue is answered by the readable diff, not eliminated | `AgentWriteConfirmationTest.TestAnAlwaysConfirmingToolWaitsForTheUserUnderALeaseWithoutConfirmation`, `AgentReviewFixesTest.TestAnAlwaysConfirmingWriteDoesNotSpendTheWriteBudget`, `AgentEditToolTest.TestCloseRiskRefusesOpenWorkWithoutAcceptAndAsksForTheAcknowledgementWithIt` |
+| **Injection through names and notes** — a technique name, a risk subject, a person's name or a note carries instructions | Read results are tagged as untrusted data and neutralized; catalogue names with `Cc`/`Cf` characters, empty or over 255 characters are discarded at ingestion; the write dialog uses `AgentWriteDisplay` only; the agent's own free text (`reason`) is screened | `AgentToolResultShapeTest.TestTechniqueReadsAreUntrustedAndNeutralized`, `AgentApprovalDialogSafetyTest.TestTheReviewDiffNamesPlansCategoriesAndTechniquesCleaned` |
+| **Owner and manager reassigned** to move accountability | Possible by D8 (a product-owner decision). Bounded by: always confirmed, ids only from `list_risk_assignees`, id and name only (no contact data), by-name diff, the AND of the route policies, no third line. **Residual:** no per-field permission on the server (D9-a); the DPO's record reference is pending | `AgentEditToolTest.TestUpdateRiskClassificationRefusesAValueOutsideNetRisksListsWithoutADialog`, `AgentToolsNeverEscalateTest.TestTheThirdLineReadsTheReviewOptionsButNotThePeopleList`, `AgentToolResultShapeTest.TestTheAssigneeListIsIdAndNameOnlyUntrustedAndNeutralized` |
+| **Retained or withheld data** reached through a link | A tool refuses to link a risk to a withheld entity or to be superseded by a withheld risk | `AgentDataClassExclusionTest.TestNoReviewToolLinksARiskToAWithheldEntityOrSupersedesWithAWithheldRisk` |
+| **Escalation** — a tool does more than the user may | Each tool enumerated against a user without each permission of its AND (`close_risks`, `incident-response-plans`, the third line): zero requests reach the API; a refusal by the API becomes a clean error carrying no data | `AgentToolsNeverEscalateTest` (new cases) |
+| **Forged authorship of a closure** | The server stamps `UserId` and `ClosureDate` from the caller and audits `Closure` | `RisksControllerTest.TestCloseRiskStampsTheCallerNotTheBodyUser`, `GovernanceAuditTrailInMemoryTest.TestAClosureChangeIsAudited` |
+| **The agent's name is spoofed** | It is a label in a log line, labelled "declared", never in `actor` and never in authorization; a hostile value is discarded | `AgentContextHeaderTest.TestAHostileDeclaredNameIsDroppedWhole`, `TestEveryActionPolicyDecidesIdenticallyWhateverAgentNameIsDeclared` (the textual scan `TestOnlyTheAttributionLogLineReadsTheDeclaredName` is a heuristic: D10-f) |
+| **Overwriting a concurrent edit** | Widened `version` and `techniques_version`, checked at prepare and at the write. **Residual:** one round trip between the fresh read and the whole-record `PUT` until T369 | `TestTheRiskVersionMovesWithPlanScoreEntityAndClosure`, `TestEachReviewToolRefusesAStaleVersionAtPrepareAndAtWrite` |
+| **Catalogue supply chain** — a hostile or broken MITRE bundle | HTTPS and the SSRF policy, size and depth limits, an optional SHA-256 pin, no downgrade, a shrink guard, nothing is ever deleted; see S62 | `AttackCatalogueSyncInMemoryTest` and `AttackStixReaderTest` (never run against the real source) |
+| **An agent with a shell** bypasses the MCP layer | **Unchanged and not solved** (the M61 assumption; D9-e). A closing tool makes this more serious, so the access dialog should repeat the warning | Backlog task T472; no test |
+
+### Human gates still open
+
+Nothing below is presumed approved; each is a precondition of production, not of the build.
+1. **ESI** — the new external integration (`raw.githubusercontent.com`, the MITRE ATT&CK data) and the ATT&CK terms-of-use
+   **attribution**, before production (NRM "Mecanismos de integração"; S62 §12). The attribution wording the desktop shows
+   ("© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation. MITRE
+   ATT&CK® is a registered trademark of The MITRE Corporation.", key `AttackCatalogueAttributionMSG`) was **not verified
+   against MITRE's official terms**: the one attempt to read them returned only a summary. It is a draft for the ESI.
+2. **ESI** — `RequireValidUser` on the catalogue read routes (public data, no permission beyond a valid session), the same for
+   the agent's `search_attack_techniques`, **and the permission of `list_risk_assignees`**, which is the risk rule and not the
+   third line, stricter than the `RequireValidUser` of the route it reads (D10-b).
+3. **DPO** — the reference of the record that approves the agent changing the risk owner and manager (D8). **Declared by the
+   product owner as approved by the DPO; the DPO's record reference is still to be attached.** Also for the DPO: the residual of
+   `list_risk_assignees` in D10-b (the cap erodes with successive queries and `total` reveals the size of the directory).
+
+### Open points and unverified assumptions
+
+Resolved at delivery: *where the agent learns the valid close reasons, likelihoods and impacts* — a sibling read tool,
+`list_risk_review_options` (D10-c); *the widened `version` on the read side* — `get_risk` hands out the token and shows what
+`close_risk` decides on (`AgentEditToolTest.TestGetRiskHandsOutTheWidenedVersionUpdateRiskAccepts`,
+`AgentToolResultShapeTest.TestGetRiskShowsWhatCloseRiskDecidesOn`); *the mitigation percentage* — read with
+`Mitigations.GetByRiskIdAsync`, and a risk naming a mitigation the read cannot return is refused, not taken as having none;
+*the permission of `list_risk_assignees`* — decided, and a gate (above). The `ClientServices` calls each tool makes are in
+`GUIClient/Agents/Core/Tools/AgentRiskReviewTools.cs` and `AgentRiskTechniqueTools.cs`; they are not tabulated here.
+
+Still **unverified** (marked so nobody builds on them as if they were checked):
+- the effect of a plan link on the risk index was **traced in the code, not observed running** (D10 residuals);
+- the catalogue sync against the real MITRE source, the real bundle's size and the real `x_mitre_version` format
+  ([attack-catalogue.md §14](attack-catalogue.md#14-unverified-assumptions-and-open-points));
+- the desktop screens and the acknowledgement boxes on screen.
+
+### Rule → test map
+
+Every name below was found in the code on 2026-12-04 (`Class.Method` where the class matters; the `AgentEditToolTest` partial
+files `…RiskReview.cs` and `…Techniques.cs` hold the review and technique cases).
+
+| Rule | Test |
+|---|---|
+| An always-confirming tool waits for the user under a lease without confirm-each-write | `AgentWriteConfirmationTest.TestAnAlwaysConfirmingToolWaitsForTheUserUnderALeaseWithoutConfirmation`; `TestEveryReviewToolAsksUnderALeaseWithoutConfirmationAndAfterTwentyWritesAndSpendsNoBudget`; `TestAnAlwaysConfirmingToolWritesNothingWhenNobodyCanBeAsked` |
+| An always-confirmed write does not spend the 20-write budget; a creation still does | `AgentReviewFixesTest.TestAnAlwaysConfirmingWriteDoesNotSpendTheWriteBudget`; `AgentEditToolTest.TestACreationCountsAgainstTheWriteBudget` (unchanged) |
+| The review tools are a fixed set, each always confirming and outside the budget; arguments allowlisted per tool | `AgentToolInventoryTest.TestEveryRiskReviewToolAlwaysConfirmsAndIsOutsideTheBudget`; `TestTheDecisionArgumentAllowlistFixesTheTypeAndRequiresTheDeclaration`; `TestTheTechniqueToolsTakeIdsAndTheirOwnVersionOnly`; `TestTheRegistryRefusesAToolWhoseConfirmationDiffersFromItsReview` |
+| Each review tool runs only under a read-write lease and then still asks | `AgentLeaseTest.TestEachReviewToolRunsOnlyUnderAReadWriteLeaseAndThenStillAsks` |
+| Only the unlink tools delete any row; no tool reopens or deletes a risk | `AgentToolInventoryTest.TestOnlyTheUnlinkToolsDeleteAnyRow`; `AgentEditToolTest.TestNoToolReopensOrDeletesARisk` |
+| *Approve* stays disarmed until every acknowledgement is ticked (and the `ArmDelay` has passed) | `AgentApprovalDialogSafetyTest.TestApproveStaysDisarmedUntilEveryAcknowledgementIsTicked`; `TestTheWriteDialogArmsApproveThroughTheAcknowledgementRule` |
+| A plan with acknowledgements from a tool that does not always confirm is refused | `AgentEditToolTest.TestAPlanWithAcknowledgementsFromATooThatDoesNotAlwaysConfirmIsRefused` |
+| Closing with open work is refused without `accept_open_work`, and asks for the acknowledgement with it | `AgentEditToolTest.TestCloseRiskRefusesOpenWorkWithoutAcceptAndAsksForTheAcknowledgementWithIt` |
+| The risk `version` moves with plan, score, entity and closure; `get_risk` hands out the widened token | `AgentEditToolTest.TestTheRiskVersionMovesWithPlanScoreEntityAndClosure`, `TestGetRiskHandsOutTheWidenedVersionUpdateRiskAccepts`; `TestTheRiskTechniquesVersionIgnoresOrderAndMovesWithEachAssociation` |
+| Every review tool refuses a stale version at prepare and at the write | `AgentEditToolTest.TestEachReviewToolRefusesAStaleVersionAtPrepareAndAtWrite`; `TestEachTechniqueToolRefusesAStaleTechniquesVersionAtPrepareAndAtWrite` |
+| The dialog names plans, categories and techniques, cleaned | `AgentApprovalDialogSafetyTest.TestTheReviewDiffNamesPlansCategoriesAndTechniquesCleaned` |
+| No tool escalates: without a permission of its rule, as the third line → zero requests to the API; an API refusal becomes a clean error with no data | `AgentToolsNeverEscalateTest.TestAReviewToolLackingAnyPermissionOfItsRuleIsHiddenAndRefusedBeforeTheApi`, `TestTheThirdLineReadsTheReviewOptionsButNotThePeopleList`, `TestAClosingTheApiRefusesAtTheWriteIsACleanErrorWithNoServerText`, `TestATechniqueLinkTheApiRefusesAtTheWriteIsACleanErrorWithNoServerText` |
+| No review tool links a risk to a withheld entity or supersedes with a withheld risk | `AgentDataClassExclusionTest.TestNoReviewToolLinksARiskToAWithheldEntityOrSupersedesWithAWithheldRisk` |
+| `update_risk` writes only its text fields | `AgentEditToolTest.TestUpdateRiskWritesOnlyItsTextFields` |
+| Technique reads are untrusted and neutralized; so are the assignee and review-option lists | `AgentToolResultShapeTest.TestTechniqueReadsAreUntrustedAndNeutralized`, `TestTheAssigneeListIsIdAndNameOnlyUntrustedAndNeutralized`, `TestTheAssigneeListIsCappedAndSearchedByName`, `TestTheReviewOptionsAreIdsAndNamesUntrusted`; `AgentToolSessionCacheTest.TestTheAssigneeListAsksTheApiAndNeverServesAnotherSessionsCachedUsers` |
+| The agent cannot add techniques without a loaded catalogue | `AgentEditToolTest.TestAddTechniquesWithoutALoadedCatalogueWritesNothing` |
+| Owner, manager, category, source, entity, likelihood and impact outside NetRisk's lists are refused without a dialog | `AgentEditToolTest.TestUpdateRiskClassificationRefusesAValueOutsideNetRisksListsWithoutADialog` |
+| The classification is written in the fixed order, and a failure in the middle names what did not land | `AgentEditToolTest.TestUpdateRiskClassificationWritesInTheFixedOrderAndShowsEveryChangeByName`, `TestUpdateRiskClassificationReportsWhatDidNotLandWhenALaterWriteFails`, `TestUpdateRiskClassificationWhoseFirstWriteFailsReportsNothingWritten` |
+| A loaded catalogue refuses unknown and revoked technique ids; without one the shape rule still holds; a risk cannot exceed the cap | `ExploitationSignalsServiceInMemoryTest.TestALoadedCatalogueRefusesUnknownAndRevokedTechniques`, `TestWithoutACatalogueTheShapeRuleStillHolds`, `TestARiskCannotExceedTheTechniqueCap` |
+| `superseded_by_risk_id` refuses itself, a missing, a closed and an out-of-scope risk | `RisksControllerTest.TestSupersededByRefusesSelfMissingClosedAndOutOfScopeRisks` |
+| The closure is stamped with the caller, not the body user; a closure change is audited | `RisksControllerTest.TestCloseRiskStampsTheCallerNotTheBodyUser`; `GovernanceAuditTrailInMemoryTest.TestAClosureChangeIsAudited` |
+| Linking and unlinking a plan require the plan permission | `RisksControllerTest.TestLinkingAPlanRequiresThePlanPermission`, `TestUnlinkingAPlanRequiresThePlanPermission` |
+| The catalogue sync: HTTPS, size, malformed, downgrade, shrink → held, pin, idempotence, temp file deleted, failure recorded | `AttackCatalogueSyncInMemoryTest` (for example `TestAValidBundleIsAppliedThroughABoundedDownloadAndRecorded`, `TestABundleOverTheCeilingIsRefused`, `TestADowngradeIsRefusedByTheSync`, `TestABundleThatLosesTooManyRowsIsHeldButItsUpsertsApply`, `TestAWrongPinIsRefusedAndNothingApplied`, `TestASecondRunOfTheSameVersionChangesNothing`, `TestTheTemporaryFileIsDeletedWhenTheRunThrows`) |
+| The STIX parser | `Tools.Tests/ExploitationSignals/AttackStixReaderTest` and the `AttackCatalogueReconcilerTest` and `AttackStixIndexTest` classes of `AttackCatalogueTest.cs` |
+| The weekly job never throws and is never retried | `BackgroundJobs.Tests/Jobs/Integrations/AttackCatalogueSyncJobTest` |
+| The offline import and `status` | `ConsoleClient.Tests/Commands/AttackCatalogueCommandTest` |
+| The declared agent name changes no decision; a hostile value is dropped; it never reaches the actor | `AgentContextHeaderTest.TestEveryActionPolicyDecidesIdenticallyWhateverAgentNameIsDeclared`, `TestAHostileDeclaredNameIsDroppedWhole`, `TestAnOverlongDeclaredNameIsDroppedNotCut`, `TestTheDeclaredNameNeverReachesTheActorAndTheIdStaysTheOnlyIdentity`; the client side `AgentToolsNeverEscalateTest.TestEveryToolCallDeclaresTheRegistrationsNameCleanedAndTheUsersOwnCallsDoNot` and `ClientServices.Tests/Http/AgentContextHandlerTest` |
+| `POST Attack/Sync` does not exist | `ExploitationSignalsAuthorizationTest.TestNoActionTriggersASync` (S45 D11; see D10-a) |
+
+Existing tests that must keep passing unchanged: `AgentToolsNeverEscalateTest`, `AgentToolInventoryTest`,
+`AgentContextHeaderTest`, `ControllerAuthorizationInventoryTest` (the new actions are annotated), `AgentDataClassExclusionTest`.
+
+UI tests not run (S54 §3): `GUIClient.UiTests` were not run for this milestone. The views M72 changes (the risk screen, the
+closing dialog, the write dialog, the technique panel) are covered by pure-logic tests only; if a UI test of them exists it was
+updated to compile, not executed.
 
 ## Out of scope (first release)
 

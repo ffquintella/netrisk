@@ -264,6 +264,55 @@ public class RisksServiceInMemoryTest : InMemoryServiceTestBase
         Assert.False(_svc.ClosureExists(1));
     }
 
+    /// <summary>
+    /// M72 D6 (T465/T467): the superseding link lives on the closure row, so reopening a risk — which deletes its
+    /// closure — drops the link with it. The superseding risk itself is untouched.
+    /// </summary>
+    [Fact]
+    public void TestReopeningDropsTheSupersedingLinkWithTheClosure()
+    {
+        SeedLookups();
+        Seed(ctx =>
+        {
+            ctx.Risks.Add(NewRisk(1, status: "Closed"));
+            ctx.Risks.Add(NewRisk(2, status: "Mitigation Planned"));
+        });
+
+        var closure = _svc.CreateRiskClosure(new Closure { RiskId = 1, Note = "replaced", UserId = 1, SupersededByRiskId = 2 });
+        using (var db = OpenContext())
+            Assert.Equal(2, db.Closures.Single(c => c.Id == closure.Id).SupersededByRiskId);
+
+        _svc.DeleteRiskClosure(1);
+
+        using var after = OpenContext();
+        Assert.False(after.Closures.Any(c => c.SupersededByRiskId == 2));
+        Assert.Empty(after.Closures.Where(c => c.RiskId == 1));
+        Assert.NotNull(after.Risks.SingleOrDefault(r => r.Id == 2));
+    }
+
+    /// <summary>
+    /// The evidence behind the controller's out-of-scope refusal of a superseding risk: a risk outside the caller's
+    /// entity scope is not found, the same answer as a risk that does not exist.
+    /// </summary>
+    [Fact]
+    public void TestARiskOutsideTheCallerScopeIsNotFound()
+    {
+        SeedLookups();
+        Seed(ctx =>
+        {
+            var inScope = NewRisk(1);
+            inScope.EntityId = 10;
+            var outOfScope = NewRisk(2);
+            outOfScope.EntityId = 20;
+            ctx.Risks.AddRange(inScope, outOfScope);
+        });
+
+        ScopeTo(10);
+
+        Assert.Equal(1, _svc.GetRisk(1).Id);
+        Assert.Throws<DataNotFoundException>(() => _svc.GetRisk(2));
+    }
+
     [Fact]
     public void TestGetRiskClosureMissingThrows()
     {
@@ -439,6 +488,46 @@ public class RisksServiceInMemoryTest : InMemoryServiceTestBase
             _svc.AssocianteRiskToIncidentResponsePlanAsync(1, 99));
         await Assert.ThrowsAsync<DataNotFoundException>(() =>
             _svc.AssocianteRiskToIncidentResponsePlanAsync(99, 1));
+    }
+
+    /// <summary>
+    /// M72 D6: unlinking clears the risk's plan and nothing else — the plan stays, and <c>LastUpdate</c> is not
+    /// touched, exactly as linking does not touch it.
+    /// </summary>
+    [Fact]
+    public async Task TestUnlinkingAPlanClearsTheLinkAndKeepsThePlanAndTheLastUpdate()
+    {
+        var lastUpdate = new DateTime(2026, 1, 2, 3, 4, 5);
+        SeedLookups();
+        Seed(ctx =>
+        {
+            ctx.IncidentResponsePlans.Add(new IncidentResponsePlan { Id = 1, Name = "IRP", Description = "" });
+            var risk = NewRisk(1);
+            risk.IncidentResponsePlanId = 1;
+            risk.LastUpdate = lastUpdate;
+            ctx.Risks.Add(risk);
+        });
+
+        await _svc.UnlinkRiskFromIncidentResponsePlanAsync(1);
+
+        Assert.Null(await _svc.GetIncidentResponsePlanAsync(1));
+        using var db = OpenContext();
+        Assert.Null(db.Risks.Single(r => r.Id == 1).IncidentResponsePlanId);
+        Assert.Equal(lastUpdate, db.Risks.Single(r => r.Id == 1).LastUpdate);
+        Assert.NotNull(db.IncidentResponsePlans.SingleOrDefault(p => p.Id == 1));
+    }
+
+    /// <summary>Unlinking a risk that has no plan is a no-op; a risk that does not exist (or is out of scope) is not found.</summary>
+    [Fact]
+    public async Task TestUnlinkingAPlanOfAMissingRiskThrowsAndOfAnUnlinkedRiskIsANoOp()
+    {
+        SeedLookups();
+        Seed(ctx => ctx.Risks.Add(NewRisk(1)));
+
+        await _svc.UnlinkRiskFromIncidentResponsePlanAsync(1);
+        Assert.Null(await _svc.GetIncidentResponsePlanAsync(1));
+
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _svc.UnlinkRiskFromIncidentResponsePlanAsync(99));
     }
 
     [Fact]

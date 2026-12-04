@@ -4213,6 +4213,9 @@ Salvar mesmo assim?</value>
     <data name="SignalFeedFirstEpss" xml:space="preserve">
         <value>EPSS do FIRST</value>
     </data>
+    <data name="SignalFeedMitreAttack" xml:space="preserve">
+        <value>MITRE ATT&amp;CK</value>
+    </data>
     <data name="SignalFeedLastRun" xml:space="preserve">
         <value>Última execução em {1} — {2}</value>
     </data>
@@ -4242,6 +4245,9 @@ Salvar mesmo assim?</value>
     </data>
     <data name="SignalSyncOutcomePartial" xml:space="preserve">
         <value>Parcial — parte aplicada</value>
+    </data>
+    <data name="SignalSyncOutcomeUnchanged" xml:space="preserve">
+        <value>Sem alteração — versão já aplicada</value>
     </data>
   <data name="Track9Workspace" xml:space="preserve"><value>Governança de riscos</value></data>
   <data name="Track9TopRisks" xml:space="preserve"><value>Principais riscos</value></data>
@@ -6889,6 +6895,18 @@ Salvar mesmo assim?</value>
     </data>
     <data name="AgentWriteNoticeMSG" xml:space="preserve">
         <value>Aprove apenas uma alteração que você deseja: ela é salva como sua, marcada como feita por este agente. Negar não grava nada.</value>
+    </data>
+    <data name="AgentAckRequiredMSG" xml:space="preserve">
+        <value>Marque cada afirmação abaixo para confirmar que você a leu. Aprovar fica desativado até todas as caixas estarem marcadas.</value>
+    </data>
+    <data name="AgentAckActiveMitigationMSG" xml:space="preserve">
+        <value>A mitigação deste risco não está concluída (abaixo de 100%). Fechá-lo encerra esse trabalho como está.</value>
+    </data>
+    <data name="AgentAckReviewRequestedMSG" xml:space="preserve">
+        <value>Uma revisão deste risco foi solicitada e não foi respondida. Fechá-lo deixa essa solicitação sem resposta.</value>
+    </data>
+    <data name="AgentRiskPlanSideEffectsMSG" xml:space="preserve">
+        <value>Trocar o plano de resposta do risco também muda o fator de prontidão de resposta que este risco soma à Visão Geral de Risco Cibernético, a partir do próximo cálculo: nenhum com um plano aprovado testado recentemente, metade com um plano aprovado sem teste recente, integral sem plano aprovado.</value>
     </data>
     <data name="AgentWriteApprove" xml:space="preserve">
         <value>Aprovar alteração</value>
@@ -9579,4 +9597,32 @@ Ligar o co-trabalho com agentes?</value>
   <data name="SecurityKeyRevokeConfirmMSG" xml:space="preserve"><value>Revogar a chave "{0}"? Ela deixa de permitir a entrada imediatamente e as sessões do usuário terminam.</value></data>
   <data name="SecurityKeyRevokeLastKeyMSG" xml:space="preserve"><value>Esta é a última chave do usuário: ele não poderá entrar até que você emita um código de cadastro.</value></data>
   <data name="SecurityKeyRevokedMSG" xml:space="preserve"><value>Chave revogada.</value></data>
+  <data name="RiskSupersededByLabel" xml:space="preserve"><value>Substituído por</value></data>
+  <data name="RiskSupersededByNone" xml:space="preserve"><value>(nenhum)</value></data>
+  <data name="RiskSupersededByInvalidMSG" xml:space="preserve"><value>O risco substituto deve ser outro risco aberto que você possa ver.</value></data>
+  <data name="LinkExistingPlanLabel" xml:space="preserve"><value>Vincular plano existente</value></data>
+  <data name="UnlinkPlanLabel" xml:space="preserve"><value>Desvincular plano</value></data>
+  <data name="UnlinkPlanConfirmMSG" xml:space="preserve"><value>Desvincular o plano "{0}" deste risco? O plano em si é mantido.</value></data>
+  <data name="PlanLinkErrorMSG" xml:space="preserve"><value>Não foi possível alterar o vínculo do plano de resposta.</value></data>
+  <data name="AttackCatalogueVersionMSG" xml:space="preserve"><value>Catálogo MITRE ATT&amp;CK, versão {0}</value></data>
+  <data name="AttackCatalogueMissingMSG" xml:space="preserve"><value>O catálogo MITRE ATT&amp;CK não está carregado. Digite o identificador e, se quiser, o nome: só a forma do identificador é verificada.</value></data>
+  <data name="AttackTechniqueRevokedMSG" xml:space="preserve"><value>Revogada → {0}</value></data>
+  <data name="AttackTechniqueRevokedNoReplacementMSG" xml:space="preserve"><value>Revogada</value></data>
+  <data name="AttackTechniqueDeprecatedMSG" xml:space="preserve"><value>Obsoleta</value></data>
+  <data name="AttackTechniqueNotInCatalogueMSG" xml:space="preserve"><value>Fora do catálogo</value></data>
+  <data name="AttackTechniqueRevokedTipMSG" xml:space="preserve"><value>A MITRE revogou esta técnica. Vincule {0} no lugar.</value></data>
+  <data name="AttackTechniqueRevokedNoReplacementTipMSG" xml:space="preserve"><value>A MITRE revogou esta técnica e não indicou substituta.</value></data>
+  <data name="AttackTechniqueDeprecatedTipMSG" xml:space="preserve"><value>A MITRE não mantém mais esta técnica. O vínculo é mantido: ela ainda descreve eventos passados.</value></data>
+  <data name="AttackTechniqueNotInCatalogueTipMSG" xml:space="preserve"><value>O catálogo carregado não tem técnica com este identificador.</value></data>
+  <data name="AttackCatalogueAttributionMSG" xml:space="preserve"><value>© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation. MITRE ATT&amp;CK® is a registered trademark of The MITRE Corporation.</value></data>
+  <data name="AttackCatalogueTermsLinkMSG" xml:space="preserve"><value>Termos de uso do ATT&amp;CK</value></data>
+  <data name="AttackCatalogueSearchPlaceholderMSG" xml:space="preserve"><value>Buscar no catálogo por identificador ou nome</value></data>
+  <data name="AttackTechniqueChooseFromCatalogue" xml:space="preserve"><value>Escolha uma técnica da lista; o texto digitado não é enviado.</value></data>
+  <data name="AttackTechniqueUnknownMSG" xml:space="preserve"><value>{0} não é uma técnica do catálogo MITRE ATT&amp;CK.</value></data>
+  <data name="AttackTechniqueRevokedRefusedMSG" xml:space="preserve"><value>{0} foi revogada pela MITRE. Vincule {1} no lugar.</value></data>
+  <data name="AttackTechniqueRevokedRefusedNoReplacementMSG" xml:space="preserve"><value>{0} foi revogada pela MITRE e não pode ser vinculada.</value></data>
+  <data name="AttackTechniqueTooManyMSG" xml:space="preserve"><value>Um risco pode ter no máximo {0} técnicas. Remova uma antes de vincular outra.</value></data>
+  <data name="AttackTechniqueOpenMSG" xml:space="preserve"><value>Abrir a técnica em attack.mitre.org</value></data>
+  <data name="AttackCatalogueStatusAppliedMSG" xml:space="preserve"><value>Versão {0}, aplicada em {1} — {2} técnicas ({3} revogadas, {4} obsoletas, {5} ausentes do último pacote)</value></data>
+  <data name="AttackCatalogueStatusNeverAppliedMSG" xml:space="preserve"><value>Nenhuma versão do catálogo aplicada ainda</value></data>
 </root>

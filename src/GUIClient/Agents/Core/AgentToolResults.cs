@@ -44,6 +44,33 @@ public static class AgentToolErrors
     /// <summary>An edit against an item that changed since the agent read it (T354): nothing written, read again.</summary>
     public const string Stale = "stale";
 
+    /// <summary>
+    /// M72: closing a risk that still has open work (an active mitigation, a review request) without
+    /// <c>accept_open_work</c>. Nothing written; with it, the user must tick the fact before Approve arms.
+    /// </summary>
+    public const string OpenWork = "open_work";
+
+    /// <summary>M72: a governance rule NetRisk's server would apply refuses the change (review, counter-signature, Gate A).</summary>
+    public const string RefusedByRule = "refused_by_rule";
+
+    /// <summary>M72: a likelihood or impact for a risk that is not scored with the classic method.</summary>
+    public const string ScoringMethod = "scoring_method";
+
+    /// <summary>
+    /// M72 (S62): no MITRE ATT&amp;CK catalogue is loaded, so an agent may neither search it nor link a technique (the id
+    /// could not be checked and the name would be the agent's). Nothing written.
+    /// </summary>
+    public const string CatalogueUnavailable = "catalogue_unavailable";
+
+    /// <summary>M72 (S62 §8): a technique id that is not in the loaded catalogue. Nothing written.</summary>
+    public const string UnknownTechnique = AttackTechniqueRejectedException.UnknownTechnique;
+
+    /// <summary>M72 (S62 §8): a technique MITRE revoked; the answer names its replacement when MITRE named one.</summary>
+    public const string RevokedTechnique = AttackTechniqueRejectedException.RevokedTechnique;
+
+    /// <summary>M72: past the techniques an agent may link to one risk (or the server's own cap).</summary>
+    public const string TooManyTechniques = AttackTechniqueRejectedException.TooManyTechniques;
+
     /// <summary>The user declined the change in the per-write dialog (T357).</summary>
     public const string WriteDenied = "write_denied";
 

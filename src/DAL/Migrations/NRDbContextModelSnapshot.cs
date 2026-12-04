@@ -889,6 +889,101 @@ namespace DAL.Migrations
                     b.ToTable("assessment_runs_answers", (string)null);
                 });
 
+            modelBuilder.Entity("DAL.Entities.AttackCatalogueTechnique", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AttackVersion")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("attack_version");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Deprecated")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("deprecated");
+
+                    b.Property<int>("Domain")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("domain");
+
+                    b.Property<bool>("IsSubtechnique")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("is_subtechnique");
+
+                    b.Property<DateTime?>("MissingSince")
+                        .HasColumnType("datetime")
+                        .HasColumnName("missing_since");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ParentTechniqueId")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("parent_technique_id");
+
+                    b.Property<bool>("Revoked")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("revoked");
+
+                    b.Property<string>("RevokedByTechniqueId")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("revoked_by_technique_id");
+
+                    b.Property<string>("StixId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("stix_id");
+
+                    b.Property<DateTime>("StixModifiedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("stix_modified_at");
+
+                    b.Property<string>("Tactics")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)")
+                        .HasColumnName("tactics");
+
+                    b.Property<string>("TechniqueId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("technique_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "Name" }, "idx_attack_techniques_name");
+
+                    b.HasIndex(new[] { "Domain", "TechniqueId" }, "uq_attack_techniques_domain_technique_id")
+                        .IsUnique();
+
+                    b.ToTable("attack_techniques", (string)null);
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
             modelBuilder.Entity("DAL.Entities.Audit", b =>
                 {
                     b.Property<int>("Id")
@@ -1349,6 +1444,10 @@ namespace DAL.Migrations
                         .HasColumnType("int(11)")
                         .HasColumnName("risk_id");
 
+                    b.Property<int?>("SupersededByRiskId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("superseded_by_risk_id");
+
                     b.Property<int>("UserId")
                         .HasColumnType("int(11)")
                         .HasColumnName("user_id");
@@ -1359,6 +1458,8 @@ namespace DAL.Migrations
                     b.HasIndex(new[] { "CloseReason" }, "closures_close_reason_idx");
 
                     b.HasIndex(new[] { "UserId" }, "closures_user_id_idx");
+
+                    b.HasIndex(new[] { "SupersededByRiskId" }, "idx_closures_superseded_by_risk_id");
 
                     b.ToTable("closures", (string)null);
 
@@ -2218,6 +2319,11 @@ namespace DAL.Migrations
                         .HasColumnType("varchar(64)")
                         .HasColumnName("catalogue_version");
 
+                    b.Property<string>("ContentSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("content_sha256");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime")
                         .HasColumnName("created_at");
@@ -2225,6 +2331,12 @@ namespace DAL.Migrations
                     b.Property<int>("DelistedCount")
                         .HasColumnType("int(11)")
                         .HasColumnName("delisted_count");
+
+                    b.Property<int>("DiscardedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasDefaultValue(0)
+                        .HasColumnName("discarded_count");
 
                     b.Property<string>("Error")
                         .HasMaxLength(1000)
@@ -14186,6 +14298,17 @@ namespace DAL.Migrations
                     b.Navigation("Entity");
 
                     b.Navigation("UpdatedBy");
+                });
+
+            modelBuilder.Entity("DAL.Entities.Closure", b =>
+                {
+                    b.HasOne("DAL.Entities.Risk", "SupersededByRisk")
+                        .WithMany()
+                        .HasForeignKey("SupersededByRiskId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_closures_superseded_by_risk_id");
+
+                    b.Navigation("SupersededByRisk");
                 });
 
             modelBuilder.Entity("DAL.Entities.Comment", b =>

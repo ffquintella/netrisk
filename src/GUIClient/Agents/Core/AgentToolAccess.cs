@@ -123,8 +123,12 @@ public static class AgentSessionUser
         authentication.IsAuthenticated ? authentication.AuthenticatedUserInfo : null;
 }
 
-/// <summary>One entry of the reviewed tool surface: the name, the permission rule it is gated on and its read/edit kind.</summary>
-public sealed record ReviewedAgentTool(string Name, string Permission, bool RequiresEdit);
+/// <summary>
+/// One entry of the reviewed tool surface: the name, the permission rule it is gated on, its read/edit kind and — M72 D1 —
+/// whether every write of it waits for the user (<see cref="IAgentEditTool.AlwaysConfirms"/>). A read tool is never
+/// reviewed as always confirming.
+/// </summary>
+public sealed record ReviewedAgentTool(string Name, string Permission, bool RequiresEdit, bool AlwaysConfirms = false);
 
 /// <summary>
 /// The reviewed tool surface (T353, S55 "Never exposed"). The registry refuses any tool that is not here, or whose rule
@@ -198,11 +202,35 @@ public static class AgentToolInventory
         // ---- T354 remainder. Creations always wait for the user (IAgentEditTool.CreatesItems); no person field is set
         // by the agent. POST /Risks + /Risks/{id}/Scoring + GET /Risks/Exists (RequireSubmitRisk), GET /Risks/ScoreValue
         // and GET /Risks (RequireRiskmanagement), the category and source lists (valid user).
-        new ReviewedAgentTool("create_risk", RiskRule + " and claim submit_risks" + NotThirdLine, true),
+        new ReviewedAgentTool("create_risk", RiskRule + " and claim submit_risks" + NotThirdLine, true, AlwaysConfirms: true),
         // GET /Incidents/NextSequence and POST /Incidents: class incident_management, as PUT.
-        new ReviewedAgentTool("create_incident", "permission incident_management" + NotThirdLine, true),
+        new ReviewedAgentTool("create_incident", "permission incident_management" + NotThirdLine, true, AlwaysConfirms: true),
         // POST /Incidents/{id}/Timeline (new, T354): class incident_management, as PUT; GET /Incidents first.
-        new ReviewedAgentTool("add_incident_timeline_entry", "permission incident_management" + NotThirdLine, true)
+        new ReviewedAgentTool("add_incident_timeline_entry", "permission incident_management" + NotThirdLine, true),
+
+        // ---- M72 (T464) risk review. The lists: GET /Risks/CloseReasons, /Probabilities, /Impacts and /Users/Listings need
+        // a valid user; kept at the risk module's rule (stricter), and the people list (personal data) never the third line.
+        new ReviewedAgentTool("list_risk_review_options", RiskRule, false),
+        new ReviewedAgentTool("list_risk_assignees", RiskRule + NotThirdLine, false),
+        // The review tools: every write waits for the user (AlwaysConfirms, outside the write budget). Rules: the AND of
+        // every route each calls (AgentWritePermissions), plus not the third line.
+        new ReviewedAgentTool("update_risk_classification", RiskRule + " and claim submit_risks" + NotThirdLine, true,
+            AlwaysConfirms: true),
+        new ReviewedAgentTool("close_risk", RiskRule + " and permission close_risks" + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("set_risk_response_plan",
+            RiskRule + " and claim submit_risks and permission incident-response-plans" + NotThirdLine, true, AlwaysConfirms: true),
+
+        // ---- M72 (T464) ATT&CK techniques. GET /ExploitationSignals/Risks/{id}/Techniques and GET /Risks:
+        // RequireRiskmanagement, mirrored exactly (reads: the third line may read). The catalogue routes (Attack/Status,
+        // Attack/Techniques): RequireValidUser — public MITRE data — mirrored exactly (S62 human gate 2: ESI to confirm).
+        new ReviewedAgentTool("get_risk_techniques", RiskRule, false),
+        new ReviewedAgentTool("search_attack_techniques", "signed-in user", false),
+        // POST and DELETE /ExploitationSignals/Risks/{id}/Techniques: RequireRiskmanagement on the server; the tools take
+        // the update_risk rule, stricter on purpose (spec M72 table), and every write waits for the user.
+        new ReviewedAgentTool("add_risk_techniques", RiskRule + " and claim submit_risks" + NotThirdLine, true,
+            AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_risk_techniques", RiskRule + " and claim submit_risks" + NotThirdLine, true,
+            AlwaysConfirms: true)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
 }
 
@@ -240,6 +268,16 @@ public sealed class AgentToolRegistry
             // T357: an edit is applied only by the dispatcher, after the confirmation gate, so it must arrive as a plan.
             if (tool.RequiresEdit != tool is IAgentEditTool)
                 throw new ArgumentException($"Tool '{tool.Name}' must be an IAgentEditTool exactly when it edits.", nameof(tools));
+            // M72 D1: whether every write waits for the user is pinned by name; a creation always confirms and still counts
+            // against the write budget, and no tool may redefine that budget rule.
+            var edit = tool as IAgentEditTool;
+            if (review.AlwaysConfirms != (edit?.AlwaysConfirms ?? false))
+                throw new ArgumentException($"Tool '{tool.Name}' differs from its review on always confirming each write.",
+                    nameof(tools));
+            if (edit is not null && ((edit.CreatesItems && !edit.AlwaysConfirms)
+                                     || edit.CountsTowardsWriteBudget != (!edit.AlwaysConfirms || edit.CreatesItems)))
+                throw new ArgumentException($"Tool '{tool.Name}' declares a confirmation or write-budget rule of its own.",
+                    nameof(tools));
             if (AgentResultShape.Problems(tool.ResultType) is { Count: > 0 } problems)
                 throw new ArgumentException($"Tool '{tool.Name}' declares a leaky result shape: {problems[0]}.", nameof(tools));
         }

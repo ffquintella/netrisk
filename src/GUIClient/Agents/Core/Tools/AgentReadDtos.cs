@@ -23,18 +23,59 @@ public sealed record AgentRiskSummary(int Id, string Subject, string Status, str
 public sealed record AgentRiskScore(int ScoringMethod, double CalculatedRisk, double ClassicLikelihood,
     double ClassicImpact, double? ResidualRisk, double? ContributingScore);
 
+/// <param name="CloseId">M72: the closure row of a closed risk; null while open.</param>
+/// <param name="Closure">M72: why and when the risk was closed, and what supersedes it; null while open or unreadable.</param>
+/// <param name="MitigationPercent">M72: how far its mitigation is (below 100 is open work for close_risk); null for none.</param>
 public sealed record AgentRiskDetail(int Id, string Subject, string Status, string? ReferenceId, string? ControlNumber,
     string? Category, string? Source, int? OwnerId, string? OwnerName, int? ManagerId, string? ManagerName,
     DateTime SubmissionDate, DateTime LastUpdate, string? Assessment, string? Notes, string? ScenarioCause,
     string? ScenarioVulnerability, string? ScenarioCentralEvent, string? ScenarioConsequences, int? EntityId,
     int? MitigationId, int? IncidentResponsePlanId, bool ReviewRequested, string? ReviewRequestedReason,
-    AgentRiskScore? Score, string Version);
+    AgentRiskScore? Score, string Version, int? CloseId = null, AgentRiskClosure? Closure = null,
+    int? MitigationPercent = null);
+
+/// <summary>
+/// M72: a closed risk's closure — the reason by id and name, the date, and the superseding risk. Not the closure's note,
+/// and not who closed it.
+/// </summary>
+public sealed record AgentRiskClosure(int CloseReasonId, string? CloseReason, DateTime ClosureDate, int? SupersededByRiskId);
 
 /// <summary>One entry of a NetRisk list an edit tool takes an id from (T354).</summary>
 public sealed record AgentOption(int Id, string Name);
 
 /// <summary>The risk categories and sources create_risk takes ids from (T354).</summary>
 public sealed record AgentRiskOptions(IReadOnlyList<AgentOption> Categories, IReadOnlyList<AgentOption> Sources);
+
+/// <summary>M72: the close reasons, likelihood levels and impact levels the risk-review tools take ids and values from.</summary>
+public sealed record AgentRiskReviewOptions(IReadOnlyList<AgentOption> CloseReasons, IReadOnlyList<AgentOption> Likelihoods,
+    IReadOnlyList<AgentOption> Impacts);
+
+/// <summary>
+/// M72 D8: the people who may own or manage a risk — an id and a display name each, nothing else (no login, e-mail, phone
+/// or role). Capped (<see cref="Truncated"/> when more matched: narrow the query), never paged.
+/// </summary>
+public sealed record AgentRiskAssignees(IReadOnlyList<AgentOption> People, int Total, bool Truncated);
+
+/// <summary>
+/// M72: one MITRE ATT&amp;CK technique linked to a risk — its id and the name the link holds (third-party text), and what the
+/// loaded catalogue says of it: <see cref="Seal"/> is <c>revoked</c>, <c>deprecated</c>, <c>outside_catalogue</c> or null;
+/// <see cref="ReplacedBy"/> the replacement of a revoked one, when MITRE named one. Never who linked it.
+/// </summary>
+public sealed record AgentRiskTechnique(string TechniqueId, string? Name, string? Seal, string? ReplacedBy);
+
+/// <summary>
+/// M72 D3: a risk's techniques and its <see cref="TechniquesVersion"/> — the token add_risk_techniques and
+/// unlink_risk_techniques take; the risk's own version does not cover its techniques.
+/// </summary>
+public sealed record AgentRiskTechniques(int RiskId, AgentCappedList<AgentRiskTechnique> Techniques, bool CatalogueLoaded,
+    string? CatalogueVersion, string TechniquesVersion);
+
+/// <summary>M72 (S62 §10): one entry of the loaded ATT&amp;CK catalogue. Third-party text, public data.</summary>
+public sealed record AgentAttackTechnique(string TechniqueId, string Name, IReadOnlyList<string> Tactics, bool IsSubtechnique,
+    bool Revoked, bool Deprecated, string? ReplacedBy);
+
+/// <summary>M72: one page of a catalogue search and the version of the catalogue it searched.</summary>
+public sealed record AgentAttackTechniqueSearch(string? CatalogueVersion, AgentPage<AgentAttackTechnique> Techniques);
 
 public sealed record AgentRiskMitigation(int Id, int RiskId, DateTime SubmissionDate, DateTime LastUpdate,
     string? PlanningStrategy, string? Effort, string? Cost, int OwnerId, string? OwnerName, string? CurrentSolution,

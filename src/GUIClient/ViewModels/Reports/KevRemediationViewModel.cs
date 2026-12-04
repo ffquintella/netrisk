@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Threading.Tasks;
 using ClientServices.Interfaces;
+using DAL.Enums;
 using GUIClient.Tools;
 using Model.ExploitationSignals;
 using ReactiveUI;
@@ -49,6 +50,8 @@ public class KevRemediationViewModel : ReportsViewModelBase
     private string StrLastAppliedFormat { get; } = Localizer["SignalFeedLastApplied"];
     private string StrNeverApplied { get; } = Localizer["SignalFeedNeverApplied"];
     private string StrErrorFormat { get; } = Localizer["SignalFeedError"];
+    private string StrAttackAppliedFormat { get; } = Localizer["AttackCatalogueStatusAppliedMSG"];
+    private string StrAttackNeverApplied { get; } = Localizer["AttackCatalogueStatusNeverAppliedMSG"];
 
     #endregion
 
@@ -122,6 +125,10 @@ public class KevRemediationViewModel : ReportsViewModelBase
                 Feeds.Add(FeedRow(status.Kev));
                 Feeds.Add(FeedRow(status.Epss));
 
+                // The ATT&CK catalogue is a third feed (S62 §10). Its own endpoint, and an older server has none:
+                // the report must not fail for it.
+                if (await ReadCatalogueAsync() is { } catalogue) Feeds.Add(CatalogueRow(catalogue));
+
                 Metric = metric;
                 _loaded = true;
             });
@@ -131,6 +138,38 @@ public class KevRemediationViewModel : ReportsViewModelBase
             Logger.Error(ex, "Error loading the KEV remediation metric");
             Toasts.Error(ExplainError(ex));
         }
+    }
+
+    private async Task<AttackCatalogueStatusDto?> ReadCatalogueAsync()
+    {
+        try
+        {
+            return await SignalsService.GetAttackCatalogueStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("Could not read the ATT&CK catalogue status: {Message}", ex.Message);
+            return null;
+        }
+    }
+
+    private SignalFeedStatusRow CatalogueRow(AttackCatalogueStatusDto catalogue)
+    {
+        string name = Localizer[ExploitationSignalsSummary.FeedKey(ExploitationSignalFeed.MitreAttack)];
+
+        var lastRun = catalogue.LastOutcome is { } outcome
+            ? string.Format(CultureInfo.CurrentCulture, StrLastRunFormat, name,
+                ExploitationSignalsSummary.Instant(catalogue.LastRunAt, string.Empty),
+                Localizer[ExploitationSignalsSummary.OutcomeKey(outcome)])
+            : string.Format(CultureInfo.CurrentCulture, StrNeverRunFormat, name);
+
+        // NetRisk's own description of the failure or hold, never the remote body, and never a URL.
+        var error = string.IsNullOrWhiteSpace(catalogue.LastError)
+            ? string.Empty
+            : string.Format(CultureInfo.CurrentCulture, StrErrorFormat, catalogue.LastError);
+
+        return new SignalFeedStatusRow(name, lastRun, error,
+            AttackCatalogueChoices.AppliedLine(catalogue, StrAttackAppliedFormat, StrAttackNeverApplied));
     }
 
     private SignalFeedStatusRow FeedRow(SignalFeedStatusDto feed)

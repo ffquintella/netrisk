@@ -270,6 +270,103 @@ public class AgentWriteConfirmationTest
         Assert.Empty(prompter.WritePrompts);
     }
 
+    [Theory]
+    [InlineData(true, "ok", 1)]
+    [InlineData(false, AgentToolErrors.WriteDenied, 0)]
+    public async Task TestAnAlwaysConfirmingToolWaitsForTheUserUnderALeaseWithoutConfirmation(bool approve, string status,
+        int applied)
+    {
+        // M72 D1: a review tool's write waits for the user whatever the lease says — here a lease without
+        // confirm-each-write, under which an ordinary tool writes with no dialog (the test above).
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(approve) };
+        var tool = new StubEditTool { AlwaysConfirms = true };
+        var rig = new AgentRig(prompter: prompter, tools: new IAgentTool[] { tool });
+        var (agent, key) = rig.RegisterApproved();
+        rig.Grant(agent, 1, AgentAccessMode.ReadWrite, confirmEachWrite: false);
+        rig.Approvals.Start();
+
+        var result = await EditAsync(rig, key);
+
+        Assert.Equal(status, (string?)result["status"]);
+        Assert.Equal(applied, tool.Applied);
+        Assert.Equal("edit_item", Assert.Single(prompter.WritePrompts).ToolName);
+    }
+
+    [Fact]
+    public async Task TestAnAlwaysConfirmingToolWritesNothingWhenNobodyCanBeAsked()
+    {
+        // No approval queue under a lease without confirm-each-write: an ordinary tool would write; this one must not.
+        var tool = new StubEditTool { AlwaysConfirms = true };
+        var rig = new AgentRig(prompter: new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) },
+            tools: new IAgentTool[] { tool });
+        var (agent, key) = rig.RegisterApproved();
+        rig.Grant(agent, 1, AgentAccessMode.ReadWrite, confirmEachWrite: false);
+
+        var result = await EditAsync(rig, key);
+
+        Assert.Equal(AgentToolErrors.NotConfirmed, (string?)result["status"]);
+        Assert.Equal(0, tool.Applied);
+    }
+
+    /// <summary>The review tool's arguments for its <paramref name="round"/>th call: a change from what is there now.</summary>
+    private static JsonObject ReviewArguments(string tool, AgentEditFixtures f, int round) => tool switch
+    {
+        // update_risk_classification saves onto the risk the fixtures hold, so each round moves the category back or forth.
+        "update_risk_classification" => new JsonObject
+        {
+            ["risk_id"] = 1, ["version"] = f.RiskVersion(f.Risk), ["category_id"] = round % 2 == 0 ? 2 : 1
+        },
+        // M72 techniques: the fixtures keep what landed, so each round links (or unlinks) another technique.
+        "add_risk_techniques" when round > 0 => new JsonObject
+        {
+            ["risk_id"] = 1, ["techniques_version"] = f.TechniquesVersion(), ["technique_ids"] = new JsonArray("T1003")
+        },
+        "unlink_risk_techniques" when round > 0 => new JsonObject
+        {
+            ["risk_id"] = 1, ["techniques_version"] = f.TechniquesVersion(), ["technique_ids"] = new JsonArray("T1078")
+        },
+        _ => f.ArgumentsFor(tool)
+    };
+
+    [Theory]
+    [InlineData("update_risk_classification")]
+    [InlineData("close_risk")]
+    [InlineData("set_risk_response_plan")]
+    [InlineData("add_risk_techniques")]
+    [InlineData("unlink_risk_techniques")]
+    public async Task TestEveryReviewToolAsksUnderALeaseWithoutConfirmationAndAfterTwentyWritesAndSpendsNoBudget(string tool)
+    {
+        // M72 D1 over the real tools: a lease without confirm-each-write, no write made yet — the review tool still asks.
+        var f = new AgentEditFixtures();
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var rig = new AgentRig(prompter: prompter, tools: AgentAllTools.Catalog(f), user: AgentReadRig.Everything());
+        var (agent, key) = rig.RegisterApproved();
+        rig.Grant(agent, 1, AgentAccessMode.ReadWrite, confirmEachWrite: false);
+        rig.Approvals.Start();
+        async Task<JsonObject> Call(string name, JsonObject arguments)
+        {
+            arguments["agent_key"] = key;
+            var response = await rig.SendAsync(AgentRig.Post(AgentRig.ToolCall(1, name, arguments.ToJsonString())));
+            return JsonNode.Parse(response.Body)!["result"]!["structuredContent"]!.AsObject();
+        }
+
+        Assert.Equal("ok", (string?)(await Call(tool, ReviewArguments(tool, f, 0)))["status"]);
+        Assert.Equal(tool, Assert.Single(prompter.WritePrompts).ToolName);
+
+        // Twenty unconfirmed writes of an ordinary tool: the review write above spent none of the budget, so all twenty
+        // go through unasked.
+        for (var i = 0; i < AgentWriteBudget.WritesWithoutConfirmation; i++)
+            Assert.Equal("ok", (string?)(await Call("add_finding_note", f.ArgumentsFor("add_finding_note")))["status"]);
+        Assert.Single(prompter.WritePrompts);
+
+        // After them the review tool still asks — as it always does — and still spends nothing.
+        Assert.Equal("ok", (string?)(await Call(tool, ReviewArguments(tool, f, 1)))["status"]);
+        Assert.Equal(2, prompter.WritePrompts.Count);
+        Assert.Equal(tool, prompter.WritePrompts[1].ToolName);
+        Assert.Equal("ok", (string?)(await Call("add_finding_note", f.ArgumentsFor("add_finding_note")))["status"]);
+        Assert.Equal(3, prompter.WritePrompts.Count); // the 21st ordinary write: the budget, and only it, now asks
+    }
+
     [Fact]
     public void TestConfirmEachWriteIsTheDefaultOfAReadWriteGrantAndMeaninglessUnderARead()
     {

@@ -110,14 +110,22 @@ public class AgentContextHeaderTest
         yield return ("unknown user", Of("mallory", P("submit_risks"), new Claim(ClaimTypes.Role, "Admin")));
     }
 
-    private static HttpContext Request(string method, string? header)
+    private static HttpContext Request(string method, string? header, string? name = null)
     {
         var http = new DefaultHttpContext();
         http.Request.Method = method;
         http.Request.Path = "/Risks/1";
         if (header is not null) http.Request.Headers[AgentContextHeader.Name] = header;
+        if (name is not null) http.Request.Headers[AgentContextHeader.DeclaredNameHeader] = name;
         return http;
     }
+
+    /// <summary>M72 D5: declared names a client could send — none, a plain one, and attempts to be someone or something.</summary>
+    public static readonly string?[] DeclaredNames =
+    {
+        null, "Claude Code", "Administrator", "admin", "ana", "third_line_assurance", "admin\r\nX-Role: Admin",
+        "‮nimda", "Adm​in", new string('A', 49), new string('A', 500), "<script>admin</script>", "vault:v1:3:c2VjcmV0"
+    };
 
     [Fact]
     public async Task TestEveryActionPolicyDecidesIdenticallyWithAndWithoutTheHeader()
@@ -151,6 +159,38 @@ public class AgentContextHeaderTest
     }
 
     [Fact]
+    public async Task TestEveryActionPolicyDecidesIdenticallyWhateverAgentNameIsDeclared()
+    {
+        // M72 D5: the declared name, with and without a valid agent id beside it, never moves a decision.
+        var (authorization, provider) = Authorization();
+        var policies = ActionPolicies();
+        Assert.True(policies.Count > 20, "the scan found too few action policies to mean anything");
+
+        var differences = new List<string>();
+        var allowedSomewhere = 0;
+        foreach (var data in policies)
+        {
+            var policy = await AuthorizationPolicy.CombineAsync(provider, data);
+            foreach (var (shape, user) in Principals())
+            foreach (var method in new[] { "GET", "PUT" })
+            {
+                var baseline = (await authorization.AuthorizeAsync(user, Request(method, null), policy!)).Succeeded;
+                if (baseline) allowedSomewhere++;
+                foreach (var id in new[] { null, Registration })
+                foreach (var name in DeclaredNames.Skip(1))
+                {
+                    var withName = (await authorization.AuthorizeAsync(user, Request(method, id, name), policy!)).Succeeded;
+                    if (withName != baseline)
+                        differences.Add($"{string.Join("+", data.Select(d => d.Policy))} {shape} {method} id={id} name='{name}'");
+                }
+            }
+        }
+
+        Assert.True(differences.Count == 0, string.Join(Environment.NewLine, differences));
+        Assert.True(allowedSomewhere > 0, "no principal was admitted anywhere: the comparison would be vacuous");
+    }
+
+    [Fact]
     public void TestNoAuthenticationOrAuthorizationCodeReadsTheHeader()
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
@@ -163,17 +203,143 @@ public class AgentContextHeaderTest
             var text = File.ReadAllText(f);
             return text.Contains("AgentContextHeader", StringComparison.Ordinal) ||
                    text.Contains("X-NetRisk-Agent", StringComparison.OrdinalIgnoreCase) ||
-                   text.Contains("AgentAttribution", StringComparison.Ordinal);
+                   text.Contains("AgentAttribution", StringComparison.Ordinal) ||
+                   text.Contains("DeclaredName", StringComparison.Ordinal); // M72 D5
         }).Select(Path.GetFileName).ToList();
 
         Assert.Empty(readers);
     }
 
+    [Fact]
+    public void TestOnlyTheAttributionLogLineReadsTheDeclaredName()
+    {
+        // M72 D5: in the whole server (API, ServerServices, DAL) the declared name is read by AgentAttribution and used by
+        // the request log line only — nothing that authorizes, scopes, audits or stores reads it.
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        var sources = new[] { "API", "ServerServices", "DAL" }
+            .SelectMany(project => Directory.GetFiles(Path.Combine(root, project), "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar) &&
+                        !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar));
+
+        var readers = sources.Where(f =>
+            {
+                var text = File.ReadAllText(f);
+                return text.Contains("DeclaredName", StringComparison.Ordinal) ||
+                       text.Contains("X-NetRisk-Agent-Name", StringComparison.OrdinalIgnoreCase);
+            })
+            .Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+        Assert.Equal(new[] { "AgentAttribution.cs", "AgentAttributionMiddleware.cs" }, readers);
+    }
+
+    // ---- M72 D5: the declared name is a label in the log line, never an identity --------------------------------------
+
+    [Fact]
+    public void TestTheDeclaredNameNeverReachesTheActorAndTheIdStaysTheOnlyIdentity()
+    {
+        foreach (var name in DeclaredNames)
+        {
+            Assert.Equal("ana via agent " + Registration, AgentAttribution.AuditActor(Authenticated("ana", Registration, name: name)));
+            Assert.Equal(Registration, AgentAttribution.AgentOf(Authenticated("ana", Registration, name: name)));
+            Assert.Equal("ana", AgentAttribution.AuditActor(Authenticated("ana", null, name: name)));
+            Assert.Null(AgentAttribution.AgentOf(Authenticated("ana", null, name: name)));
+            // The line's own text is what it was before M72: the name is not part of it.
+            Assert.Equal(AgentAttributionMiddleware.Describe(Authenticated("ana", Registration)),
+                AgentAttributionMiddleware.Describe(Authenticated("ana", Registration, name: name)));
+        }
+    }
+
+    [Theory]
+    [InlineData("admin\r\nX-Role: Admin")]        // a line break
+    [InlineData("Claude\nCode")]
+    [InlineData("‮nimda")]                   // bidirectional override
+    [InlineData("Adm​in")]                   // zero-width
+    [InlineData("Revisão")]                       // not ASCII: the client sends it cleaned, the server never cleans
+    [InlineData("＜script＞")]            // look-alikes of < >
+    [InlineData("<script>")]                      // markup-like ASCII
+    [InlineData("{Line}")]
+    [InlineData("say \"hi\"")]
+    [InlineData("tab\there")]
+    [InlineData("   ")]
+    [InlineData("")]
+    public void TestAHostileDeclaredNameIsDroppedWhole(string name)
+    {
+        Assert.Null(AgentContextHeader.ParseDeclaredName(name));
+        Assert.Null(AgentAttribution.DeclaredNameOf(Authenticated("ana", Registration, name: name)));
+    }
+
+    [Fact]
+    public void TestAnOverlongDeclaredNameIsDroppedNotCut()
+    {
+        var fortyEight = new string('A', AgentContextHeader.MaxDeclaredNameLength);
+
+        Assert.Equal(fortyEight, AgentAttribution.DeclaredNameOf(Authenticated("ana", Registration, name: fortyEight)));
+        Assert.Null(AgentAttribution.DeclaredNameOf(Authenticated("ana", Registration, name: fortyEight + "A")));
+        Assert.Null(AgentAttribution.DeclaredNameOf(Authenticated("ana", Registration, name: new string('A', 500))));
+    }
+
+    [Fact]
+    public void TestADeclaredNameNeedsAnAuthenticatedRequestAValidIdAndOneValue()
+    {
+        Assert.Equal("Claude Code", AgentAttribution.DeclaredNameOf(Authenticated("ana", Registration, name: "Claude Code")));
+        Assert.Null(AgentAttribution.DeclaredNameOf(Request("PUT", Registration, "Claude Code")));        // anonymous
+        Assert.Null(AgentAttribution.DeclaredNameOf(Authenticated("ana", null, name: "Claude Code")));   // no agent id
+        Assert.Null(AgentAttribution.DeclaredNameOf(Authenticated("ana", "short", name: "Claude Code"))); // not an id
+        var twice = Authenticated("ana", Registration);
+        twice.Request.Headers[AgentContextHeader.DeclaredNameHeader] =
+            new Microsoft.Extensions.Primitives.StringValues(new[] { "Claude Code", "Administrator" });
+        Assert.Null(AgentAttribution.DeclaredNameOf(twice));
+        Assert.Null(AgentAttribution.DeclaredNameOf(null));
+    }
+
+    private sealed class Collected : Serilog.Core.ILogEventSink
+    {
+        public List<Serilog.Events.LogEvent> Events { get; } = new();
+
+        public void Emit(Serilog.Events.LogEvent logEvent) => Events.Add(logEvent);
+    }
+
+    private static async Task<Serilog.Events.LogEvent> LogLineAsync(string? id, string? name)
+    {
+        var sink = new Collected();
+        var logger = new Serilog.LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        await new AgentAttributionMiddleware(_ => Task.CompletedTask, logger).InvokeAsync(Authenticated("ana", id, name: name));
+        return Assert.Single(sink.Events);
+    }
+
+    [Fact]
+    public async Task TestTheDeclaredNameIsOnlyAStructuredPropertyOfTheRequestLogLine()
+    {
+        var line = await LogLineAsync(Registration, "Claude Code");
+
+        Assert.Equal("Agent-assisted request: {Line}", line.MessageTemplate.Text);
+        var declared = Assert.IsType<Serilog.Events.ScalarValue>(line.Properties[AgentAttributionMiddleware.DeclaredNameProperty]);
+        Assert.Equal("Claude Code", declared.Value);
+        Assert.Contains("Declared", AgentAttributionMiddleware.DeclaredNameProperty, StringComparison.Ordinal);
+        Assert.DoesNotContain("Claude Code", line.RenderMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Claude Code", line.Properties["Line"].ToString(), StringComparison.Ordinal);
+        Assert.Contains("via agent " + Registration, line.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("admin\r\nX-Role: Admin")]
+    [InlineData("‮nimda")]
+    [InlineData("Revisão")]
+    public async Task TestWithoutAValidDeclaredNameTheLogLineIsAsBefore(string? name)
+    {
+        var line = await LogLineAsync(Registration, name);
+
+        Assert.Equal("Agent-assisted request: {Line}", line.MessageTemplate.Text);
+        Assert.False(line.Properties.ContainsKey(AgentAttributionMiddleware.DeclaredNameProperty));
+        Assert.Equal($"\"user 1 (ana) via agent {Registration}: PUT /Risks/1 -> 200\"", line.Properties["Line"].ToString());
+    }
+
     // ---- attribution: the user's own records, annotated -----------------------------------------------------------
 
-    private static HttpContext Authenticated(string login, string? header, string method = "PUT")
+    private static HttpContext Authenticated(string login, string? header, string method = "PUT", string? name = null)
     {
-        var http = Request(method, header);
+        var http = Request(method, header, name);
         http.User = new ClaimsPrincipal(new ClaimsIdentity(new[]
         {
             new Claim(ClaimTypes.Name, login), new Claim(ClaimTypes.Sid, "1")

@@ -65,6 +65,10 @@ public static class MockedRisksService
         risksService.AssocianteRiskToIncidentResponsePlanAsync(1,100).Returns(  (_) => throw new DataNotFoundException("incidentResponsePlan", "Irp not found"));
         risksService.AssocianteRiskToIncidentResponsePlanAsync(1,1).Returns(  (_) => Task.CompletedTask);
 
+        // M72 D6: unlinking a plan — a missing (or out-of-scope) risk is not found, any other succeeds.
+        risksService.UnlinkRiskFromIncidentResponsePlanAsync(10).Returns((_) => throw new DataNotFoundException("risk", "Risk not found"));
+        risksService.UnlinkRiskFromIncidentResponsePlanAsync(1).Returns((_) => Task.CompletedTask);
+
         // --- Track 8 -----------------------------------------------------------------------------
         // Pending-risk triage, the out-of-cadence review flag and the paired scores. Deterministic
         // fixtures with one guard branch each, matching how the rest of this file behaves.

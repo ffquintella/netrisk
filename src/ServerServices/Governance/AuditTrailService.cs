@@ -60,6 +60,11 @@ public class AuditTrailService(ILogger logger, IDalService dalService)
             [nameof(MgmtReview)] = Through<MgmtReview>(),
             [nameof(RiskAcceptance)] = Through<RiskAcceptance>(),
             [nameof(RiskAppetite)] = Through<RiskAppetite>(),
+
+            // M72 (T465) — a closure has no scope filter of its own (the table is read by risk id), so it is read through
+            // its risk: visible exactly when the risk is. Once the closure is removed (a reopening) its risk cannot be
+            // established from it, so a scoped reader is refused, like any deleted record; an unrestricted one still reads it.
+            [nameof(Closure)] = ThroughItsRisk(),
             [nameof(RiskReviewCampaignItem)] = Through<RiskReviewCampaignItem>(),
             [nameof(EntityRiskReviewer)] = Through<EntityRiskReviewer>(),
             [nameof(Host)] = Through<Host>(),
@@ -168,6 +173,16 @@ public class AuditTrailService(ILogger logger, IDalService dalService)
     /// </summary>
     private static RecordScope InEntityTree(Func<AuditableContext, int, Task<int?>> entityOf) =>
         new(null, async (db, id) => await entityOf(db, id) is { } entityId && db.EntityScope.Allows(entityId));
+
+    /// <summary>
+    /// Visible when the closure with that primary key belongs to a risk the caller can see. The join goes through the scoped
+    /// <c>Risks</c> set, so the entity scope is the risk's, not a second rule. Unfiltered itself, so its owner is <c>null</c>.
+    /// </summary>
+    private static RecordScope ThroughItsRisk() =>
+        new(null, async (db, id) => await db.Closures.AsNoTracking()
+            .Where(c => c.Id == id)
+            .Join(db.Risks, c => c.RiskId, r => r.Id, (_, r) => r.Id)
+            .AnyAsync());
 
     /// <summary>
     /// Visible when the record with that primary key — the key the interceptor writes as <c>entity_id</c> — is found through

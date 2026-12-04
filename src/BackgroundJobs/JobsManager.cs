@@ -187,6 +187,11 @@ public static class JobsManager
         jobs
             .AddOrUpdate<EpssSyncJob>(EpssSyncJob.JobId,
                 x => x.Run(), EpssSyncJob.Cron);
+
+        // S62 §11 (T466): the ATT&CK catalogue, weekly on Mondays at 05:30, after the two above.
+        jobs
+            .AddOrUpdate<AttackCatalogueSyncJob>(AttackCatalogueSyncJob.JobId,
+                x => x.Run(), AttackCatalogueSyncJob.Cron);
     }
 
     /// <summary>

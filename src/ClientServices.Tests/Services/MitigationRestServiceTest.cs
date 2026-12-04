@@ -189,6 +189,46 @@ public class MitigationRestServiceTest : BaseServiceTest
         await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetByRiskIdAsync(3));
     }
 
+    [Fact]
+    public async Task TestGetByRiskIdOrThrowAsyncReturnsTheMitigation()
+    {
+        _backend.OnGet("/Risks/3/Mitigation", AMitigation());
+
+        var mitigation = await _service.GetByRiskIdOrThrowAsync(3);
+
+        Assert.NotNull(mitigation);
+        Assert.Equal(5, mitigation.Id);
+    }
+
+    /// <summary>404 is the server saying the risk has no mitigation: the one answer that is null, not a failure.</summary>
+    [Fact]
+    public async Task TestGetByRiskIdOrThrowAsyncReturnsNullOnlyForNotFound()
+    {
+        _backend.OnStatus(Method.Get, "/Risks/3/Mitigation", HttpStatusCode.NotFound);
+
+        Assert.Null(await _service.GetByRiskIdOrThrowAsync(3));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    public async Task TestGetByRiskIdOrThrowAsyncThrowsForAnyOtherStatus(HttpStatusCode status)
+    {
+        _backend.OnStatus(Method.Get, "/Risks/3/Mitigation", status);
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetByRiskIdOrThrowAsync(3));
+    }
+
+    [Fact]
+    public async Task TestGetByRiskIdOrThrowAsyncWrapsATransportFailure()
+    {
+        _backend.OnTransportFailure(Method.Get, "/Risks/3/Mitigation");
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetByRiskIdOrThrowAsync(3));
+    }
+
     // ---------------------------------------------------------------- GetFiles
 
     [Fact]

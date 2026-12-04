@@ -14,6 +14,11 @@ using Model.Entities;
 namespace GUIClient.Agents.EditTools;
 
 /// <summary>The ClientServices the edit tools wrap — the same instances the GUI's screens use.</summary>
+/// <param name="Mitigations">M72: <c>close_risk</c> reads whether the risk's mitigation is still active.</param>
+/// <param name="ResponsePlans">M72: <c>set_risk_response_plan</c> reads the plan it links, as <c>get_response_plan</c> does.</param>
+/// <param name="Users">M72: the owner and manager ids come from the same list as <c>list_risk_assignees</c>.</param>
+/// <param name="RiskFlags">M72: <c>close_risk</c> reads Gate A, so a closing the server refuses is never put to the user.</param>
+/// <param name="Signals">M72: the technique tools read the risk's links and the ATT&amp;CK catalogue, and add and unlink.</param>
 public sealed record AgentEditServices(
     IRisksService Risks,
     IVulnerabilitiesService Findings,
@@ -21,7 +26,12 @@ public sealed record AgentEditServices(
     IIncidentsService Incidents,
     IAssessmentsService Assessments,
     IEntitiesService Entities,
-    IHostsService Hosts);
+    IHostsService Hosts,
+    IMitigationService Mitigations,
+    IIncidentResponsePlansService ResponsePlans,
+    IUsersService Users,
+    IRiskFlagsService RiskFlags,
+    IExploitationSignalsService Signals);
 
 /// <summary>How lifecycle states are named to an agent, and the only ones it may set (T354).</summary>
 public static class AgentEditNames
@@ -66,6 +76,29 @@ public static class AgentWritePermissions
     // T354: GET /Risks/Categories and /Sources (valid user), GET /Risks/Exists and POST /Risks, POST /Risks/{id}/Scoring
     // (RequireSubmitRisk), GET /Risks/ScoreValue-1-1 and GET /Risks (RequireRiskmanagement): the update_risk rule exactly.
     public static AgentToolPermission CreateRisk { get; } = UpdateRisk;
+
+    // M72: GET /Risks, /Risks/{id}/Entity, /Scoring and /ScoreValue (RequireRiskmanagement), PUT /Risks/{id} and
+    // PUT /Risks/{id}/Scoring (RequireSubmitRisk), PUT /Risks/{id}/Entity (RequireRiskmanagement), GET /Risks/Categories,
+    // /Sources, /Probabilities, /Impacts, /Users/Listings and /Entities (valid user): the update_risk rule exactly.
+    public static AgentToolPermission RiskClassification { get; } = UpdateRisk;
+
+    // M72: GET /Risks, /Risks/{id}/Mitigation and /RiskFlags/Risks/{id} (RequireRiskmanagement: the Administrator role or
+    // riskmanagement), GET /Risks/CloseReasons (valid user), POST /Risks/{id}/Closure (RequireCloseRisk: the Admin role
+    // claim or close_risks — Granted mirrors it); GET /Risks/{id}/MgmtReviews only for a user its policy admits.
+    public static AgentToolPermission CloseRisk { get; } = AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")
+        .And(AgentToolPermission.Granted("close_risks")).And(AgentToolPermission.NotThirdLine);
+
+    // M72: PATCH and DELETE /Risks/{id}/IncidentResponsePlan (RequireRiskmanagement + [PermissionAuthorize(irp)]) and
+    // GET /IncidentResponsePlans/{id} (irp). Spec D1 also asks for submit_risks (the update_risk rule): stricter than the server.
+    public static AgentToolPermission RiskResponsePlan { get; } = AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")
+        .And(AgentToolPermission.Claim("submit_risks"))
+        .And(AgentToolPermission.Granted(ReadTools.AgentReadToolCatalog.ResponsePlansPermission))
+        .And(AgentToolPermission.NotThirdLine);
+
+    // M72: GET /Risks and GET, POST, DELETE /ExploitationSignals/Risks/{id}/Techniques (RequireRiskmanagement), GET
+    // Attack/Status and Attack/Techniques/{id} (valid user). Spec M72: the update_risk rule — stricter than the server,
+    // which asks only RequireRiskmanagement (gap D9-b), on purpose.
+    public static AgentToolPermission RiskTechniques { get; } = UpdateRisk;
 
     // Class [PermissionAuthorize("incident_management")] (GET /Incidents also needs FaceID when on, invisible here).
     public static AgentToolPermission Incident { get; } =
@@ -116,10 +149,16 @@ public static class AgentEditToolCatalog
             services.GetRequiredService<IIncidentsService>(),
             services.GetRequiredService<IAssessmentsService>(),
             services.GetRequiredService<IEntitiesService>(),
-            services.GetRequiredService<IHostsService>()));
+            services.GetRequiredService<IHostsService>(),
+            services.GetRequiredService<IMitigationService>(),
+            services.GetRequiredService<IIncidentResponsePlansService>(),
+            services.GetRequiredService<IUsersService>(),
+            services.GetRequiredService<IRiskFlagsService>(),
+            services.GetRequiredService<IExploitationSignalsService>()));
 
     public static IReadOnlyList<IAgentTool> Create(AgentEditServices s) =>
-        Risks(s).Concat(Findings(s)).Concat(Incidents(s)).Concat(Assessments(s)).Concat(Inventory(s)).ToList();
+        Risks(s).Concat(AgentRiskReviewTools.Create(s)).Concat(AgentRiskTechniqueTools.Edits(s)).Concat(Findings(s))
+            .Concat(Incidents(s)).Concat(Assessments(s)).Concat(Inventory(s)).ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =
         (AgentEditArgs.VersionArgument, new System.Text.Json.Nodes.JsonObject
@@ -177,7 +216,7 @@ public static class AgentEditToolCatalog
                 var risk = await FreshRisk(s, id);
                 // T362: a withheld item is refused before anything else is compared or validated.
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForRisk(risk), edit: true, ct);
-                if (AgentVersions.Risk(risk) != version) throw AgentEditArgs.Stale("get_risk");
+                if (await AgentRiskReads.VersionAsync(s.Risks, risk) != version) throw AgentEditArgs.Stale("get_risk");
 
                 // EditRiskViewModel's rules: a subject is required (Text refuses blank) and unique, compared trimmed.
                 if (subject is not null && !string.Equals(risk.Subject?.TrimEnd(), subject.TrimEnd(), StringComparison.Ordinal)
@@ -192,10 +231,11 @@ public static class AgentEditToolCatalog
                         // Review M63 #2: the user may have taken a while to approve. Write onto a copy read now, and only
                         // if nobody changed the risk since the plan was made — the PUT carries the whole record.
                         var fresh = await FreshRisk(s, id);
-                        if (AgentVersions.Risk(fresh) != version) throw AgentEditArgs.ChangedSincePrepared("get_risk");
+                        if (await AgentRiskReads.VersionAsync(s.Risks, fresh) != version)
+                            throw AgentEditArgs.ChangedSincePrepared("get_risk");
                         foreach (var u in updates.Where(u => u.Value is not null)) u.Set(fresh, u.Value);
                         await Task.Run(() => s.Risks.SaveRisk(fresh));
-                        return await TryVersion(async () => AgentVersions.Risk(await FreshRisk(s, id)));
+                        return await TryVersion(async () => await AgentRiskReads.VersionAsync(s.Risks, await FreshRisk(s, id)));
                     }, version);
             });
 
@@ -284,8 +324,9 @@ public static class AgentEditToolCatalog
                     {
                         notWritten.Add("score");
                     }
+                    // The version update_risk will check (M72 D3): the new risk's score and entity are part of it.
                     return await CreatedAsync(call, created.Id, () => FreshRisk(s, created.Id), AgentItemLinks.ForRisk,
-                        AgentVersions.Risk, notWritten, cancellation);
+                        r => AgentRiskReads.VersionAsync(s.Risks, r), notWritten, cancellation);
                 }, RiskCreationSideEffectsKey);
             }, createsItems: true);
     }
@@ -298,7 +339,7 @@ public static class AgentEditToolCatalog
     /// (Track 2 scope); one the policy withholds — or one that cannot be read back to tell — is reported without its id.
     /// </summary>
     private static async Task<AgentCreatedItem> CreatedAsync<T>(AgentToolCall call, int id, Func<Task<T>> fresh,
-        Func<T, AgentItemLinks> links, Func<T, string> version, IReadOnlyList<string> notWritten,
+        Func<T, AgentItemLinks> links, Func<T, Task<string>> version, IReadOnlyList<string> notWritten,
         System.Threading.CancellationToken ct)
     {
         T item;
@@ -311,7 +352,8 @@ public static class AgentEditToolCatalog
             return new AgentCreatedItem(id, null, Withheld: call.Classification.IsActive, notWritten);
         }
         var withheld = await call.Classification.IsExcludedAsync(links(item), ct);
-        return new AgentCreatedItem(id, withheld ? null : version(item), withheld, notWritten);
+        // A version read that fails after the item exists is no version, never a failed creation.
+        return new AgentCreatedItem(id, withheld ? null : await TryVersion(() => version(item)), withheld, notWritten);
     }
 
     private static async Task<Risk> FreshRisk(AgentEditServices s, int id)
@@ -555,7 +597,7 @@ public static class AgentEditToolCatalog
                         CreatedById = userId, ReportedById = userId
                     }) ?? throw AgentToolErrors.NoAnswerError();
                     return await CreatedAsync(call, created.Id, () => FreshIncident(s, created.Id), AgentItemLinks.ForIncident,
-                        AgentVersions.Incident, Array.Empty<string>(), cancellation);
+                        i => Task.FromResult(AgentVersions.Incident(i)), Array.Empty<string>(), cancellation);
                 }, IncidentCreationSideEffectsKey);
             }, createsItems: true);
 

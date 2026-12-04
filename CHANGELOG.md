@@ -12,6 +12,25 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.60.0] - 2026-12-04
+
+### Added
+
+- Let an agent review the risk register with `update_risk_classification`, `close_risk`, `set_risk_response_plan`, the technique tools and the `list_risk_review_options` read tool, every write confirmed on screen under any lease with the change shown in words and a box to tick for open work (T464, S55).
+- Synchronize the MITRE ATT&CK Enterprise catalogue weekly (off by default) with an offline `netrisk-console attack-catalogue import` and `status`, and refuse an unknown or revoked technique id once a catalogue is loaded (T466, S62).
+- Search the ATT&CK catalogue from the technique panel and mark each technique revoked, deprecated or outside the catalogue, with the catalogue version and the ATT&CK attribution (T467, S62).
+- Link an existing response plan to a risk or unlink it (`DELETE /Risks/{riskId}/IncidentResponsePlan`) and name the risk that supersedes it when closing, on the risk screen and the close-risk dialog (T465, T467).
+- Let an agent set a risk's owner and manager from the new `list_risk_assignees` read tool, which returns id and display name only (T468, S55).
+- Record the agent's declared name as a property of the "Agent-assisted request" log line, never in the audit actor or in authorization (T465, S55).
+
+### Changed
+
+- Require the `incident-response-plans` permission, as well as the risk audience, to link a response plan to a risk (T465, S55).
+
+### Security
+
+- Stamp a risk closure's author and UTC date on the server and ignore the request body's author, date and id, and audit closures and their removal (T465, S55).
+
 ## [2.59.0] - 2026-12-04
 
 ### Added

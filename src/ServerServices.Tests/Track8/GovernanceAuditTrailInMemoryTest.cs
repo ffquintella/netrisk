@@ -57,6 +57,44 @@ public class GovernanceAuditTrailInMemoryTest : InMemoryServiceTestBase
         Assert.DoesNotContain(nameof(Vulnerability), GovernanceAuditInterceptor.AuditedTypes);
     }
 
+    /// <summary>
+    /// M72 D5 (T465): a closure is the record that says who closed a risk, why and when, so it is audited like the rest of
+    /// the aggregate — the closing, a change to it, and its removal (the reopening). Before the fix none of the three left a
+    /// row in <c>audit_logs</c>.
+    /// </summary>
+    [Fact]
+    public async Task TestAClosureChangeIsAudited()
+    {
+        Assert.Contains(nameof(Closure), GovernanceAuditInterceptor.AuditedTypes);
+
+        Seed(ctx => ctx.Risks.Add(NewRisk(1)));
+        Seed(ctx => ctx.Closures.Add(new Closure
+        {
+            Id = 7, RiskId = 1, UserId = 1, CloseReason = 1, Note = "done",
+            ClosureDate = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)
+        }));
+
+        await using (var db = OpenContext())
+        {
+            db.Closures.Single(c => c.Id == 7).Note = "done, reviewed";
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = OpenContext())
+        {
+            db.Closures.Remove(db.Closures.Single(c => c.Id == 7));
+            await db.SaveChangesAsync();
+        }
+
+        var rows = await _trail.GetForRecordAsync(nameof(Closure), 7);
+
+        Assert.Contains(rows, r => r.Action == AuditLogAction.Create && r.NewValue!.Contains("Note=done"));
+        var note = Assert.Single(rows, r => r.Action == AuditLogAction.Update && r.Field == nameof(Closure.Note));
+        Assert.Equal("done", note.OldValue);
+        Assert.Equal("done, reviewed", note.NewValue);
+        Assert.Contains(rows, r => r.Action == AuditLogAction.Delete);
+    }
+
     [Fact]
     public async Task TestCreatingARiskWritesOneSummaryRowNotOnePerField()
     {

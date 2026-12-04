@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using API.Security;
 using DAL.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -457,8 +458,11 @@ public class RisksController : ApiBaseController
     }
 
     
+    // M72 D6: linking a plan also needs the plan permission (the one IncidentResponsePlansController carries), not only
+    // the risk audience. The two attributes are combined with AND (RisksControllerTest.TestLinkingAPlanRequiresThePlanPermission).
     [HttpPatch]
     [Authorize(Policy = "RequireRiskmanagement")]
+    [PermissionAuthorize("incident-response-plans")]
     [Route("{riskId}/IncidentResponsePlan/{planId}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IncidentResponsePlan))]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -484,6 +488,43 @@ public class RisksController : ApiBaseController
                 Logger.Error("Internal error associating risk to incident response plan: {Message}", ex.Message);
                 return StatusCode(500);
             }
+    }
+
+    /// <summary>
+    /// Removes the link between a risk and its incident response plan (M72 D6). The plan is kept. Like linking, it
+    /// needs both the risk audience and the plan permission — the two attributes are combined with AND by the
+    /// framework (<c>RisksControllerTest.TestUnlinkingAPlanRequiresThePlanPermission</c>).
+    /// </summary>
+    [HttpDelete]
+    [Authorize(Policy = "RequireRiskmanagement")]
+    [PermissionAuthorize("incident-response-plans")]
+    [Route("{riskId}/IncidentResponsePlan")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> UnlinkIncidentResponsePlan(int riskId)
+    {
+        var user = await GetUserAsync();
+
+        Logger.Information("User:{UserValue} unlinked the incident response plan of risk with id={RiskId}",
+            user.Value, riskId);
+
+        try
+        {
+            await _risksService.UnlinkRiskFromIncidentResponsePlanAsync(riskId);
+            return Ok();
+        }
+        catch (DataNotFoundException ex)
+        {
+            Logger.Warning("The risk could not be found: {Message}", ex.Message);
+            return NotFound();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Internal error unlinking the incident response plan of a risk: {Message}", ex.Message);
+            return StatusCode(500);
+        }
     }
 
 
@@ -781,7 +822,21 @@ public class RisksController : ApiBaseController
 
             //let´s check if the risk is already closed
             if(risk.Status == RiskHelper.GetRiskStatusName(RiskStatus.Closed)) return BadRequest("Risk is already closed");
-            
+
+            // M72 D6 (T465/T467): the superseding risk is checked before anything is written. Only its id is taken
+            // from the body; the navigation is dropped so a body cannot hand EF a risk graph to insert or attach.
+            closure.SupersededByRisk = null;
+            if (closure.SupersededByRiskId is { } supersededBy)
+            {
+                var refusal = SupersedingRiskRefusal(user, riskId, supersededBy);
+                if (refusal != null)
+                {
+                    Logger.Warning("Refused closing risk {Id} as superseded by {SupersededBy}: {Error}",
+                        riskId, supersededBy, refusal);
+                    return UnprocessableEntity(new { error = refusal, message = SupersedingRiskMessages[refusal] });
+                }
+            }
+
             risk.Status = RiskHelper.GetRiskStatusName(RiskStatus.Closed);
 
             //let´s check if there is already a closure for this risk
@@ -789,6 +844,14 @@ public class RisksController : ApiBaseController
             {
                 _risksService.DeleteRiskClosure(riskId);
             }
+
+            // The author and the date of a closure are the server's, never the body's (M72 D5, T465): a caller
+            // with the close permission must not be able to write a closure in somebody else's name or at a
+            // date of their choosing. Whatever the body carried for either is overwritten. So is the identity: the
+            // database generates it, and a body id would exhaust AUTO_INCREMENT (int.MaxValue) or collide (a 500).
+            closure.Id = 0;
+            closure.UserId = user.Value;
+            closure.ClosureDate = DateTime.UtcNow;
 
             var newClosure = _risksService.CreateRiskClosure(closure);
             
@@ -828,15 +891,55 @@ public class RisksController : ApiBaseController
         catch (DataNotFoundException dnfe)
         {
             return NotFound($"Risk not found:{dnfe.Message}");
-        } 
-        
+        }
+
         catch (Exception ex)
         {
             return StatusCode(StatusCodes.Status500InternalServerError, ex.Message);
         }
     }
-    
-    
+
+    private const string SupersededBySelf = "superseded_by_self";
+    private const string SupersededByUnavailable = "superseded_by_unavailable";
+    private const string SupersededByClosed = "superseded_by_closed";
+
+    /// <summary>The sentence of each refusal. Fixed text: it never names or describes the risk that was asked for.</summary>
+    private static readonly IReadOnlyDictionary<string, string> SupersedingRiskMessages = new Dictionary<string, string>
+    {
+        [SupersededBySelf] = "A risk cannot be superseded by itself.",
+        [SupersededByUnavailable] = "The superseding risk does not exist or is not visible to you.",
+        [SupersededByClosed] = "The superseding risk is closed; choose an open risk."
+    };
+
+    /// <summary>
+    /// Why <paramref name="supersededBy"/> cannot supersede <paramref name="riskId"/>, or null when it can. The risk is
+    /// read exactly as <c>GET /Risks/{id}</c> reads it for this caller — an administrator through <c>GetRisk</c>,
+    /// anyone else through <c>GetUserRisk</c> — so both run in the caller's entity scope (the context's query filter)
+    /// and the second also applies the owner/submitter/manager rule. A risk that does not exist, one outside the scope
+    /// and one the caller may not see get the same answer, so the refusal tells nobody which ids exist.
+    /// </summary>
+    private string? SupersedingRiskRefusal(User user, int riskId, int supersededBy)
+    {
+        if (supersededBy == riskId) return SupersededBySelf;
+
+        Risk successor;
+        try
+        {
+            successor = user.Admin ? _risksService.GetRisk(supersededBy) : _risksService.GetUserRisk(user, supersededBy);
+        }
+        catch (DataNotFoundException)
+        {
+            return SupersededByUnavailable;
+        }
+        catch (UserNotAuthorizedException)
+        {
+            return SupersededByUnavailable;
+        }
+
+        return successor.Status == RiskHelper.GetRiskStatusName(RiskStatus.Closed) ? SupersededByClosed : null;
+    }
+
+
     // Updates a Scoring
     [HttpPut]
     [Route("{id}/Scoring")]

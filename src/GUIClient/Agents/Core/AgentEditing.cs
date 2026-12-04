@@ -119,8 +119,26 @@ public sealed class AgentEditPlan
     /// </summary>
     public string? SideEffectsKey { get; init; }
 
+    /// <summary>
+    /// M72 D4: localization keys of facts the user must tick, one box each, before the write dialog's Approve arms
+    /// (<see cref="AgentWriteApproval.CanApprove"/>). Only a tool that declares <see cref="IAgentEditTool.AlwaysConfirms"/>
+    /// may hand the dispatcher a plan with any: an acknowledgement is worth something only if the dialog is certain to
+    /// appear, so the dispatcher refuses any other mix (<c>tool_failed</c>, nothing written).
+    /// </summary>
+    public IReadOnlyList<string> AcknowledgementKeys { get; init; } = Array.Empty<string>();
+
     /// <summary>What the creation made, once applied; null before, and for every other plan.</summary>
     public AgentCreatedItem? Created { get; private set; }
+
+    /// <summary>
+    /// M72: the fields of an update made in several calls (<c>update_risk_classification</c>: the risk, then its entity,
+    /// then its score) that did not land because a later call failed after an earlier one had. Empty when the whole change
+    /// landed. The dispatcher then answers <c>written_partially</c> and never "nothing was written".
+    /// </summary>
+    public IReadOnlyList<string> NotWritten { get; private set; } = Array.Empty<string>();
+
+    /// <summary>Records, from inside the apply, the fields that did not land (<see cref="NotWritten"/>).</summary>
+    public void ReportNotWritten(IEnumerable<string> fields) => NotWritten = fields.Distinct(StringComparer.Ordinal).ToList();
 
     public AgentItemRef Item { get; }
 
@@ -152,6 +170,21 @@ public interface IAgentEditTool : IAgentTool
     /// only such a tool may hand the dispatcher a <see cref="AgentEditPlan.NewItem"/> plan.
     /// </summary>
     bool CreatesItems => false;
+
+    /// <summary>
+    /// M72 D1: every write of this tool waits for the user's approval, whatever the lease says — including a lease without
+    /// confirm-each-write. A creating tool always confirms. The inventory pins it by name
+    /// (<see cref="ReviewedAgentTool.AlwaysConfirms"/>), so a tool cannot quietly stop confirming.
+    /// </summary>
+    bool AlwaysConfirms => CreatesItems;
+
+    /// <summary>
+    /// M72 D1: whether a landed write of this tool spends the lease's <see cref="AgentWriteBudget"/>. A write that is always
+    /// confirmed cannot be the one that tips a lease into "confirmed", nor be used up in a loop to reach a state where a
+    /// cheaper tool runs unconfirmed, so it does not count — except a creation, which counts as it always did (T359 #6).
+    /// The registry refuses a tool that declares anything else.
+    /// </summary>
+    bool CountsTowardsWriteBudget => !AlwaysConfirms || CreatesItems;
 }
 
 /// <summary>The bounds on what an agent may write (NRM §5.3.5 a maximum size on every input).</summary>
@@ -252,14 +285,41 @@ public sealed class AgentEditArgs
         return Id(name);
     }
 
-    /// <summary>The version the agent read: required, the token format only.</summary>
-    public string Version()
+    /// <summary>
+    /// The version the agent read: required, the token format only. <paramref name="name"/> is the argument that carries
+    /// it — <c>version</c>, or M72's <c>techniques_version</c> for a risk's technique links.
+    /// </summary>
+    public string Version(string name = VersionArgument)
     {
-        var text = String(VersionArgument) ?? throw Invalid(VersionArgument,
-            "is required: pass the 'version' the read tool returned for this item");
+        var text = String(name) ?? throw Invalid(name,
+            $"is required: pass the '{name}' the read tool returned for this item");
         if (text.Length > AgentEditLimits.VersionLength || !text.StartsWith(AgentItemVersion.Prefix, StringComparison.Ordinal))
-            throw Invalid(VersionArgument, "is not a version NetRisk issued");
+            throw Invalid(name, "is not a version NetRisk issued");
         return text;
+    }
+
+    /// <summary>
+    /// M72: a required list of short strings (technique ids): a JSON array of <paramref name="minItems"/> to
+    /// <paramref name="maxItems"/> strings, each trimmed, non-empty and at most <paramref name="maxLength"/> characters.
+    /// Refused, never cut; the refusal names the item's position, never its text.
+    /// </summary>
+    public IReadOnlyList<string> Strings(string name, int minItems, int maxItems, int maxLength)
+    {
+        if (!Has(name)) throw Invalid(name, "is required");
+        if (_arguments[name] is not JsonArray array) throw Invalid(name, "must be an array of strings");
+        if (array.Count < minItems || array.Count > maxItems)
+            throw Invalid(name, $"must hold {minItems} to {maxItems} items");
+        var values = new List<string>(array.Count);
+        for (var i = 0; i < array.Count; i++)
+        {
+            if (array[i] is not JsonValue v || v.GetValueKind() != JsonValueKind.String)
+                throw Invalid(name, "must be an array of strings");
+            var text = v.GetValue<string>().Trim();
+            if (text.Length == 0 || text.Length > maxLength)
+                throw Invalid(name, $"item {i + 1} must be 1 to {maxLength} characters");
+            values.Add(text);
+        }
+        return values;
     }
 
     /// <summary>
@@ -302,6 +362,15 @@ public sealed class AgentEditArgs
             if (blank > AgentEditLimits.MaxConsecutiveBlankLines) return true;
         }
         return false;
+    }
+
+    /// <summary>A boolean argument, or null when absent; any other JSON type is refused.</summary>
+    public bool? Flag(string name)
+    {
+        if (!Has(name)) return null;
+        if (_arguments[name] is JsonValue v && v.GetValueKind() is JsonValueKind.True or JsonValueKind.False)
+            return v.GetValue<bool>();
+        throw Invalid(name, "must be true or false");
     }
 
     /// <summary>One of <paramref name="allowed"/> (lower-case snake case), or null when absent.</summary>
@@ -357,7 +426,8 @@ public sealed class AgentEditTool : IAgentEditTool
     private readonly Func<AgentToolCall, AgentEditArgs, CancellationToken, Task<AgentEditPlan>> _prepare;
 
     public AgentEditTool(string name, string description, AgentToolPermission permission, JsonObject schema,
-        Func<AgentToolCall, AgentEditArgs, CancellationToken, Task<AgentEditPlan>> prepare, bool createsItems = false)
+        Func<AgentToolCall, AgentEditArgs, CancellationToken, Task<AgentEditPlan>> prepare, bool createsItems = false,
+        bool alwaysConfirms = false)
     {
         Name = name;
         Description = description;
@@ -365,6 +435,8 @@ public sealed class AgentEditTool : IAgentEditTool
         _schema = schema;
         _prepare = prepare;
         CreatesItems = createsItems;
+        // A creating tool always confirms (T354), whatever the caller passed.
+        AlwaysConfirms = alwaysConfirms || createsItems;
     }
 
     public string Name { get; }
@@ -373,6 +445,9 @@ public sealed class AgentEditTool : IAgentEditTool
 
     /// <inheritdoc />
     public bool CreatesItems { get; }
+
+    /// <inheritdoc />
+    public bool AlwaysConfirms { get; }
     public AgentToolPermission Permission { get; }
     public Type ResultType => typeof(AgentEditResult);
 

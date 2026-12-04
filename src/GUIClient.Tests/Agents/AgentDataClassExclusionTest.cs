@@ -58,7 +58,9 @@ public class AgentDataClassExclusionTest
         { "get_entity_relationships", "{\"entity_id\":20}" },
         { "get_host", "{\"host_id\":2}" },
         { "get_risk_overview", "{\"node_ref\":\"e:20\"}" },
-        { "list_risk_overview_children", "{\"node_ref\":\"e:20\"}" }
+        { "list_risk_overview_children", "{\"node_ref\":\"e:20\"}" },
+        { "get_risk_techniques", "{\"risk_id\":2}" },                        // M72: a withheld risk's techniques
+        { "get_risk_techniques", "{\"risk_id\":3}" }
     };
 
     [Theory]
@@ -190,7 +192,8 @@ public class AgentDataClassExclusionTest
         { "get_entity_relationships", "{\"entity_id\":22}" },
         { "get_host", "{\"host_id\":1}" },
         { "get_risk_overview", "{\"node_ref\":\"e:22\"}" },
-        { "list_risk_overview_children", "{\"node_ref\":\"e:22\"}" }
+        { "list_risk_overview_children", "{\"node_ref\":\"e:22\"}" },
+        { "get_risk_techniques", "{\"risk_id\":1}" }
     };
 
     [Theory]
@@ -239,6 +242,78 @@ public class AgentDataClassExclusionTest
         Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
         Assert.True(world.Writes() > 0);
         Assert.Contains(rig.Rig.Activity.Entries(), e => e.Tool == tool && e.Result == McpDispatcher.CreatedWithheld);
+    }
+
+    [Theory]
+    [InlineData("update_risk_classification", "entity_id", 20)]    // the clinic application: a sensitive security level
+    [InlineData("update_risk_classification", "entity_id", 30)]    // catalogued sensitive personal data
+    [InlineData("update_risk_classification", "entity_id", 32)]    // an uncatalogued data record: fails closed
+    [InlineData("close_risk", "superseded_by_risk_id", 2)]          // a risk on health data
+    [InlineData("close_risk", "superseded_by_risk_id", 3)]          // a risk carrying flag 5
+    public async Task TestNoReviewToolLinksARiskToAWithheldEntityOrSupersedesWithAWithheldRisk(string tool, string argument,
+        int withheld)
+    {
+        // Risk 1 is visible; linking it to a withheld entity would withhold it (and file it under that data), and naming a
+        // withheld risk as its successor would put that risk in front of the agent. Both are refused, before any dialog.
+        var world = new ClassifiedWorld();
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var arguments = world.EditArguments(tool, excluded: false);
+        arguments[argument] = withheld;
+
+        var answer = await world.Rig(prompter).CallAsync(tool, arguments);
+
+        Assert.True(answer.IsError, answer.Body);
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        Assert.Empty(prompter.WritePrompts);
+        world.AssertNothingWritten();
+    }
+
+    /// <summary>
+    /// T362 at the write: the successor was visible when the user was asked, and became withheld while the dialog was open
+    /// (here, re-filed under health data). Nothing is written; the classification is read afresh, not from the call's cache.
+    /// </summary>
+    [Fact]
+    public async Task TestCloseRiskRefusesASuccessorThatBecameWithheldWhileTheDialogWasOpen()
+    {
+        var world = new ClassifiedWorld();
+        var successor = new Risk { Id = 6, Subject = "Portal follow-up", Status = "New", EntityId = 22,
+            LastUpdate = new DateTime(2026, 2, 6) };
+        world.Risks.Add(successor);
+        var prompter = new ScriptedPrompter
+        {
+            OnWrite = (_, _) =>
+            {
+                successor.EntityId = 30; // the clinic's health records
+                return Task.FromResult(true);
+            }
+        };
+        var arguments = world.EditArguments("close_risk", excluded: false);
+        arguments["superseded_by_risk_id"] = 6;
+
+        var answer = await world.Rig(prompter).CallAsync("close_risk", arguments);
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.True(answer.IsError, answer.Body);
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        world.AssertNothingWritten();
+    }
+
+    [Fact]
+    public async Task TestCloseRiskWritesWhenTheSuccessorStaysVisibleThroughTheDialog()
+    {
+        var world = new ClassifiedWorld();
+        world.Risks.Add(new Risk { Id = 6, Subject = "Portal follow-up", Status = "New", EntityId = 22,
+            LastUpdate = new DateTime(2026, 2, 6) });
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var arguments = world.EditArguments("close_risk", excluded: false);
+        arguments["superseded_by_risk_id"] = 6;
+
+        var answer = await world.Rig(prompter).CallAsync("close_risk", arguments);
+
+        Assert.False(answer.IsError, answer.Body);
+        Assert.Equal(1, world.Writes());
     }
 
     [Fact]
@@ -507,10 +582,18 @@ public class AgentDataClassExclusionTest
     public async Task TestNoAgentCallCanChangeThePolicy()
     {
         // No reviewed tool names the policy, and an argument naming it is never read: the policy is the runtime's.
-        Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys, name =>
-            System.Text.RegularExpressions.Regex.IsMatch(name, "classif|exclu|polic|setting|catalogue"));
+        // M72 (T464): update_risk_classification — the name the approved spec gives it — changes a risk's own
+        // classification (category, source, entity, people, score), not the data-classification policy. It is the one name
+        // let through, and none of its arguments may name the policy either.
+        const string policyWords = "classif|exclu|polic|setting|catalogue";
+        const string riskClassification = "update_risk_classification";
+        Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys.Where(n => n != riskClassification), name =>
+            System.Text.RegularExpressions.Regex.IsMatch(name, policyWords));
 
         var world = new ClassifiedWorld();
+        var arguments = world.Tools().Single(t => t.Name == riskClassification).InputSchema()["properties"]!.AsObject();
+        Assert.DoesNotContain(arguments.Select(p => p.Key), name => System.Text.RegularExpressions.Regex.IsMatch(name, policyWords));
+
         var rig = world.Rig();
         var answer = await rig.CallAsync("get_risk", new JsonObject
         {
@@ -676,9 +759,37 @@ internal sealed class ClassifiedWorld
     public IDataCatalogueService Catalogue { get; } = Substitute.For<IDataCatalogueService>();
     public IRiskFlagsService Flags { get; } = Substitute.For<IRiskFlagsService>();
     public IRiskChainService Chains { get; } = Substitute.For<IRiskChainService>();
+    public IUsersService Users { get; } = Substitute.For<IUsersService>();
+    public IExploitationSignalsService Signals { get; } = Substitute.For<IExploitationSignalsService>();
+
+    /// <summary>M72: each risk's technique links; a withheld risk's link name carries the marker.</summary>
+    public Dictionary<int, List<Model.ExploitationSignals.AttackTechniqueDto>> TechniqueLinks { get; } = new()
+    {
+        [1] = new() { new() { Id = 1, TechniqueId = "T1566", TechniqueName = "Phishing" } },
+        [2] = new() { new() { Id = 2, TechniqueId = "T1566", TechniqueName = Marker + " phishing of patients" } },
+        [3] = new() { new() { Id = 3, TechniqueId = "T1566", TechniqueName = Marker + " flagged" } }
+    };
 
     public ClassifiedWorld()
     {
+        // M72: the techniques routes and a loaded catalogue holding both techniques the edit arguments name.
+        Signals.GetRiskTechniquesAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            TechniqueLinks.GetValueOrDefault(c.Arg<int>())?.ToList() ?? new List<Model.ExploitationSignals.AttackTechniqueDto>()));
+        Signals.GetAttackCatalogueStatusAsync().Returns(_ => Task.FromResult(
+            new Model.ExploitationSignals.AttackCatalogueStatusDto { Loaded = true, Version = "17.1" }));
+        Signals.GetAttackTechniqueAsync(Arg.Any<string>()).Returns(c => Task.FromResult(
+            new Model.ExploitationSignals.AttackCatalogueTechniqueDto { TechniqueId = c.Arg<string>(), Name = "Technique" }));
+        Signals.AddRiskTechniqueAsync(Arg.Any<int>(), Arg.Any<Model.ExploitationSignals.AttackTechniqueRequest>())
+            .Returns(c => Task.FromResult(new Model.ExploitationSignals.AttackTechniqueDto
+                { Id = 9, TechniqueId = c.ArgAt<Model.ExploitationSignals.AttackTechniqueRequest>(1).TechniqueId }));
+
+        // M72: what the risk-review tools read — the lists, Gate A (not holding), the plans and the people.
+        RisksService.GetRiskCloseReasons().Returns(_ => new List<CloseReason> { new() { Value = 1, Name = "Mitigated" } });
+        RisksService.GetProbabilitiesAsync().Returns(_ => Task.FromResult<List<Likelihood>?>(new List<Likelihood> { new() { Value = 1, Name = "Rare" } }));
+        RisksService.GetImpactsAsync().Returns(_ => Task.FromResult<List<Impact>?>(new List<Impact> { new() { Value = 1, Name = "Minor" } }));
+        Flags.GetRiskFlagsAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new RiskFlagsStateDto { RiskId = c.Arg<int>() }));
+        Plans.GetByIdAsync(Arg.Any<int>(), Arg.Any<bool>()).Returns(c => Task.FromResult(new IncidentResponsePlan { Id = c.ArgAt<int>(0), Name = "Portal playbook" }));
+        Users.GetAllAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(new List<UserListing> { new() { Id = 7, Name = "Ana Lima" } }));
         RisksService.GetAllRisksAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Risks.ToList()));
         Findings.First(f => f.Id == 4).Risks = new List<Risk> { Risks.First(r => r.Id == 5) };
         Chains.GetRiskChainAsync(Arg.Any<int>()).Returns(c =>
@@ -696,6 +807,10 @@ internal sealed class ClassifiedWorld
             new() { Id = 1, RiskId = c.Arg<int>(), Comments = c.Arg<int>() == 1 ? "Reviewed" : Marker + " review" }
         });
         Mitigations.GetByRiskIdAsync(Arg.Any<int>()).Returns(c => Task.FromResult<Mitigation?>(new Mitigation
+        {
+            Id = c.Arg<int>(), RiskId = c.Arg<int>(), CurrentSolution = c.Arg<int>() == 1 ? "Patch" : Marker + " mitigation"
+        }));
+        Mitigations.GetByRiskIdOrThrowAsync(Arg.Any<int>()).Returns(c => Task.FromResult<Mitigation?>(new Mitigation
         {
             Id = c.Arg<int>(), RiskId = c.Arg<int>(), CurrentSolution = c.Arg<int>() == 1 ? "Patch" : Marker + " mitigation"
         }));
@@ -812,10 +927,10 @@ internal sealed class ClassifiedWorld
     public IReadOnlyList<IAgentTool> Tools() =>
         AgentReadToolCatalog.Create(
                 new AgentReadServices(RisksService, Mitigations, FindingsService, IncidentsService, Plans, AssessmentsService,
-                    Evidence, EntitiesService, HostsService),
+                    Evidence, EntitiesService, HostsService, Users, Signals),
                 new RiskOverviewAgentTools(RiskIndex).Tools)
             .Concat(AgentEditToolCatalog.Create(new AgentEditServices(RisksService, FindingsService, Teams, IncidentsService,
-                AssessmentsService, EntitiesService, HostsService)))
+                AssessmentsService, EntitiesService, HostsService, Mitigations, Plans, Users, Flags, Signals)))
             .ToList();
 
     public AgentReadRig Rig(ScriptedPrompter? prompter = null) =>
@@ -831,7 +946,7 @@ internal sealed class ClassifiedWorld
         var host = Hosts.First(h => h.Id == (excluded ? 2 : 1));
         return tool switch
         {
-            "update_risk" => new JsonObject { ["risk_id"] = risk.Id, ["version"] = AgentVersions.Risk(risk), ["notes"] = "New notes" },
+            "update_risk" => new JsonObject { ["risk_id"] = risk.Id, ["version"] = AgentVersions.Risk(risk, null, null), ["notes"] = "New notes" },
             "update_finding_status" => new JsonObject { ["finding_id"] = finding.Id, ["version"] = AgentVersions.Finding(finding), ["status"] = "verified" },
             "update_finding_assignment" => new JsonObject { ["finding_id"] = finding.Id, ["version"] = AgentVersions.Finding(finding), ["fix_team_id"] = 3 },
             "add_finding_note" => new JsonObject { ["finding_id"] = finding.Id, ["note"] = "Checked" },
@@ -844,6 +959,32 @@ internal sealed class ClassifiedWorld
             // A creation names no existing item: what makes one withheld is where the server files it (FileNewItemsUnder).
             "create_risk" => new JsonObject { ["subject"] = "New portal risk", ["category_id"] = 1, ["source_id"] = 1 },
             "create_incident" => new JsonObject { ["description"] = "New portal incident" },
+            // M72: the review tools on risk 1 or risk 2. Risk 1's mitigation is still open (the world's mitigations are at
+            // 0%), so the closing passes accept_open_work and the user is asked to acknowledge it.
+            "update_risk_classification" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["version"] = AgentVersions.Risk(risk, null, null), ["category_id"] = 1
+            },
+            "close_risk" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["version"] = AgentVersions.Risk(risk, null, null), ["close_reason_id"] = 1,
+                ["reason"] = "No longer applies after the review.", ["accept_open_work"] = true
+            },
+            "set_risk_response_plan" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["version"] = AgentVersions.Risk(risk, null, null), ["plan_id"] = 1
+            },
+            // M72: the technique tools on risk 1 or risk 2, at the techniques_version get_risk_techniques hands out.
+            "add_risk_techniques" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["techniques_version"] = AgentVersions.RiskTechniques(risk.Id, TechniqueLinks[risk.Id]),
+                ["technique_ids"] = new JsonArray("T1059")
+            },
+            "unlink_risk_techniques" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["techniques_version"] = AgentVersions.RiskTechniques(risk.Id, TechniqueLinks[risk.Id]),
+                ["technique_ids"] = new JsonArray("T1566")
+            },
             _ => throw new Xunit.Sdk.XunitException("No arguments for " + tool)
         };
     }
@@ -851,7 +992,10 @@ internal sealed class ClassifiedWorld
     /// <summary>How many write calls reached ClientServices.</summary>
     public int Writes() =>
         RisksService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IRisksService.SaveRisk)
-            or nameof(IRisksService.CreateRisk) or nameof(IRisksService.CreateRiskScoring)) +
+            or nameof(IRisksService.CreateRisk) or nameof(IRisksService.CreateRiskScoring)
+            or nameof(IRisksService.SaveRiskScoring) or nameof(IRisksService.AssociateEntityToRisk)
+            or nameof(IRisksService.CloseRisk) or nameof(IRisksService.AssociateRiskToIncidentResponsePlanAsync)
+            or nameof(IRisksService.UnlinkIncidentResponsePlanAsync)) +
         FindingsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IVulnerabilitiesService.UpdateLifecycleStatusAsync)
             or nameof(IVulnerabilitiesService.UpdateAsync) or nameof(IVulnerabilitiesService.AddActionAsync)) +
         IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IIncidentsService.UpdateAsync)
@@ -859,7 +1003,9 @@ internal sealed class ClassifiedWorld
         AssessmentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAssessmentsService.CreateRunAnswer)
             or nameof(IAssessmentsService.UpdateAssessmentRun)) +
         EntitiesService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.SaveEntityAsync)) +
-        HostsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IHostsService.UpdateHostAsync));
+        HostsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IHostsService.UpdateHostAsync)) +
+        Signals.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IExploitationSignalsService.AddRiskTechniqueAsync)
+            or nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync));
 
     public void AssertNothingWritten() => Assert.Equal(0, Writes());
 

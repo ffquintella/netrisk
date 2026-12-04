@@ -1,3 +1,4 @@
+using System;
 using Model.Authentication;
 
 namespace GUIClient.Tools;
@@ -35,4 +36,19 @@ public static class RiskRecordAccess
 
     /// <summary>Delete: <c>DELETE /Risks/{id}</c> carries <c>RequireDeleteRisk</c> — the Admin role claim or <c>delete_risk</c>.</summary>
     public static bool CanDelete(AuthenticatedUserInfo? user) => PermissionGate.Allows(user, DeletePermission);
+
+    public const string RiskManagementPermission = "riskmanagement";
+    public const string ResponsePlanPermission = "incident-response-plans";
+
+    /// <summary>
+    /// Link and unlink a response plan (M72 D6): <c>PATCH</c> and <c>DELETE /Risks/{id}/IncidentResponsePlan</c> carry
+    /// <c>RequireRiskmanagement</c> — <c>riskmanagement</c> or the <c>Administrator</c> role, not the Admin claim —
+    /// AND <c>[PermissionAuthorize("incident-response-plans")]</c>, which <see cref="PermissionGate"/> mirrors
+    /// (the Admin claim or the permission, never the third line).
+    /// </summary>
+    public static bool CanLinkResponsePlan(AuthenticatedUserInfo? user) =>
+        user is not null
+        && ((user.UserPermissions?.Contains(RiskManagementPermission) ?? false)
+            || string.Equals(user.UserRole, "Administrator", StringComparison.Ordinal))
+        && PermissionGate.Allows(user, ResponsePlanPermission);
 }

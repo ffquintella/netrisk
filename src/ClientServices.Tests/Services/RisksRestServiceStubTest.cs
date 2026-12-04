@@ -545,6 +545,36 @@ public class RisksRestServiceStubTest : BaseServiceTest
         Assert.Contains("Closing note", _backend.LastRequest.Body);
     }
 
+    /// <summary>M72 D6: the superseding risk travels as its id, and only as its id — the navigation is never sent.</summary>
+    [Fact]
+    public void TestCloseRiskSendsTheSupersedingRiskIdAndNoRiskGraph()
+    {
+        _backend.OnPost("/Risks/1/Closure", OneClosure());
+        var closure = OneClosure();
+        closure.SupersededByRiskId = 2;
+        closure.SupersededByRisk = new Risk { Id = 2, Subject = "Successor subject", Status = "New", ReferenceId = "REF-2" };
+
+        _service.CloseRisk(closure);
+
+        Assert.Contains("\"supersededByRiskId\":2", _backend.LastRequest.Body.Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Successor subject", _backend.LastRequest.Body);
+        Assert.DoesNotContain("supersededByRisk\"", _backend.LastRequest.Body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The server's refusal of a superseding risk (422 with a rule) reaches the screen as the rule and its sentence.</summary>
+    [Fact]
+    public void TestCloseRiskRefusedForItsSupersedingRiskKeepsTheRuleName()
+    {
+        _backend.OnContent(Method.Post, "/Risks/1/Closure",
+            "{\"error\":\"superseded_by_closed\",\"message\":\"The superseding risk is closed; choose an open risk.\"}",
+            "application/json", HttpStatusCode.UnprocessableEntity);
+
+        var ex = Assert.Throws<RuleBrokenException>(() => _service.CloseRisk(OneClosure()));
+
+        Assert.Equal("superseded_by_closed", ex.RuleName);
+        Assert.Equal("The superseding risk is closed; choose an open risk.", ex.Message);
+    }
+
     [Fact]
     public void TestCloseRiskThrowsWhenThereIsNoAnswer()
     {

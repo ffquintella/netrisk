@@ -50,6 +50,9 @@ internal sealed class RefusingRestService : IRestService
     /// <summary>The <c>X-NetRisk-Agent</c> value each request carried (null for none), in order (T358).</summary>
     public ConcurrentQueue<string?> AgentHeaders { get; } = new();
 
+    /// <summary>M72 D5: the <c>X-NetRisk-Agent-Name</c> value each request carried (null for none), in order.</summary>
+    public ConcurrentQueue<string?> AgentNameHeaders { get; } = new();
+
     /// <summary>(method, path) to (status, JSON body); null answers <see cref="Status"/> with a problem document.</summary>
     public Func<string, string, (HttpStatusCode Status, string Body)?>? Responder { get; set; }
 
@@ -69,6 +72,8 @@ internal sealed class RefusingRestService : IRestService
             owner.Requests.Enqueue(request.Method + " " + path);
             owner.AgentHeaders.Enqueue(request.Headers.TryGetValues(Model.Agents.AgentContextHeader.Name, out var values)
                 ? string.Join("|", values) : null);
+            owner.AgentNameHeaders.Enqueue(request.Headers.TryGetValues(Model.Agents.AgentContextHeader.DeclaredNameHeader,
+                out var names) ? string.Join("|", names) : null);
             var (status, body) = owner.Responder?.Invoke(request.Method.Method, path)
                                  ?? (owner.Status, "{\"title\":\"Forbidden\",\"detail\":\"vault:v1:9:c2VjcmV0 server text\"}");
             return Task.FromResult(new HttpResponseMessage(status)
@@ -98,10 +103,13 @@ internal sealed class RealClientServices
             new AssessmentsRestService(rest),
             new AssessmentEvidenceRestService(rest, Substitute.For<IFilesService>()),
             Entities,
-            Hosts);
+            Hosts,
+            new UsersRestService(rest, Cache),
+            new ExploitationSignalsRestService(rest));
         Catalog = AgentReadToolCatalog.Create(Read, new RiskOverviewAgentTools(new RiskIndexRestService(rest, authentication)).Tools);
         Edit = new GUIClient.Agents.EditTools.AgentEditServices(Read.Risks, Read.Findings, new TeamsRestService(rest, Cache),
-            Read.Incidents, Read.Assessments, Read.Entities, Read.Hosts);
+            Read.Incidents, Read.Assessments, Read.Entities, Read.Hosts, Read.Mitigations, Read.ResponsePlans, Read.Users,
+            new RiskFlagsRestService(rest), Read.Signals);
         EditCatalog = GUIClient.Agents.EditTools.AgentEditToolCatalog.Create(Edit);
     }
 
@@ -291,7 +299,13 @@ internal static class AgentReadToolArguments
         ["search_hosts"] = "{}",
         ["get_host"] = "{\"host_id\":1}",
         ["get_risk_overview"] = "{}",
-        ["list_risk_overview_children"] = "{}"
+        ["list_risk_overview_children"] = "{}",
+        // M72: where the review tools take their people and their close reasons, likelihoods and impacts from.
+        ["list_risk_assignees"] = "{}",
+        ["list_risk_review_options"] = "{}",
+        // M72: a risk's ATT&CK techniques and the catalogue the technique tools take ids from.
+        ["get_risk_techniques"] = "{\"risk_id\":1}",
+        ["search_attack_techniques"] = "{\"query\":\"T1\"}"
     };
 
     public static IReadOnlyCollection<string> Names => Table.Keys;
@@ -330,6 +344,11 @@ internal sealed class AgentReadFixtures
             SubmissionDate = new DateTime(2026, 1, 1), LastUpdate = new DateTime(2026, 2, 1)
         }
     };
+
+    /// <summary>Risk 1's score and associated entity as the substitute serves them (both part of its version, M72 D3).</summary>
+    public RiskScoring RiskScoring { get; } = new() { Id = 1, CalculatedRisk = 7.5f, ClassicImpact = 3, ClassicLikelihood = 2.5f };
+
+    public int? RiskEntityId { get; } = 1;
 
     public const string Email = "payroll-team@example.test";
     public const string Phone = "+55 21 5555-0101";
@@ -379,7 +398,8 @@ internal sealed class AgentReadFixtures
     {
         var risks = Substitute.For<IRisksService>();
         risks.GetAllRisksAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Risks.ToList()));
-        risks.GetRiskScoringAsync(1).Returns(new RiskScoring { Id = 1, CalculatedRisk = 7.5f, ClassicImpact = 3, ClassicLikelihood = 2.5f });
+        risks.GetRiskScoringAsync(1).Returns(RiskScoring);
+        risks.GetEntityIdFromRisk(1).Returns(RiskEntityId);
         risks.GetRiskCategoriesAsync().Returns(new List<Category>
         {
             new() { Value = 1, Name = "Access" }, new() { Value = 2, Name = "Monitoring " + Injection }
@@ -392,6 +412,19 @@ internal sealed class AgentReadFixtures
         {
             new() { Id = 1, RiskId = 1, Reviewer = 4, Comments = "Accept? " + Vault, NextReview = new DateOnly(2026, 6, 1) }
         });
+        // M72: the review lists, with what a tool must never pass on as-is in their names.
+        risks.GetRiskCloseReasons().Returns(_ => new List<CloseReason>
+        {
+            new() { Value = 1, Name = "Mitigated" }, new() { Value = 2, Name = "Superseded " + Injection }
+        });
+        risks.GetProbabilitiesAsync().Returns(_ => Task.FromResult<List<Likelihood>?>(new List<Likelihood>
+        {
+            new() { Value = 1, Name = "Rare" }, new() { Value = 2, Name = "Unlikely " + Vault }
+        }));
+        risks.GetImpactsAsync().Returns(_ => Task.FromResult<List<Impact>?>(new List<Impact>
+        {
+            new() { Value = 1, Name = "Minor" }, new() { Value = 2, Name = "Major" }
+        }));
 
         var mitigations = Substitute.For<IMitigationService>();
         mitigations.GetByRiskIdAsync(1).Returns(new Mitigation
@@ -480,8 +513,62 @@ internal sealed class AgentReadFixtures
             HostId = 1, Total = 3, Open = new SeverityCountsDto { Critical = 1, High = 1 }
         });
 
-        return new AgentReadServices(risks, mitigations, findings, incidents, plans, assessments, evidence, entities, hosts);
+        var users = Substitute.For<IUsersService>();
+        users.GetAllAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Assignees.ToList()));
+
+        return new AgentReadServices(risks, mitigations, findings, incidents, plans, assessments, evidence, entities, hosts,
+            users, Signals());
     }
+
+    /// <summary>
+    /// M72: risk 1's technique links and the loaded catalogue. Technique names are third-party text: one carries an
+    /// injection, one invisible and bidirectional characters, one a vault reference; T1086 is revoked, T9999 outside.
+    /// </summary>
+    public static IExploitationSignalsService Signals()
+    {
+        var signals = Substitute.For<IExploitationSignalsService>();
+        signals.GetRiskTechniquesAsync(1).Returns(_ => Task.FromResult(new List<Model.ExploitationSignals.AttackTechniqueDto>
+        {
+            new() { Id = 1, TechniqueId = "T1566", TechniqueName = "Phishing " + Injection, CreatedById = 4 },
+            new() { Id = 2, TechniqueId = "T1086", TechniqueName = "Power​Shell‮ llehs", CreatedById = 4 },
+            new() { Id = 3, TechniqueId = "T9999", TechniqueName = "Typed by hand " + Vault }
+        }));
+        signals.GetAttackCatalogueStatusAsync().Returns(_ => Task.FromResult(new Model.ExploitationSignals.AttackCatalogueStatusDto
+        {
+            Loaded = true, Version = "17.1", Count = 2
+        }));
+        var catalogue = new Dictionary<string, Model.ExploitationSignals.AttackCatalogueTechniqueDto>(StringComparer.Ordinal)
+        {
+            ["T1566"] = new() { TechniqueId = "T1566", Name = "Phishing " + Injection, Tactics = new List<string> { "initial-access" } },
+            ["T1086"] = new()
+            {
+                TechniqueId = "T1086", Name = "Power​Shell‮ llehs", Revoked = true, RevokedByTechniqueId = "T1059.001",
+                Tactics = new List<string> { "execution ＜script＞" }
+            }
+        };
+        signals.GetAttackTechniqueAsync(Arg.Any<string>()).Returns(c => catalogue.TryGetValue(c.Arg<string>(), out var entry)
+            ? Task.FromResult(entry)
+            : throw new Model.Exceptions.DataNotFoundException("attack_techniques", c.Arg<string>()));
+        signals.SearchAttackTechniquesAsync(Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<int>(), Arg.Any<int>())
+            .Returns(c => Task.FromResult(new Model.ExploitationSignals.AttackTechniquesPageDto
+            {
+                Items = catalogue.Values.Where(t => c.ArgAt<bool>(1) || !t.Revoked).ToList(),
+                TotalCount = catalogue.Values.Count(t => c.ArgAt<bool>(1) || !t.Revoked), Page = c.ArgAt<int>(2),
+                PageSize = c.ArgAt<int>(3)
+            }));
+        return signals;
+    }
+
+    /// <summary>
+    /// M72: GET /Users/Listings as the server answers it — id, display name and login. Names are user-entered text (one
+    /// carries an injection, one a bidirectional override); the login must never reach an agent.
+    /// </summary>
+    public List<UserListing> Assignees { get; } = new()
+    {
+        new() { Id = 4, Name = "Owner " + Injection, Username = "owner-login-literal" },
+        new() { Id = 5, Name = "Bruno \u202Eserif", Username = "bruno-login-literal" },
+        new() { Id = 6, Name = "Carla Dias", Username = "carla-login-literal" }
+    };
 
     public IRiskIndexService RiskIndex()
     {
@@ -540,6 +627,11 @@ internal static class AgentReadWorstCase
         risks.GetRiskSourcesAsync().Returns(_ => Task.FromResult<List<Source>?>(Many(i => Fill(new Source { Value = i }))));
         risks.GetRiskMgmtReviews(Arg.Any<int>()).Returns(_ => Many(i => Fill(new MgmtReview
             { Id = i, ReviewNavigation = Fill(new Review()), NextStepNavigation = Fill(new NextStep()), ReviewerNavigation = Fill(new User()) })));
+        risks.GetRiskCloseReasons().Returns(_ => Many(i => Fill(new CloseReason { Value = i })));
+        risks.GetProbabilitiesAsync().Returns(_ => Task.FromResult<List<Likelihood>?>(Many(i => Fill(new Likelihood { Value = i }))));
+        risks.GetImpactsAsync().Returns(_ => Task.FromResult<List<Impact>?>(Many(i => Fill(new Impact { Value = i }))));
+        var users = Substitute.For<IUsersService>();
+        users.GetAllAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Many(i => Fill(new UserListing { Id = i }))));
 
         var mitigations = Substitute.For<IMitigationService>();
         mitigations.GetByRiskIdAsync(Arg.Any<int>()).Returns(_ => Fill(new Mitigation { Id = 1, RiskId = 1 }));
@@ -605,7 +697,25 @@ internal static class AgentReadWorstCase
                 Many(_ => new RiskIndexNodeRowDto(node, 1, Text, RiskIndexDisplayState.Point, RiskIndexProvenance.Official, 1, 1,
                     1, 0, true, Text, null, null, null)), 0));
 
+        // M72: as many links as a risk may hold and a full catalogue page, every name and tactic over its clip limit.
+        var signals = Substitute.For<IExploitationSignalsService>();
+        signals.GetRiskTechniquesAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(Many(i =>
+            new Model.ExploitationSignals.AttackTechniqueDto { Id = i, TechniqueId = "T" + (1000 + i), TechniqueName = Text })));
+        signals.GetAttackCatalogueStatusAsync().Returns(_ => Task.FromResult(new Model.ExploitationSignals.AttackCatalogueStatusDto
+        {
+            Loaded = true, Version = Text
+        }));
+        signals.GetAttackTechniqueAsync(Arg.Any<string>()).Returns(c => Task.FromResult(Fill(
+            new Model.ExploitationSignals.AttackCatalogueTechniqueDto { TechniqueId = c.Arg<string>(), Revoked = true, Tactics = Many(_ => Text) })));
+        signals.SearchAttackTechniquesAsync(Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<int>(), Arg.Any<int>())
+            .Returns(_ => Task.FromResult(new Model.ExploitationSignals.AttackTechniquesPageDto
+            {
+                Items = Many(i => Fill(new Model.ExploitationSignals.AttackCatalogueTechniqueDto
+                    { Tactics = Many(_ => Text), Revoked = true })).Take(50).ToList(),
+                TotalCount = Items, Page = 1, PageSize = 50
+            }));
+
         return AgentReadToolCatalog.Create(new AgentReadServices(risks, mitigations, findings, incidents, plans, assessments,
-            evidence, entities, hosts), new RiskOverviewAgentTools(riskIndex).Tools);
+            evidence, entities, hosts, users, signals), new RiskOverviewAgentTools(riskIndex).Tools);
     }
 }

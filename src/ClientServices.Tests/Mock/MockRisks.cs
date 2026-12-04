@@ -38,5 +38,20 @@ public static class MockRisks
                 StatusCode = HttpStatusCode.NotFound,
                 ResponseStatus = ResponseStatus.Completed
             });
+
+        // M72 D6: unlinking a plan. Like the PATCH above, the service sends it through the mutating client, which
+        // this mock cannot stand in for; RisksRestServiceTest drives it through StubRestBackend. Kept for parity.
+        mockClient.ExecuteAsync( Arg.Is<RestRequest>(rq => rq.Resource == "/Risks/1/IncidentResponsePlan" && rq.Method == Method.Delete), Arg.Any<CancellationToken>())
+            .Returns(new RestResponse
+            {
+                StatusCode = HttpStatusCode.OK,
+                ResponseStatus = ResponseStatus.Completed
+            });
+        mockClient.ExecuteAsync( Arg.Is<RestRequest>(rq => rq.Resource == "/Risks/2/IncidentResponsePlan" && rq.Method == Method.Delete), Arg.Any<CancellationToken>())
+            .Returns(new RestResponse
+            {
+                StatusCode = HttpStatusCode.NotFound,
+                ResponseStatus = ResponseStatus.Completed
+            });
     }
 }

@@ -21,7 +21,9 @@ public sealed record AgentReadServices(
     IAssessmentsService Assessments,
     IAssessmentEvidenceService AssessmentEvidence,
     IEntitiesService Entities,
-    IHostsService Hosts);
+    IHostsService Hosts,
+    IUsersService Users,
+    IExploitationSignalsService Signals);
 
 /// <summary>
 /// The M62 read tools (T351, S55 tool surface). Each is a thin wrapper over existing ClientServices calls that reach the
@@ -46,7 +48,9 @@ public static class AgentReadToolCatalog
                 services.GetRequiredService<IAssessmentsService>(),
                 services.GetRequiredService<IAssessmentEvidenceService>(),
                 services.GetRequiredService<IEntitiesService>(),
-                services.GetRequiredService<IHostsService>()),
+                services.GetRequiredService<IHostsService>(),
+                services.GetRequiredService<IUsersService>(),
+                services.GetRequiredService<IExploitationSignalsService>()),
             services.GetServices<IAgentToolSource>().SelectMany(source => source.Tools));
 
     /// <param name="moduleTools">
@@ -54,8 +58,8 @@ public static class AgentReadToolCatalog
     /// only the module names the index contracts (S40 §11.5).
     /// </param>
     public static IReadOnlyList<IAgentTool> Create(AgentReadServices s, IEnumerable<IAgentTool> moduleTools) =>
-        Session().Concat(Risks(s)).Concat(Findings(s)).Concat(Incidents(s)).Concat(Assessments(s))
-            .Concat(Inventory(s)).Concat(moduleTools).ToList();
+        Session().Concat(Risks(s)).Concat(EditTools.AgentRiskTechniqueTools.Reads(s)).Concat(Findings(s))
+            .Concat(Incidents(s)).Concat(Assessments(s)).Concat(Inventory(s)).Concat(moduleTools).ToList();
 
     private static IEnumerable<IAgentTool> Session()
     {
@@ -103,7 +107,9 @@ public static class AgentReadToolCatalog
             });
 
         yield return new AgentReadTool<AgentRiskDetail>("get_risk",
-            "One risk: subject, status, owner, assessment and notes, scenario, links and current score.",
+            "One risk: subject, status, owner, assessment and notes, scenario, links and current score; for the review " +
+            "tools, also its closure when closed (reason and superseding risk), how far its mitigation is " +
+            "(mitigation_percent) and whether a review was requested.",
             risks, AgentSchema.Object(AgentSchema.Id("risk_id", "The risk id.")),
             async (call, args, ct) =>
             {
@@ -112,16 +118,15 @@ public static class AgentReadToolCatalog
                 var all = await s.Risks.GetAllRisksAsync(includeClosed: true) ?? throw AgentToolErrors.NoAnswerError();
                 var risk = all.FirstOrDefault(r => r.Id == id) ?? throw AgentToolErrors.NotFoundError("risk");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForRisk(risk), cancellationToken: ct);
-                DAL.Entities.RiskScoring? scoring;
-                try
-                {
-                    scoring = await s.Risks.GetRiskScoringAsync(id);
-                }
-                catch (Exception ex) when (AgentToolErrors.From(ex).Status == AgentToolErrors.NotFound)
-                {
-                    scoring = null; // a risk without a score; any other failure fails the whole read
-                }
-                return AgentReadMap.RiskDetail(risk, scoring);
+                // A risk without a score or an entity reads as null; any other failure fails the whole read. Both are part
+                // of the version (M72 D3), read the same way update_risk reads them.
+                var scoring = await AgentRiskReads.ScoringAsync(s.Risks, id);
+                var entityId = await AgentRiskReads.EntityIdAsync(s.Risks, id);
+                // M72: what close_risk decides on. GET /Risks/{id}/Mitigation and /Closure (RequireRiskmanagement, this
+                // tool's rule) and GET /Risks/CloseReasons (valid user); the closure only for a closed risk.
+                var mitigation = await s.Mitigations.GetByRiskIdAsync(id);
+                var closure = risk.CloseId is null ? null : await ClosureAsync(s, call, all, id, ct);
+                return AgentReadMap.RiskDetail(risk, scoring, entityId, closure, mitigation?.MitigationPercent);
             });
 
         // T354: the lists create_risk takes ids from (EditRiskViewModel's two pickers). GET /Risks/Categories and /Sources
@@ -139,6 +144,50 @@ public static class AgentReadToolCatalog
                         .Select(c => new AgentOption(c.Value, AgentReadMap.Title(c.Name) ?? "")).ToList(),
                     sources.OrderBy(x => x.Value).Take(AgentResultLimits.MaxNestedItems)
                         .Select(x => new AgentOption(x.Value, AgentReadMap.Title(x.Name) ?? "")).ToList());
+            });
+
+        // M72: the values close_risk and update_risk_classification take — the spec's open point "where the agent learns
+        // the valid close reasons, likelihoods and impacts". GET /Risks/CloseReasons, /Probabilities and /Impacts need a
+        // valid user only; the tool keeps the risk module's rule, stricter, as list_risk_categories_and_sources does.
+        yield return new AgentReadTool<AgentRiskReviewOptions>("list_risk_review_options",
+            "The values the risk-review tools take, by id and name: the close reasons (close_risk's close_reason_id) and " +
+            "the likelihood and impact levels of the classic score (update_risk_classification's likelihood and impact).",
+            risks, AgentSchema.Object(),
+            async (_, _, _) =>
+            {
+                var reasons = await Task.Run(() => s.Risks.GetRiskCloseReasons()) ?? throw AgentToolErrors.NoAnswerError();
+                var likelihoods = await s.Risks.GetProbabilitiesAsync() ?? throw AgentToolErrors.NoAnswerError();
+                var impacts = await s.Risks.GetImpactsAsync() ?? throw AgentToolErrors.NoAnswerError();
+                return new AgentRiskReviewOptions(
+                    Options(reasons.Select(r => (r.Value, (string?)r.Name))),
+                    Options(likelihoods.Select(l => (l.Value, l.Name))),
+                    Options(impacts.Select(i => (i.Value, i.Name))));
+            });
+
+        // M72 D8: the people update_risk_classification may name as owner or manager — the list the GUI's risk screen fills
+        // its owner and manager pickers from (GET /Users/Listings, UsersController: RequireValidUser), read from the API every
+        // time (never UsersRestService's process-wide cache). Personal data (LGPD): an id and a display name only, capped,
+        // searched by name, never paged; the risk module's rule (the screen's audience, stricter than the route) and never
+        // the third line, which can set no owner or manager.
+        yield return new AgentReadTool<AgentRiskAssignees>("list_risk_assignees",
+            "The people NetRisk lets be a risk's owner or manager, by id and display name only (never a login, e-mail, " +
+            $"phone or role): the ids update_risk_classification takes for owner_id and manager_id. At most " +
+            $"{AgentRiskReads.AssigneeCap}, by name; narrow the list with query (part of the name).",
+            AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement").And(AgentToolPermission.NotThirdLine),
+            AgentSchema.Object(AgentSchema.Text("query", AgentRiskReads.AssigneeQueryLength,
+                "Part of the person's name, any case.")),
+            async (_, args, _) =>
+            {
+                args.Only("query");
+                var query = args.Text("query", AgentRiskReads.AssigneeQueryLength);
+                var matching = (await AgentRiskReads.AssigneesAsync(s.Users))
+                    .Where(p => query is null || Contains(p.Name, query))
+                    .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Id)
+                    .ToList();
+                return new AgentRiskAssignees(
+                    matching.Take(AgentRiskReads.AssigneeCap).Select(p => new AgentOption(p.Id, AgentReadMap.Title(p.Name) ?? ""))
+                        .ToList(),
+                    matching.Count, matching.Count > AgentRiskReads.AssigneeCap);
             });
 
         yield return new AgentReadTool<AgentRiskMitigation>("get_risk_mitigation",
@@ -502,6 +551,34 @@ public static class AgentReadToolCatalog
         var risk = all.FirstOrDefault(r => r.Id == riskId) ?? throw AgentToolErrors.NotFoundError("risk");
         await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForRisk(risk), cancellationToken: ct);
     }
+
+    /// <summary>
+    /// M72: a closed risk's closure for get_risk — the reason by name, the date and the successor. A successor the policy
+    /// withholds (or that this user's register does not hold, so it cannot be classified) is left out and counted, so a
+    /// visible risk never names a withheld one. Null when the closure row is gone (404).
+    /// </summary>
+    private static async Task<AgentRiskClosure?> ClosureAsync(AgentReadServices s, AgentToolCall call,
+        IReadOnlyList<DAL.Entities.Risk> register, int riskId, System.Threading.CancellationToken ct)
+    {
+        var closure = await AgentRiskReads.ClosureAsync(s.Risks, riskId);
+        if (closure is null) return null;
+        var reasons = await Task.Run(() => s.Risks.GetRiskCloseReasons()) ?? throw AgentToolErrors.NoAnswerError();
+        var successor = closure.SupersededByRiskId;
+        if (successor is { } successorId && call.Classification.IsActive &&
+            (register.FirstOrDefault(r => r.Id == successorId) is not { } next ||
+             await call.Classification.IsExcludedAsync(AgentItemLinks.ForRisk(next), ct)))
+        {
+            call.Withheld.Add(AgentWithheldKind.Classified);
+            successor = null;
+        }
+        return new AgentRiskClosure(closure.CloseReason,
+            AgentReadMap.Title(reasons.FirstOrDefault(r => r.Value == closure.CloseReason)?.Name), closure.ClosureDate, successor);
+    }
+
+    /// <summary>A NetRisk list as (id, name) options, by id, capped.</summary>
+    private static List<AgentOption> Options(IEnumerable<(int Id, string? Name)> items) =>
+        items.OrderBy(i => i.Id).Take(AgentResultLimits.MaxNestedItems)
+            .Select(i => new AgentOption(i.Id, AgentReadMap.Title(i.Name) ?? "")).ToList();
 
     /// <summary>T362: an assessment run is classified by its own entity or host and by its assessment's entity.</summary>
     internal static async Task EnsureRunVisibleAsync(AgentReadServices s, AgentToolCall call, int assessmentId, int runId,

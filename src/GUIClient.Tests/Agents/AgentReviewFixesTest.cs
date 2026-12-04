@@ -66,9 +66,9 @@ public class AgentReviewFixesTest
         return (rig, tool, prompter, key);
     }
 
-    private static async Task<JsonObject> EditAsync(AgentRig rig, string key)
+    private static async Task<JsonObject> EditAsync(AgentRig rig, string key, string tool = "edit_item")
     {
-        var response = await rig.SendAsync(AgentRig.Post(AgentRig.ToolCall(4, "edit_item", $"{{\"agent_key\":\"{key}\"}}")));
+        var response = await rig.SendAsync(AgentRig.Post(AgentRig.ToolCall(4, tool, $"{{\"agent_key\":\"{key}\"}}")));
         return JsonNode.Parse(response.Body)!["result"]!["structuredContent"]!.AsObject();
     }
 
@@ -148,6 +148,36 @@ public class AgentReviewFixesTest
         // Still confirmed for the rest of the lease, and the notice is not repeated.
         await EditAsync(rig, key);
         Assert.Equal(2, prompter.WritePrompts.Count);
+        Assert.Single(rig.Activity.Entries(), e => e.Result == AgentWriteBudget.ConfirmationRequired);
+    }
+
+    [Fact]
+    public async Task TestAnAlwaysConfirmingWriteDoesNotSpendTheWriteBudget()
+    {
+        // M72 D1, a lease without confirm-each-write: more approved review writes than the whole budget first. The ordinary
+        // tool still has all of its budget afterwards, so always-confirmed writes cannot be used up to tip the lease.
+        // (A creation still counts: AgentEditToolTest.TestACreationCountsAgainstTheWriteBudget.)
+        var prompter = new ScriptedPrompter { OnWrite = (p, _) => Task.FromResult(p.ToolName == "review_item") };
+        var ordinary = new StubEditTool();
+        var review = new StubEditTool("review_item") { AlwaysConfirms = true };
+        var rig = new AgentRig(prompter: prompter, tools: new IAgentTool[] { ordinary, review });
+        var (agent, key) = rig.RegisterApproved();
+        rig.Grant(agent, 1, AgentAccessMode.ReadWrite, confirmEachWrite: false);
+        rig.Approvals.Start();
+        const int reviews = AgentWriteBudget.WritesWithoutConfirmation + 5;
+
+        for (var i = 0; i < reviews; i++) Assert.Equal("ok", (string?)(await EditAsync(rig, key, "review_item"))["status"]);
+        Assert.Equal(reviews, review.Applied);
+        Assert.Equal(reviews, prompter.WritePrompts.Count); // each one was asked
+        Assert.DoesNotContain(rig.Activity.Entries(), e => e.Result == AgentWriteBudget.ConfirmationRequired);
+
+        for (var i = 0; i < AgentWriteBudget.WritesWithoutConfirmation; i++)
+            Assert.Equal("ok", (string?)(await EditAsync(rig, key))["status"]);
+        Assert.Equal(reviews, prompter.WritePrompts.Count); // none of the budgeted writes asked
+
+        // The next ordinary write is the first past the budget: it asks, and the prompter denies it.
+        Assert.Equal(AgentToolErrors.WriteDenied, (string?)(await EditAsync(rig, key))["status"]);
+        Assert.Equal(AgentWriteBudget.WritesWithoutConfirmation, ordinary.Applied);
         Assert.Single(rig.Activity.Entries(), e => e.Result == AgentWriteBudget.ConfirmationRequired);
     }
 }

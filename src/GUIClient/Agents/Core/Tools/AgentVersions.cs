@@ -1,5 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using ClientServices.Interfaces;
 using DAL.Entities;
+using Model.ExploitationSignals;
 
 namespace GUIClient.Agents.ReadTools;
 
@@ -10,9 +15,28 @@ namespace GUIClient.Agents.ReadTools;
 /// </summary>
 public static class AgentVersions
 {
-    public static string Risk(Risk r) => AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Risk, r.Id),
-        r.Subject, r.Status, r.Notes, r.Assessment, r.ScenarioCause, r.ScenarioVulnerability, r.ScenarioCentralEvent,
-        r.ScenarioConsequences, r.LastUpdate, r.Owner, r.Manager, r.Category, r.Source, r.EntityId);
+    /// <summary>
+    /// M72 D3: one token for update_risk and the review tools. It also covers the plan, the closure, the status id, the
+    /// mitigation, the review request, the classic score and the entity linked through <c>GET /Risks/{id}/Entity</c>, so
+    /// any of those moved by anyone makes the others stale. Widening it made every older version stale once: by design.
+    /// </summary>
+    public static string Risk(Risk r, RiskScoring? scoring, int? entityId) =>
+        AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Risk, r.Id),
+            r.Subject, r.Status, r.Notes, r.Assessment, r.ScenarioCause, r.ScenarioVulnerability, r.ScenarioCentralEvent,
+            r.ScenarioConsequences, r.LastUpdate, r.Owner, r.Manager, r.Category, r.Source, r.EntityId,
+            r.IncidentResponsePlanId, r.CloseId, (int?)r.StatusId, r.MitigationId, r.ReviewRequested,
+            scoring?.ScoringMethod, scoring?.ClassicLikelihood, scoring?.ClassicImpact, entityId);
+
+    /// <summary>
+    /// M72 D3: the risk's <c>techniques_version</c> — a digest of its (association id, technique id) pairs, in a fixed
+    /// order whatever order the server lists them in. Tagged, so it never equals the risk's own <see cref="Risk"/> token.
+    /// </summary>
+    public static string RiskTechniques(int riskId, IEnumerable<AttackTechniqueDto> techniques) =>
+        AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Risk, riskId), new object?[] { "techniques" }
+            .Concat(techniques
+                .OrderBy(t => t.Id).ThenBy(t => t.TechniqueId, StringComparer.Ordinal)
+                .SelectMany(t => new object?[] { t.Id, t.TechniqueId }))
+            .ToArray());
 
     public static string Finding(Vulnerability v) => AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Finding, v.Id),
         v.Status, (int)v.LifecycleStatus, v.FixTeamId, v.AnalystId, v.Comments, v.Title, v.Severity, v.LastDetection);
@@ -38,4 +62,59 @@ public static class AgentVersions
 
     public static string Host(Host h) => AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Host, h.Id),
         h.HostName, h.Ip, h.Fqdn, h.Os, h.MacAddress, h.Status, h.TeamId, h.EntityId, h.Comment, h.LastVerificationDate);
+}
+
+/// <summary>
+/// The two reads beyond the risk row that its version covers (M72 D3), made the same way by <c>get_risk</c> and by every
+/// risk edit tool so both compute the same token.
+/// </summary>
+public static class AgentRiskReads
+{
+    /// <summary>The risk's score; null when it has none (404). Any other failure fails the caller.</summary>
+    public static async Task<RiskScoring?> ScoringAsync(IRisksService risks, int riskId)
+    {
+        try
+        {
+            return await risks.GetRiskScoringAsync(riskId);
+        }
+        catch (Exception ex) when (AgentToolErrors.From(ex).Status == AgentToolErrors.NotFound)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The entity associated through <c>GET /Risks/{id}/Entity</c>; null when none (404).</summary>
+    public static Task<int?> EntityIdAsync(IRisksService risks, int riskId) =>
+        Task.Run(() => risks.GetEntityIdFromRisk(riskId));
+
+    /// <summary>The risk's version as <c>get_risk</c> hands it out, read fresh.</summary>
+    public static async Task<string> VersionAsync(IRisksService risks, Risk risk) =>
+        AgentVersions.Risk(risk, await ScoringAsync(risks, risk.Id), await EntityIdAsync(risks, risk.Id));
+
+    /// <summary>M72: the closure of a closed risk (<c>GET /Risks/{id}/Closure</c>); null when it has none (404).</summary>
+    public static async Task<Closure?> ClosureAsync(IRisksService risks, int riskId)
+    {
+        try
+        {
+            return await Task.Run(() => risks.GetRiskClosure(riskId));
+        }
+        catch (Exception ex) when (AgentToolErrors.From(ex).Status == AgentToolErrors.NotFound)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>M72 D8: at most this many people in one answer of <c>list_risk_assignees</c>; narrow with a name.</summary>
+    public const int AssigneeCap = 50;
+
+    /// <summary>M72 D8: the longest name search <c>list_risk_assignees</c> takes.</summary>
+    public const int AssigneeQueryLength = 64;
+
+    /// <summary>
+    /// M72 D8: the people a risk's owner or manager may be — <c>GET /Users/Listings</c>, the list the GUI's risk screen
+    /// fills its pickers from — asked of the API every time: <c>UsersRestService</c> otherwise answers from a list it keeps
+    /// for the whole process, which another session may have filled.
+    /// </summary>
+    public static async Task<List<Model.DTO.UserListing>> AssigneesAsync(IUsersService users) =>
+        await users.GetAllAsync(ignoreCache: true) ?? throw AgentToolErrors.NoAnswerError();
 }

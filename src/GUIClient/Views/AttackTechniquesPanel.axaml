@@ -14,10 +14,18 @@
     <!-- Stage 9.4 (T302, S45 §7.3): the MITRE ATT&CK technique editor of a finding or a risk scenario.
          Enabling follows ExploitationSignalsAccess; the server decides every write, and its refusal is
          shown as the sentence it wrote. -->
+    <!-- S62 §10 (T467): with the catalogue loaded the technique is chosen from a search of it (free text is never
+         sent) and each link carries a seal; without one the panel is the free identifier + name it always was, and
+         says so. The version and the ATT&CK attribution sit at the foot. -->
     <StackPanel IsVisible="{Binding IsVisible}" Margin="0 5 0 0">
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto">
             <TextBlock Grid.Column="0" Classes="header2" Text="{Binding StrTitle}" HorizontalAlignment="Stretch"/>
             <Button Grid.Column="1" Classes="operation" Margin="5 0 0 0"
+                    Command="{Binding BtOpenTechniqueClicked}" IsEnabled="{Binding IsOpenEnabled}"
+                    ToolTip.Tip="{Binding StrOpenTechnique}">
+                <material:MaterialIcon Kind="OpenInNew"/>
+            </Button>
+            <Button Grid.Column="2" Classes="operation" Margin="5 0 0 0"
                     Command="{Binding BtRemoveTechniqueClicked}" IsEnabled="{Binding IsRemoveEnabled}"
                     ToolTip.Tip="{Binding StrRemove}">
                 <material:MaterialIcon Kind="LinkVariantOff"/>
@@ -31,6 +39,13 @@
                 <DataTemplate x:DataType="viewModels:AttackTechniqueRow">
                     <StackPanel>
                         <TextBlock Classes="formData" Text="{Binding Text}" TextWrapping="Wrap"/>
+                        <Border Classes="techniqueSeal"
+                                Classes.revoked="{Binding IsSealRevoked}"
+                                Classes.deprecated="{Binding IsSealDeprecated}"
+                                Classes.outside="{Binding IsSealOutside}"
+                                IsVisible="{Binding HasSeal}" ToolTip.Tip="{Binding SealTooltip}">
+                            <TextBlock Text="{Binding SealText}"/>
+                        </Border>
                         <TextBlock Classes="hint" Text="{Binding LinkedOnText}"/>
                     </StackPanel>
                 </DataTemplate>
@@ -38,7 +53,37 @@
         </ListBox>
 
         <TextBlock Classes="hint" Text="{Binding StrReadOnly}" TextWrapping="Wrap" IsVisible="{Binding IsReadOnly}"/>
-        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0 5 0 0" IsEnabled="{Binding CanWrite}">
+
+        <!-- The catalogue is loaded: choose from it. FilterMode None because the server already filtered. -->
+        <Grid ColumnDefinitions="*,Auto" Margin="0 5 0 0" IsEnabled="{Binding CanWrite}" IsVisible="{Binding CatalogueLoaded}">
+            <AutoCompleteBox Grid.Column="0" FilterMode="None" MaxLength="64"
+                             Text="{Binding SearchText, Mode=TwoWay}"
+                             SelectedItem="{Binding SelectedSuggestion, Mode=TwoWay}"
+                             AsyncPopulator="{Binding SearchPopulator}"
+                             MinimumPopulateDelay="{Binding SearchDelay}"
+                             MinimumPrefixLength="{Binding SearchMinimumLength}"
+                             Watermark="{Binding StrSearchPlaceholder}">
+                <AutoCompleteBox.ItemTemplate>
+                    <DataTemplate x:DataType="viewModels:AttackCatalogueSuggestion">
+                        <StackPanel>
+                            <TextBlock Classes="formData" Text="{Binding Text}" TextWrapping="Wrap"/>
+                            <TextBlock Classes="hint" Text="{Binding Tactics}" IsVisible="{Binding HasTactics}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </AutoCompleteBox.ItemTemplate>
+            </AutoCompleteBox>
+            <Button Grid.Column="1" Classes="type2" Margin="5 0 0 0" VerticalAlignment="Top"
+                    Command="{Binding BtAddTechniqueClicked}" IsEnabled="{Binding IsAddEnabled}">
+                <StackPanel Orientation="Horizontal">
+                    <material:MaterialIcon Kind="Plus" Width="20" Height="20" Margin="0 0 5 0"/>
+                    <TextBlock Text="{Binding StrAdd}"/>
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- No catalogue loaded: the identifier (validated by shape) and an optional name, as before. -->
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0 5 0 0" IsEnabled="{Binding CanWrite}"
+              IsVisible="{Binding IsFreeEntry}">
             <TextBox Grid.Row="0" Grid.Column="0" MaxLength="16" Margin="0 0 0 3"
                      Text="{Binding NewTechniqueId}" PlaceholderText="{Binding StrTechniqueId}"/>
             <TextBox Grid.Row="1" Grid.Column="0" MaxLength="255"
@@ -53,5 +98,11 @@
             </Button>
         </Grid>
         <TextBlock Classes="warning" Text="{Binding InputErrorText}" TextWrapping="Wrap" IsVisible="{Binding HasInputError}"/>
+
+        <TextBlock Classes="hint" Text="{Binding VersionText}" TextWrapping="Wrap"/>
+        <TextBlock Classes="hint" Text="{Binding StrAttribution}" TextWrapping="Wrap"/>
+        <Button Classes="link" HorizontalAlignment="Left" Command="{Binding BtOpenTermsClicked}">
+            <TextBlock Text="{Binding StrTermsLink}"/>
+        </Button>
     </StackPanel>
 </UserControl>

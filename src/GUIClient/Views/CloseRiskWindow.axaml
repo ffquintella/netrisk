@@ -7,7 +7,7 @@
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         xmlns:dvm="clr-namespace:GUIClient.ViewModels" x:DataType="dvm:CloseRiskViewModel" x:Class="GUIClient.Views.CloseRiskWindow"
         Title="{Binding StrCloseRisk}"
-        Width="500" Height="290"
+        Width="500" Height="330"
         CanResize="False"
         Name="CloseRisk">
     <Design.DataContext>
@@ -15,11 +15,11 @@
     </Design.DataContext>
     <!-- ui-standard §5.3.2 / §4.4: header band, one label column and one field column that takes the
          rest of the width, the action row centred underneath. The size is declared, not SizeToContent: DialogWindowBase pins a
-         fixed dialog to the size it has when it opens (IX-1), and 290 leaves room for the validation line. -->
+         fixed dialog to the size it has when it opens (IX-1), and 330 leaves room for the successor row and the validation line. -->
     <Grid RowDefinitions="Auto,Auto">
         <TextBlock Grid.Row="0" Text="{Binding StrCloseRisk}" Classes="header"/>
 
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="10">
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="10">
             <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding StrReason}"
                        Classes="form_label" VerticalAlignment="Center"/>
             <ComboBox TabIndex="1" Grid.Row="0" Grid.Column="1" x:Name="StrategyComboBox"
@@ -33,22 +33,36 @@
                 </ComboBox.ItemTemplate>
             </ComboBox>
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding StrNotes}"
+            <!-- M72 D6: the optional successor. After the reason in the tree, so the reason stays the first ComboBox. -->
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding StrSupersededBy}"
+                       Classes="form_label" VerticalAlignment="Center"/>
+            <ComboBox TabIndex="2" Grid.Row="1" Grid.Column="1" Name="CbSupersededBy"
+                      MinWidth="150" Margin="5" HorizontalAlignment="Stretch"
+                      ItemsSource="{Binding SupersedingOptions}"
+                      SelectedItem="{Binding SelectedSupersedingOption, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding StrNotes}"
                        Classes="form_label" Margin="3 10 0 0"/>
             <!-- A multi-line box starts at the top: the theme centres a TextBox's content, which leaves a
                  note floating in the middle of an empty field. -->
-            <TextBox TabIndex="2" Grid.Row="1" Grid.Column="1" Name="TxtReason"
+            <TextBox TabIndex="3" Grid.Row="2" Grid.Column="1" Name="TxtReason"
                      AcceptsReturn="True" TextWrapping="Wrap" Height="120"
                      VerticalContentAlignment="Top"
                      Text="{Binding Notes}" Margin="5"/>
 
-            <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Classes="validationSummary"
+            <TextBlock Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Classes="validationSummary"
                        IsVisible="{Binding ValidationContext.HasErrors}"
                        Text="{Binding ValidationContext.Text}"/>
 
-            <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+            <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
                         HorizontalAlignment="Center" Margin="10 10 0 0">
-                <Button TabIndex="3" Name="BtSave" Classes="dialog1"
+                <Button TabIndex="4" Name="BtSave" Classes="dialog1"
                         IsEnabled="{Binding SaveEnabled}"
                         ToolTip.Tip="{Binding ValidationContext.Text}"
                         Command="{Binding BtSaveClicked}">
@@ -57,7 +71,7 @@
                         <TextBlock Text="{Binding StrSave}"/>
                     </StackPanel>
                 </Button>
-                <Button TabIndex="4" Name="BtCancel" Classes="dialog2" Margin="10 0 0 0"
+                <Button TabIndex="5" Name="BtCancel" Classes="dialog2" Margin="10 0 0 0"
                         IsCancel="True"
                         Command="{Binding BtCancelClicked}">
                     <StackPanel Orientation="Horizontal">

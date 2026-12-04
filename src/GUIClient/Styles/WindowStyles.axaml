@@ -775,6 +775,38 @@
         <Setter Property="Margin" Value="0 0 4 0"/>
     </Style>
 
+    <!-- What the loaded MITRE ATT&CK catalogue says about a technique already linked (S62 §10, T467): `revoked`,
+         `deprecated` or `outside` the catalogue. Always carries its words, so the fill never says it alone (§2.6);
+         the colours are the criticality tokens' (one "how bad" language), nothing new is introduced. -->
+    <Style Selector="Border.techniqueSeal">
+        <Setter Property="Background" Value="{DynamicResource NrCriticalityUnset}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NrBorderStrong}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="Padding" Value="7 1"/>
+        <Setter Property="Margin" Value="0 2 0 0"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+    </Style>
+    <Style Selector="Border.techniqueSeal TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource NrCriticalityUnsetText}"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Border.techniqueSeal.revoked">
+        <Setter Property="Background" Value="{DynamicResource NrCriticality5}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="Border.techniqueSeal.revoked TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource NrCriticality5Text}"/>
+    </Style>
+    <Style Selector="Border.techniqueSeal.deprecated">
+        <Setter Property="Background" Value="{DynamicResource NrCriticality3}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="Border.techniqueSeal.deprecated TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource NrCriticality3Text}"/>
+    </Style>
+
     <!-- ==================================================================================
          CYBER RISK OVERVIEW (S40 §10.6, T251/T257)
 

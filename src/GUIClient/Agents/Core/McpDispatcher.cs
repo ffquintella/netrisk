@@ -283,7 +283,8 @@ public sealed class McpDispatcher
     /// </summary>
     private static async Task<T> AsAgent<T>(AgentRegistration agent, Func<Task<T>> step)
     {
-        using var attribution = AgentContextHeader.IsValid(agent.Id) ? AgentCallContext.Begin(agent.Id) : null;
+        // M72 D5: the registration's name travels too, cleaned, as a declared label for the server's log line only.
+        using var attribution = AgentContextHeader.IsValid(agent.Id) ? AgentCallContext.Begin(agent.Id, agent.Name) : null;
         return await step().ConfigureAwait(false);
     }
 
@@ -345,9 +346,10 @@ public sealed class McpDispatcher
         bool confirm;
         lock (landed)
         {
-            // T354: a new item is always shown to the user as a whole before it exists, whatever the lease says.
-            confirm = call.Lease.ConfirmEachWrite || landed.Value >= AgentWriteBudget.WritesWithoutConfirmation
-                      || tool.CreatesItems;
+            // T354: a new item is always shown to the user as a whole before it exists, whatever the lease says; M72 D1: so is
+            // every write of a tool that always confirms (the review tools).
+            confirm = tool.AlwaysConfirms || tool.CreatesItems || call.Lease.ConfirmEachWrite
+                      || landed.Value >= AgentWriteBudget.WritesWithoutConfirmation;
             if (!call.Lease.ConfirmEachWrite && landed.Value == AgentWriteBudget.WritesWithoutConfirmation)
             {
                 landed.Value++; // the notice is recorded once per lease
@@ -392,6 +394,16 @@ public sealed class McpDispatcher
             if (plan.CreatesItem != tool.CreatesItems)
             {
                 RecordTool(AgentAuditKind.ToolFailed, agent, tool, "a creation plan from a tool not declared as creating");
+                return (ToolResult(true, Status(AgentToolErrors.ToolFailed,
+                    "The tool prepared a change of a kind it does not declare. Nothing was written.")), null);
+            }
+
+            // M72 D4: an acknowledgement is worth something only if the dialog is certain to appear, so only a tool that
+            // always confirms may ask for one; any other mix (or a blank key) fails closed, before any dialog.
+            if (plan.AcknowledgementKeys.Count > 0 &&
+                (!tool.AlwaysConfirms || plan.AcknowledgementKeys.Any(string.IsNullOrWhiteSpace)))
+            {
+                RecordTool(AgentAuditKind.ToolFailed, agent, tool, "acknowledgements from a tool that does not always confirm");
                 return (ToolResult(true, Status(AgentToolErrors.ToolFailed,
                     "The tool prepared a change of a kind it does not declare. Nothing was written.")), null);
             }
@@ -441,12 +453,14 @@ public sealed class McpDispatcher
         // A creation names the item it made; a field a later step of it could not save did not land.
         var created = plan.Created;
         var item = created is null ? plan.Item : plan.Item with { Id = created.Id };
-        var notWritten = created?.NotWritten ?? Array.Empty<string>();
+        // M72: an update made in several calls reports what did not land the same way (written_partially, below).
+        var notWritten = created?.NotWritten ?? plan.NotWritten;
         fields = fields.Where(f => !notWritten.Contains(f, StringComparer.Ordinal)).ToList();
 
         // The write landed: views refresh, a form holding an older copy refuses to save over it (T356). A creation counts
-        // against the write budget like any other write (T359 review #6).
-        lock (landed) landed.Value++;
+        // against the write budget like any other write (T359 review #6); an always-confirmed one does not (M72 D1), and a
+        // write that was not certain to be confirmed always counts, whatever its tool declares.
+        if (tool.CountsTowardsWriteBudget || !tool.AlwaysConfirms) lock (landed) landed.Value++;
         OutsideAgentScope(() => _presence.RecordChange(item, agent.Name, fields, _time.GetUtcNow(), plan.MovesVersion));
         RecordTool(AgentAuditKind.ToolEdited, agent, tool, item + " fields " + string.Join(",", fields));
 
@@ -479,6 +493,23 @@ public sealed class McpDispatcher
             }), item);
         }
 
+        if (notWritten.Count > 0 && created is null)
+        {
+            // M72: part of an update landed and part did not. Never "nothing was written": the agent must read again.
+            RecordTool(AgentAuditKind.ToolFailed, agent, tool, item + " written without " + string.Join(",", notWritten));
+            return (ToolResult(false, new JsonObject
+            {
+                ["status"] = WrittenPartially,
+                ["message"] = "Part of your change was written and part was not: the fields in not_written did not land. " +
+                              "Do not repeat the whole change; read the item again and tell the user.",
+                ["item_type"] = item.Kind,
+                ["item_id"] = item.Id,
+                ["version"] = version,
+                ["changed_fields"] = new JsonArray(fields.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()),
+                ["not_written"] = new JsonArray(notWritten.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray())
+            }), null);
+        }
+
         if (notWritten.Count > 0)
         {
             RecordTool(AgentAuditKind.ToolFailed, agent, tool, item + " created without " + string.Join(",", notWritten));
@@ -504,6 +535,9 @@ public sealed class McpDispatcher
 
     /// <summary>T354: a creation whose later step failed — the item exists without the fields named.</summary>
     public const string CreatedIncomplete = "created_incomplete";
+
+    /// <summary>M72: an update in several calls whose later call failed — the fields named did not land, the others did.</summary>
+    public const string WrittenPartially = "written_partially";
 
     /// <summary>The answer to a write that landed after access ended (review M63 #5).</summary>
     public const string WrittenAccessEnded = "written_access_ended";
@@ -546,7 +580,7 @@ public sealed class McpDispatcher
                 plan.Changes.Select(c => new AgentFieldChange(AgentWriteDisplay.Line(c.Field),
                     c.Before is null ? null : AgentWriteDisplay.Block(c.Before),
                     c.After is null ? null : AgentWriteDisplay.Block(c.After))).ToList(), 0, plan.CreatesItem,
-                plan.SideEffectsKey),
+                plan.SideEffectsKey, plan.AcknowledgementKeys.Count == 0 ? null : plan.AcknowledgementKeys.ToList()),
                 waiting.Token).ConfigureAwait(false);
         }
         finally

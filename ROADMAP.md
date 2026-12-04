@@ -819,6 +819,7 @@ human/security review of all twelve are pending.** Does not reopen Track 8. Deta
   - note: `kev_entries` and the `exploitation_signal_syncs` run log, daily at 05:00; rows are never deleted, and a valid catalogue that shrinks past max(5, 1 %) holds its delistings (S45 §4.8)
 - [x] T164 Associate MITRE ATT&CK techniques to the finding and the risk scenario
   - note: by identifier, validated by shape, with no synchronized ATT&CK catalogue (the STIX bundle exceeds the outbound size cap); API and REST client only — the desktop editors came with T302
+  - note: the exclusion of a synchronized catalogue is reversed by S62 (T466, delivered 2026-12-04, ESI gates open): the size reason no longer holds because `IOutboundHttpClient.DownloadToFileAsync` takes a per-request `MaxBytes`, as `PluginSyncReceiver` already uses it; the text above is the historical record and is left as written
 - [x] T165 Combine the Phase 3 signals into a prioritization with CVSS as an input
   - note: P1–P4 or Undetermined from exploitation (KEV, scanner-observed, EPSS ≥ 0.10, public exploit) × impact (CVSS ≥ 7.0 or severity), computed on read, plus the KEV remediation-time metric; P1 is not Gate A (Stage 9.5), and neither process criticality nor compensating controls are inputs yet (S45 §3)
 - [x] T166 Synchronize outbound through IOutboundHttpClient under the SSRF policy
@@ -1292,6 +1293,13 @@ grants, shortens or refuses it. Design, trust model and threat table:
 > tools and the co-work panel); M64 closes with the security review and the runtime observation. The server is
 > off by default until M64 is delivered.
 
+> **M72 (implemented in code and tests on 2026-12-04, T464–T468; ESI and DPO gates still open; the desktop screens were not
+> seen running).** A systematic review of the risk register through an agent: classification, closure,
+> the response plan and ATT&CK techniques, every write confirmed on screen whatever the lease. The product-owner
+> decisions it records — among them the amendment that lets the agent set a risk's owner and manager, and the reversal of
+> S45's exclusion of an ATT&CK catalogue — are in [docs/features/agent-mcp-server.md](docs/features/agent-mcp-server.md)
+> (S55) and [docs/features/attack-catalogue.md](docs/features/attack-catalogue.md) (S62).
+
 ### [M61] MCP host, agent registration and access leases
 > outcome: An MCP client can connect to the GUI over loopback, register as an agent, be approved by the
 > user, obtain an agent key, and request 10-minute access blocks that the user approves in the GUI.
@@ -1376,6 +1384,34 @@ grants, shortens or refuses it. Design, trust model and threat table:
   - note: a local mechanism has shipped (verified 2026-11-17): the ChatGPT desktop app runs stdio servers from the Codex `~/.codex/config.toml` (`[mcp_servers.<name>]`); the row stays guided — the steps tell the user to add the bridge in the app's MCP settings — and an automatic row needs a TOML writer (T390)
 - [x] T366 Add `AgentClientRegistrarMergeTest`, `AgentClientRegistrarRemoveTest` and `AgentClientDetectionTest` (S55)
   - note: the window itself is not unit-tested (Avalonia); UI tests not run (S54 §3)
+
+### [M72] Agent-assisted systematic risk review
+> outcome: With a read-and-edit lease an agent can review the risk register item by item — classify a risk, close it, link an
+> existing response plan and tag its ATT&CK techniques from a synchronized catalogue — while every one of those writes waits
+> for the user's click on a dialog that shows the change in words, and the server, not the agent, stamps who closed what.
+> spec: S55, S62
+> depends-on: M63, M42
+
+- [x] T464 Add the risk-review agent tools — `update_risk_classification`, `close_risk`, `set_risk_response_plan`, `get_risk_techniques`, `search_attack_techniques`, `add_risk_techniques` and `unlink_risk_techniques` — with the new `IAgentEditTool.AlwaysConfirms` (confirmed under any lease, outside the 20-write budget), a widened risk `version` and a separate `techniques_version`, per-field readable diffs and acknowledgement boxes that arm Approve only when ticked (S55)
+  - note: delivered in code and tests on 2026-12-04 (`AgentRiskReviewTools`, `AgentRiskTechniqueTools`, `AgentWriteApproval.CanApprove`); `update_risk` is unchanged and `AgentEditToolTest.TestUpdateRiskWritesOnlyItsTextFields` pins it; every earlier `version` went `stale` once; each tool's permission is the AND of every route it calls plus "not the third line"; there is no `reopen_risk`; the technique writes use `MovesVersion = false` and the technique token is separate from the risk's
+  - note: the open question of where the agent reads the valid close reasons, likelihoods and impacts is answered by a new read tool, `list_risk_review_options`, not listed in the task text
+  - note: not done or not observed: the write dialog and its acknowledgement boxes were not seen running and `GUIClient.UiTests` were not run (UI tests not run, S54 §3); the effect of a plan link on the risk index is traced in the code (`RegisterFactsReader` → `ScenarioFacts.ApprovedResponsePlan`/`ResponsePlanLastTest` → `IcrAnchors.Irp` 0 / 0.5 / 1 → `RiskIndexObjectCollector` `CTL.RESP`, only with the `IncidentResponsePlans` source on and at the next computation), not observed in a run
+  - note: residuals recorded in S55 ("Residuals and gaps found at delivery"): the window between the fresh read and the whole-record `PUT` until T369, `written_partially` for a multi-call classification, the score re-read after the `PUT`/entity writes without a new check, a `close_risk` pre-check stricter than the server when the state machine is off, and up to 100 sequential catalogue reads for the seals of `get_risk_techniques`
+- [x] T465 Stamp the risk closure on the server (the caller's `UserId` and a UTC `ClosureDate`, never the body's) and audit `Closure`, add `closures.superseded_by_risk_id` (database version 123), add a `DELETE` route that unlinks a risk's response plan with `incident-response-plans` required on both plan routes, and add an optional declared agent name to the agent-assisted request log line (S55)
+  - note: delivered 2026-12-04: fixes an existing defect the agent would inherit — `POST /Risks/{id}/Closure` stored the body's `UserId` and `ClosureDate` as sent, so a closure's author was forgeable; `Closure` is now in `GovernanceAuditInterceptor.AuditedTypes`; `PATCH` on the plan route now also requires `incident-response-plans` (a change of behaviour for a user who had only the risk audience); the server also resets the closure body's `Id` to 0 (asserted in `RisksControllerTest.TestCloseRiskStampsTheCallerNotTheBodyUser`); the independent review's other findings on this task were fixed the same day, each with a test that failed first: the open-mitigation check of `close_risk` now fails closed (`IMitigationService.GetByRiskIdOrThrowAsync`) and the successor is re-checked for withholding at the write (`AgentDataClassExclusionTest.TestCloseRiskRefusesASuccessorThatBecameWithheldWhileTheDialogWasOpen`)
+  - note: the declared name travels in `X-NetRisk-Agent-Name`, accepted only as 1 to 48 printable ASCII characters other than the seven in `` < > " \ ` { } `` on an authenticated request with a valid agent id and one value, dropped whole otherwise, and written only as the `DeclaredAgentName` property of the log line — never in `audit_logs.actor` and never in authorization; `AgentContextHeaderTest.TestOnlyTheAttributionLogLineReadsTheDeclaredName` is a textual scan of `API`, `ServerServices` and `DAL` and is a heuristic (it misses a generic header read and does not cover `BackgroundJobs`, `WebSite` or plugins); what holds is the behavioural `TestEveryActionPolicyDecidesIdenticallyWhateverAgentNameIsDeclared`; a server-side agent registry (T371) is the rejected alternative
+- [x] T466 Synchronize the MITRE ATT&CK Enterprise catalogue weekly through `IOutboundHttpClient` into a new `attack_techniques` table (database version 124), add the offline `netrisk-console attack-catalogue import` and `status`, serve the catalogue over `/ExploitationSignals/Attack/*`, and make the server refuse an unknown or revoked technique id once a catalogue is loaded (S62)
+  - note: delivered 2026-12-04, off by default (`ExploitationSignals:AttackCatalogueEnabled`); reverses S45 §3 and the exclusion recorded on T164 (the size reason no longer holds because `DownloadToFileAsync` takes a per-request `MaxBytes`); adds `ExploitationSignals:AttackCatalogueIndexUrl`, `exploitation_signal_syncs.discarded_count` and `SignalSyncOutcome.Unchanged = 6`
+  - note: `POST /ExploitationSignals/Attack/Sync` was deliberately NOT built: S45 D11 and `ExploitationSignalsAuthorizationTest.TestNoActionTriggersASync` forbid a non-GET action named "Sync", and S62 §2 runs the synchronization in the job host; "sync now" today is the Hangfire job or the offline import; T478 records what reopening it needs
+  - note: not verified: the sync was never run against the real MITRE source and the real bundle's size and `x_mitre_version` format were not seen; whether fullwidth digits collide under `utf8mb4_unicode_ci` was not tested; the review's fixes (Unicode digits in the version, importing a special file) were applied the same day, each with a test that failed first (the special file is simulated through a seam; no real FIFO was created)
+  - note: still needs the ESI's sign-off as a new outbound integration (`raw.githubusercontent.com`) and for the ATT&CK attribution, and the ESI's validation of `RequireValidUser` on the catalogue reads, before production; nothing is presumed approved
+- [x] T467 Add the desktop surface of M72: the catalogue autocomplete, the revoked, deprecated and outside-the-catalogue seals, the catalogue version and the ATT&CK attribution on the technique panel; linking and unlinking an existing response plan on the risk screen; "superseded by" on the close-risk dialog; the acknowledgement boxes of the agent write dialog; and every new string in all three `Resources/Localization*.resx` (S55, S62)
+  - note: delivered in code and covered by logic tests (`AttackCatalogueChoicesTest`, `RiskReviewChoicesTest`, `AttackTechniquesPanelSourceTest`, `RiskRecordAccessTest`, `AgentApprovalDialogSafetyTest`), but the screens were not seen running; `GUIClient.UiTests` were not run (UI tests not run, S54 §3); the `./build.sh LintUi` result is not recorded in this note
+  - note: the attribution text the panel shows ("© 2026 The MITRE Corporation. …", key `AttackCatalogueAttributionMSG`) was NOT verified against MITRE's official terms of use — the one attempt to read them returned a summary; it is a draft for the ESI gate on T466
+- [x] T468 Add the `list_risk_assignees` read tool (id and display name only, no contact data) and let `update_risk_classification` set `owner_id` and `manager_id` from it, showing both by name in the confirmation dialog (S55)
+  - note: amends the M63/T354 rule that people and assignee fields stay human-set, for a risk's owner and manager only; declared by the product owner as approved by the DPO; the DPO's record reference is still to be attached, and nothing is presumed approved until it is
+  - note: delivered 2026-12-04 with a stricter rule than the route it reads: `list_risk_assignees` needs the risk rule (role `Administrator` or `riskmanagement`) and is never offered to the third line, while `GET /Users/Listings` asks only `RequireValidUser`; it returns `id` and name only, at most 50 with `total` and `truncated`, a name query of at most 64 characters and no paging; the ESI must still confirm that permission
+  - note: residual for the DPO: the cap of 50 erodes with successive narrower queries and `total` reveals the size of the asset-owner directory; the server checks no permission per field on `PUT /Risks/{id}` (T469), so the tool's own AND-of-policies rule is the safeguard
 
 ## Track 12 — Platform Currency
 
@@ -1522,6 +1558,7 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
   - note: found while building M62; the agent tools avoid it by reading from the server
 - [ ] T369 Add server-side `If-Match` concurrency tokens to the risk, finding, incident, assessment run, entity and host update endpoints so an agent write cannot overwrite a concurrent edit (S55)
   - note: until then the agent edit tools compute a client-side version and refuse a stale write after a fresh read
+  - note: M72 widens that client-side `version` (plan, closure, status, mitigation, review flag, scoring, entity) but does not close the window between the write's own fresh read and its whole-record `PUT`; only this task closes it, and the M72 tools do not claim otherwise (S55)
 - [ ] T370 Key the client settings store through `IMasterKeyProvider` instead of the plaintext `device_token.txt` and `device_id.txt` beside it, so a same-user process cannot read the session token and the agent policy from `configuration.db` (S55)
 - [ ] T371 Issue agent-scoped server tokens so an agent never needs the user's JWT, and add OS-level sandboxing guidance or enforcement for the agent process (S55)
 - [ ] T372 Add a bulk risk-chain read endpoint so classifying a risk search stops costing one chain read per risk (S55)
@@ -1548,6 +1585,19 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 
 - [ ] T387 Register `AgentCoworkService` in the headless UI test container so `ViewSmokeTest.TestMainWindowShellLoadsAndNavigates` stops failing with "No service for type AgentCoworkService" (S54, S55)
   - note: found by the M66 `TestUi` run; the test project was last changed before M61 added the service to `MainWindowViewModel`, so it is not a .NET 11 effect
+
+- [ ] T469 Check permission per field on `PUT /Risks/{id}` and refuse status `Closed` through it unless a closure exists, since it asks only for `submit_risks` and accepts any field, including a `Closed` status with no closure row (S55)
+  - note: found while designing M72 (Track 7 territory); until it lands the agent tools' own AND-of-policies rule is the only per-field check, and `close_risk` creates the closure through `POST /Risks/{id}/Closure`
+  - note: found again at delivery (2026-12-04): `PUT /Risks/{id}` also copies `IncidentResponsePlanId` and `CloseId` from the body (`risk.Adapt(dbRisk)` in `RisksService.SaveRiskAsync`), so a user holding only `submit_risks` links or unlinks a plan without `incident-response-plans` and can change `CloseId`; the `incident-response-plans` requirement T465 added applies only to the dedicated plan routes, not to this path
+  - note: the comment in `RisksController` next to "linking a plan also needs the plan permission" is true only of those dedicated routes and should be qualified when this task is done (not edited by the documentation pass that recorded this)
+- [ ] T470 Require a write permission, not the read audience `RequireRiskmanagement`, on the risk-technique routes of `ExploitationSignalsController` (S45, S55)
+  - note: found while designing M72; the agent's technique tools take the stricter `update_risk` rule, so the gap is the server's, not theirs
+- [ ] T471 Make associating a risk with an entity atomic (today `Clean` then `Add`) and record `risk_to_entity` in `audit_logs` (S55)
+  - note: found while designing M72; a failure in the middle can leave a risk with no entity, and the agent's `update_risk_classification` answers `written_partially` for it rather than hiding it
+- [ ] T472 Repeat the same-user shell warning prominently in the agent access dialog whenever a read-write lease lists a risk-closing tool (S55)
+  - note: an agent with a shell as the same OS user bypasses the MCP layer altogether (the M61 assumption); a closing tool raises the cost of that, and the warning is the only mitigation today
+- [ ] T478 Decide whether to add a manual "sync now" for the ATT&CK catalogue (`POST /ExploitationSignals/Attack/Sync`), which means amending S45 D11 and `ExploitationSignalsAuthorizationTest.TestNoActionTriggersASync` first (S62)
+  - note: deliberately not built in T466: today "sync now" is the Hangfire job or `netrisk-console attack-catalogue import`; only worth doing if the product wants an API trigger, and then its authorization and a one-run-at-a-time 409 are open design questions
 ## Specs
 
 | ID | Title | Path |
@@ -1613,4 +1663,5 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S59 | FerroGate machine token on BastionVault App ID logins | docs/features/ferrogate-machine-token-appid.md |
 | S60 | Security-key sign-in (FIDO2 / YubiKey) in place of the password | docs/features/security-key-login.md |
 | S61 | Customisable main dashboard and risk-index highlights | docs/features/customizable-dashboard.md |
+| S62 | MITRE ATT&CK catalogue: weekly sync, offline import, server validation of technique ids | docs/features/attack-catalogue.md |
 | S63 | Stale finding cleanup: close findings unseen by any scan for 90 days | docs/features/stale-finding-cleanup.md |

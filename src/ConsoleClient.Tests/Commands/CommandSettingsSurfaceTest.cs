@@ -39,7 +39,8 @@ public class CommandSettingsSurfaceTest
         Assert.Equal(
             new[]
             {
-                nameof(CalculationSettings), nameof(CiSettings), nameof(DatabaseSettings), nameof(FindingsSettings),
+                nameof(AttackCatalogueSettings), nameof(CalculationSettings), nameof(CiSettings), nameof(DatabaseSettings),
+                nameof(FindingsSettings),
                 nameof(IntegrationsSettings), nameof(KeysSettings), nameof(RegistrationSettings), nameof(SettingsSettings),
                 nameof(TechnologySettings), nameof(UserSettings), nameof(VaultSettings),
                 nameof(WebsiteSettings)

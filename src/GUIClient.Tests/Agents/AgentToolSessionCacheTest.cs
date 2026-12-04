@@ -78,6 +78,27 @@ public class AgentToolSessionCacheTest
     }
 
     [Fact]
+    public async Task TestTheAssigneeListAsksTheApiAndNeverServesAnotherSessionsCachedUsers()
+    {
+        // M72: UsersRestService keeps the user list for the whole process once read. The people the agent may name as a
+        // risk's owner or manager are this session's list, asked for every time.
+        var api = new RefusingRestService();
+        var services = new RealClientServices(api);
+        api.Responder = (_, path) => path == "/Users/Listings"
+            ? Json(new List<Model.DTO.UserListing> { new() { Id = 1, Name = "Alice Previous-Session", Username = "alice" } })
+            : null;
+        await services.Read.Users.GetAllAsync();                           // user A's session fills the user cache
+
+        api.Responder = (_, path) => path == "/Users/Listings" ? Json(new List<Model.DTO.UserListing>()) : null;
+        var before = api.Requests.Count;
+        var answer = await AgentReadRig.OverRealServices(services).CallAsync("list_risk_assignees");
+
+        Assert.Contains(api.Requests.Skip(before), r => r.EndsWith("/Users/Listings", StringComparison.Ordinal));
+        Assert.DoesNotContain("Alice", answer.Body);
+        Assert.Equal(0, (int)answer.Data!["total"]!);
+    }
+
+    [Fact]
     public async Task TestAToolRefusedByTheApiIsNotAnsweredFromTheCache()
     {
         var api = new RefusingRestService();

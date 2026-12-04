@@ -66,6 +66,8 @@
     <!-- Who may write the risk record from the risk screen (T328): the mirror of RisksController's RequireSubmitRisk,
          RequireCloseRisk and RequireDeleteRisk, on top of PermissionGate. Pure: AuthenticatedUserInfo in, bool out. -->
     <Compile Include="..\GUIClient\Tools\RiskRecordAccess.cs" LinkBase="Tools" />
+    <!-- M72 D6: the close dialog's superseding-risk options and the plans the risk screen offers to link. Pure. -->
+    <Compile Include="..\GUIClient\Tools\RiskReviewChoices.cs" LinkBase="Tools" />
     <!-- Who may edit the entity map and its risk-context fields (T241): the mirror of EntitiesController on top of
          PermissionGate. Pure: AuthenticatedUserInfo and a property key in, bool out. -->
     <Compile Include="..\GUIClient\Tools\EntityAccess.cs" LinkBase="Tools" />
@@ -118,6 +120,8 @@
          keys, the EPSS term of the findings filter, the technique editor's input and who writes what. The
          technique identifier rule is compiled in from Tools so the editor and the server share one. -->
     <Compile Include="..\GUIClient\Tools\ExploitationSignalsSummary.cs" LinkBase="Tools" />
+    <!-- S62 T467: the ATT&CK catalogue picker's search, seals, refusal messages, request and MITRE link. Pure. -->
+    <Compile Include="..\GUIClient\Tools\AttackCatalogueChoices.cs" LinkBase="Tools" />
     <!-- How an entity-scoped governance row names its scope (8.3.3): pure formatting too, and the
          rule that keeps a raw entity id out of the appetite grid. -->
     <Compile Include="..\GUIClient\Tools\EntityScopeLabel.cs" LinkBase="Tools" />

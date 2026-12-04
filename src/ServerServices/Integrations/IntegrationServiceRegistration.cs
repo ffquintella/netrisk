@@ -194,5 +194,8 @@ public static class IntegrationServiceRegistration
         // through the same service whichever host runs it, and the API reads what they wrote.
         services.AddTransient<IExploitationSignalsSyncService, ExploitationSignals.ExploitationSignalsSyncService>();
         services.AddTransient<IExploitationSignalsService, ExploitationSignals.ExploitationSignalsService>();
+
+        // S62 (T466) — the ATT&CK catalogue: the job host's weekly sync and the console's offline import, same service.
+        services.AddTransient<IAttackCatalogueSyncService, ExploitationSignals.AttackCatalogueSyncService>();
     }
 }

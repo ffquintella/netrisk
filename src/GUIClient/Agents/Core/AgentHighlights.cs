@@ -51,13 +51,18 @@ public sealed class AgentFieldHighlights
 /// </summary>
 public sealed class AgentHighlightScreen
 {
+    /// <param name="notShownPrefixes">
+    /// M72: families of fields named in the notice only, by prefix — a technique link is one field per technique id
+    /// (<c>added T1059.001</c>), so a write that lands in part can name exactly what did not.
+    /// </param>
     public AgentHighlightScreen(string name, string kind, IReadOnlyDictionary<string, string> controls,
-        IReadOnlyCollection<string> notShown)
+        IReadOnlyCollection<string> notShown, IReadOnlyCollection<string>? notShownPrefixes = null)
     {
         Name = name;
         Kind = kind;
         Controls = controls;
         NotShown = new HashSet<string>(notShown, StringComparer.Ordinal);
+        NotShownPrefixes = (notShownPrefixes ?? Array.Empty<string>()).ToList();
     }
 
     public string Name { get; }
@@ -69,8 +74,12 @@ public sealed class AgentHighlightScreen
 
     public IReadOnlySet<string> NotShown { get; }
 
+    /// <summary>M72: prefixes of the fields named in the notice only (see the constructor).</summary>
+    public IReadOnlyList<string> NotShownPrefixes { get; }
+
     /// <summary>Whether this screen accounts for <paramref name="field"/> (a control, or named in the notice only).</summary>
-    public bool Covers(string field) => Controls.ContainsKey(field) || NotShown.Contains(field);
+    public bool Covers(string field) => Controls.ContainsKey(field) || NotShown.Contains(field)
+                                        || NotShownPrefixes.Any(p => field.StartsWith(p, StringComparison.Ordinal));
 
     /// <summary>The highlights for an item's unacknowledged change (<see cref="AgentPresence.Unacknowledged"/>).</summary>
     public AgentFieldHighlights StateFor(AgentItemChange? pending, string? tip)
@@ -90,12 +99,17 @@ public static class AgentHighlightScreens
     private static Dictionary<string, string> Map(params (string Field, string Control)[] pairs) =>
         pairs.ToDictionary(p => p.Field, p => p.Control, StringComparer.Ordinal);
 
-    /// <summary>The risk register's detail panel (RiskView).</summary>
+    /// <summary>
+    /// The risk register's detail panel (RiskView). M72: the review tools' manager, entity, likelihood, impact, closure and
+    /// plan lines have no highlighted control there; they are named in the notice.
+    /// </summary>
     public static AgentHighlightScreen Risks { get; } = new("risks", AgentItemKinds.Risk, Map(
         ("subject", "Subject"), ("notes", "Notes"), ("scenario_cause", "ScenarioCause"),
         ("scenario_vulnerability", "ScenarioVulnerability"), ("scenario_central_event", "ScenarioCentralEvent"),
         ("scenario_consequences", "ScenarioConsequences"), ("category", "Category"), ("source", "Source"),
-        ("status", "Status"), ("owner", "Owner"), ("score", "Score")), Array.Empty<string>());
+        ("status", "Status"), ("owner", "Owner"), ("score", "Score")),
+        new[] { "manager", "entity", "likelihood", "impact", "close_reason", "reason", "superseded_by", "response_plan" },
+        new[] { EditTools.AgentRiskTechniqueTools.AddedFieldPrefix, EditTools.AgentRiskTechniqueTools.RemovedFieldPrefix });
 
     /// <summary>The incident detail panel (IncidentsView). It shows no category, no reporting user and no timeline.</summary>
     public static AgentHighlightScreen Incidents { get; } = new("incidents", AgentItemKinds.Incident, Map(

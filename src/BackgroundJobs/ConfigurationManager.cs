@@ -165,6 +165,8 @@ public static class ConfigurationManager
         // AddTrack4Integrations above, the same registration the API reads through.
         services.AddScoped<BackgroundJobs.Jobs.Integrations.KevCatalogueSyncJob>();
         services.AddScoped<BackgroundJobs.Jobs.Integrations.EpssSyncJob>();
+        // S62 (T466) — the weekly ATT&CK catalogue sync; its service is in AddTrack4Integrations too.
+        services.AddScoped<BackgroundJobs.Jobs.Integrations.AttackCatalogueSyncJob>();
 
         // Track 9 Stage 9.5 (S46) — the nightly reconciliation of the derived flags. Its service comes from
         // AddTrack8Governance above, the same one the API's Gate A uses.

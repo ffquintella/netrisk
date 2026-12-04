@@ -80,6 +80,10 @@ public class AuditTrailScopeInMemoryTest : InMemoryServiceTestBase
                     BusinessJustification = "Compensating control.", StartDate = Created, ExpiresAt = Created.AddDays(90),
                     Status = RiskAcceptanceStatus.Active, CreatedAt = Created
                 });
+                ctx.Closures.Add(new Closure
+                {
+                    Id = id, RiskId = id, UserId = 1, CloseReason = 1, Note = $"Unit {unit} closure", ClosureDate = Created
+                });
                 ctx.Kris.Add(new Kri
                 {
                     Id = id, EntityId = unit, Name = $"Unit {unit} indicator", Source = "manual", Unit = "%",
@@ -94,7 +98,7 @@ public class AuditTrailScopeInMemoryTest : InMemoryServiceTestBase
     public static TheoryData<string> ScopedTypes() =>
     [
         nameof(Risk), nameof(RiskScoring), nameof(Mitigation), nameof(MitigationTask), nameof(MgmtReview),
-        nameof(RiskAcceptance), nameof(Kri)
+        nameof(RiskAcceptance), nameof(Kri), nameof(Closure)
     ];
 
     // --- GetForRecordAsync --------------------------------------------------------------------------------------------

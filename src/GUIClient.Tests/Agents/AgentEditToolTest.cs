@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using ClientServices.Http;
+using ClientServices.Interfaces;
 using DAL.Entities;
 using DAL.Enums;
 using GUIClient.Agents;
@@ -12,6 +13,7 @@ using GUIClient.Agents.ReadTools;
 using JetBrains.Annotations;
 using Model.DTO;
 using Model.Entities;
+using Model.ExploitationSignals;
 using NSubstitute;
 using Xunit;
 
@@ -24,7 +26,7 @@ namespace GUIClient.Tests.Agents;
 /// text or the item's.
 /// </summary>
 [TestSubject(typeof(AgentEditToolCatalog))]
-public class AgentEditToolTest
+public partial class AgentEditToolTest
 {
     private static (AgentReadRig Rig, AgentEditFixtures Fixtures) Rig()
     {
@@ -55,6 +57,16 @@ public class AgentEditToolTest
         f.Risks.DidNotReceive().CreateRiskScoring(Arg.Any<RiskScoring>());
         f.Incidents.DidNotReceive().CreateAsync(Arg.Any<Incident>());
         f.Incidents.DidNotReceive().AddTimelineEntryAsync(Arg.Any<int>(), Arg.Any<string>());
+        // M72: the risk-review writes.
+        f.Risks.DidNotReceive().SaveRiskScoring(Arg.Any<RiskScoring>());
+        f.Risks.DidNotReceive().AssociateEntityToRisk(Arg.Any<int>(), Arg.Any<int>());
+        f.Risks.DidNotReceive().CloseRisk(Arg.Any<Closure>());
+        f.Risks.DidNotReceive().AssociateRiskToIncidentResponsePlanAsync(Arg.Any<int>(), Arg.Any<int>());
+        f.Risks.DidNotReceive().UnlinkIncidentResponsePlanAsync(Arg.Any<int>());
+        // M72: the technique links.
+        f.Signals.DidNotReceive().AddRiskTechniqueAsync(Arg.Any<int>(), Arg.Any<Model.ExploitationSignals.AttackTechniqueRequest>());
+        f.Signals.DidNotReceive().DeleteRiskTechniqueAsync(Arg.Any<int>(), Arg.Any<int>());
+        Assert.Empty(f.TechniqueWrites);
     }
 
     // ---- T425: listed whatever the lease (the client caches tools/list), run only under a read-write lease ---------
@@ -343,7 +355,185 @@ public class AgentEditToolTest
         var rig = AgentReadRig.OverTools(reads.Catalog());
         var risk = await rig.CallAsync("get_risk", new JsonObject { ["risk_id"] = 1 });
 
-        Assert.Equal(AgentVersions.Risk(reads.Risks[0]), (string?)risk.Data!["version"]);
+        Assert.Equal(AgentVersions.Risk(reads.Risks[0], reads.RiskScoring, reads.RiskEntityId), (string?)risk.Data!["version"]);
+    }
+
+    // ---- M72 D3: one widened risk version for update_risk and the review tools; a separate techniques version -----------
+
+    public static TheoryData<string> RiskVersionMoves() => new()
+    {
+        "plan", "closure", "status_id", "mitigation", "review_requested", "scoring_method", "likelihood", "impact",
+        "score_removed", "entity", "entity_removed"
+    };
+
+    [Theory]
+    [MemberData(nameof(RiskVersionMoves))]
+    public async Task TestTheRiskVersionMovesWithPlanScoreEntityAndClosure(string change)
+    {
+        // Someone else links a plan, closes, rescored or moves the risk after the agent read it: the agent's version is
+        // stale, update_risk refuses it and writes nothing. (Every version handed out before M72 is stale once.)
+        var (rig, f) = Rig();
+        var arguments = f.ArgumentsFor("update_risk");
+        switch (change)
+        {
+            case "plan": f.Risk.IncidentResponsePlanId = 7; break;
+            case "closure": f.Risk.CloseId = 9; break;
+            case "status_id": f.Risk.StatusId = RiskStatus.Closed; break;
+            case "mitigation": f.Risk.MitigationId = 11; break;
+            case "review_requested": f.Risk.ReviewRequested = true; break;
+            case "scoring_method": f.Scorings[1].ScoringMethod = 2; break;
+            case "likelihood": f.Scorings[1].ClassicLikelihood = 4; break;
+            case "impact": f.Scorings[1].ClassicImpact = 5; break;
+            case "score_removed": f.Scorings.Remove(1); break;
+            case "entity": f.RiskEntities[1] = 2; break;
+            case "entity_removed": f.RiskEntities.Remove(1); break;
+        }
+
+        Assert.NotEqual((string?)arguments["version"], f.RiskVersion(f.Risk));
+        var answer = await rig.CallAsync("update_risk", arguments);
+
+        Assert.Equal(AgentToolErrors.Stale, answer.Status);
+        AssertNothingWritten(f);
+    }
+
+    [Fact]
+    public async Task TestGetRiskHandsOutTheWidenedVersionUpdateRiskAccepts()
+    {
+        // The same reads, the same token: get_risk over the very services update_risk uses.
+        var f = new AgentEditFixtures();
+        var reads = new AgentReadFixtures();
+        var tools = AgentReadToolCatalog.Create(reads.Services() with { Risks = f.Risks }, Array.Empty<IAgentTool>())
+            .Concat(f.Catalog()).ToList();
+        var rig = AgentReadRig.OverTools(tools, AgentReadRig.Everything(), AgentAccessMode.ReadWrite);
+
+        var read = await rig.CallAsync("get_risk", new JsonObject { ["risk_id"] = 1 });
+        var version = (string?)read.Data!["version"];
+        Assert.Equal(f.RiskVersion(f.Risk), version); // before the write below changes the risk
+        var write = await rig.CallAsync("update_risk", With(f.ArgumentsFor("update_risk"), "version", version));
+
+        Assert.False(write.IsError, write.Body);
+        f.Risks.Received(1).SaveRisk(Arg.Any<Risk>());
+        f.Risks.Received().GetEntityIdFromRisk(1);
+    }
+
+    [Fact]
+    public void TestTheRiskTechniquesVersionIgnoresOrderAndMovesWithEachAssociation()
+    {
+        static AttackTechniqueDto Link(int association, string technique, string? name = null) =>
+            new() { Id = association, TechniqueId = technique, TechniqueName = name };
+        var phishing = Link(1, "T1566");
+        var cloud = Link(2, "T1078.004");
+        string Of(int risk, params AttackTechniqueDto[] links) => AgentVersions.RiskTechniques(risk, links);
+
+        Assert.StartsWith(AgentItemVersion.Prefix, Of(1, phishing, cloud));
+        Assert.Equal(Of(1, phishing, cloud), Of(1, cloud, phishing));                    // the order the server lists them
+        Assert.Equal(Of(1, phishing), Of(1, Link(1, "T1566", "Renamed in the catalogue"))); // the name is not the link
+        Assert.NotEqual(Of(1, phishing), Of(1, phishing, cloud));                         // one added
+        Assert.NotEqual(Of(1, phishing, cloud), Of(1, cloud));                            // one removed
+        Assert.NotEqual(Of(1, phishing), Of(1, Link(3, "T1566")));                        // unlinked and linked again
+        Assert.NotEqual(Of(1, phishing), Of(1, Link(1, "T1078")));                        // another technique
+        Assert.NotEqual(Of(1, phishing), Of(2, phishing));                                // another risk
+        Assert.NotEqual(Of(1), Of(1, phishing));
+        // Never the risk's own token, so one cannot be passed for the other.
+        var f = new AgentEditFixtures();
+        Assert.NotEqual(f.RiskVersion(f.Risk), Of(1));
+    }
+
+    // ---- M72 D2: update_risk does not change its contract ---------------------------------------------------------------
+
+    [Fact]
+    public async Task TestUpdateRiskWritesOnlyItsTextFields()
+    {
+        // Classification, closure, plan, entity, score and techniques belong to the M72 review tools, each always
+        // confirmed with its own diff; update_risk writes the subject, the notes and the four scenario fields only.
+        var (rig, f) = Rig();
+        var r = f.Risk;
+        r.Status = "Mitigation Planned";
+        r.StatusId = RiskStatus.MitigationPlanned;
+        (r.Owner, r.Manager, r.Category, r.Source, r.EntityId, r.SubmittedBy) = (4, 5, 2, 1, 3, 4);
+        (r.IncidentResponsePlanId, r.CloseId, r.MitigationId, r.ReviewRequested) = (7, 9, 11, true);
+        var kept = (r.Status, r.StatusId, r.Owner, r.Manager, r.Category, r.Source, r.EntityId, r.SubmittedBy,
+            r.IncidentResponsePlanId, r.CloseId, r.MitigationId, r.ReviewRequested, r.Assessment, r.ReferenceId);
+        var score = (f.Scorings[1].ScoringMethod, f.Scorings[1].ClassicLikelihood, f.Scorings[1].ClassicImpact);
+        var arguments = new JsonObject
+        {
+            ["risk_id"] = 1, ["version"] = f.RiskVersion(r), ["subject"] = "Ransomware on the payroll servers",
+            ["notes"] = "New notes", ["scenario_cause"] = "Phishing mail", ["scenario_vulnerability"] = "No MFA",
+            ["scenario_central_event"] = "Encryption", ["scenario_consequences"] = "Late salaries"
+        };
+
+        var answer = await rig.CallAsync("update_risk", arguments);
+
+        Assert.False(answer.IsError, answer.Body);
+        var save = Assert.Single(f.Risks.ReceivedCalls(), c => c.GetMethodInfo().Name == nameof(IRisksService.SaveRisk));
+        var saved = (Risk)save.GetArguments()[0]!;
+        Assert.Equal(kept, (saved.Status, saved.StatusId, saved.Owner, saved.Manager, saved.Category, saved.Source,
+            saved.EntityId, saved.SubmittedBy, saved.IncidentResponsePlanId, saved.CloseId, saved.MitigationId,
+            saved.ReviewRequested, saved.Assessment, saved.ReferenceId));
+        Assert.Equal(("Ransomware on the payroll servers", "Late salaries"), (saved.Subject, saved.ScenarioConsequences));
+        Assert.Equal(score, (f.Scorings[1].ScoringMethod, f.Scorings[1].ClassicLikelihood, f.Scorings[1].ClassicImpact));
+        // Every other call on the risk service is a read: no entity link, score, closure or plan call.
+        var reads = new[]
+        {
+            nameof(IRisksService.GetAllRisksAsync), nameof(IRisksService.GetRiskScoringAsync),
+            nameof(IRisksService.GetEntityIdFromRisk), nameof(IRisksService.RiskSubjectExists), nameof(IRisksService.SaveRisk)
+        };
+        Assert.All(f.Risks.ReceivedCalls(), c => Assert.Contains(c.GetMethodInfo().Name, reads));
+        // And no other service the edit tools hold was called at all (techniques included, once a tool holds them).
+        var services = f.Services();
+        foreach (var held in typeof(AgentEditServices).GetProperties())
+        {
+            var service = held.GetValue(services)!;
+            if (!ReferenceEquals(service, f.Risks)) Assert.Empty(service.ReceivedCalls());
+        }
+        // The schema: the risk id, the version and the six content fields — exactly eight properties.
+        var schema = f.Catalog().Single(t => t.Name == "update_risk").InputSchema()["properties"]!.AsObject();
+        Assert.Equal(new[]
+        {
+            "notes", "risk_id", "scenario_cause", "scenario_central_event", "scenario_consequences", "scenario_vulnerability",
+            "subject", "version"
+        }, schema.Select(p => p.Key).OrderBy(n => n, StringComparer.Ordinal));
+    }
+
+    // ---- M72 D4: acknowledgements only from a tool whose every write is confirmed ------------------------------------
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TestAPlanWithAcknowledgementsFromATooThatDoesNotAlwaysConfirmIsRefused(bool confirmEachWrite)
+    {
+        // An acknowledgement is worth something only if the dialog is certain to appear: from any other tool the plan is
+        // refused before a dialog, and nothing is written — even under a lease that would have asked.
+        var prompter = Approving();
+        var tool = new StubEditTool { Acknowledgements = new[] { "AgentAckRequiredMSG" } };
+        var rig = new AgentRig(prompter: prompter, tools: new IAgentTool[] { tool });
+        var (agent, key) = rig.RegisterApproved();
+        rig.Grant(agent, 1, AgentAccessMode.ReadWrite, confirmEachWrite: confirmEachWrite);
+        rig.Approvals.Start();
+
+        var response = await rig.SendAsync(AgentRig.Post(AgentRig.ToolCall(1, "edit_item", $"{{\"agent_key\":\"{key}\"}}")));
+
+        Assert.Contains(AgentToolErrors.ToolFailed, response.Body);
+        Assert.Equal(0, tool.Applied);
+        Assert.Empty(prompter.WritePrompts);
+        Assert.Contains(rig.Audit.Events, e => e.Kind == AgentAuditKind.ToolFailed);
+        Assert.Null(rig.Presence.ChangedSince(new AgentItemRef(AgentItemKinds.Risk, 1), DateTimeOffset.MinValue));
+    }
+
+    [Fact]
+    public async Task TestAnAlwaysConfirmingToolsAcknowledgementsReachTheDialog()
+    {
+        var prompter = Approving();
+        var tool = new StubEditTool { AlwaysConfirms = true, Acknowledgements = new[] { "AgentAckRequiredMSG" } };
+        var rig = new AgentRig(prompter: prompter, tools: new IAgentTool[] { tool });
+        var (agent, key) = rig.RegisterApproved();
+        rig.Grant(agent, 1, AgentAccessMode.ReadWrite);
+        rig.Approvals.Start();
+
+        await rig.SendAsync(AgentRig.Post(AgentRig.ToolCall(1, "edit_item", $"{{\"agent_key\":\"{key}\"}}")));
+
+        Assert.Equal(new[] { "AgentAckRequiredMSG" }, Assert.Single(prompter.WritePrompts).Acknowledgements);
+        Assert.Equal(1, tool.Applied);
     }
 
     [Fact]
@@ -515,6 +705,15 @@ public class AgentEditToolTest
             case "create_risk": f.Risks.RiskSubjectExists("Payroll phishing").Returns(true); break;
             case "create_incident": f.NextIncidentSequence++; break;
             case "add_incident_timeline_entry": f.Incident.Status = 3; break;
+            // M72: someone else moves the risk the review tool prepared a change for.
+            case "update_risk_classification":
+            case "close_risk":
+            case "set_risk_response_plan": f.Risk.Status = "Mitigation Planned"; break;
+            // M72: someone else links a technique to the risk (its techniques_version moves; the risk's own does not).
+            case "add_risk_techniques":
+            case "unlink_risk_techniques":
+                f.RiskTechniques[1].Add(new AttackTechniqueDto { Id = 60, TechniqueId = "T1190", TechniqueName = "Exploit" });
+                break;
             default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
         }
     }
@@ -621,7 +820,8 @@ public class AgentEditToolTest
             && sc.ClassicLikelihood == 1 && sc.ClassicImpact == 1 && Math.Abs(sc.CalculatedRisk - 1.5) < 0.001));
         Assert.Equal("created", (string?)answer.Data!["outcome"]);
         Assert.Equal(100, (int)answer.Data["item_id"]!);
-        Assert.Equal(AgentVersions.Risk(f.CreatedRisks[0]), (string?)answer.Data["version"]);
+        // M72 D3: the version covers the score the creation saved (and no entity), as get_risk would hand it out.
+        Assert.Equal(f.RiskVersion(f.CreatedRisks[0]), (string?)answer.Data["version"]);
         Assert.DoesNotContain("Payroll phishing", answer.Body); // the agent's text is not echoed
         // The new risk is presence-recorded under its id: the risk screen refreshes and highlights it (T356).
         Assert.NotNull(rig.Rig.Presence.Unacknowledged(new AgentItemRef(AgentItemKinds.Risk, 100)));
