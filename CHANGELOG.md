@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.58.4] - 2026-12-04
+
+### Fixed
+
+- Keep the Grant and Deny buttons of the agent access dialog visible when a read-write grant lengthens it: the body scrolls, the buttons stay pinned, and the window is resizable.
+
 ## [2.58.3] - 2026-12-04
 
 ### Fixed
