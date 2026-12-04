@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.58.2] - 2026-12-04
+
+### Fixed
+
+- Shrink the sign-in window's icon-only buttons to a compact 32x32 square: the theme's button padding had left them about twice as wide as their icon.
+
 ## [2.58.1] - 2026-12-03
 
 ### Fixed

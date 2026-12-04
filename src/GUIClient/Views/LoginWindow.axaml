@@ -69,7 +69,7 @@
                         </ComboBox>
                     </Grid>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Name="BtSecurityKey" Classes="dialog2"
+                        <Button Name="BtSecurityKey" Classes="dialog2 dialogIcon"
                                 ToolTip.Tip="{Binding StrSecurityKeySignIn}"
                                 IsEnabled="{Binding IsAccepted}"
                                 IsVisible="{Binding !IsSecurityKeySignInRunning}"
@@ -78,21 +78,21 @@
                                 CommandParameter="{Binding ElementName=Login}">
                             <material:MaterialIcon Kind="Key" Height="16" Width="16"/>
                         </Button>
-                        <Button Name="BtCancelSecurityKey" Classes="dialog2"
+                        <Button Name="BtCancelSecurityKey" Classes="dialog2 dialogIcon"
                                 ToolTip.Tip="{Binding StrCancel}"
                                 IsVisible="{Binding IsSecurityKeySignInRunning}"
                                 Margin="5 0"
                                 Command="{Binding BtCancelSecurityKeyClicked}">
                             <material:MaterialIcon Kind="Close" Height="16" Width="16"/>
                         </Button>
-                        <Button Name="BtEnrolmentCode" Classes="dialog2"
+                        <Button Name="BtEnrolmentCode" Classes="dialog2 dialogIcon"
                                 ToolTip.Tip="{Binding StrEnrolmentCodeSignIn}"
                                 IsEnabled="{Binding IsAccepted}"
                                 Margin="5 0"
                                 Command="{Binding BtEnrolmentCodeClicked}">
                             <material:MaterialIcon Kind="FormTextboxPassword" Height="16" Width="16"/>
                         </Button>
-                        <Button Name="BtSSO" Classes="dialog2"
+                        <Button Name="BtSSO" Classes="dialog2 dialogIcon"
                                 ToolTip.Tip="{Binding StrSso}"
                                 IsEnabled="{Binding IsAccepted , Mode=TwoWay}"
                                 IsVisible="{Binding AuthenticationMethods,
@@ -103,7 +103,7 @@
                                 Margin="5 0" >
                             <material:MaterialIcon Kind="AccountKey" Height="16" Width="16"/>
                         </Button>
-                        <Button Name="BtLogin" Classes="dialog1"
+                        <Button Name="BtLogin" Classes="dialog1 dialogIcon"
                                 ToolTip.Tip="{Binding StrLogin}"
                                 TabIndex="4" IsDefault="True"
                                 IsEnabled="{Binding IsAccepted , Mode=TwoWay}"
@@ -112,7 +112,7 @@
                                 CommandParameter="{Binding ElementName=Login}">
                             <material:MaterialIcon Kind="Login" Height="16" Width="16"/>
                         </Button>
-                        <Button Name="BtExit" Classes="dialog2"
+                        <Button Name="BtExit" Classes="dialog2 dialogIcon"
                                 ToolTip.Tip="{Binding StrExit}"
                                 TabIndex="5" IsCancel="True"
                                 Margin="5 0"
