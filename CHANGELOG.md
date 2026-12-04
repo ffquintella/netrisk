@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.58.5] - 2026-12-04
+
+### Fixed
+
+- Align the risk edit window's labels and fields in one grid and make it responsive: the form fills the window width, only the body scrolls vertically, and the Save and Cancel buttons stay pinned.
+
 ## [2.58.4] - 2026-12-04
 
 ### Fixed
