@@ -287,6 +287,20 @@ scanner outputs. Detailed specifications:
 - [x] T60 Publish official GitHub Actions/GitLab CI/Azure Pipelines recipes (docs/ci/)
 - [x] T61 Support exit-code gating via `netrisk-console ci gate`
 
+### [M73] Stale finding cleanup
+> outcome: A finding no scan has reported for more than 90 days is closed automatically as resolved, with an auditable history row, unless its scanner went silent.
+> spec: S63
+> depends-on: M11
+
+- [x] T473 Add `IStaleFindingCleanupService` that closes open, scanner-sourced findings whose `LastDetection` is older than the threshold through `IFindingLifecycleService` with source `Job` (S63)
+- [x] T474 Skip findings whose `ImportSource` has no import inside the window (silent-scanner safeguard) and cap each run with a batch size (S63)
+  - note: only a `Succeeded` `ScanImport` after the cutoff counts as a recent scan; a failed or cancelled run (what an expired credential produces) does not. A batch is taken oldest `LastDetection` first.
+- [x] T475 Add `StaleFindingCleanupJob`, registered daily in `JobsManager`, and the `stale_finding_cleanup_*` settings (S63)
+  - note: runs daily at 06:30 (after the 06:00 acceptance expiry, before the 07:00 SLA digest). The settings are read with their defaults when absent; no rows are seeded. `stale_finding_cleanup_days` above 36500 is also rejected, since it would underflow the cutoff date.
+- [x] T476 Add `netrisk-console findings stale-cleanup [--dry-run]` (S63)
+  - note: the console's shared principal reads `EntityScope.DenyAll` by design, so the command holds a grant of its own, `BackgroundServiceHttpContextAccessor.ForStaleFindingCleanupCommand()`. It is created inside the command's run, never registered, and given only to the DAL of the cleanup it composes. `BackgroundScopeContainmentTest.OnlyTheStaleCleanupCommandNamesItsGrant` allows that one call site. Every other caller with a restricted scope gets `StaleFindingCleanupScopeException` and exits non-zero rather than reporting zero candidates.
+- [x] T477 Cover the service, job and command with tests, including the 90-day boundary and the re-import reactivation (S63)
+
 ## Track 4 — Integrations & Notification Channels
 
 Connects NetRisk with external messaging platforms, issue trackers, and enterprise identity systems.
@@ -1599,3 +1613,4 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S59 | FerroGate machine token on BastionVault App ID logins | docs/features/ferrogate-machine-token-appid.md |
 | S60 | Security-key sign-in (FIDO2 / YubiKey) in place of the password | docs/features/security-key-login.md |
 | S61 | Customisable main dashboard and risk-index highlights | docs/features/customizable-dashboard.md |
+| S63 | Stale finding cleanup: close findings unseen by any scan for 90 days | docs/features/stale-finding-cleanup.md |

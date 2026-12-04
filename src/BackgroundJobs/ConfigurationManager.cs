@@ -141,6 +141,9 @@ public static class ConfigurationManager
         services.AddScoped<ISlaService, SlaService>();
         services.AddScoped<BackgroundJobs.Jobs.Findings.RiskAcceptanceExpiryJob>();
         services.AddScoped<BackgroundJobs.Jobs.Findings.SlaBreachNotificationJob>();
+        // M73, T475 (S63): the daily stale-finding cleanup and the service it runs.
+        services.AddScoped<IStaleFindingCleanupService, StaleFindingCleanupService>();
+        services.AddScoped<BackgroundJobs.Jobs.Findings.StaleFindingCleanupJob>();
 
         //TRACK 4 (INTEGRATIONS) — notification dispatch, issue sync, posture providers
         services.AddScoped<IFindingIngestionService, FindingIngestionService>();

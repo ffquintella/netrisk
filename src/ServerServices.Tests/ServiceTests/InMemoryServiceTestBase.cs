@@ -128,6 +128,7 @@ public abstract class InMemoryServiceTestBase
         services.AddTransient<ISlaService, SlaService>();
         services.AddTransient<IFindingLifecycleService, FindingLifecycleService>();
         services.AddTransient<IFindingIngestionService, FindingIngestionService>();
+        services.AddTransient<IStaleFindingCleanupService, StaleFindingCleanupService>();
         services.AddTransient<IApiTokensService, ApiTokensService>();
 
         // Track 4 (Integrations). The full graph is registered so the services under test resolve, with

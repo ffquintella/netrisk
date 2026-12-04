@@ -79,6 +79,15 @@ public sealed class BackgroundServiceHttpContextAccessor : IHttpContextAccessor
         new(unrestrictedEntityScope: true);
 
     /// <summary>
+    /// The one console grant: <c>netrisk-console findings stale-cleanup</c> (S63, T476). The same claim as the job host's,
+    /// but never registered: <c>FindingsCommand</c> creates it inside its own run and hands it only to the DAL it composes
+    /// for the cleanup, so the console's shared accessor stays <c>DenyAll</c> for every other command.
+    /// <c>BackgroundScopeContainmentTest</c> fails if any other production file names this method.
+    /// </summary>
+    public static BackgroundServiceHttpContextAccessor ForStaleFindingCleanupCommand() =>
+        new(unrestrictedEntityScope: true);
+
+    /// <summary>
     /// The synthetic context, from construction. Settable because the interface says so; no host
     /// assigns it, and assigning null would leave <c>GetUserId</c> resolving nobody.
     /// </summary>

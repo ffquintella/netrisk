@@ -94,10 +94,7 @@ public class Program
                 services.AddSingleton(Log.Logger);
                 services.AddSingleton<IConfiguration>(configuration);
                 
-                services.AddSingleton<IHttpContextAccessor, BackgroundServiceHttpContextAccessor>();
-                
-                services.AddSingleton<ServerServices.Security.IEntityHierarchy, ServerServices.Security.EntityHierarchy>();
-                services.AddSingleton<IDalService, DalService>();
+                AddConsoleIdentity(services);
                 services.AddSingleton<IRiskCalculationService, RiskCalculationService>();
                 services.AddSingleton<IEnvironmentService, EnvironmentService>();
                 services.AddSingleton<ISyncKeyService, SyncKeyService>();
@@ -121,6 +118,8 @@ public class Program
                 services.AddScoped<ISlaService, SlaService>();
                 services.AddScoped<IFindingIngestionService, FindingIngestionService>();
                 services.AddScoped<IFindingLifecycleService, FindingLifecycleService>();
+                // M73, T476 (S63): no IStaleFindingCleanupService here on purpose. FindingsCommand composes it per run
+                // under its own scope grant; resolved from this container it would read DenyAll and refuse.
 
                 // Track 4 (Integrations). The console needs the graph because the lifecycle and
                 // ingestion services now raise notification events, and because `integrations`
@@ -167,11 +166,24 @@ public class Program
                     config.AddCommand<CiCommand>("ci");
                     config.AddCommand<VaultCommand>("vault");
                     config.AddCommand<IntegrationsCommand>("integrations");
+                    config.AddCommand<FindingsCommand>("findings");
                 });
 
                 services.AddSingleton(app);
             })
             .UseSerilog();
+
+    /// <summary>
+    /// The console's identity, shared by every command: the background principal with no entity-scope claim, so every
+    /// scoped read is <c>DenyAll</c>, and the DAL over it. The only console grant is created inside
+    /// <c>FindingsCommand</c>'s own run and is never registered here (S63, T476).
+    /// </summary>
+    public static void AddConsoleIdentity(IServiceCollection services)
+    {
+        services.AddSingleton<IHttpContextAccessor, BackgroundServiceHttpContextAccessor>();
+        services.AddSingleton<ServerServices.Security.IEntityHierarchy, ServerServices.Security.EntityHierarchy>();
+        services.AddSingleton<IDalService, DalService>();
+    }
 
     public static void RunApp(string[] args)
     {

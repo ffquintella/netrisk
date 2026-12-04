@@ -200,6 +200,12 @@ public static class JobsManager
             .AddOrUpdate<RiskAcceptanceExpiryJob>("RiskAcceptanceExpiry",
                 x => x.Run(), Cron.Daily(6));
 
+        // M73, T475 (S63): after the expiry pass and before the SLA digest, so the digest never lists a finding
+        // the cleanup closed that morning.
+        jobs
+            .AddOrUpdate<StaleFindingCleanupJob>(StaleFindingCleanupJob.JobId,
+                x => x.Run(), StaleFindingCleanupJob.Cron);
+
         jobs
             .AddOrUpdate<SlaBreachNotificationJob>("SlaBreachNotification",
                 x => x.Run(), Cron.Daily(7));

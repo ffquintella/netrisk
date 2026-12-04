@@ -120,6 +120,51 @@ public class BackgroundScopeContainmentTest
         Assert.Equal(GrantAllowlist.OrderBy(f => f, StringComparer.Ordinal), callers);
     }
 
+    /// <summary>
+    /// The only other grant, approved for one console command (S63, T476): <c>findings stale-cleanup</c> closes findings
+    /// no scan has reported in 90 days, which needs every entity's findings and scan imports, and the console's own
+    /// principal reads <c>DenyAll</c>. The command creates the grant inside its run and gives it only to the DAL of the
+    /// cleanup it composes; it is never registered. Its definition and that one call site are the whole list.
+    /// </summary>
+    private static readonly string[] CommandGrantAllowlist =
+    [
+        Path.Combine("ServerServices", "Security", "BackgroundServiceHttpContextAccessor.cs"),
+        Path.Combine("ConsoleClient", "Commands", "FindingsCommand.cs"),
+    ];
+
+    [Fact]
+    public void OnlyTheStaleCleanupCommandNamesItsGrant()
+    {
+        var root = SrcRoot();
+
+        var callers = ProductionSources(root)
+            .Where(f => File.ReadAllText(f).Contains(
+                nameof(BackgroundServiceHttpContextAccessor.ForStaleFindingCleanupCommand), StringComparison.Ordinal))
+            .Select(f => Path.GetRelativePath(root, f))
+            .OrderBy(f => f, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(CommandGrantAllowlist.OrderBy(f => f, StringComparer.Ordinal), callers);
+    }
+
+    /// <summary>
+    /// <c>ComposeStaleCleanup</c> hands the command's unrestricted accessor to a callback, so naming it is as good as
+    /// naming the grant: another console command could capture the accessor without ever spelling
+    /// <c>ForStaleFindingCleanupCommand</c>. It may therefore appear only in the command that owns it.
+    /// </summary>
+    [Fact]
+    public void TheStaleCleanupCompositionSeamIsNamedOnlyByItsOwnCommand()
+    {
+        var root = SrcRoot();
+
+        var callers = ProductionSources(root)
+            .Where(f => File.ReadAllText(f).Contains("ComposeStaleCleanup", StringComparison.Ordinal))
+            .Select(f => Path.GetRelativePath(root, f))
+            .ToList();
+
+        Assert.Equal([Path.Combine("ConsoleClient", "Commands", "FindingsCommand.cs")], callers);
+    }
+
     // --- T237 review: jobs a request triggers -------------------------------------------------------------
 
     /// <summary>

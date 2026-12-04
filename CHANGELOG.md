@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.59.0] - 2026-12-04
+
+### Added
+
+- Close findings that no scan has reported for more than 90 days through a daily job and `netrisk-console findings stale-cleanup [--dry-run]`, skipping scanners that went silent. (T473, T474, T475, T476, T477, S63)
+
 ## [2.58.5] - 2026-12-04
 
 ### Fixed

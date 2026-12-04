@@ -103,6 +103,22 @@ public class BackgroundServiceHttpContextAccessorTest
     }
 
     /// <summary>
+    /// S63 (T476): the stale-cleanup command's grant reads every entity, under the same identity, as a fresh instance per
+    /// call — creating it never changes what a default (console) principal reads.
+    /// </summary>
+    [Fact]
+    public void The_stale_cleanup_command_grant_is_unrestricted_and_not_shared()
+    {
+        var grant = BackgroundServiceHttpContextAccessor.ForStaleFindingCleanupCommand();
+        var user = grant.HttpContext!.User;
+
+        Assert.True(DalOver(grant).GetCurrentEntityScope().IsUnrestricted);
+        Assert.Equal(BackgroundServiceHttpContextAccessor.ServiceAccountSid, user.FindFirst(ClaimTypes.Sid)!.Value);
+        Assert.NotSame(grant, BackgroundServiceHttpContextAccessor.ForStaleFindingCleanupCommand());
+        Assert.Same(EntityScope.DenyAll, DalOver(new BackgroundServiceHttpContextAccessor()).GetCurrentEntityScope());
+    }
+
+    /// <summary>
     /// The default principal — the console client's — is unchanged: no scope claim, so <c>DenyAll</c>. The
     /// grant is opt-in by name, which is what lets <c>BackgroundScopeContainmentTest</c> find every caller.
     /// </summary>

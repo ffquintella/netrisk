@@ -8,6 +8,8 @@
     <LangVersion>13</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <!-- FindingsCommandTest runs the console's real DalService and accessor over an in-memory store (S63, T476). -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
     <PackageReference Include="JetBrains.Annotations" />
     <PackageReference Include="NSubstitute" />
