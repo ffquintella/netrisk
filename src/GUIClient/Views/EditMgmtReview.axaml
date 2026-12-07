@@ -52,6 +52,7 @@
         <TextBox TabIndex="5" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="5"
                  Margin="3 5 0 0"
                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                 VerticalContentAlignment="Top"
                  MinHeight="120"
                  Text="{Binding Notes}" TextWrapping="Wrap" AcceptsReturn="True"/>
 

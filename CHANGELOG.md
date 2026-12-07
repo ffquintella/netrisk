@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.61.1] - 2026-12-07
+
+### Fixed
+
+- Align the risk review window's notes text to the top of the field instead of centring it vertically.
+
 ## [2.61.0] - 2026-12-04
 
 ### Added
