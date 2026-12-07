@@ -17,6 +17,8 @@ public sealed class ConnectorEditor : INotifyPropertyChanged
 {
     public const string SecretKind = "secret";
     public const string PluginEngine = "plugin";
+
+    public const string BuiltinEngine = "builtin";
     public const int MaxNameLength = 120;
     public const int MinIntervalHours = 1;
     public const int MaxIntervalHours = 168;
@@ -232,7 +234,7 @@ public sealed class ConnectorEditor : INotifyPropertyChanged
         foreach (var secret in Secrets) secret.VaultAvailable = available;
     }
 
-    private static bool IsUsable(ConnectorKindView? kind) =>
+    internal static bool IsUsable(ConnectorKindView? kind) =>
         kind is { Enabled: true, Refusal: null, DeclarationProblem: null } && !string.IsNullOrWhiteSpace(kind.Kind) &&
         UnrenderableField(kind) is null;
 

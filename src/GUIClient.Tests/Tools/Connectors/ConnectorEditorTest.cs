@@ -233,6 +233,19 @@ public class ConnectorEditorTest
     }
 
     [Fact]
+    public void AKindServedByTheBuiltinEngineIsNotCreatableButIsReportedSo()
+    {
+        var builtin = Kind(engine: "builtin");
+
+        Assert.False(ConnectorEditor.IsCreatable(builtin));
+        Assert.Empty(ConnectorKindChoice.Creatable([builtin]));
+        Assert.True(ConnectorKindChoice.HasKindsServedByBuiltinEngine([builtin]));
+        Assert.False(ConnectorKindChoice.HasKindsServedByBuiltinEngine([Kind()]));
+        Assert.False(ConnectorKindChoice.HasKindsServedByBuiltinEngine([Kind(engine: "builtin", enabled: false)]));
+        Assert.False(ConnectorKindChoice.HasKindsServedByBuiltinEngine([]));
+    }
+
+    [Fact]
     public void AChoiceFieldIsNotRenderedAndMakesTheDeclarationUnusable()
     {
         var kind = Kind(fields: [Field("region", "choice"), Field("access_key", "secret", required: true)]);

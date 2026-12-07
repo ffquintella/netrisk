@@ -33,6 +33,8 @@ public class ConnectorsViewModel : ViewModelBase
     public string StrConnector { get; } = Localizer["Connector"];
     public string StrConnectorsHint { get; } = Localizer["ConnectorsHintMSG"];
     public string StrNoConnectorPlugins { get; } = Localizer["ConnectorNoPluginsMSG"];
+
+    public string StrBuiltinEngineNotice { get; } = Localizer["ConnectorBuiltinEngineMSG"];
     public string StrName { get; } = Localizer["Name"];
     public string StrEnabled { get; } = Localizer["Enabled"];
     public string StrStatus { get; } = Localizer["Status"];
@@ -92,6 +94,15 @@ public class ConnectorsViewModel : ViewModelBase
     public ObservableCollection<ConnectorProbeStep> ProbeSteps { get; } = new();
 
     public ObservableCollection<IntegrationSyncLog> SyncLog { get; } = new();
+
+    private bool _hasBuiltinEngineKinds;
+
+    /// <summary>A plugin kind is installed but the built-in engine still serves it, so none can be created here.</summary>
+    public bool HasBuiltinEngineKinds
+    {
+        get => _hasBuiltinEngineKinds;
+        private set => this.RaiseAndSetIfChanged(ref _hasBuiltinEngineKinds, value);
+    }
 
     private bool _hasNoKinds;
     public bool HasNoKinds
@@ -248,6 +259,7 @@ public class ConnectorsViewModel : ViewModelBase
             foreach (var choice in ConnectorKindChoice.Creatable(kinds)) CreatableKinds.Add(choice);
 
             HasNoKinds = AllKinds.Count == 0;
+            HasBuiltinEngineKinds = CreatableKinds.Count == 0 && ConnectorKindChoice.HasKindsServedByBuiltinEngine(kinds);
             _selectedNewKind = CreatableKinds.FirstOrDefault(c => c.Kind.PluginName == previous) ?? CreatableKinds.FirstOrDefault();
             this.RaisePropertyChanged(nameof(SelectedNewKind));
 

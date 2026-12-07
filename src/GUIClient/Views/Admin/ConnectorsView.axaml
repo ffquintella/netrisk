@@ -36,6 +36,8 @@
             <StackPanel MinWidth="460" HorizontalAlignment="Stretch">
                 <TextBlock Text="{Binding StrNoConnectorPlugins}" Classes="notice" TextWrapping="Wrap"
                            IsVisible="{Binding HasNoKinds}"/>
+                <TextBlock Text="{Binding StrBuiltinEngineNotice}" Classes="notice" TextWrapping="Wrap"
+                           IsVisible="{Binding HasBuiltinEngineKinds}"/>
                 <TextBlock Text="{Binding StrConnectorsHint}" Classes="hint" TextWrapping="Wrap"/>
 
                 <DataGrid ItemsSource="{Binding ConnectionRows}" SelectedItem="{Binding SelectedConnection}"

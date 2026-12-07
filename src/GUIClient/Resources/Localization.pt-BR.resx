@@ -9359,6 +9359,9 @@ Ligar o co-trabalho com agentes?</value>
   <data name="ConnectorNoPluginsMSG" xml:space="preserve">
     <value>Nenhum plugin conector está instalado no servidor. Instale um em Administração &gt; Plugins.</value>
   </data>
+  <data name="ConnectorBuiltinEngineMSG" xml:space="preserve">
+    <value>Há um plugin conector instalado, mas o tipo ainda é atendido pelo motor embutido, então nenhuma conexão pode ser criada aqui. Mova-o para o plugin com: netrisk-console integrations adopt tenable-vm.</value>
+  </data>
   <data name="ConnectorCredentials" xml:space="preserve">
     <value>Credenciais</value>
   </data>

@@ -9296,6 +9296,9 @@ Switch agent co-work on?</value>
   <data name="ConnectorNoPluginsMSG" xml:space="preserve">
     <value>No connector plugin is installed on the server. Install one under Administration &gt; Plugins.</value>
   </data>
+  <data name="ConnectorBuiltinEngineMSG" xml:space="preserve">
+    <value>A connector plugin is installed, but its kind is still served by the built-in engine, so no connection can be created here. Move it to the plugin with: netrisk-console integrations adopt tenable-vm.</value>
+  </data>
   <data name="ConnectorCredentials" xml:space="preserve">
     <value>Credentials</value>
   </data>

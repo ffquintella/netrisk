@@ -19,6 +19,14 @@ public sealed class ConnectorKindChoice(ConnectorKindView kind)
             .Select(k => new ConnectorKindChoice(k))
             .OrderBy(c => c.Caption, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+
+    /// <summary>
+    /// Whether an installed, enabled, valid kind is not creatable only because the host still serves it with its built-in
+    /// engine, so the tab can say why it is empty instead of looking broken.
+    /// </summary>
+    public static bool HasKindsServedByBuiltinEngine(IEnumerable<ConnectorKindView>? kinds) =>
+        (kinds ?? []).Any(k => ConnectorEditor.IsUsable(k) &&
+                               string.Equals(k.Engine, ConnectorEditor.BuiltinEngine, StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>One stored connection as the connections grid shows it. Carries no secret: the view it wraps has none.</summary>

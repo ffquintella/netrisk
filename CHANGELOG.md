@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.62.2] - 2026-12-07
+
+### Fixed
+
+- Align the labels and fields of the mitigation editor window horizontally, with a side margin and spacing between each label and its field.
+
 ## [2.62.1] - 2026-12-07
 
 ### Fixed
