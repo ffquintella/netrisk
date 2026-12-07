@@ -9641,4 +9641,5 @@ Ligar o co-trabalho com agentes?</value>
   <data name="EntitiesFilterCountMSG" xml:space="preserve"><value>{0} de {1} entidades</value></data>
   <data name="EntitiesSortByTypeTip" xml:space="preserve"><value>Agrupado por tipo e depois por nome. Clique para ordenar só por nome.</value></data>
   <data name="EntitiesSortByNameTip" xml:space="preserve"><value>Ordenado por nome. Clique para agrupar por tipo.</value></data>
+  <data name="NoMitigationPlanForTasks" xml:space="preserve"><value>Este risco ainda não tem plano de mitigação, por isso não é possível adicionar tarefas. Crie o plano de mitigação primeiro.</value></data>
 </root>

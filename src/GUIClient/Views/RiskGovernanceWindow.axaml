@@ -197,6 +197,8 @@
                                  TextWrapping="Wrap" AcceptsReturn="False"
                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                  PlaceholderText="{Binding StrTaskTitle}"/>
+                        <TextBlock Text="{Binding StrNoMitigationPlan}" Classes="warningText" TextWrapping="Wrap"
+                                   IsVisible="{Binding ShowNoMitigationPlanNotice}"/>
                         <WrapPanel Orientation="Horizontal">
                             <ComboBox ItemsSource="{Binding MitigationChoices}"
                                       SelectedItem="{Binding SelectedTaskMitigation}"

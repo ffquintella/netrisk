@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.61.4] - 2026-12-07
+
+### Added
+
+- Say in the risk governance window's treatment tasks tab that tasks cannot be added because the risk has no mitigation plan, instead of leaving the Add button disabled without a reason.
+
 ## [2.61.3] - 2026-12-07
 
 ### Fixed

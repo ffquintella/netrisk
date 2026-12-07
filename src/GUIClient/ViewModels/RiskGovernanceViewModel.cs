@@ -56,6 +56,7 @@ public class RiskGovernanceViewModel
     public string StrMitigationTasks { get; } = Localizer["MitigationTasks"];
     public string StrMitigation { get; } = Localizer["Mitigation"];
     public string StrAddTask { get; } = Localizer["AddTask"];
+    public string StrNoMitigationPlan { get; } = Localizer["NoMitigationPlanForTasks"];
     public string StrTaskTitle { get; } = Localizer["TaskTitle"];
     public string StrOwner { get; } = Localizer["Owner"];
     public string StrDueDate { get; } = Localizer["DueDate"];
@@ -351,6 +352,9 @@ public class RiskGovernanceViewModel
 
     public bool CanPlanTasks => Track9RiskPresentation.CanPlanMitigations(AuthenticationService.AuthenticatedUserInfo);
 
+    public bool ShowNoMitigationPlanNotice =>
+        Track9RiskPresentation.ShowNoMitigationPlanNotice(CanPlanTasks, MitigationChoices.Count);
+
     public bool CanAddTask => SelectedTaskMitigation?.Id is > 0 && CanPlanTasks;
 
     public bool CanRunSimulation => Track9RiskPresentation.CanSubmitRisk(AuthenticationService.AuthenticatedUserInfo);
@@ -431,6 +435,7 @@ public class RiskGovernanceViewModel
         BtRenewClicked = ReactiveCommand.CreateFromTask(RenewAsync);
         BtRevokeClicked = ReactiveCommand.CreateFromTask(RevokeAsync);
         BtCounterSignClicked = ReactiveCommand.CreateFromTask(CounterSignAsync);
+        MitigationChoices.CollectionChanged += (_, _) => this.RaisePropertyChanged(nameof(ShowNoMitigationPlanNotice));
         BtAddTaskClicked = ReactiveCommand.CreateFromTask(AddTaskAsync);
         SaveTaskEvidenceCommand = ReactiveCommand.CreateFromTask(SaveTaskEvidenceAsync);
         BtRunSimulationClicked = ReactiveCommand.CreateFromTask(RunSimulationAsync);

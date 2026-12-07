@@ -9634,4 +9634,5 @@ Switch agent co-work on?</value>
   <data name="EntitiesFilterCountMSG" xml:space="preserve"><value>{0} of {1} entities</value></data>
   <data name="EntitiesSortByTypeTip" xml:space="preserve"><value>Grouped by type, then name. Click to sort by name only.</value></data>
   <data name="EntitiesSortByNameTip" xml:space="preserve"><value>Sorted by name. Click to group by type.</value></data>
+  <data name="NoMitigationPlanForTasks" xml:space="preserve"><value>This risk has no mitigation plan yet, so tasks cannot be added. Create the mitigation plan first.</value></data>
 </root>

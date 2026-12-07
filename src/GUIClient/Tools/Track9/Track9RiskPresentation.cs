@@ -20,6 +20,14 @@ public static class Track9RiskPresentation
     private static readonly string[] ReviewPermissions =
         ["review_insignificant", "review_low", "review_medium", "review_high", "review_veryhigh"];
 
+    /// <summary>
+    /// True when a user who could add treatment tasks cannot because the risk has no mitigation plan
+    /// to hang them off, which is the one reason the Add button is disabled that the user can fix
+    /// but cannot see.
+    /// </summary>
+    public static bool ShowNoMitigationPlanNotice(bool canPlanTasks, int mitigationChoiceCount) =>
+        canPlanTasks && mitigationChoiceCount == 0;
+
     public static bool IsThirdLine(AuthenticatedUserInfo? user) =>
         user?.UserPermissions?.Contains(ThirdLineAssurance.PermissionKey) ?? false;
 
