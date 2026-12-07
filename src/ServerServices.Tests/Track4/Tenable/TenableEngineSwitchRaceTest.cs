@@ -32,6 +32,9 @@ public class TenableEngineSwitchRaceTest : InMemoryServiceTestBase
     private readonly ISecretResolver _resolver = Substitute.For<ISecretResolver>();
     private int _resolved;
 
+    /// <summary>The built-in engine owns the kind only by an explicit <c>builtin</c> (T428), as schema version 126 stored it.</summary>
+    public TenableEngineSwitchRaceTest() => Flip("builtin");
+
     private void Flip(string value) => Seed(ctx =>
     {
         var key = SettingsConnectorEngineSwitch.Key(ConnectorIntegrationKinds.TenableVm);

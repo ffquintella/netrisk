@@ -164,6 +164,82 @@ public class MariaDbContainerFixture : IAsyncLifetime
     }
 
     /// <summary>
+    /// Applies the numbered SQL for n = <paramref name="fromVersion"/>..<paramref name="toVersion"/> on top of the schema
+    /// already in the container, each script once and an empty one skipped, as <c>DatabaseService.Update</c> upgrades an
+    /// install that stands at <paramref name="fromVersion"/> − 1.
+    /// </summary>
+    public async Task ApplyNumberedVersionsAsync(int fromVersion, int toVersion)
+    {
+        await using var conn = new MySqlConnection(ConnectionString);
+        await conn.OpenAsync();
+        await ExecAsync(conn, "SET SESSION sql_mode = '';");
+
+        var dbDir = RepoDbDir();
+        for (var v = fromVersion; v <= toVersion; v++)
+        {
+            foreach (var sub in new[] { "Structure", "Data" })
+            {
+                var path = Path.Combine(dbDir, sub, $"{v}.sql");
+                if (!File.Exists(path)) continue;
+                var sql = File.ReadAllText(path);
+                if (!string.IsNullOrWhiteSpace(sql)) await ExecAsync(conn, sql);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The schema of an install that already held <paramref name="seed"/>'s rows when it upgraded through
+    /// <paramref name="version"/>: built to <paramref name="version"/> − 1, seeded with raw SQL (the EF model may be ahead
+    /// of that schema), then upgraded to <see cref="TargetSchemaVersion"/>.
+    /// </summary>
+    public async Task InitializeNumberedSchemaAcrossAsync(int version, Func<MySqlConnection, Task> seed)
+    {
+        await InitializeNumberedSchemaAsync(version - 1);
+        await using (var conn = new MySqlConnection(ConnectionString))
+        {
+            await conn.OpenAsync();
+            await ExecAsync(conn, "SET SESSION sql_mode = '';");
+            await seed(conn);
+        }
+
+        await ApplyNumberedVersionsAsync(version, TargetSchemaVersion);
+    }
+
+    /// <summary>
+    /// The version whose Data script stores <c>builtin</c> in the <c>tenable-vm</c> engine switch of an install that has
+    /// built-in Tenable connections (T428), found by its marker rather than by number. Its Structure script is empty.
+    /// </summary>
+    public static int TenableEnginePinVersion
+    {
+        get
+        {
+            var matches = Directory.GetFiles(Path.Combine(RepoDbDir(), "Data"), "*.sql")
+                .Where(path => int.TryParse(Path.GetFileNameWithoutExtension(path), out _))
+                .Where(path => File.ReadAllText(path).Contains("T428-connector-engine-builtin-pin", StringComparison.Ordinal))
+                .Select(path => int.Parse(Path.GetFileNameWithoutExtension(path)))
+                .ToList();
+
+            return matches.Count == 1
+                ? matches[0]
+                : throw new InvalidOperationException($"Expected one Data script with the T428 pin marker, found {matches.Count}.");
+        }
+    }
+
+    /// <summary>
+    /// Raw SQL inserting <paramref name="count"/> enabled built-in Tenable VM connections named <c>tenable-1</c>…, with the
+    /// stored key text given and every NOT NULL column set, for <see cref="InitializeNumberedSchemaAcrossAsync"/>.
+    /// </summary>
+    public static string InsertTenableConnectionsSql(int count, string accessKey, string secretKey,
+        string? findingsCursor = null) =>
+        "INSERT INTO `tenable_connections` (`name`, `product`, `base_url`, `encrypted_access_key`, `encrypted_secret_key`, " +
+        "`enabled`, `sync_interval_hours`, `sync_findings`, `sync_assets`, `collect_acr`, `collect_aes`, `min_severity`, " +
+        "`initial_window_days`, `include_unlicensed`, `allow_invalid_certificate`, `findings_cursor`, `created_at`) VALUES " +
+        string.Join(",", Enumerable.Range(1, count).Select(i =>
+            $"('tenable-{i}', 1, 'https://cloud.tenable.com', '{accessKey}', '{secretKey}', 1, 24, 1, 1, 0, 0, 1, 90, 0, 0, " +
+            $"{(findingsCursor is null ? "NULL" : $"'{findingsCursor}'")}, '2026-01-05 00:00:00')")) +
+        ";";
+
+    /// <summary>
     /// The schema version the product currently targets, read from
     /// <c>DB/DatabaseInformation.yaml</c> — the same value <c>DatabaseService.Update</c> upgrades to.
     ///

@@ -66,28 +66,21 @@ public class ConnectorEngineWriteLockMariaDbTests(MariaDbContainerFixture fixtur
         return early;
     }
 
+    /// <summary>
+    /// An install that had one built-in connection when it upgraded through T428's version, which stored <c>builtin</c> in its
+    /// switch (a switch nobody set is the plugin's since T428). Returns the connection's id.
+    /// </summary>
     private async Task<int> SchemaWithBuiltinAsync()
     {
-        await fixture.InitializeNumberedSchemaAsync(MariaDbContainerFixture.TargetSchemaVersion);
-        await using (var conn = new MySqlConnection(fixture.ConnectionString))
-        {
-            await conn.OpenAsync();
-            await MariaDbContainerFixture.ExecAsync(conn, "SET SESSION sql_mode = ''; SET FOREIGN_KEY_CHECKS = 0;" +
+        await fixture.InitializeNumberedSchemaAcrossAsync(MariaDbContainerFixture.TenableEnginePinVersion, conn =>
+            MariaDbContainerFixture.ExecAsync(conn, "SET FOREIGN_KEY_CHECKS = 0;" +
                 "INSERT INTO `user` (`value`, `name`, `type`, `lang`) VALUES " +
                 $"({BackgroundServiceHttpContextAccessor.ServiceAccountSid}, 'service', 'local', 'en');" +
-                "SET FOREIGN_KEY_CHECKS = 1;");
-        }
+                "SET FOREIGN_KEY_CHECKS = 1;" +
+                MariaDbContainerFixture.InsertTenableConnectionsSql(1, Access, Reference)));
 
         await using var db = fixture.NewContext();
-        var row = new TenableConnection
-        {
-            Name = "tenable-1", Product = TenableProduct.VulnerabilityManagement, BaseUrl = "https://cloud.tenable.com",
-            EncryptedAccessKey = Access, EncryptedSecretKey = Reference, Enabled = true, SyncIntervalHours = 24,
-            SyncFindings = true, SyncAssets = true, MinSeverity = 1, InitialWindowDays = 90, CreatedAt = new DateTime(2026, 1, 5)
-        };
-        db.TenableConnections.Add(row);
-        await db.SaveChangesAsync();
-        return row.Id;
+        return await db.TenableConnections.AsNoTracking().Select(c => c.Id).SingleAsync();
     }
 
     /// <summary>Starts <paramref name="write"/> inside the copy's transaction and checks it is still waiting when it commits.</summary>

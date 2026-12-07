@@ -82,6 +82,56 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
         Assert.Equal(["application", "businessProcess", "organizationUnit", "subOrganizationUnit"], carriers);
     }
 
+    [Theory]
+    [InlineData("organization")]
+    [InlineData("organizationUnit")]
+    [InlineData("subOrganizationUnit")]
+    [InlineData("organizationDataGroup")]
+    public async Task TestOrganizationDataCanBeCreatedUnder(string parent)
+    {
+        var config = await Config();
+
+        Assert.Contains("organizationData", config.Definitions[parent].AllowedChildren ?? []);
+    }
+
+    [Theory]
+    [InlineData("organization")]
+    [InlineData("organizationUnit")]
+    [InlineData("subOrganizationUnit")]
+    public async Task TestStrategicObjectiveCanBeCreatedUnder(string parent)
+    {
+        var config = await Config();
+
+        Assert.Contains("strategicObjective", config.Definitions[parent].AllowedChildren ?? []);
+        Assert.True(config.Definitions["strategicObjective"].IsRoot);
+    }
+
+    [Theory]
+    [InlineData("organization", "organizationDataGroup")]
+    [InlineData("organization", "itService")]
+    [InlineData("organization", "application")]
+    [InlineData("organization", "businessProcess")]
+    [InlineData("organization", "team")]
+    [InlineData("organizationUnit", "itService")]
+    [InlineData("subOrganizationUnit", "itService")]
+    public async Task TestTheParentAcceptsTheChild(string parent, string child)
+    {
+        var config = await Config();
+
+        Assert.Contains(child, config.Definitions[parent].AllowedChildren ?? []);
+    }
+
+    [Fact]
+    public async Task TestEveryDefinitionExceptTheOrganizationHasAParent()
+    {
+        var config = await Config();
+        var withParent = config.Definitions.Values.SelectMany(d => d.AllowedChildren ?? []).ToHashSet();
+
+        var orphans = config.Definitions.Keys.Where(k => k != "organization" && !withParent.Contains(k)).ToList();
+
+        Assert.Empty(orphans);
+    }
+
     [Fact]
     public async Task TestActivityIsAllowedOnlyUnderBusinessProcess()
     {

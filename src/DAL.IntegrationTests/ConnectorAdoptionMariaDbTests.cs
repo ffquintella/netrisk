@@ -50,29 +50,17 @@ public class ConnectorAdoptionMariaDbTests(MariaDbContainerFixture fixture)
 
     private static ConnectorAdoptionRequest Request(bool resume = false) => new() { Actor = "ops-ana", Resume = resume };
 
-    private async Task SchemaWithBuiltinAsync(int connections)
-    {
-        await fixture.InitializeNumberedSchemaAsync(MariaDbContainerFixture.TargetSchemaVersion);
-        await using (var conn = new MySqlConnection(fixture.ConnectionString))
-        {
-            await conn.OpenAsync();
-            await MariaDbContainerFixture.ExecAsync(conn, "SET SESSION sql_mode = ''; SET FOREIGN_KEY_CHECKS = 0;" +
+    /// <summary>
+    /// An install that had built-in connections when it upgraded through T428's version, which stored <c>builtin</c> in its
+    /// switch: since T428 a switch nobody set is the plugin's, so the rows alone would not put the kind on the built-in engine.
+    /// </summary>
+    private Task SchemaWithBuiltinAsync(int connections) =>
+        fixture.InitializeNumberedSchemaAcrossAsync(MariaDbContainerFixture.TenableEnginePinVersion, conn =>
+            MariaDbContainerFixture.ExecAsync(conn, "SET FOREIGN_KEY_CHECKS = 0;" +
                 "INSERT INTO `user` (`value`, `name`, `type`, `lang`) VALUES " +
                 $"({BackgroundServiceHttpContextAccessor.ServiceAccountSid}, 'service', 'local', 'en');" +
-                "SET FOREIGN_KEY_CHECKS = 1;");
-        }
-
-        await using var db = fixture.NewContext();
-        for (var i = 1; i <= connections; i++)
-            db.TenableConnections.Add(new TenableConnection
-            {
-                Name = $"tenable-{i}", Product = TenableProduct.VulnerabilityManagement, BaseUrl = "https://cloud.tenable.com",
-                EncryptedAccessKey = Access, EncryptedSecretKey = Reference, Enabled = true, SyncIntervalHours = 24,
-                SyncFindings = true, SyncAssets = true, MinSeverity = 1, InitialWindowDays = 90,
-                FindingsCursor = new DateTime(2026, 11, 30, 8, 15, 42), CreatedAt = new DateTime(2026, 1, 5)
-            });
-        await db.SaveChangesAsync();
-    }
+                "SET FOREIGN_KEY_CHECKS = 1;" +
+                MariaDbContainerFixture.InsertTenableConnectionsSql(connections, Access, Reference, "2026-11-30 08:15:42")));
 
     [Fact]
     public async Task AFailureBeforeTheCommitLeavesBothStoresAndTheTrailUntouchedAndResumeCompletesIt()

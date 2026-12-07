@@ -12,6 +12,13 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.63.0] - 2026-12-07
+
+### Changed
+
+- Make the plugin the default connector engine for `tenable-vm`, as for every other kind, while schema version 126 stores the built-in engine for every install that already has built-in Tenable connections, so none of them loses its connections on upgrade (T428, S40).
+- Let the create-entity dialog offer a predecessor for every entity type: an organization now accepts organization data, data groups, strategic objectives, IT services, applications, business processes and teams, and an organizational unit or sub-unit accepts organization data, strategic objectives and IT services, where an IT service had no predecessor at all and organization data only accepted a data group.
+
 ## [2.62.2] - 2026-12-07
 
 ### Fixed

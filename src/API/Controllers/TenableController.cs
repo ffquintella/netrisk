@@ -18,9 +18,9 @@ namespace API.Controllers;
 /// Tenable Vulnerability Management (M56, T265; S40 §8.7), under <c>configuration</c> like every integration. A manual sync
 /// is only queued here — the job host runs it under the global background principal, so the identity chain sees every
 /// host whatever the caller's scope. Refusals are <c>{ error, message }</c>; no response ever carries a key.
-/// Routed by the <c>tenable-vm</c> engine switch (connector spec S4 §6, S6 §8; T11): <c>builtin</c> (the default) is the
-/// built-in service, unchanged; <c>plugin</c> is <see cref="TenableConnectorShim"/> over the generic store; <c>paused</c> is
-/// 409 "adoption in progress".
+/// Routed by the <c>tenable-vm</c> engine switch (connector spec S4 §6, S6 §8; T11): <c>builtin</c> is the built-in
+/// service, unchanged; <c>plugin</c> (the default since T428) is <see cref="TenableConnectorShim"/> over the generic store;
+/// <c>paused</c> is 409 "adoption in progress".
 /// </summary>
 [ApiController]
 [PermissionAuthorize("configuration")]

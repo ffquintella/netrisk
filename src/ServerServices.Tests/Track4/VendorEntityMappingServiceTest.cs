@@ -148,11 +148,14 @@ public class VendorEntityMappingServiceTest : InMemoryServiceTestBase
 
     /// <summary>
     /// T36 (connector spec S6 §5): whether a Tenable connection exists is asked of the store the engine switch names, so a
-    /// rule is accepted for an adopted connection and refused for one only the frozen built-in table still holds.
+    /// rule is accepted for an adopted connection and refused for one only the frozen built-in table still holds. Since T428
+    /// a switch nobody set names the generic store; only an explicit <c>builtin</c> names the built-in one.
     /// </summary>
     [Theory]
-    [InlineData(null, true, false, true)]
-    [InlineData(null, false, true, false)]
+    [InlineData(null, true, false, false)]
+    [InlineData(null, false, true, true)]
+    [InlineData("builtin", true, false, true)]
+    [InlineData("builtin", false, true, false)]
     [InlineData("plugin", false, true, true)]
     [InlineData("plugin", true, false, false)]
     [InlineData("paused", true, false, true)]

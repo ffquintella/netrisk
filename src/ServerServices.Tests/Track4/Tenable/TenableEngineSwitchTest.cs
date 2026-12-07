@@ -17,7 +17,8 @@ namespace ServerServices.Tests.Track4.Tenable;
 /// T36 (connector spec S6 §8, S4 §4): the built-in Tenable engine claims, runs, advances and reaps nothing unless the
 /// <c>tenable-vm</c> switch is <c>builtin</c>, so exactly one engine owns the kind-7 queue; its endpoints refuse to read or
 /// write the built-in store while that store is not authoritative; and deleting a built-in connection removes the generic
-/// shadow a rollback left, so a later adoption cannot bring it back.
+/// shadow a rollback left, so a later adoption cannot bring it back. Since T428 the switch is <c>builtin</c> only when its row
+/// says so: a switch nobody set is the plugin's.
 /// </summary>
 [TestSubject(typeof(TenableService))]
 public class TenableEngineSwitchTest : InMemoryServiceTestBase
@@ -83,13 +84,35 @@ public class TenableEngineSwitchTest : InMemoryServiceTestBase
         Assert.Empty(FakeOutboundHttpClient.Requests);
     }
 
-    /// <summary>The control for the test above: the same backlog is taken, settled and reaped while the switch is builtin.</summary>
+    /// <summary>
+    /// T428 regression: with no switch row, or a blank or unrecognised one, the kind is the plugin's and the built-in engine
+    /// takes none of the backlog. Before T428 it worked it, as if the switch said builtin.
+    /// </summary>
     [Theory]
     [InlineData(null)]
-    [InlineData("builtin")]
-    public async Task TestWhileBuiltinTheSameBacklogIsWorked(string? value)
+    [InlineData("")]
+    [InlineData("plug-in")]
+    public async Task TestWithoutABuiltinSwitchTheBuiltinEngineTakesNothing(string? value)
     {
         if (value is not null) Switch(value);
+        var (queued, expired, stale) = Backlog();
+
+        var result = await _svc.RunPendingAsync(_now);
+
+        Assert.Equal((0, 0), (result.Runs, result.Errors));
+        Assert.Contains("plugin", Assert.Single(result.Messages));
+        Assert.Equal((IntegrationSyncStatus.Queued, IntegrationSyncStatus.Queued, IntegrationSyncStatus.Running),
+            (StatusOf(queued), StatusOf(expired), StatusOf(stale)));
+        Assert.Empty(FakeOutboundHttpClient.Requests);
+    }
+
+    /// <summary>The control for the tests above: the same backlog is taken, settled and reaped while the switch is builtin.</summary>
+    [Theory]
+    [InlineData("builtin")]
+    [InlineData(" Builtin ")]
+    public async Task TestWhileBuiltinTheSameBacklogIsWorked(string value)
+    {
+        Switch(value);
         var (queued, expired, stale) = Backlog();
 
         var result = await _svc.RunPendingAsync(_now);
@@ -129,6 +152,7 @@ public class TenableEngineSwitchTest : InMemoryServiceTestBase
     [Fact]
     public async Task TestDeletingABuiltinConnectionRemovesTheShadowARollbackLeftAndNothingElse()
     {
+        Switch("builtin");
         BuiltinConnection();
         Seed(ctx =>
         {
@@ -186,12 +210,28 @@ public class TenableEngineSwitchTest : InMemoryServiceTestBase
     [Fact]
     public async Task TestUnderBuiltinOnlyTheBuiltinStoreIsRead()
     {
+        Switch("builtin");
         BuiltinConnection();
         Seed(ctx => ctx.IntegrationConnections.Add(Generic(Other, Other)));
 
         Assert.Equal(Conn, Assert.Single(await ListAsync()).Id);
         Assert.True(await ExistsAsync(Conn));
         Assert.False(await ExistsAsync(Other));
+    }
+
+    /// <summary>
+    /// T428 regression: with no switch row the readers of S6 §5 read the generic store only, so a built-in row is not served
+    /// to them. This is why schema version 126 stores <c>builtin</c> on every install that has built-in connections.
+    /// </summary>
+    [Fact]
+    public async Task TestWithNoSwitchRowOnlyTheGenericStoreIsRead()
+    {
+        BuiltinConnection();
+        Seed(ctx => ctx.IntegrationConnections.Add(Generic(Other, Other)));
+
+        Assert.Equal(Other, Assert.Single(await ListAsync()).Id);
+        Assert.True(await ExistsAsync(Other));
+        Assert.False(await ExistsAsync(Conn));
     }
 
     [Fact]

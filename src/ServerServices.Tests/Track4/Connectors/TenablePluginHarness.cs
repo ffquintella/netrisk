@@ -181,6 +181,14 @@ internal sealed class TenableWorld : InMemoryServiceTestBase
                 {
                     Id = id, DefinitionName = "organizationUnit", DefinitionVersion = "1", Status = "active"
                 });
+
+            // Each world starts as an install on the built-in engine, as schema version 126 left one that had built-in
+            // connections: since T428 a switch nobody set is the plugin's. PluginAsync moves it on from there.
+            ctx.Settings.Add(new DAL.Entities.Setting
+            {
+                Name = SettingsConnectorEngineSwitch.Key(ConnectorIntegrationKinds.TenableVm),
+                Value = ConnectorEngineRules.Text(ConnectorEngine.Builtin)
+            });
         });
     }
 

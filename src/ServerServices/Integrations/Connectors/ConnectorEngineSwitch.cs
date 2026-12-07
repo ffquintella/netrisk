@@ -56,18 +56,26 @@ public interface IConnectorEngineSwitch
 /// <summary>The switch's pure rules (S6 §8): the default of a kind, how a stored value reads, and the legal moves.</summary>
 public static class ConnectorEngineRules
 {
-    /// <summary>Kinds the host implements itself. Only these may be <c>builtin</c>; T25 empties the set.</summary>
+    /// <summary>
+    /// Kinds the host implements itself. Only these may be <c>builtin</c>, and only by an explicit stored value: the
+    /// default is <c>plugin</c> for every kind. The plugin repository's T25 empties the set.
+    /// </summary>
     public static readonly IReadOnlySet<string> BuiltinKinds =
         new HashSet<string>(StringComparer.Ordinal) { ConnectorIntegrationKinds.TenableVm };
 
     public static bool HasBuiltin(string? kind) => kind is not null && BuiltinKinds.Contains(kind);
 
-    /// <summary><c>builtin</c> where a built-in implementation exists, else <c>plugin</c>.</summary>
-    public static ConnectorEngine Default(string? kind) => HasBuiltin(kind) ? ConnectorEngine.Builtin : ConnectorEngine.Plugin;
+    /// <summary>
+    /// <c>plugin</c> for every kind, including one with a built-in implementation (T428): a new install runs
+    /// <c>tenable-vm</c> on the plugin. An install that already had built-in Tenable connections keeps them because schema
+    /// version 126 (<c>DB/Data/126.sql</c>) stored <c>builtin</c> for it, not because of this default.
+    /// </summary>
+    public static ConnectorEngine Default(string? kind) => ConnectorEngine.Plugin;
 
     /// <summary>
-    /// A stored value as the engines read it. Missing or unrecognised is the kind's default; <c>builtin</c> on a kind with
-    /// no built-in implementation is <c>plugin</c>, because no built-in engine exists to own it.
+    /// A stored value as the engines read it. Missing, empty or unrecognised is the kind's default (<c>plugin</c>);
+    /// <c>builtin</c> reads as <c>builtin</c> only on a kind with a built-in implementation, and as <c>plugin</c> on any
+    /// other, because no built-in engine exists to own it.
     /// </summary>
     public static ConnectorEngine Read(string? kind, string? stored) => stored?.Trim().ToLowerInvariant() switch
     {
@@ -102,9 +110,10 @@ public static class ConnectorEngineRules
 }
 
 /// <summary>
-/// The switch as a <c>settings</c> row named <c>connector_engine_&lt;kind&gt;</c>. A missing or unrecognised value reads
-/// as the kind's default (<see cref="ConnectorEngineRules.Default"/>): an install that never set it keeps the built-in
-/// engine for <c>tenable-vm</c>, and a kind with no built-in implementation is the plugin's.
+/// The switch as a <c>settings</c> row named <c>connector_engine_&lt;kind&gt;</c>. A missing, empty or unrecognised value
+/// reads as the kind's default (<see cref="ConnectorEngineRules.Default"/>), which is <c>plugin</c> for every kind (T428).
+/// The built-in engine owns <c>tenable-vm</c> only while the row says <c>builtin</c>: schema version 126 wrote that for
+/// every install that already had built-in Tenable connections, and a rollback writes it again.
 /// </summary>
 public class SettingsConnectorEngineSwitch(IDalService dalService, ILogger? logger = null) : IConnectorEngineSwitch
 {

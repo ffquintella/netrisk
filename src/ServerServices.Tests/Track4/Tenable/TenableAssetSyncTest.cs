@@ -5,6 +5,7 @@ using DAL.Entities;
 using DAL.Enums;
 using JetBrains.Annotations;
 using Model.Integrations;
+using ServerServices.Integrations.Connectors;
 using ServerServices.Integrations.EntityMappings;
 using ServerServices.Integrations.Tenable;
 using ServerServices.Tests.ServiceTests;
@@ -31,6 +32,13 @@ public class TenableAssetSyncTest : InMemoryServiceTestBase
         {
             foreach (var id in new[] { Acme, Law, Medicine })
                 ctx.Entities.Add(new Entity { Id = id, DefinitionName = "organizationUnit", DefinitionVersion = "1", Status = "active" });
+
+            // The built-in engine owns tenable-vm only by an explicit builtin since T428 (schema version 126 stores it).
+            ctx.Settings.Add(new Setting
+            {
+                Name = SettingsConnectorEngineSwitch.Key(ConnectorIntegrationKinds.TenableVm),
+                Value = ConnectorEngineRules.Text(ConnectorEngine.Builtin)
+            });
         });
     }
 

@@ -113,11 +113,12 @@ public class ConnectorSyncServiceTest : InMemoryServiceTestBase
 
     // --- engine ownership (S6 §8) ------------------------------------------------------------------------------------
 
-    // T36 (S6 §8): only a kind with a built-in implementation (tenable-vm) can be builtin, and is by default; a kind
-    // without one is the plugin's unless paused. The fixture kind is therefore exercised here only as paused.
+    // T36 (S6 §8): only a kind with a built-in implementation (tenable-vm) can be builtin; a kind without one is the
+    // plugin's unless paused. The fixture kind is therefore exercised here only as paused. Since T428 tenable-vm is builtin
+    // only when its switch says so (schema version 126 wrote it for installs with built-in connections).
     [Theory]
-    [InlineData(ConnectorIntegrationKinds.TenableVm, null, IntegrationKind.Tenable)]
     [InlineData(ConnectorIntegrationKinds.TenableVm, "builtin", IntegrationKind.Tenable)]
+    [InlineData(ConnectorIntegrationKinds.TenableVm, " Builtin ", IntegrationKind.Tenable)]
     [InlineData(ConnectorIntegrationKinds.TenableVm, "paused", IntegrationKind.Tenable)]
     [InlineData(Kind, "paused", IntegrationKind.Connector)]
     public async Task TestWithTheSwitchNotAtPluginTheEngineClaimsRunsAdvancesAndReapsNothing(string kind, string? value,
@@ -156,6 +157,27 @@ public class ConnectorSyncServiceTest : InMemoryServiceTestBase
 
         Assert.Equal((1, IntegrationSyncStatus.Succeeded), (tick.Runs, Log(queued).Status));
         Assert.Equal(B, Assert.Single(_executor.Requests).Connection.Id);
+    }
+
+    /// <summary>
+    /// T428 regression: <c>tenable-vm</c> is the plugin's too when nobody set its switch, as on a fresh install, or the value
+    /// is blank or unrecognised. Before T428 the generic engine left these connections to the built-in one.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("plug-in")]
+    public async Task TestTenableWithoutABuiltinSwitchIsRunByTheGenericEngine(string? value)
+    {
+        if (value is not null) Switch(ConnectorIntegrationKinds.TenableVm, value);
+        _plugin.ConnectorKind.Returns(ConnectorIntegrationKinds.TenableVm);
+        Connection(A, Later, kind: ConnectorIntegrationKinds.TenableVm);
+        var queued = Queued(A, integration: IntegrationKind.Tenable);
+
+        var tick = await _svc.RunPendingAsync(_now);
+
+        Assert.Equal((1, IntegrationSyncStatus.Succeeded), (tick.Runs, Log(queued).Status));
+        Assert.Equal(A, Assert.Single(_executor.Requests).Connection.Id);
     }
 
     [Fact]

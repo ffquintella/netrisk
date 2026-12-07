@@ -106,12 +106,17 @@ public class RiskIndexSourcesReadTest : RiskIndexSeedTestBase
     public async Task TestTheTenableSourcesFollowTheEngineSwitchAndNeverCountAnAdoptedConnectionTwice()
     {
         const int id = 7;
-        SeedUnscoped(ctx => ctx.TenableConnections.Add(new TenableConnection
+        SeedUnscoped(ctx =>
         {
-            Id = id, Name = "Tenable", BaseUrl = "https://cloud.tenable.com", Enabled = true, SyncFindings = true,
-            SyncAssets = true, CollectAes = true, LastSyncAt = Now.AddHours(-2), LastSyncStatus = IntegrationSyncStatus.Succeeded,
-            CreatedAt = Pilot
-        }));
+            ctx.TenableConnections.Add(new TenableConnection
+            {
+                Id = id, Name = "Tenable", BaseUrl = "https://cloud.tenable.com", Enabled = true, SyncFindings = true,
+                SyncAssets = true, CollectAes = true, LastSyncAt = Now.AddHours(-2),
+                LastSyncStatus = IntegrationSyncStatus.Succeeded, CreatedAt = Pilot
+            });
+            // Before the adoption the install is on the built-in engine, as schema version 126 stored it (T428).
+            ctx.Settings.Add(new Setting { Name = ConnectorEngineSettingKeys.For("tenable-vm"), Value = "builtin" });
+        });
 
         var before = await SourcesAsync();
         Assert.Equal((1, Now.AddHours(-2)), (before[RiskIndexSources.TenableVm].Connections, before[RiskIndexSources.TenableVm].LastSyncUtc));
@@ -127,7 +132,7 @@ public class RiskIndexSourcesReadTest : RiskIndexSeedTestBase
                 SettingsJson = """{"collect_acr":"true","collect_aes":"false","sync_assets":"true","sync_findings":"true"}""",
                 LastSyncAt = Now.AddHours(-1), LastSyncStatus = IntegrationSyncStatus.Failed, CreatedAt = Pilot
             });
-            ctx.Settings.Add(new Setting { Name = ConnectorEngineSettingKeys.For("tenable-vm"), Value = "plugin" });
+            ctx.Settings.Single(st => st.Name == ConnectorEngineSettingKeys.For("tenable-vm")).Value = "plugin";
         });
 
         var after = await SourcesAsync();

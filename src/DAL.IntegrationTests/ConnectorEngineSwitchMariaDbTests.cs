@@ -13,7 +13,8 @@ namespace DAL.IntegrationTests;
 /// <summary>
 /// T36 (connector spec S6 §8) on a real MariaDB: a switch move is one compare-and-set behind <c>SELECT … FOR UPDATE</c>, so
 /// of several hosts racing the same move exactly one wins and the rest are told the switch moved; and each move leaves an
-/// <c>audit_logs</c> row with the old and new value. The in-memory provider has no transactions or raw SQL. Needs Docker.
+/// <c>audit_logs</c> row with the old and new value. The in-memory provider has no transactions or raw SQL. A fresh schema has
+/// no built-in Tenable connection, so its switch reads as the plugin's (T428). Needs Docker.
 /// </summary>
 [Collection("mariadb")]
 [Trait("Category", "Integration")]
@@ -49,7 +50,7 @@ public class ConnectorEngineSwitchMariaDbTests(MariaDbContainerFixture fixture)
         {
             try
             {
-                await Switch().TransitionAsync(Tenable, ConnectorEngine.Builtin, ConnectorEngine.Paused, "adoption");
+                await Switch().TransitionAsync(Tenable, ConnectorEngine.Plugin, ConnectorEngine.Paused, "rollback");
                 return "won";
             }
             catch (ConnectorEngineSwitchException ex)
@@ -65,7 +66,7 @@ public class ConnectorEngineSwitchMariaDbTests(MariaDbContainerFixture fixture)
         await using var db = fixture.NewContext();
         var audit = Assert.Single(await db.AuditLogs.AsNoTracking()
             .Where(a => a.EntityType == nameof(Setting) && a.Field == SettingsConnectorEngineSwitch.Key(Tenable)).ToListAsync());
-        Assert.Equal(("", "paused", "adoption"), (audit.OldValue, audit.NewValue, audit.Actor));
+        Assert.Equal(("", "paused", "rollback"), (audit.OldValue, audit.NewValue, audit.Actor));
     }
 
     [Fact]
@@ -74,17 +75,17 @@ public class ConnectorEngineSwitchMariaDbTests(MariaDbContainerFixture fixture)
         await SchemaAsync();
         var engine = Switch();
 
-        await engine.TransitionAsync(Tenable, ConnectorEngine.Builtin, ConnectorEngine.Paused);
-        await engine.TransitionAsync(Tenable, ConnectorEngine.Paused, ConnectorEngine.Plugin);
-        var stale = await Assert.ThrowsAsync<ConnectorEngineSwitchException>(() =>
-            engine.TransitionAsync(Tenable, ConnectorEngine.Builtin, ConnectorEngine.Paused));
         await engine.TransitionAsync(Tenable, ConnectorEngine.Plugin, ConnectorEngine.Paused);
         await engine.TransitionAsync(Tenable, ConnectorEngine.Paused, ConnectorEngine.Builtin);
+        var stale = await Assert.ThrowsAsync<ConnectorEngineSwitchException>(() =>
+            engine.TransitionAsync(Tenable, ConnectorEngine.Plugin, ConnectorEngine.Paused));
+        await engine.TransitionAsync(Tenable, ConnectorEngine.Builtin, ConnectorEngine.Paused);
+        await engine.TransitionAsync(Tenable, ConnectorEngine.Paused, ConnectorEngine.Plugin);
 
         Assert.Equal(ConnectorEngineSwitchErrors.Moved, stale.Code);
-        Assert.Equal(ConnectorEngine.Builtin, await engine.GetAsync(Tenable));
+        Assert.Equal(ConnectorEngine.Plugin, await engine.GetAsync(Tenable));
         await using var db = fixture.NewContext();
-        Assert.Equal(["paused", "plugin", "paused", "builtin"], await db.AuditLogs.AsNoTracking()
+        Assert.Equal(["paused", "builtin", "paused", "plugin"], await db.AuditLogs.AsNoTracking()
             .Where(a => a.Field == SettingsConnectorEngineSwitch.Key(Tenable)).OrderBy(a => a.Id).Select(a => a.NewValue!)
             .ToListAsync());
     }

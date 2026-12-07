@@ -90,7 +90,16 @@ public class ConnectorAdoptionServiceTest : InMemoryServiceTestBase
         CreatedAt = new DateTime(2026, 1, 5, 0, 0, 0)
     };
 
-    private void SeedBuiltin(params TenableConnection[] rows) => Seed(ctx => ctx.TenableConnections.AddRange(rows));
+    /// <summary>
+    /// Built-in rows as an upgraded install holds them: schema version 126 stored <c>builtin</c> in the switch of every install
+    /// that had built-in connections (T428). Without that row the switch reads as the plugin's.
+    /// </summary>
+    private void SeedBuiltin(params TenableConnection[] rows) => Seed(ctx =>
+    {
+        ctx.TenableConnections.AddRange(rows);
+        var key = SettingsConnectorEngineSwitch.Key(Kind);
+        if (!ctx.Settings.Any(s => s.Name == key)) ctx.Settings.Add(new Setting { Name = key, Value = "builtin" });
+    });
 
     private void Running(int id = 41, IntegrationKind integration = IntegrationKind.Tenable) =>
         Seed(ctx => ctx.IntegrationSyncLogs.Add(new IntegrationSyncLog
@@ -466,8 +475,43 @@ public class ConnectorAdoptionServiceTest : InMemoryServiceTestBase
     }
 
     [Fact]
-    public async Task TestRollingBackABuiltinKindIsANoOp() =>
+    public async Task TestRollingBackABuiltinKindIsANoOp()
+    {
+        SeedBuiltin();
+
         Assert.Equal(ConnectorAdoptionOutcome.AlreadyDone, (await Service().RollbackAsync(Kind, Request())).Outcome);
+    }
+
+    /// <summary>
+    /// T428 regression: a fresh install, with no switch row and no built-in connection, is already the plugin's, so adopting
+    /// is a no-op that moves and copies nothing. Before T428 it read as builtin and the adoption paused the kind.
+    /// </summary>
+    [Fact]
+    public async Task TestAdoptingOnAFreshInstallIsANoOpBecauseThePluginAlreadyOwnsTheKind()
+    {
+        var report = await Service().AdoptAsync(Kind, Request());
+
+        Assert.Equal(ConnectorAdoptionOutcome.AlreadyDone, report.Outcome);
+        Assert.Equal(ConnectorEngine.Plugin, await _switch.GetAsync(Kind));
+        Assert.Null(Stored(SettingsConnectorEngineSwitch.Key(Kind)));
+        using var db = OpenContext();
+        Assert.Empty(db.IntegrationConnections);
+    }
+
+    /// <summary>A rollback still works after T428: an install that adopted can return to the built-in engine.</summary>
+    [Fact]
+    public async Task TestAnAdoptedInstallCanStillRollBackToTheBuiltinEngine()
+    {
+        SeedBuiltin(Builtin(3));
+        await Service().AdoptAsync(Kind, Request());
+        Assert.Equal(ConnectorEngine.Plugin, await _switch.GetAsync(Kind));
+
+        var report = await Service().RollbackAsync(Kind, Request());
+
+        Assert.Equal(ConnectorAdoptionOutcome.Completed, report.Outcome);
+        Assert.Equal(ConnectorEngine.Builtin, await _switch.GetAsync(Kind));
+        Assert.Equal("builtin", Stored(SettingsConnectorEngineSwitch.Key(Kind)));
+    }
 
     // --- audit and output ----------------------------------------------------------------------------------------------
 
@@ -484,7 +528,8 @@ public class ConnectorAdoptionServiceTest : InMemoryServiceTestBase
         Assert.All(copy, a => Assert.Equal(Actor, a.Actor));
         Assert.Contains(copy, a => a.EntityType == nameof(IntegrationConnection) && a.Action == AuditLogAction.Create && a.EntityId == 5);
         Assert.Contains(copy, a => a.EntityType == nameof(TenableConnection) && a.Field == nameof(TenableConnection.Enabled));
-        Assert.Equal(["paused", "plugin"], db.AuditLogs.Where(a => a.Field == SettingsConnectorEngineSwitch.Key(Kind))
+        // "builtin" is the row schema version 126 stored for this install (SeedBuiltin); the adoption then moved it twice.
+        Assert.Equal(["builtin", "paused", "plugin"], db.AuditLogs.Where(a => a.Field == SettingsConnectorEngineSwitch.Key(Kind))
             .OrderBy(a => a.Id).Select(a => a.NewValue!).ToList());
         Assert.All(db.AuditLogs.ToList(), a =>
         {

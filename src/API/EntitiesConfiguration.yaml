@@ -11,6 +11,13 @@ definitions:
       - organizationUnit
       - person
       - securityClassificationLevel
+      - organizationData
+      - strategicObjective
+      - organizationDataGroup
+      - itService
+      - application
+      - businessProcess
+      - team
     properties: 
       name: 
         type: String
@@ -118,6 +125,9 @@ definitions:
       - application
       - subOrganizationUnit
       - organizationDataGroup
+      - organizationData
+      - strategicObjective
+      - itService
     properties:
       name:
         type: String
@@ -157,6 +167,9 @@ definitions:
       - application
       - team
       - organizationDataGroup
+      - organizationData
+      - strategicObjective
+      - itService
     properties:
       name:
         type: String

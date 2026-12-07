@@ -40,7 +40,17 @@ public class TenableServiceTest : InMemoryServiceTestBase
 
     public TenableServiceTest()
     {
-        Seed(ctx => ctx.Entities.Add(new Entity { Id = Law, DefinitionName = "organizationUnit", DefinitionVersion = "1", Status = "active" }));
+        Seed(ctx =>
+        {
+            ctx.Entities.Add(new Entity { Id = Law, DefinitionName = "organizationUnit", DefinitionVersion = "1", Status = "active" });
+
+            // The built-in engine owns tenable-vm only by an explicit builtin since T428 (schema version 126 stores it).
+            ctx.Settings.Add(new Setting
+            {
+                Name = SettingsConnectorEngineSwitch.Key(ConnectorIntegrationKinds.TenableVm),
+                Value = ConnectorEngineRules.Text(ConnectorEngine.Builtin)
+            });
+        });
         _svc = Build(GetService<ISecretResolver>());
     }
 
