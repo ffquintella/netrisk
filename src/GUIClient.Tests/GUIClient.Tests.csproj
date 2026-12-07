@@ -85,6 +85,8 @@
     <Compile Include="..\GUIClient\Tools\UserSaveSequence.cs" LinkBase="Tools" />
     <!-- The Users screen's self-delete check: compares the selection with the signed-in account's id. Pure. -->
     <Compile Include="..\GUIClient\Tools\UserDeletionGuard.cs" LinkBase="Tools" />
+    <!-- Which message the vulnerability editor shows for a failed save: unreachable, forbidden or generic. Pure. -->
+    <Compile Include="..\GUIClient\Tools\VulnerabilitySaveFailure.cs" LinkBase="Tools" />
     <!-- How the user and role editors grant global_scope: out of the bulk-selectable lists, in through its own
          check box (T410, S58). Pure: permissions and keys in, lists out. -->
     <Compile Include="..\GUIClient\Tools\GlobalScopeGrant.cs" LinkBase="Tools" />

@@ -741,6 +741,12 @@
     <data name="ErrorSavingVulnerabilityMSG" xml:space="preserve">
         <value>Erro salvando vulnerabilidade.</value>
     </data>
+    <data name="ErrorSavingVulnerabilityUnreachableMSG" xml:space="preserve">
+        <value>Não foi possível alcançar o servidor. Verifique a conexão e tente novamente.</value>
+    </data>
+    <data name="ErrorSavingVulnerabilityForbiddenMSG" xml:space="preserve">
+        <value>Você não tem permissão para salvar esta vulnerabilidade.</value>
+    </data>
     <data name="PleaseEnterAValidIPMSG" xml:space="preserve">
         <value>Por favor entre com um endereço IP válido</value>
     </data>

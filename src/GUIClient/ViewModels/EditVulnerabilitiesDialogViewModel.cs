@@ -28,6 +28,7 @@ using GUIClient.Interfaces;
 using System.Windows.Input;
 using Tools.String;
 using GUIClient.Tools;
+using Serilog;
 
 namespace GUIClient.ViewModels;
 
@@ -671,13 +672,15 @@ public class EditVulnerabilitiesDialogViewModel: ParameterizedDialogViewModelBas
             });
 
         }
-        catch 
+        catch (Exception ex)
         {
+            Log.Warning(ex, "Saving vulnerability {VulnerabilityId} failed", Vulnerability?.Id);
+
             var messageBoxStandardWindow = MessageBoxManager
                 .GetMessageBoxStandard(   new MessageBoxStandardParams
                 {
                     ContentTitle = Localizer["Error"],
-                    ContentMessage = Localizer["ErrorSavingVulnerabilityMSG"]  ,
+                    ContentMessage = Localizer[VulnerabilitySaveFailure.MessageKey(ex)],
                     Icon = Icon.Error,
                 });
                         

@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.61.2] - 2026-12-07
+
+### Fixed
+
+- Tell an unreachable server and a permission refusal apart from other failures when saving a vulnerability, and log the cause, instead of one fixed "Error saving vulnerability" message.
+
 ## [2.61.1] - 2026-12-07
 
 ### Fixed
