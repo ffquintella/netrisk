@@ -12,6 +12,14 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.62.1] - 2026-12-07
+
+### Fixed
+
+- Stop saving a vulnerability that has actions or comments from overflowing the stack and aborting the API process, which ended every running integration sync: editing a vulnerability now leaves its actions, comments and fix requests as stored.
+
+## [2.62.0] - 2026-12-07
+
 ### Added
 
 - Appoint and end the secretary of a risk committee, one serving secretary per committee with the history kept, even after the secretary's account is deleted (T487, S65).

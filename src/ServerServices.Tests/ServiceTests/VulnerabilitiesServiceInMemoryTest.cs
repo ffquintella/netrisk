@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using DAL.Entities;
 using DAL.Enums;
 using JetBrains.Annotations;
+using Microsoft.EntityFrameworkCore;
 using Model.Exceptions;
 using ServerServices.Interfaces;
 using ServerServices.Services;
@@ -88,6 +89,64 @@ public class VulnerabilitiesServiceInMemoryTest : InMemoryServiceTestBase
         _svc.Update(NewVuln(1, "After"));
 
         Assert.Equal("After", _svc.GetById(1).Title);
+    }
+
+    /// <summary>
+    /// A vulnerability with an action (both ends of the many-to-many populated, as EF fixup leaves them)
+    /// and a comment: <c>Update</c> adapted the action list with its back-reference to the vulnerability and
+    /// recursed Vulnerability -> Actions -> Vulnerabilities -> Vulnerability until the stack overflowed,
+    /// aborting the whole API process.
+    /// </summary>
+    private void SeedVulnerabilityWithActionAndComment()
+    {
+        Seed(ctx =>
+        {
+            var vulnerability = NewVuln(1, "Before");
+            var action = new NrAction { Id = 5, ObjectType = "vulnerability", DateTime = new DateTime(2026, 1, 1), Message = "Fixed" };
+            vulnerability.Actions.Add(action);
+            action.Vulnerabilities.Add(vulnerability);
+            vulnerability.CommentsNavigation.Add(new Comment { Id = 9, Text = "Seen", Date = new DateTime(2026, 1, 1), Vulnerability = vulnerability });
+            ctx.Vulnerabilities.Add(vulnerability);
+        });
+    }
+
+    private void AssertActionAndCommentPreserved()
+    {
+        using var ctx = OpenContext();
+        var stored = ctx.Vulnerabilities.Include(v => v.Actions).Include(v => v.CommentsNavigation).Single(v => v.Id == 1);
+        Assert.Equal("After", stored.Title);
+        Assert.Equal(7, stored.DetectionCount);
+        Assert.Equal(5, Assert.Single(stored.Actions).Id);
+        Assert.Equal(9, Assert.Single(stored.CommentsNavigation).Id);
+        Assert.Equal(1, ctx.NrActions.Count());
+        Assert.Equal(1, ctx.Comments.Count());
+    }
+
+    [Fact]
+    public void TestUpdateOfAVulnerabilityWithActionsAndCommentsDoesNotRecurseAndKeepsThem()
+    {
+        SeedVulnerabilityWithActionAndComment();
+        var incoming = NewVuln(1, "After");
+        incoming.DetectionCount = 7;
+
+        _svc.Update(incoming);
+
+        AssertActionAndCommentPreserved();
+    }
+
+    [Fact]
+    public async Task TestUpdateAsyncOfAVulnerabilityLoadedWithDetailsDoesNotRecurseAndKeepsActionsAndComments()
+    {
+        SeedVulnerabilityWithActionAndComment();
+        // What the desktop client round-trips: the vulnerability as GetById(includeDetails) returned it.
+        var incoming = await _svc.GetByIdAsync(1, includeDetails: true);
+        incoming.CommentsNavigation.Add(new Comment { Id = 9, Text = "Seen", Date = new DateTime(2026, 1, 1), Vulnerability = incoming });
+        incoming.Title = "After";
+        incoming.DetectionCount = 7;
+
+        await _svc.UpdateAsync(incoming);
+
+        AssertActionAndCommentPreserved();
     }
 
     [Fact]

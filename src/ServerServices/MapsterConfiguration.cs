@@ -60,6 +60,16 @@ public static class MapsterConfiguration
             // risk adapted onto a tracked one must not carry an (always empty) link list with it.
             .Ignore(dest => dest.ChainLinks);
 
+        // A vulnerability adapted onto a tracked one is a scalar edit. Its collections are cyclic through EF
+        // fixup (Actions -> NrAction.Vulnerabilities -> Vulnerability, CommentsNavigation -> Comment.Vulnerability,
+        // FixRequests -> FixRequest.Vulnerability) and Mapster recursed along them until the stack overflowed,
+        // aborting the API process. They are written through their own operations (AddAction, comments, fix
+        // requests, AssociateRisks), never by an edit of the vulnerability, so the tracked ones stay as they are.
+        _ = TypeAdapterConfig<Vulnerability, Vulnerability>.NewConfig()
+            .Ignore(dest => dest.Actions)
+            .Ignore(dest => dest.CommentsNavigation)
+            .Ignore(dest => dest.FixRequests);
+
         _ = TypeAdapterConfig<Category, Category>.NewConfig()
             .Ignore(dest => dest.Risks);
 

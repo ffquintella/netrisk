@@ -123,15 +123,12 @@ public class VulnerabilitiesService(
         
         using var dbContext = DalService.GetContext();
         
-        var dbVulnerability = dbContext.Vulnerabilities.Include(vul => vul.Actions).FirstOrDefault(vul => vul.Id == vulnerability.Id);
+        var dbVulnerability = dbContext.Vulnerabilities.FirstOrDefault(vul => vul.Id == vulnerability.Id);
         
         if(dbVulnerability == null) throw new DataNotFoundException("vulnerabilities",vulnerability.Id.ToString(),
             new Exception("Vulnerability not found"));
         
-        var actions = dbVulnerability.Actions.ToList();
-
-        vulnerability.Actions = actions;
-
+        // The actions, comments and fix requests are not copied by Adapt (MapsterConfiguration), so the stored ones are kept.
         KeepExploitationSignals(dbVulnerability, vulnerability);
         vulnerability.Adapt(dbVulnerability);
         
