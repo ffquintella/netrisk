@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:GUIClient.ViewModels.Track9"
+             xmlns:track9="clr-namespace:GUIClient.Views.Track9"
              xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
              mc:Ignorable="d" d:DesignWidth="1180" d:DesignHeight="760"
@@ -170,6 +171,9 @@
                         </Button>
                     </StackPanel>
                 </Grid>
+            </TabItem>
+            <TabItem Header="{Binding StrSecretary}">
+                <track9:CommitteeSecretaryBlock DataContext="{Binding Secretary}"/>
             </TabItem>
         </TabControl>
         <progRing:ProgressRing Grid.RowSpan="4" Width="80" Height="80" IsActive="{Binding IsBusy}"

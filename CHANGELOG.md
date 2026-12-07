@@ -12,6 +12,17 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Appoint and end the secretary of a risk committee, one serving secretary per committee with the history kept, even after the secretary's account is deleted (T487, S65).
+- Let the serving secretary, acting as the committee, request, schedule, hold and cancel its meetings and register their minutes, corrections and resolutions, insert-only and never creating a risk acceptance (T488, S65).
+- Seed the `committee_secretary_manage`, `committee_meeting_request`, `committee_minutes_register`, `committee_resolution_register` and `committee_records_view` permissions, granting only the read one, to the roles that read the risk register (T489, S65).
+- Add a committee secretary tab to the desktop risk-committee screen to appoint and end the secretary, see the permissions they still lack, request meetings through a dialog, schedule, hold and cancel them, and register minutes, corrections and resolutions under a declared acting capacity, with the server's refusal shown on screen (T491, S65).
+
+### Security
+
+- Refuse every secretary act to anyone who is not the committee's serving secretary acting as the committee, administrators and holders of the permission included, and to a secretary on a risk they submitted, own or manage, including the minutes of a meeting held while that risk's committee decision was open (T488, T490, S65).
+
 ## [2.61.4] - 2026-12-07
 
 ### Added

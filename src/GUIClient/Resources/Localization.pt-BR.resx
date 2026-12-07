@@ -9642,4 +9642,77 @@ Ligar o co-trabalho com agentes?</value>
   <data name="EntitiesSortByTypeTip" xml:space="preserve"><value>Agrupado por tipo e depois por nome. Clique para ordenar só por nome.</value></data>
   <data name="EntitiesSortByNameTip" xml:space="preserve"><value>Ordenado por nome. Clique para agrupar por tipo.</value></data>
   <data name="NoMitigationPlanForTasks" xml:space="preserve"><value>Este risco ainda não tem plano de mitigação, por isso não é possível adicionar tarefas. Crie o plano de mitigação primeiro.</value></data>
+  <data name="Track9CommitteeSecretary" xml:space="preserve"><value>Secretário do comitê</value></data>
+  <data name="Track9SecretaryNoCommittee" xml:space="preserve"><value>Selecione um comitê para ver o secretário, as reuniões, as atas e as resoluções.</value></data>
+  <data name="Track9SecretaryCurrent" xml:space="preserve"><value>Secretário em exercício</value></data>
+  <data name="Track9SecretaryNone" xml:space="preserve"><value>Nenhum secretário em exercício neste comitê.</value></data>
+  <data name="Track9SecretaryServingSince" xml:space="preserve"><value>{0}, desde {1}</value></data>
+  <data name="Track9SecretaryMissingPermissions" xml:space="preserve"><value>O secretário ainda não tem estas permissões, e o servidor recusará esses atos até que sejam concedidas: {0}</value></data>
+  <data name="Track9SecretaryUser" xml:space="preserve"><value>Usuário</value></data>
+  <data name="Track9SecretaryAppoint" xml:space="preserve"><value>Nomear secretário</value></data>
+  <data name="Track9SecretaryEnd" xml:space="preserve"><value>Encerrar designação</value></data>
+  <data name="Track9SecretaryHistory" xml:space="preserve"><value>Histórico de designações</value></data>
+  <data name="Track9SecretaryAppointedAt" xml:space="preserve"><value>Nomeado em</value></data>
+  <data name="Track9SecretaryEndedAt" xml:space="preserve"><value>Encerrada em</value></data>
+  <data name="Track9SecretaryServing" xml:space="preserve"><value>Em exercício</value></data>
+  <data name="Track9SecretaryEnded" xml:space="preserve"><value>Encerrada</value></data>
+  <data name="Track9SecretaryActingCapacity" xml:space="preserve"><value>Atuando como</value></data>
+  <data name="Track9SecretaryCapacityHint" xml:space="preserve"><value>Atos de secretário só são aceitos atuando como comitê. Como gestor de risco ou analista de risco você tem apenas o que esse papel já concede, e o servidor recusará o ato.</value></data>
+  <data name="Track9SecretaryOnlySecretaryActs" xml:space="preserve"><value>Somente o secretário em exercício do comitê, com as permissões de secretário, solicita reuniões e registra atas e resoluções.</value></data>
+  <data name="Track9SecretaryActFailed" xml:space="preserve"><value>Não foi possível concluir o ato do secretário.</value></data>
+  <data name="Track9SecretaryAppointed" xml:space="preserve"><value>Secretário nomeado.</value></data>
+  <data name="Track9SecretaryDesignationEnded" xml:space="preserve"><value>Designação encerrada.</value></data>
+  <data name="Track9SecretaryMeetings" xml:space="preserve"><value>Reuniões</value></data>
+  <data name="Track9SecretaryRequestMeeting" xml:space="preserve"><value>Solicitar reunião</value></data>
+  <data name="Track9SecretaryRequestMeetingTitle" xml:space="preserve"><value>Solicitar reunião do comitê</value></data>
+  <data name="Track9SecretaryRequestIncomplete" xml:space="preserve"><value>Uma reunião precisa de título e de data proposta.</value></data>
+  <data name="Track9SecretaryMeetingRequested" xml:space="preserve"><value>Reunião solicitada.</value></data>
+  <data name="Track9SecretaryMeetingUpdated" xml:space="preserve"><value>Reunião atualizada.</value></data>
+  <data name="Track9SecretaryMeetingTitle" xml:space="preserve"><value>Título</value></data>
+  <data name="Track9SecretaryAgenda" xml:space="preserve"><value>Pauta</value></data>
+  <data name="Track9SecretaryProposedAt" xml:space="preserve"><value>Proposta para</value></data>
+  <data name="Track9SecretaryScheduledAt" xml:space="preserve"><value>Agendada para</value></data>
+  <data name="Track9SecretaryHeldAt" xml:space="preserve"><value>Realizada em</value></data>
+  <data name="Track9SecretaryRequestedBy" xml:space="preserve"><value>Solicitada por</value></data>
+  <data name="Track9SecretaryMeetingDate" xml:space="preserve"><value>Data</value></data>
+  <data name="Track9SecretaryMeetingTime" xml:space="preserve"><value>Hora</value></data>
+  <data name="Track9SecretarySchedule" xml:space="preserve"><value>Agendar</value></data>
+  <data name="Track9SecretaryHold" xml:space="preserve"><value>Registrar como realizada</value></data>
+  <data name="Track9SecretaryCancelMeeting" xml:space="preserve"><value>Cancelar reunião</value></data>
+  <data name="Track9SecretaryCancellationReason" xml:space="preserve"><value>Motivo do cancelamento</value></data>
+  <data name="Track9SecretaryRecordsNeedHeld" xml:space="preserve"><value>Atas e resoluções são registradas depois que a reunião foi realizada.</value></data>
+  <data name="Track9SecretaryMinutes" xml:space="preserve"><value>Atas</value></data>
+  <data name="Track9SecretaryInsertOnly" xml:space="preserve"><value>Atas nunca são editadas: uma correção é registrada como nova versão que substitui a versão em vigor, e todas as versões permanecem no histórico.</value></data>
+  <data name="Track9SecretaryVersion" xml:space="preserve"><value>Versão</value></data>
+  <data name="Track9SecretarySupersedes" xml:space="preserve"><value>Substitui</value></data>
+  <data name="Track9SecretaryInForce" xml:space="preserve"><value>Em vigor</value></data>
+  <data name="Track9SecretarySupersededBy" xml:space="preserve"><value>Substituída pela #{0}</value></data>
+  <data name="Track9SecretaryRegisteredAt" xml:space="preserve"><value>Registrada em</value></data>
+  <data name="Track9SecretaryRegisteredBy" xml:space="preserve"><value>Registrada por</value></data>
+  <data name="Track9SecretaryContent" xml:space="preserve"><value>Conteúdo</value></data>
+  <data name="Track9SecretaryNewMinutes" xml:space="preserve"><value>Nova ata, ou o texto completo de uma correção</value></data>
+  <data name="Track9SecretaryRegisterMinutes" xml:space="preserve"><value>Registrar ata</value></data>
+  <data name="Track9SecretaryRegisterCorrection" xml:space="preserve"><value>Registrar correção</value></data>
+  <data name="Track9SecretaryMinutesRegistered" xml:space="preserve"><value>Ata registrada.</value></data>
+  <data name="Track9SecretaryResolutions" xml:space="preserve"><value>Resoluções</value></data>
+  <data name="Track9SecretaryResolutionNote" xml:space="preserve"><value>Uma resolução registra o que o comitê deliberou. Ela nunca aceita um risco: só os votos dos membros em uma decisão o fazem.</value></data>
+  <data name="Track9SecretaryResolutionKind" xml:space="preserve"><value>Tipo</value></data>
+  <data name="Track9SecretaryRisk" xml:space="preserve"><value>Risco (opcional)</value></data>
+  <data name="Track9SecretaryDecision" xml:space="preserve"><value>Decisão do comitê (opcional)</value></data>
+  <data name="Track9SecretaryNoRisk" xml:space="preserve"><value>Nenhum risco</value></data>
+  <data name="Track9SecretaryNoDecision" xml:space="preserve"><value>Nenhuma decisão</value></data>
+  <data name="Track9SecretaryText" xml:space="preserve"><value>Texto</value></data>
+  <data name="Track9SecretaryRegisterResolution" xml:space="preserve"><value>Registrar resolução</value></data>
+  <data name="Track9SecretaryResolutionRegistered" xml:space="preserve"><value>Resolução registrada.</value></data>
+  <data name="Track9MeetingStatusRequested" xml:space="preserve"><value>Solicitada</value></data>
+  <data name="Track9MeetingStatusScheduled" xml:space="preserve"><value>Agendada</value></data>
+  <data name="Track9MeetingStatusHeld" xml:space="preserve"><value>Realizada</value></data>
+  <data name="Track9MeetingStatusCancelled" xml:space="preserve"><value>Cancelada</value></data>
+  <data name="Track9ActingCapacityCommittee" xml:space="preserve"><value>Comitê (secretário)</value></data>
+  <data name="Track9ActingCapacityRiskManager" xml:space="preserve"><value>Gestor de risco</value></data>
+  <data name="Track9ActingCapacityRiskAnalyst" xml:space="preserve"><value>Analista de risco</value></data>
+  <data name="Track9ResolutionKindDeliberation" xml:space="preserve"><value>Deliberação</value></data>
+  <data name="Track9ResolutionKindRecommendation" xml:space="preserve"><value>Recomendação</value></data>
+  <data name="Track9ResolutionKindDirective" xml:space="preserve"><value>Determinação</value></data>
+  <data name="Track9ResolutionKindAcknowledgement" xml:space="preserve"><value>Ciência</value></data>
 </root>

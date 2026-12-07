@@ -53,6 +53,7 @@ public class AuditableContext(DbContextOptions<NRDbContext> options) : NRDbConte
         // so that an auditing failure cannot break a save. A scope violation must not be swallowed.
         ChangeTracker.DetectChanges();
         EnforceEntityScopeOnWrites();
+        CommitteeRecordGuard.EnsureInsertOnly(ChangeTracker); // S65 D7: minutes and resolutions are insert-only.
         PermissionGrantRecorder.Record(this);
         var treeChanges = TouchesEntityTree();
         var principalChanges = TouchesPrincipalInputs();
@@ -74,6 +75,7 @@ public class AuditableContext(DbContextOptions<NRDbContext> options) : NRDbConte
     {
         ChangeTracker.DetectChanges();
         EnforceEntityScopeOnWrites();
+        CommitteeRecordGuard.EnsureInsertOnly(ChangeTracker); // S65 D7: minutes and resolutions are insert-only.
 
         // S40 §6.4, §11.4: who granted a watched permission, in this save and never swallowed — the approval's
         // sod_self_granted_approver reads it, and a grant that commits without its author would pass that check.

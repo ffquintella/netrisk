@@ -8754,6 +8754,95 @@ namespace DAL.Migrations
                     MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
                 });
 
+            modelBuilder.Entity("DAL.Entities.RiskCommitteeMeeting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ActingCapacity")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("acting_capacity");
+
+                    b.Property<string>("Agenda")
+                        .HasColumnType("text")
+                        .HasColumnName("agenda");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .HasColumnName("cancellation_reason");
+
+                    b.Property<int>("CommitteeId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("committee_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("HeldAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("held_at");
+
+                    b.Property<DateTime>("ProposedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("proposed_at");
+
+                    b.Property<int?>("RequestedById")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("requested_by_id");
+
+                    b.Property<DateTime?>("ScheduledAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("scheduled_at");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "CommitteeId", "Status" }, "idx_risk_committee_meetings_committee_id_status");
+
+                    b.HasIndex(new[] { "RequestedById" }, "idx_risk_committee_meetings_requested_by_id");
+
+                    b.ToTable("risk_committee_meetings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_risk_committee_meetings_acting_capacity", "`acting_capacity` >= 1 AND `acting_capacity` <= 3");
+
+                            t.HasCheckConstraint("ck_risk_committee_meetings_cancelled", "`status` <> 4 OR `cancellation_reason` IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_risk_committee_meetings_held", "`status` <> 3 OR `held_at` IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_risk_committee_meetings_scheduled", "`status` <> 2 OR `scheduled_at` IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_risk_committee_meetings_status", "`status` >= 1 AND `status` <= 4");
+                        });
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
             modelBuilder.Entity("DAL.Entities.RiskCommitteeMember", b =>
                 {
                     b.Property<int>("Id")
@@ -8790,6 +8879,198 @@ namespace DAL.Migrations
                         .IsUnique();
 
                     b.ToTable("risk_committee_members", (string)null);
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
+            modelBuilder.Entity("DAL.Entities.RiskCommitteeMinutes", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ActingCapacity")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("acting_capacity");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("longtext")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool?>("IsOriginal")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("is_original");
+
+                    b.Property<int>("MeetingId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("meeting_id");
+
+                    b.Property<DateTime>("RegisteredAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("registered_at");
+
+                    b.Property<int?>("RegisteredById")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("registered_by_id");
+
+                    b.Property<int?>("SupersedesId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("supersedes_id");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "RegisteredById" }, "idx_risk_committee_minutes_registered_by_id");
+
+                    b.HasIndex(new[] { "MeetingId", "IsOriginal" }, "uq_risk_committee_minutes_meeting_id_is_original")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "SupersedesId" }, "uq_risk_committee_minutes_supersedes_id")
+                        .IsUnique();
+
+                    b.ToTable("risk_committee_minutes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_risk_committee_minutes_acting_capacity", "`acting_capacity` >= 1 AND `acting_capacity` <= 3");
+
+                            t.HasCheckConstraint("ck_risk_committee_minutes_original", "(`supersedes_id` IS NULL AND `is_original` = 1) OR (`supersedes_id` IS NOT NULL AND `is_original` IS NULL)");
+                        });
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
+            modelBuilder.Entity("DAL.Entities.RiskCommitteeResolution", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ActingCapacity")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("acting_capacity");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("DecisionId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("decision_id");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("MeetingId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("meeting_id");
+
+                    b.Property<DateTime>("RegisteredAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("registered_at");
+
+                    b.Property<int?>("RegisteredById")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("registered_by_id");
+
+                    b.Property<int?>("RiskId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("risk_id");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "DecisionId" }, "idx_risk_committee_resolutions_decision_id");
+
+                    b.HasIndex(new[] { "MeetingId" }, "idx_risk_committee_resolutions_meeting_id");
+
+                    b.HasIndex(new[] { "RegisteredById" }, "idx_risk_committee_resolutions_registered_by_id");
+
+                    b.HasIndex(new[] { "RiskId" }, "idx_risk_committee_resolutions_risk_id");
+
+                    b.ToTable("risk_committee_resolutions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_risk_committee_resolutions_acting_capacity", "`acting_capacity` >= 1 AND `acting_capacity` <= 3");
+
+                            t.HasCheckConstraint("ck_risk_committee_resolutions_kind", "`kind` >= 1 AND `kind` <= 4");
+                        });
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
+            modelBuilder.Entity("DAL.Entities.RiskCommitteeSecretary", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AppointedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("appointed_at");
+
+                    b.Property<int?>("AppointedById")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("appointed_by_id");
+
+                    b.Property<int>("CommitteeId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("committee_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("ended_at");
+
+                    b.Property<bool?>("IsServing")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("is_serving");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "AppointedById" }, "idx_risk_committee_secretaries_appointed_by_id");
+
+                    b.HasIndex(new[] { "UserId" }, "idx_risk_committee_secretaries_user_id");
+
+                    b.HasIndex(new[] { "CommitteeId", "IsServing" }, "uq_risk_committee_secretaries_committee_id_is_serving")
+                        .IsUnique();
+
+                    b.ToTable("risk_committee_secretaries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_risk_committee_secretaries_serving", "(`ended_at` IS NULL AND `is_serving` = 1) OR (`ended_at` IS NOT NULL AND `is_serving` IS NULL)");
+                        });
 
                     MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
                     MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
@@ -16344,6 +16625,26 @@ namespace DAL.Migrations
                     b.Navigation("Risk");
                 });
 
+            modelBuilder.Entity("DAL.Entities.RiskCommitteeMeeting", b =>
+                {
+                    b.HasOne("DAL.Entities.RiskCommittee", "Committee")
+                        .WithMany()
+                        .HasForeignKey("CommitteeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_risk_committee_meetings_committee_id");
+
+                    b.HasOne("DAL.Entities.User", "RequestedBy")
+                        .WithMany()
+                        .HasForeignKey("RequestedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_risk_committee_meetings_requested_by_id");
+
+                    b.Navigation("Committee");
+
+                    b.Navigation("RequestedBy");
+                });
+
             modelBuilder.Entity("DAL.Entities.RiskCommitteeMember", b =>
                 {
                     b.HasOne("DAL.Entities.RiskCommittee", "Committee")
@@ -16369,6 +16670,98 @@ namespace DAL.Migrations
                     b.Navigation("Committee");
 
                     b.Navigation("CreatedBy");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DAL.Entities.RiskCommitteeMinutes", b =>
+                {
+                    b.HasOne("DAL.Entities.RiskCommitteeMeeting", "Meeting")
+                        .WithMany("Minutes")
+                        .HasForeignKey("MeetingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_risk_committee_minutes_meeting_id");
+
+                    b.HasOne("DAL.Entities.User", "RegisteredBy")
+                        .WithMany()
+                        .HasForeignKey("RegisteredById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_risk_committee_minutes_registered_by_id");
+
+                    b.HasOne("DAL.Entities.RiskCommitteeMinutes", "Supersedes")
+                        .WithMany()
+                        .HasForeignKey("SupersedesId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_risk_committee_minutes_supersedes_id");
+
+                    b.Navigation("Meeting");
+
+                    b.Navigation("RegisteredBy");
+
+                    b.Navigation("Supersedes");
+                });
+
+            modelBuilder.Entity("DAL.Entities.RiskCommitteeResolution", b =>
+                {
+                    b.HasOne("DAL.Entities.RiskCommitteeDecision", "Decision")
+                        .WithMany()
+                        .HasForeignKey("DecisionId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_risk_committee_resolutions_decision_id");
+
+                    b.HasOne("DAL.Entities.RiskCommitteeMeeting", "Meeting")
+                        .WithMany("Resolutions")
+                        .HasForeignKey("MeetingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_risk_committee_resolutions_meeting_id");
+
+                    b.HasOne("DAL.Entities.User", "RegisteredBy")
+                        .WithMany()
+                        .HasForeignKey("RegisteredById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_risk_committee_resolutions_registered_by_id");
+
+                    b.HasOne("DAL.Entities.Risk", "Risk")
+                        .WithMany()
+                        .HasForeignKey("RiskId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_risk_committee_resolutions_risk_id");
+
+                    b.Navigation("Decision");
+
+                    b.Navigation("Meeting");
+
+                    b.Navigation("RegisteredBy");
+
+                    b.Navigation("Risk");
+                });
+
+            modelBuilder.Entity("DAL.Entities.RiskCommitteeSecretary", b =>
+                {
+                    b.HasOne("DAL.Entities.User", "AppointedBy")
+                        .WithMany()
+                        .HasForeignKey("AppointedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_risk_committee_secretaries_appointed_by_id");
+
+                    b.HasOne("DAL.Entities.RiskCommittee", "Committee")
+                        .WithMany()
+                        .HasForeignKey("CommitteeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_risk_committee_secretaries_committee_id");
+
+                    b.HasOne("DAL.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_risk_committee_secretaries_user_id");
+
+                    b.Navigation("AppointedBy");
+
+                    b.Navigation("Committee");
 
                     b.Navigation("User");
                 });
@@ -17768,6 +18161,13 @@ namespace DAL.Migrations
             modelBuilder.Entity("DAL.Entities.RiskCommitteeDecision", b =>
                 {
                     b.Navigation("Votes");
+                });
+
+            modelBuilder.Entity("DAL.Entities.RiskCommitteeMeeting", b =>
+                {
+                    b.Navigation("Minutes");
+
+                    b.Navigation("Resolutions");
                 });
 
             modelBuilder.Entity("DAL.Entities.RiskReviewCampaign", b =>

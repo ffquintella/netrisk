@@ -188,6 +188,10 @@ public class GeneralServicesBootstrapper
         services.AddTransient<IDecisionCycleService>(sp => new DecisionCycleRestService(
             sp.GetRequiredService<IRestService>()));
 
+        // S65 (T491): the committee secretary — designation, meetings, minutes and resolutions on the risk-committee screen.
+        services.AddTransient<ICommitteeSecretaryService>(sp => new CommitteeSecretaryRestService(
+            sp.GetRequiredService<IRestService>()));
+
         // Track 9 Stage 9.10 (S51): the third-party register — suppliers, HECVAT, SBOM, sub-processors, data locations and
         // the concentration by supplier, cloud and identity. No view consumes it yet — the desktop surface is T308.
         services.AddTransient<IThirdPartiesService>(sp => new ThirdPartiesRestService(

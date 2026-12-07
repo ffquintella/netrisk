@@ -107,6 +107,12 @@ public class AuditTrailService(ILogger logger, IDalService dalService)
             [nameof(RiskCommitteeDecision)] = Through<RiskCommitteeDecision>(),
             [nameof(RiskCommitteeVote)] = Through<RiskCommitteeVote>(),
 
+            // M75 (S65) — the secretary and the meetings follow the committee, minutes the meeting, a resolution also its risk.
+            [nameof(RiskCommitteeSecretary)] = Through<RiskCommitteeSecretary>(),
+            [nameof(RiskCommitteeMeeting)] = Through<RiskCommitteeMeeting>(),
+            [nameof(RiskCommitteeMinutes)] = Through<RiskCommitteeMinutes>(),
+            [nameof(RiskCommitteeResolution)] = Through<RiskCommitteeResolution>(),
+
             // Stage 9.10 — the third-party register.
             [nameof(ThirdParty)] = Through<ThirdParty>(),
             [nameof(ThirdPartyLink)] = Through<ThirdPartyLink>(),

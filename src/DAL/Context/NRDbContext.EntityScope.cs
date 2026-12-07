@@ -129,6 +129,10 @@ public partial class NRDbContext
         // off the risk, backtests off the incident, a committee carries its own entity; their filters are below.
         ConfigureDecisionCycle(modelBuilder);
 
+        // M75 — the committee secretary (S65). Designations and meetings follow the committee, minutes and resolutions
+        // the meeting (a resolution also its risk); their filters are below.
+        ConfigureCommitteeSecretary(modelBuilder);
+
         // Track 9 Stage 9.10 — the third-party register (S51). The third party carries its own entity; everything it
         // declares hangs off it, answers off their assessment, components off their SBOM; their filters are below.
         ConfigureThirdParties(modelBuilder);
@@ -367,6 +371,22 @@ public partial class NRDbContext
 
         modelBuilder.Entity<RiskCommitteeVote>().HasQueryFilter(e =>
             ScopeIsUnrestricted || RiskCommitteeDecisions.Any(d => d.Id == e.DecisionId));
+
+        // M75 (S65). The secretary and the meetings follow the committee; minutes follow the meeting; a resolution follows
+        // the meeting and, when it names one, its risk — a reader never sees a verdict on a risk they cannot see.
+        modelBuilder.Entity<RiskCommitteeSecretary>().HasQueryFilter(e =>
+            ScopeIsUnrestricted || RiskCommittees.Any(c => c.Id == e.CommitteeId));
+
+        modelBuilder.Entity<RiskCommitteeMeeting>().HasQueryFilter(e =>
+            ScopeIsUnrestricted || RiskCommittees.Any(c => c.Id == e.CommitteeId));
+
+        modelBuilder.Entity<RiskCommitteeMinutes>().HasQueryFilter(e =>
+            ScopeIsUnrestricted || RiskCommitteeMeetings.Any(m => m.Id == e.MeetingId));
+
+        modelBuilder.Entity<RiskCommitteeResolution>().HasQueryFilter(e =>
+            ScopeIsUnrestricted
+            || (RiskCommitteeMeetings.Any(m => m.Id == e.MeetingId)
+                && (e.RiskId == null || Risks.Any(r => r.Id == e.RiskId))));
 
         // Stage 9.10 (S51 §4.10). A third party with no entity is the organization's and every reader sees it, like a KRI or
         // a committee; writing one is refused to a scoped caller by the write guard, because ThirdParty is IEntityScoped.

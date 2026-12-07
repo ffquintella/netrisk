@@ -126,6 +126,13 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
         nameof(RiskCommitteeDecision),
         nameof(RiskCommitteeVote),
 
+        // M75 (S65 D2, D5, D7): who appointed or ended a committee's secretary, every meeting requested, scheduled, held or
+        // cancelled, and every minutes and resolution registered — each row naming the acting capacity it was done under.
+        nameof(RiskCommitteeSecretary),
+        nameof(RiskCommitteeMeeting),
+        nameof(RiskCommitteeMinutes),
+        nameof(RiskCommitteeResolution),
+
         // Stage 9.10 (S51 §4.10): the supplier record — its contract, SLA, contracted RTO/RPO, right to audit and exit
         // plan —, what it supplies or processes, its sub-processors and data locations, every HECVAT recorded, replaced
         // (through the assessment's answers_updated_at) or voided, and every SBOM imported or removed. Not the answers

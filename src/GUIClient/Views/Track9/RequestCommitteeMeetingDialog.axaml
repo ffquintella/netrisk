@@ -1,0 +1,81 @@
+<dialogs:DialogWindowBase x:TypeArguments="results:RequestCommitteeMeetingDialogResult"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        xmlns:vm="clr-namespace:GUIClient.ViewModels.Track9"
+        xmlns:dialogs="clr-namespace:GUIClient.ViewModels.Dialogs"
+        xmlns:results="clr-namespace:GUIClient.ViewModels.Dialogs.Results"
+        xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
+        mc:Ignorable="d" d:DesignWidth="560" d:DesignHeight="420"
+        x:DataType="vm:RequestCommitteeMeetingDialogViewModel"
+        x:Class="GUIClient.Views.Track9.RequestCommitteeMeetingDialog"
+        Title="{Binding StrTitle}"
+        Width="560" SizeToContent="Height"
+        MinWidth="480"
+        WindowStartupLocation="CenterOwner">
+
+    <!-- S65 (T491): the serving secretary asks for a meeting; the server decides, and a refusal stays on screen. -->
+    <Panel>
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="Auto,*" Margin="10">
+            <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="header" Text="{Binding StrTitle}"/>
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="header_detail" Text="{Binding CommitteeName}"
+                       TextWrapping="Wrap"/>
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Classes="form_label" Text="{Binding StrMeetingTitle}"
+                       VerticalAlignment="Center"/>
+            <TextBox Grid.Row="2" Grid.Column="1" Margin="5" MaxLength="255" Text="{Binding MeetingTitle}"/>
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Classes="form_label" Text="{Binding StrAgenda}"
+                       VerticalAlignment="Top"/>
+            <TextBox Grid.Row="3" Grid.Column="1" Margin="5" MinHeight="90" AcceptsReturn="True"
+                     TextWrapping="Wrap" MaxLength="16000" Text="{Binding Agenda}"/>
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Classes="form_label" Text="{Binding StrProposedAt}"
+                       VerticalAlignment="Center"/>
+            <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,Auto,*">
+                <DatePicker Margin="5" HorizontalAlignment="Stretch" SelectedDate="{Binding ProposedDate}"/>
+                <TextBlock Grid.Column="1" Classes="form_label" Text="{Binding StrTime}" VerticalAlignment="Center"/>
+                <TimePicker Grid.Column="2" Margin="5" HorizontalAlignment="Stretch"
+                            SelectedTime="{Binding ProposedTime}"/>
+            </Grid>
+
+            <TextBlock Grid.Row="5" Grid.Column="0" Classes="form_label" Text="{Binding StrActingCapacity}"
+                       VerticalAlignment="Center"/>
+            <ComboBox Grid.Row="5" Grid.Column="1" Margin="5" HorizontalAlignment="Stretch"
+                      ItemsSource="{Binding CapacityChoices}" SelectedItem="{Binding SelectedCapacity}"/>
+
+            <StackPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="5">
+                <TextBlock Classes="hint" Text="{Binding StrCapacityHint}" TextWrapping="Wrap"
+                           IsVisible="{Binding IsCapacityWithoutPowers}"/>
+                <TextBlock Classes="hint" Text="{Binding StrIncomplete}" TextWrapping="Wrap"
+                           IsVisible="{Binding IsIncomplete}"/>
+            </StackPanel>
+
+            <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Classes="warning2" Text="{Binding Refusal}"
+                       TextWrapping="Wrap" IsVisible="{Binding HasRefusal}"/>
+
+            <StackPanel Grid.Row="8" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Center"
+                        Margin="10 10 0 0">
+                <Button Classes="dialog1" Command="{Binding BtRequestClicked}" IsEnabled="{Binding IsRequestEnabled}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="CalendarPlus" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrRequest}"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="dialog2" Margin="10 0 0 0" Command="{Binding BtCancelClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Cancel" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrCancel}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <progRing:ProgressRing Width="80" Height="80"
+                               IsActive="{Binding IsBusy}" IsVisible="{Binding IsBusy}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               ZIndex="1000"/>
+    </Panel>
+</dialogs:DialogWindowBase>

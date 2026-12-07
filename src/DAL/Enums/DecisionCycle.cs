@@ -72,3 +72,59 @@ public enum RiskCommitteeVoteChoice
     Reject = 2,
     Abstain = 3
 }
+
+/// <summary>
+/// Where a committee meeting stands (S65 D7). Stored as <c>risk_committee_meetings.status</c> (int, CHECK 1–4). A meeting
+/// is closed — held or cancelled — and never deleted: its minutes and resolutions are evidence.
+/// </summary>
+public enum MeetingStatus
+{
+    /// <summary>The secretary asked for it; no date yet.</summary>
+    Requested = 1,
+
+    /// <summary>A date was set (<c>scheduled_at</c>).</summary>
+    Scheduled = 2,
+
+    /// <summary>It took place (<c>held_at</c>); minutes and resolutions may now be registered. Final.</summary>
+    Held = 3,
+
+    /// <summary>Called off, with a reason. Final.</summary>
+    Cancelled = 4
+}
+
+/// <summary>
+/// The hat a user declares on each secretary act (S65 D5). Stored on the row it writes (<c>acting_capacity</c>, CHECK
+/// 1–3) and in the audit trail. Secretary powers exist only under <see cref="Committee"/>; under the other two the user has
+/// exactly what their role and <c>UserEntityRole</c> give — never the union of every hat they wear.
+/// </summary>
+public enum ActingCapacity
+{
+    /// <summary>As the committee's serving secretary.</summary>
+    Committee = 1,
+
+    /// <summary>As a risk manager — no secretary power.</summary>
+    RiskManager = 2,
+
+    /// <summary>As a risk analyst — no secretary power.</summary>
+    RiskAnalyst = 3
+}
+
+/// <summary>
+/// What a resolution the secretary registers records (S65 D4). Stored as <c>risk_committee_resolutions.kind</c> (CHECK
+/// 1–4). Deliberately no "acceptance": a resolution records a deliberation and never creates a <c>RiskAcceptance</c> —
+/// only the committee's votes do (S50 §4.6).
+/// </summary>
+public enum ResolutionKind
+{
+    /// <summary>A deliberation of the committee, recorded.</summary>
+    Deliberation = 1,
+
+    /// <summary>A recommendation to the risk's owner, manager or another body.</summary>
+    Recommendation = 2,
+
+    /// <summary>A determination the committee issues (an action, a deadline, a report).</summary>
+    Directive = 3,
+
+    /// <summary>The committee took note of a report, an incident or a status.</summary>
+    Acknowledgement = 4
+}

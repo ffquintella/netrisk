@@ -58,6 +58,10 @@ public static class GovernanceServiceRegistration
         services.AddTransient<IBacktestingService, BacktestingService>();
         services.AddTransient<IRiskCommitteesService, RiskCommitteesService>();
 
+        // M75 (S65) — the committee's secretary: meetings, minutes and resolutions. Deliberately takes no acceptance service,
+        // so a resolution can never create an acceptance (D4).
+        services.AddTransient<IRiskCommitteeSecretaryService, RiskCommitteeSecretaryService>();
+
         // Stage 9.10 (S51) — the third-party register: HECVAT, SBOM, sub-processors, data location, contract terms and the
         // concentration by supplier, cloud and identity, which the metrics panel's M8 composes. It reads the continuity
         // graph through the continuity service registered above.

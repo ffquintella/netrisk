@@ -86,6 +86,10 @@ public sealed class RiskCommitteesViewModel : ViewModelBase
     public string StrWithdraw { get; } = Localizer["Track9Withdraw"];
     public string StrReason { get; } = Localizer["Reason"];
     public string StrStatus { get; } = Localizer["Status"];
+    public string StrSecretary { get; } = Localizer["Track9CommitteeSecretary"];
+
+    /// <summary>The committee secretary area (S65, T491), pointed at the selected committee.</summary>
+    public CommitteeSecretaryViewModel Secretary { get; } = new();
 
     public ObservableCollection<Track9Choice<RiskCommitteeDecisionKind>> DecisionKinds { get; } =
     [
@@ -132,6 +136,7 @@ public sealed class RiskCommitteesViewModel : ViewModelBase
             this.RaiseAndSetIfChanged(ref _selectedCommittee, value);
             foreach (var property in new[] { nameof(CanRetire), nameof(CanManageMembers), nameof(CanSubmit) })
                 this.RaisePropertyChanged(property);
+            _ = Secretary.ShowCommitteeAsync(value);
             if (value is null)
             {
                 _committeeGate.DiscardOutstanding();
@@ -274,6 +279,7 @@ public sealed class RiskCommitteesViewModel : ViewModelBase
                 Replace(EntityChoices, [new Track9LookupItem(null, Localizer["Track9OrganizationWide"]),
                     .. (await entitiesTask).Select(x => new Track9LookupItem(x.Id, x.DisplayName))]);
                 Replace(RiskChoices, (await risksTask).Select(x => new Track9LookupItem(x.Id, x.Subject)));
+                Secretary.UseLookups(UserChoices, RiskChoices);
                 LoadError = string.Empty;
                 _loaded = true;
                 SelectedCommittee = committeeId is null ? null : Committees.FirstOrDefault(x => x.Id == committeeId);
@@ -383,6 +389,7 @@ public sealed class RiskCommitteesViewModel : ViewModelBase
         if (!CanDefine) return;
         _committeeGate.DiscardOutstanding();
         _selectedCommittee = null;
+        _ = Secretary.ShowCommitteeAsync(null);
         ResetCommitteeEditor();
         foreach (var property in new[] { nameof(SelectedCommittee), nameof(CanRetire),
                      nameof(CanManageMembers), nameof(CanSubmit) })
