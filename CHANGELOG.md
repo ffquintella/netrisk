@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.61.3] - 2026-12-07
+
+### Fixed
+
+- Wrap and scroll a long task title in the risk governance window's treatment tasks tab instead of pushing the Add button out of view.
+
 ## [2.61.2] - 2026-12-07
 
 ### Fixed

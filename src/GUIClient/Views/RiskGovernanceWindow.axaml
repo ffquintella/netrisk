@@ -189,27 +189,32 @@
                                 Command="{Binding SaveTaskEvidenceCommand}" IsEnabled="{Binding CanSaveTaskEvidence}"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0 10 0 0"
+                    <!-- The title wraps and scrolls inside its own box (a long one used to widen the
+                         row and push "Add" out of the window); the other controls wrap beneath it. -->
+                    <StackPanel Grid.Row="1" Margin="0 10 0 0" Spacing="8"
                                 IsEnabled="{Binding CanPlanTasks}">
-                        <TextBox Text="{Binding NewTaskTitle}" MinWidth="260"
+                        <TextBox Text="{Binding NewTaskTitle}" MinHeight="40" MaxHeight="110"
+                                 TextWrapping="Wrap" AcceptsReturn="False"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
                                  PlaceholderText="{Binding StrTaskTitle}"/>
-                        <ComboBox ItemsSource="{Binding MitigationChoices}"
-                                  SelectedItem="{Binding SelectedTaskMitigation}"
-                                  PlaceholderText="{Binding StrMitigation}" Margin="10 0 0 0" MinWidth="200"/>
-                        <ComboBox ItemsSource="{Binding TaskOwnerChoices}"
-                                  SelectedItem="{Binding SelectedTaskOwner}"
-                                  PlaceholderText="{Binding StrOwner}" Margin="10 0 0 0" MinWidth="180"/>
-                        <DatePicker SelectedDate="{Binding NewTaskDueDate, Mode=TwoWay}"
-                                    Margin="10 0 0 0"/>
-
-                        <Button Classes="dialog1" Margin="10 0 0 0"
-                                Command="{Binding BtAddTaskClicked}"
-                                IsEnabled="{Binding CanAddTask}">
-                            <StackPanel Orientation="Horizontal">
-                                <material:MaterialIcon Kind="PlaylistPlus"/>
-                                <TextBlock Text="{Binding StrAddTask}" Margin="5 0 0 0"/>
-                            </StackPanel>
-                        </Button>
+                        <WrapPanel Orientation="Horizontal">
+                            <ComboBox ItemsSource="{Binding MitigationChoices}"
+                                      SelectedItem="{Binding SelectedTaskMitigation}"
+                                      PlaceholderText="{Binding StrMitigation}" Margin="0 0 10 4" MinWidth="200"/>
+                            <ComboBox ItemsSource="{Binding TaskOwnerChoices}"
+                                      SelectedItem="{Binding SelectedTaskOwner}"
+                                      PlaceholderText="{Binding StrOwner}" Margin="0 0 10 4" MinWidth="180"/>
+                            <DatePicker SelectedDate="{Binding NewTaskDueDate, Mode=TwoWay}"
+                                        Margin="0 0 10 4"/>
+                            <Button Classes="dialog1" Margin="0 0 0 4"
+                                    Command="{Binding BtAddTaskClicked}"
+                                    IsEnabled="{Binding CanAddTask}">
+                                <StackPanel Orientation="Horizontal">
+                                    <material:MaterialIcon Kind="PlaylistPlus"/>
+                                    <TextBlock Text="{Binding StrAddTask}" Margin="5 0 0 0"/>
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
                     </StackPanel>
                 </Grid>
             </TabItem>
