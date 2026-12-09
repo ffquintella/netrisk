@@ -128,6 +128,12 @@ public class VulnerabilitiesControllerTest : BaseControllerTest, IDisposable
         File.WriteAllText(Path.Combine(_uploadDirectory, "broken.dat"), "<NessusClientData_v2/>");
 
         _filesService.GetUploadDirectory().Returns(_uploadDirectory);
+        // Staged uploads resolve to their reassembled .dat; an unknown id has nothing staged.
+        _filesService.CombineStagedUpload(Arg.Any<string>()).Returns(ci =>
+        {
+            var path = Path.Combine(_uploadDirectory, ci.Arg<string>() + ".dat");
+            return File.Exists(path) ? path : null;
+        });
 
         // The legacy factory is still a constructor dependency but is no longer on the import path:
         // import/nessus/{fileId} runs the Track 3 pipeline, so the job id now comes from the job

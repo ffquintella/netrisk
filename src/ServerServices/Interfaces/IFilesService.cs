@@ -23,6 +23,14 @@ public interface IFilesService
     public void CombineChunks(string fileId, int totalChunks);
     
     /// <summary>
+    /// Resolve the reassembled <c>.dat</c> file of an upload, reassembling its staged chunks first when
+    /// only the chunks exist (the chunk endpoint no longer combines them). Returns <c>null</c> when
+    /// neither the file nor any chunk exists.
+    /// </summary>
+    /// <param name="fileId">The chunk group / upload id</param>
+    public string? CombineStagedUpload(string fileId);
+
+    /// <summary>
     /// Delete all file chuncks
     /// </summary>
     /// <param name="fileId"></param>

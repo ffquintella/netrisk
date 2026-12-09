@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using DAL.Entities;
@@ -20,6 +20,8 @@ public class FilesServiceMock: IFilesService
     {
         Console.WriteLine("Chunks combined");
     }
+
+    public string? CombineStagedUpload(string fileId) => null;
 
     public void DeleteChunks(string fileId, int totalChunks)
     {

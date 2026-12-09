@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.63.1] - 2026-12-09
+
+### Fixed
+
+- Stop the desktop Nessus import from failing with "File not found": the import endpoints now reassemble the uploaded chunks into the report file before starting the job, since the chunk endpoint no longer does.
+
 ## [2.63.0] - 2026-12-07
 
 ### Changed

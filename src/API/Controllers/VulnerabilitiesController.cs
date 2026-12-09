@@ -285,9 +285,9 @@ public partial class VulnerabilitiesController: ApiBaseController
         {
             if (!StringCleaner.IsSafeFilename(fileId)) return BadRequest("Invalid fileId");
 
-            var importFile = Path.Combine(FilesService.GetUploadDirectory(), fileId + ".dat");
-            
-            if (!System.IO.File.Exists(importFile)) return NotFound("File not found");
+            // The client streams the report as chunks; the chunk endpoint no longer reassembles them.
+            var importFile = FilesService.CombineStagedUpload(fileId);
+            if (importFile == null || !System.IO.File.Exists(importFile)) return NotFound("File not found");
             
             // Kept as a compatibility alias for the desktop client's existing call. It now runs
             // through the same Track 3 pipeline as every other importer rather than the old

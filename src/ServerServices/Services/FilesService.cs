@@ -156,6 +156,24 @@ public class FilesService: ServiceBase, IFilesService
         }
     }
 
+    public string? CombineStagedUpload(string fileId)
+    {
+        var uploadPath = UploadPathFor(fileId);
+        var finalFilePath = CombinedPathFor(fileId);
+
+        if (System.IO.File.Exists(finalFilePath)) return finalFilePath;
+        if (!Directory.Exists(uploadPath)) return null;
+
+        // Chunks are numbered 1..n without gaps; a gap means the upload is incomplete, not combinable.
+        var total = Directory.GetFiles(uploadPath, "*.part").Length;
+        if (total == 0) return null;
+        for (var i = 1; i <= total; i++)
+            if (!System.IO.File.Exists(SafePathTool.CombineWithin(uploadPath, $"{i}.part"))) return null;
+
+        CombineChunks(fileId, total);
+        return finalFilePath;
+    }
+
     public void DeleteChunks(string fileId, int totalChunks)
     {
         var uploadPath = UploadPathFor(fileId);

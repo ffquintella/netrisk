@@ -91,8 +91,8 @@ public partial class VulnerabilitiesController
             var target = await ResolveImportTargetAsync(entityId, repository);
             if (target.Refusal != null) return target.Refusal;
 
-            var importFile = Path.Combine(FilesService.GetUploadDirectory(), fileId + ".dat");
-            if (!System.IO.File.Exists(importFile)) return NotFound("File not found");
+            var importFile = FilesService.CombineStagedUpload(fileId);
+            if (importFile == null || !System.IO.File.Exists(importFile)) return NotFound("File not found");
 
             var started = await StartImportJobAsync(importerName, importFile, fileId + ".dat", fileId, user,
                 ignoreNegligible, idempotencyKey: null, target: target.Target);

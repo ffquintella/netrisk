@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using DAL.Entities;
@@ -131,4 +131,60 @@ public class FilesServiceUploadPathTest
         // SHA-256 hex, so nothing shorter than the old SHA-1 output can have slipped through.
         Assert.All(names, n => Assert.Equal(64, n!.Length));
     }
+
+    // ---- Nessus import regression: "File not found" after a chunked upload ----
+    //
+    // The chunk endpoint stopped combining chunks (649ebfdb), but import/nessus/{fileId} still looked
+    // for the reassembled .dat, so every desktop Nessus import failed with "File not found".
+
+    [Fact]
+    public void CombineStagedUpload_ReassemblesStagedChunksIntoTheDatFile()
+    {
+        var service = Service();
+        var id = Guid.NewGuid().ToString("N");
+        try
+        {
+            service.SaveChunk(new FileChunk { FileId = id, ChunkNumber = 1, ChunkData = Convert.ToBase64String("net"u8.ToArray()) });
+            service.SaveChunk(new FileChunk { FileId = id, ChunkNumber = 2, ChunkData = Convert.ToBase64String("risk"u8.ToArray()) });
+
+            var path = service.CombineStagedUpload(id);
+
+            Assert.NotNull(path);
+            Assert.Equal("netrisk", File.ReadAllText(path!));
+            // A second call finds the reassembled file and returns it unchanged.
+            Assert.Equal(path, service.CombineStagedUpload(id));
+        }
+        finally
+        {
+            var dir = Path.Combine(service.GetUploadDirectory(), id);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            File.Delete(dir + ".dat");
+        }
+    }
+
+    [Fact]
+    public void CombineStagedUpload_ReturnsNullWhenNothingWasStaged()
+        => Assert.Null(Service().CombineStagedUpload(Guid.NewGuid().ToString("N")));
+
+    [Fact]
+    public void CombineStagedUpload_ReturnsNullWhenAChunkIsMissing()
+    {
+        var service = Service();
+        var id = Guid.NewGuid().ToString("N");
+        try
+        {
+            // Chunk 2 of 2 arrived but chunk 1 did not: reassembling would silently corrupt the report.
+            service.SaveChunk(new FileChunk { FileId = id, ChunkNumber = 2, ChunkData = Convert.ToBase64String("x"u8.ToArray()) });
+            Assert.Null(service.CombineStagedUpload(id));
+        }
+        finally
+        {
+            var dir = Path.Combine(service.GetUploadDirectory(), id);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void CombineStagedUpload_RejectsAnUnsafeFileId()
+        => Assert.Throws<InvalidParameterException>(() => Service().CombineStagedUpload("../escape"));
 }
