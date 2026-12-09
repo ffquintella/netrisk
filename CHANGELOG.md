@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.63.2] - 2026-12-09
+
 ### Changed
 
 - Stop the stale-finding cleanup from skipping a scanner source that has had no successful import for six months, so the findings of a retired source can be closed instead of staying open forever (T492, S63).
