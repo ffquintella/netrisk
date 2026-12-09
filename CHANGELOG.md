@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.64.0] - 2026-12-09
+
 ### Changed
 
 - Let administrators register, revoke and require security keys for single sign-on (SAML) accounts in Administration > Users, shown as an additional verification after the identity provider rather than a replacement for its credential, with the return to a password and enrolment codes kept for local accounts (T495, S60).
