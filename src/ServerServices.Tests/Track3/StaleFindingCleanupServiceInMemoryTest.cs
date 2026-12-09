@@ -243,6 +243,48 @@ public class StaleFindingCleanupServiceInMemoryTest : InMemoryServiceTestBase
         Assert.False(result.SkippedBySource.ContainsKey("retired"));
     }
 
+    /// <summary>
+    /// The desktop's importers write through the REST API and leave no <c>ScanImport</c> row, but they do move
+    /// <c>LastDetection</c>. A finding of the same source seen inside the window is evidence the scanner is alive.
+    /// </summary>
+    [Theory]
+    [InlineData(10, FindingStatus.Active)]
+    // Any state counts as evidence: the scanner saw the host, whatever triage did with the finding afterwards.
+    [InlineData(10, FindingStatus.Mitigated)]
+    [InlineData(10, FindingStatus.FalsePositive)]
+    public async Task TestASourceWhoseOtherFindingsWereSeenRecentlyIsNotSilentWithoutAScanImport(int recentDaysAgo,
+        FindingStatus recentStatus)
+    {
+        Seed(ctx =>
+        {
+            ctx.Vulnerabilities.AddRange(NewFinding(1, 400), NewFinding(2, recentDaysAgo, recentStatus));
+            // A successful import 120 days ago keeps the source in the "went quiet recently" band that protects it.
+            ctx.ScanImports.Add(NewImport("nessus", 120));
+        });
+
+        var result = await _svc.RunAsync(Now);
+
+        Assert.Equal(FindingStatus.Mitigated, StatusOf(1));
+        Assert.Equal(1, result.Closed);
+        Assert.Equal(0, result.SkippedSilentScanner);
+    }
+
+    [Fact]
+    public async Task TestARecentFindingOfAnotherSourceDoesNotLiftTheSafeguard()
+    {
+        Seed(ctx =>
+        {
+            ctx.Vulnerabilities.AddRange(NewFinding(1, 400, source: "nessus"), NewFinding(2, 10, source: "trivy"));
+            ctx.ScanImports.Add(NewImport("nessus", 120));
+        });
+
+        var result = await _svc.RunAsync(Now);
+
+        Assert.Equal(FindingStatus.Active, StatusOf(1));
+        Assert.Equal(0, result.Closed);
+        Assert.Equal(1, result.SkippedBySource["nessus"]);
+    }
+
     [Fact]
     public async Task TestDisablingTheSafeguardClosesAFindingOfASilentScanner()
     {

@@ -323,6 +323,8 @@ scanner outputs. Detailed specifications:
 - [x] T477 Cover the service, job and command with tests, including the 90-day boundary and the re-import reactivation (S63)
 - [x] T492 Stop the silent-scanner safeguard from protecting a source with no successful import for six months, so the findings of a retired scanner can be closed (S63)
   - note: protected only while a source has a successful import in the last six months but none since the 90-day cutoff (`StaleFindingCleanupOptions.AbandonedAfterMonths`, a constant, not a setting). A source with no `ScanImport` row at all counts as retired, so client-side importers (the desktop's `nessus`, `secureScoreCard`) are no longer skipped outright and their findings close once stale.
+- [x] T493 Count a finding of the same source seen inside the window as evidence the scanner is alive, so a source that imports from the desktop (no `ScanImport` row) is not skipped as silent (S63)
+  - note: found in production, where 26000 nessus findings last seen in 2023–2024 stayed open although the desktop imported nessus on 2026-10-16. Any state counts, since the scanner saw the host whatever triage did later.
 
 ## Track 4 — Integrations & Notification Channels
 

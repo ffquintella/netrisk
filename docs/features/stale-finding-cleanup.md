@@ -50,11 +50,12 @@ limits of the safeguard as built:
 
 - **It is per importer, not per entity or scope.** A scanner still importing for one entity makes every
   stale finding with the same `ImportSource` eligible, including another entity's whose scans stopped.
-- **Client-side importers have no `ScanImport` row.** The desktop client's `nessus` and `secureScoreCard`
-  importers write findings through the REST API, not through `FindingIngestionService`. A client-side
-  `nessus` finding is eligible while the server-side `nessus` importer has a successful import in the
-  window, or none in six months; `secureScoreCard` never matches the server's `securityscorecard`
-  importer, so it has no import row at all and, since the six-month rule, its findings close once stale.
+- **Client-side importers have no `ScanImport` row, so a finding seen recently counts as evidence.** The
+  desktop client's `nessus` and `secureScoreCard` importers write findings through the REST API, not through
+  `FindingIngestionService`, but they do move `LastDetection`. A source is therefore **not silent** when any
+  finding of it, in any state, has `LastDetection` inside the window. Covered by
+  `TestASourceWhoseOtherFindingsWereSeenRecentlyIsNotSilentWithoutAScanImport`. A source with neither a recent
+  import nor a recently seen finding is protected only while it has a successful import in the last six months.
 
 ## Closing
 

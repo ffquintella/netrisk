@@ -13,8 +13,9 @@ namespace ServerServices.Findings;
 /// <summary>
 /// The stale-finding cleanup (S63, docs/features/stale-finding-cleanup.md; M73, T473–T474): closes open, scanner-sourced
 /// findings last seen strictly before <c>now − StaleDays</c>, skipping sources that went quiet recently (a successful
-/// import in the last six months, none since the cutoff: the silent-scanner safeguard) and capping each run at the
-/// batch size, oldest first. A source with no successful import for six months is treated as retired and not skipped.
+/// import in the last six months, none since the cutoff, and no finding of the source seen since the cutoff: the
+/// silent-scanner safeguard) and capping each run at the batch size, oldest first. A source with no successful import
+/// for six months is treated as retired and not skipped.
 /// </summary>
 public class StaleFindingCleanupService(
     ILogger logger,
@@ -73,6 +74,16 @@ public class StaleFindingCleanupService(
             // Case-insensitive, as the server's collation compares import_source with importer everywhere else.
             recentlyScanned = new HashSet<string>(lastImports.Where(i => i.Last > cutoff).Select(i => i.Importer),
                 StringComparer.OrdinalIgnoreCase);
+
+            // The desktop's importers write through the REST API and leave no ScanImport row, but they do move
+            // LastDetection. A finding of the same source seen inside the window, in any state, shows the scanner is
+            // alive; without this a source that imports from the desktop would always look silent.
+            var seenRecently = await db.Vulnerabilities.AsNoTracking()
+                .Where(v => v.LastDetection >= cutoff && v.ImportSource != null)
+                .Select(v => v.ImportSource!)
+                .Distinct()
+                .ToListAsync(ct);
+            recentlyScanned.UnionWith(seenRecently);
             importedWithinSixMonths = new HashSet<string>(lastImports.Select(i => i.Importer),
                 StringComparer.OrdinalIgnoreCase);
         }
