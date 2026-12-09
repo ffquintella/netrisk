@@ -135,6 +135,7 @@ public static class AuthenticationBootstrapper
                 authenticationBuilder
                     .AddCookie("saml2.cookies", options =>
                     {
+                        ConfigureSamlCookieEvents(options);
                         options.Cookie.HttpOnly = true;
                         // SameSite=None is required: the cookie has to survive the cross-site
                         // POST back from the identity provider. That is exactly why the rest has to
@@ -156,5 +157,14 @@ public static class AuthenticationBootstrapper
             
 
             services.AddAuthorization();
+    }
+
+    /// <summary>
+    /// T495: the SAML browser cookie is validated on every request, so the principal of an account whose sign-in asks for
+    /// a security key is confined to the SAML approval (<see cref="FederatedBrowserSession"/>).
+    /// </summary>
+    public static void ConfigureSamlCookieEvents(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions options)
+    {
+        options.Events.OnValidatePrincipal = FederatedBrowserSession.ValidatePrincipalAsync;
     }
 }

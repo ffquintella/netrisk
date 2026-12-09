@@ -10,11 +10,13 @@ using DAL;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Model.Authentication;
+using Model.Authentication.SecurityKeys;
 using Model.Exceptions;
 using ServerServices;
 using System.Linq;
@@ -40,6 +42,8 @@ public class AuthenticationController : ControllerBase
     private readonly IMemoryCache _memoryCache;
     private readonly IDalService _dalService;
     private readonly IClientRegistrationService _clientRegistrationService;
+    private readonly ServerServices.Security.ISignInGate _signInGate;
+    private readonly ServerServices.Auth.IKeySignInService _keySignIn;
     public AuthenticationController(ILogger<AuthenticationController> logger, 
         IConfiguration configuration,
         IEnvironmentService environmentService,
@@ -48,10 +52,14 @@ public class AuthenticationController : ControllerBase
         IRolesService rolesService,
         IMemoryCache memoryCache,
         IDalService dalService,
-        IClientRegistrationService clientRegistrationService
+        IClientRegistrationService clientRegistrationService,
+        ServerServices.Security.ISignInGate signInGate,
+        ServerServices.Auth.IKeySignInService keySignIn
         )
     {
         _clientRegistrationService = clientRegistrationService;
+        _signInGate = signInGate;
+        _keySignIn = keySignIn;
         _logger = logger;
         _configuration = configuration;
         _environmentService = environmentService;
@@ -190,6 +198,8 @@ public class AuthenticationController : ControllerBase
 
     [HttpGet]
     [Route("SAMLSingIn")]
+    [API.Security.AllowedBeforeFederatedSecondFactor(
+        "The approval page of the SAML sign-in itself: it names the machine and creates nothing a session can be read from.")]
     public ActionResult SAMLSingIn()
     {
 
@@ -310,6 +320,8 @@ public class AuthenticationController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [API.Security.ThirdLineSelfService("Approves the caller's own SAML sign-in of the desktop client — signing in is not a register write.")]
+    [API.Security.AllowedBeforeFederatedSecondFactor(
+        "The approval form of the SAML sign-in: it only marks the request accepted; the desktop then still needs the key.")]
     public ActionResult ApproveSamlSignIn([FromForm] string approvalToken)
     {
         var requestId = SanitizeRequestId(Request.Cookies["SAMLReqID"]);
@@ -423,7 +435,11 @@ public class AuthenticationController : ControllerBase
     [HttpGet]
     [AllowAnonymous]
     [Route("AppSAMLToken")]
-    public ActionResult GetAppSAMLToken([FromQuery] string requestId)
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(string))]
+    [ProducesResponseType(StatusCodes.Status202Accepted, Type = typeof(FederatedSecondFactorChallenge))]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> GetAppSAMLToken([FromQuery] string requestId)
     {
         var sanitized = SanitizeRequestId(requestId);
         if (sanitized == null) return NotFound("Token not found");
@@ -455,11 +471,41 @@ public class AuthenticationController : ControllerBase
         // two requests race.
         _memoryCache.Remove("SAML_REQ_" + sanitized);
 
+        // T495: the identity provider's sign-in is the first factor. An account that holds a security key gets
+        // no session here: only a ticket for a key ceremony bound to it and to this client registration, and
+        // the session comes from /Authentication/key/token once one of its own keys has answered.
+        var account = await FindSamlAccountAsync(samlRequest.UserName);
+        if (account == null)
+        {
+            _logger.LogWarning("Refused a SAML session token: the approved identity names no SAML account");
+            return Unauthorized("Not accepted");
+        }
+
+        if (await _signInGate.RequiresSecondFactorAsync(account, HttpContext?.RequestAborted ?? default))
+        {
+            var ticket = _keySignIn.IssueSecondFactorTicket(account, samlRequest.ClientId);
+            return Accepted(new FederatedSecondFactorChallenge
+            {
+                Ticket = ticket.Ticket, ExpiresInSeconds = ticket.ExpiresInSeconds
+            });
+        }
+
         _logger.LogInformation("Authentication token created for user: {0} fromip: {1}",
             samlRequest.UserName,
             _httpContextAccessor.HttpContext!.Connection.RemoteIpAddress);
 
         return Ok(GenerateToken(samlRequest.UserName));
+    }
+
+    /// <summary>The SAML account an approved identity names, by the rule <see cref="SAMLSingIn"/> resolved it with.</summary>
+    private async Task<DAL.Entities.User?> FindSamlAccountAsync(string? identity)
+    {
+        if (string.IsNullOrWhiteSpace(identity)) return null;
+
+        var login = identity.Split('@')[0].ToLower();
+        await using var db = _dalService.GetContext(withIdentity: false, bypassEntityScope: true);
+        return await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Type == "saml" && u.Login.ToLower() == login);
     }
 
     /// <summary>

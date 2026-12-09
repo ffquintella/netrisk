@@ -54,7 +54,7 @@ public interface IEnrolmentTicketService
     /// <summary>
     /// Issues a ticket. Throws <see cref="PermissionInvalidException"/> for a non-administrator acting for another account,
     /// <see cref="SecurityKeyProofRefusedException"/> for a missing or wrong proof, <see cref="RuleBrokenException"/>
-    /// for a federated account or a disabled feature.
+    /// for a federated requester with no key and no enrolment requirement (T495), or a disabled feature.
     /// </summary>
     Task<(string Ticket, int ExpiresInSeconds)> IssueAsync(TicketRequester requester, EnrolmentTicketRequest request,
         string? clientAddress, CancellationToken cancellationToken = default);
@@ -136,10 +136,8 @@ public sealed class EnrolmentTicketService(
                 : requesterUser;
         }
 
-        if (SignInGate.IsFederated(target))
-            throw new RuleBrokenException("A federated account's credential belongs to its identity provider.",
-                ISecurityKeyAccountService.FederatedAccountRule);
-
+        // T495: a federated account takes a key too, as the second factor of its SAML sign-in; the proof table below says
+        // who may register it.
         var needsKeyProof = await CheckProofAsync(requester, requesterUser, target, onBehalf, request, policy,
             clientAddress, cancellationToken);
 
@@ -181,8 +179,19 @@ public sealed class EnrolmentTicketService(
             return false;
         }
 
-        // A key requester (for themselves or as an administrator) proves it with their own key, on the page.
-        if (requesterUser.SignInMethod == SignInMethod.SecurityKey) return true;
+        // A key requester (for themselves or as an administrator) proves it with their own key, on the page. T495: so does a
+        // federated requester that holds a key, its second factor.
+        if (requesterUser.SignInMethod == SignInMethod.SecurityKey
+            || await SignInGate.ComputeRequiresSecondFactorAsync(dal, requesterUser, cancellationToken))
+            return true;
+
+        // T495: a federated requester without a key has no password here to prove itself with, and its identity provider's
+        // sign-in alone is exactly what a phished credential gives an attacker. Its first key is registered by an
+        // administrator, or in the enrolment-only session an administrator's requirement opens (above).
+        if (SignInGate.IsFederated(requesterUser))
+            throw new RuleBrokenException(
+                "A single sign-on account registers its first security key through an administrator, or at the sign-in " +
+                "after an administrator requires one.", ISecurityKeyAccountService.FederatedAccountRule);
 
         // A password requester: the current password, throttled like a sign-in, since this route can test one.
         if (gate.CheckAttempt(requesterUser.Login, clientAddress).IsLockedOut) throw new SecurityKeyProofRefusedException();

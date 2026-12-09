@@ -109,6 +109,19 @@ public interface IAuthenticationService
         string codeChallenge, string redirectUri, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// T495: <c>POST /Authentication/key/signin</c> with the ticket a SAML sign-in answered with: the key ceremony is bound
+    /// to the SAML-authenticated account. Null when the server refused or could not be reached.
+    /// </summary>
+    public Task<Model.Authentication.SecurityKeys.KeySignInStartResponse?> StartSecurityKeySecondFactorAsync(
+        string codeChallenge, string redirectUri, string secondFactorTicket, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// T495: one anonymous poll of <c>/Authentication/AppSAMLToken</c>. A session is stored on <c>SignedIn</c> (the
+    /// caller announces it); a ticket comes back on <c>SecondFactorRequired</c>. Nothing is announced here.
+    /// </summary>
+    public Task<SamlSignInPoll> PollSamlSignInAsync(string requestId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// <c>POST /Authentication/key/token</c>: exchanges the code the loopback received, with its verifier and the same
     /// redirect URI, for a session. 0 signed in, 1 refused, -1 any other failure.
     /// </summary>

@@ -16,12 +16,14 @@ public sealed record SecurityKeyConfirmation(int UserId, int CredentialRowId, bo
 
 /// <summary>
 /// The operations that change an account's security-key sign-in state (S60). Each writes its <c>security_key_events</c>
-/// rows in the same save as the change. Every operation on a federated account is a <c>RuleBrokenException</c> named
-/// <see cref="FederatedAccountRule"/> (a 422): its identity provider owns its credential (D9).
+/// rows in the same save as the change. A federated account's identity provider owns its credential (D9 as revised by
+/// T495): its key is the second factor its SAML sign-in asks for, so the flag, confirming, revoking and removing a key
+/// apply to it, while the return to a password, enrolment codes and the console reset are a <c>RuleBrokenException</c>
+/// named <see cref="FederatedAccountRule"/> (a 422).
 /// </summary>
 public interface ISecurityKeyAccountService
 {
-    /// <summary>The rule name of the 422 for a federated (<c>Type = "saml"</c>) account (S60 D9).</summary>
+    /// <summary>The rule name of the 422 for an operation a federated (<c>Type = "saml"</c>) account cannot take (D9, T495).</summary>
     public const string FederatedAccountRule = "security_key_federated_account";
 
     /// <summary>The rule name of the 422 for an administrator flagging their own account.</summary>

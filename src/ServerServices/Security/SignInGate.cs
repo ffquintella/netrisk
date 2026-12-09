@@ -17,7 +17,14 @@ public enum SignInPath
     Session = 2,
 
     /// <summary>The key sign-in (S60 part 2): a verified assertion has named the account.</summary>
-    SecurityKey = 3
+    SecurityKey = 3,
+
+    /// <summary>
+    /// T495: the key asked after a SAML sign-in, bound to the account the identity provider named. Only a federated account
+    /// takes this path, and a federated account never takes <see cref="SecurityKey"/>: its key is a second factor, never
+    /// a credential on its own.
+    /// </summary>
+    FederatedSecondFactor = 4
 }
 
 /// <summary>Why the gate refused an account. Never shown to the caller: every refusal answers like a wrong credential.</summary>
@@ -65,6 +72,12 @@ public interface ISignInGate
 
     /// <summary>Whether the account must enrol a key (S60 "Account states"): computed from the live row on every call.</summary>
     Task<bool> MustEnrolAsync(User user, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// T495: whether a SAML sign-in of this account opens no session until one of its keys answers a ceremony: a federated
+    /// account holding a confirmed, unrevoked key. Always false for a local account (its key, if any, is its credential).
+    /// </summary>
+    Task<bool> RequiresSecondFactorAsync(User user, CancellationToken cancellationToken = default);
 }
 
 /// <inheritdoc />
@@ -115,17 +128,31 @@ public sealed class SignInGate : ISignInGate
     /// <summary>
     /// A password only for a Password account and a key only for a SecurityKey account. A session is either: it was
     /// opened by one of them, and a switch ends the older sessions through <c>last_password_change_date</c>.
+    /// T495: a federated account's key answers only after its identity provider's sign-in, never alone, whatever its row's
+    /// method says.
     /// </summary>
     internal static bool AcceptsMethod(User user, SignInPath path) => path switch
     {
         SignInPath.Password => user.SignInMethod == SignInMethod.Password,
-        SignInPath.SecurityKey => user.SignInMethod == SignInMethod.SecurityKey,
+        SignInPath.SecurityKey => user.SignInMethod == SignInMethod.SecurityKey && !IsFederated(user),
+        SignInPath.FederatedSecondFactor => IsFederated(user),
         SignInPath.Session => true,
         _ => false
     };
 
     public Task<bool> MustEnrolAsync(User user, CancellationToken cancellationToken = default) =>
         ComputeMustEnrolAsync(_dal, _configuration, user, cancellationToken);
+
+    public Task<bool> RequiresSecondFactorAsync(User user, CancellationToken cancellationToken = default) =>
+        ComputeRequiresSecondFactorAsync(_dal, user, cancellationToken);
+
+    /// <summary>The rule behind <see cref="RequiresSecondFactorAsync"/>, shared with the enrolment ticket's proof table.</summary>
+    public static async Task<bool> ComputeRequiresSecondFactorAsync(IDalService dal, User user,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return IsFederated(user) && await HasConfirmedKeyAsync(dal, user.Value, cancellationToken);
+    }
 
     /// <summary>
     /// The rule behind <see cref="MustEnrolAsync"/>, shared with the hardware-factor status so the two cannot disagree.
@@ -135,8 +162,10 @@ public sealed class SignInGate : ISignInGate
     {
         ArgumentNullException.ThrowIfNull(user);
 
-        // D9: the identity provider owns a federated account's credential; it never enrols here.
-        if (IsFederated(user)) return false;
+        // D9 as revised by T495: the identity provider owns a federated account's credential, and a key is only ever its
+        // second factor. Only an administrator's explicit requirement makes it enrol; the method rules and the
+        // administrators' hardware policy below are about replacing a password, which a federated account does not have.
+        if (IsFederated(user)) return user.SecurityKeyEnrolmentRequired;
 
         if (user.SecurityKeyEnrolmentRequired) return true;
 

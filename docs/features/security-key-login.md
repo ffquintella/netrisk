@@ -72,7 +72,7 @@ Defects found while writing this spec, each given to a task rather than left as 
 | D6 | The password is **destroyed**, not flagged off: the stored value is overwritten with 32 random bytes nobody keeps, and the old value is kept out of the audit trail | A flag can be flipped back in SQL and revive an old password. Random bytes are what a federated account already holds (`IdentityProvidersService`) |
 | D7 | A new key is **pending** until it has answered one assertion on the page that registered it. Only then does the account switch | A registration that worked and a sign-in that does not would lock the user out with no password to fall back on |
 | D8 | There are **no long-lived recovery codes** for a key account | A code the user keeps in a drawer is a weaker password. Recovery is a second key, or an administrator's short-lived enrolment code |
-| D9 | Federated (`Type = "saml"`) accounts are out of scope | Their identity provider owns the credential. Hardware keys for them are configured at the IdP |
+| D9 | Federated (`Type = "saml"`) accounts keep their identity provider's credential; a key is only their **second factor**, asked after the SAML sign-in (revised by T495, see "SAML second factor") | The identity provider owns the credential, so a key never replaces it and never signs the account in alone. Originally out of scope; the product owner asked for the key as an additional verification after SSO |
 | D10 | Any FIDO2 authenticator that meets D2 and D3 is accepted by default. **YubiKey-only is an opt-in policy** | Restricting by model needs verified attestation and the FIDO metadata; a deployment that has not set that up must still be able to enrol |
 | D11 | "Must enrol" is a property of the **account**, evaluated on every request. It is not a claim in a token | The handler keeps nothing from the token but the name, a client renews tokens with a bearer call, and Basic is accepted everywhere. A claim would be bypassed by all three |
 
@@ -215,8 +215,8 @@ describes the Yubico tooling that can.
 
 ### Forced at next sign-in
 
-An administrator ticks **Require a security key at next sign-in** on the user. The API refuses the
-flag for a federated account (422).
+An administrator ticks **Require a security key at next sign-in** on the user. Since T495 the flag
+applies to a federated account too: its SAML session is then enrolment-only until a key is confirmed.
 
 From the next request on, the account must enrol (D11). Any principal built for it, from a JWT or
 from Basic, is marked **enrolment-only**, and a requirement added to every authorization policy
@@ -426,12 +426,79 @@ need a human decision and are not presumed here:
 Each release that ships part of this milestone carries the change document the norm requires
 (`documento-de-mudanca`), produced in T445.
 
+## SAML second factor (T495)
+
+A SAML account that holds a confirmed, unrevoked key gets **no session** from its identity provider's
+sign-in alone. The key is an additional verification after SSO, not a replacement for the credential
+the identity provider holds.
+
+1. The desktop runs the SAML sign-in as before (minted request id, browser approval naming the
+   machine, NR-2026-001). `GET /Authentication/AppSAMLToken` then answers **202** with a
+   `FederatedSecondFactorChallenge` instead of a JWT when `ISignInGate.RequiresSecondFactorAsync`
+   holds. The SAML request is spent by that answer.
+2. The ticket is 256 random bits, kept only as its SHA-256, **single use** (any presentation spends
+   it, a bad challenge or redirect included), valid **2 minutes**, bound to the account and to the
+   client registration that minted the SAML request.
+3. The desktop starts the usual PKCE + loopback ceremony with the ticket
+   (`POST /Authentication/key/signin`, `SecondFactorTicket`). The request is **bound**: its options
+   list only that account's keys (a proof ceremony, user verification required), an assertion by any
+   other account's key is refused and counted against the bound account, and re-asking for options is
+   counted with the assertions (three).
+4. The code is minted on the gate path `FederatedSecondFactor`, which only a federated account takes,
+   and `POST /Authentication/key/token` exchanges it only for the same client registration. The
+   exchange re-asks the gate and re-checks that the key is live. The success event carries
+   "second factor after the identity provider's sign-in".
+
+Where the pending state lives: in memory, in `KeySignInStore`, like the key sign-in's own requests
+and codes (no schema change). A restart cancels a SAML sign-in that waits for its key; the user signs
+in again. Rejected alternative: running the assertion on the browser's approval page. It needs one
+browser trip less, but the key would then answer in whatever browser the approval link was opened in,
+so a consent-phished victim's touch would hand the session to the attacker's desktop. With the code
+flow the key answers for the machine holding the PKCE verifier and the loopback listener (D4, D5).
+
+**The SAML browser cookie is confined.** Every policy also accepts the `saml2.cookies` cookie, and
+`GET /Authentication/GetToken` mints a JWT for whatever principal reaches it, so without more the
+browser that only passed the identity provider could mint its own session. The cookie's
+`OnValidatePrincipal` (`FederatedBrowserSession`) marks the principal from the live row when the
+account holds a key or must enrol, or when the name resolves to a **local** account (a SAML assertion
+never authenticates one; otherwise a colliding NameID would reach a key-protected local account), and
+`FederatedBrowserSessionRequirement`, on every policy, confines a marked principal to the actions
+declared `[AllowedBeforeFederatedSecondFactor]`: `SAMLSingIn` and `SAMLApprove`. It fails closed.
+
+The rules for a federated account:
+
+| Operation | Federated account |
+|---|---|
+| Usernameless key sign-in | Refused by the gate (`WrongMethod`), whatever the row's method |
+| Administrator registers a key on its behalf | Allowed, with the administrator's own proof |
+| Its own ticket, with a confirmed key | Allowed; the proof is that key |
+| Its own ticket, no key, not required to enrol | Refused (422): the identity provider's sign-in alone is what a phished credential gives |
+| Its own ticket in the enrolment-only session the flag opens | Allowed with `enrolmentProof = password`; with `code` it needs a code, and none can be issued, so an administrator registers it |
+| Require a key at next sign-in | Allowed; the administrators' hardware policy does **not** reach it (it is about replacing a password) |
+| Confirming its first key | No switch, the password bytes are untouched, every session ends (`SessionCutoff.EndingEverySessionAt`) |
+| Remove its own last key | Refused (`security_key_last_key`); an administrator revokes it |
+| Revoke a key | Allowed; every session ends |
+| Return to password, enrolment code, console `resetSignIn` | Refused (422 `security_key_federated_account`) |
+
+| Claim | Test |
+|---|---|
+| A SAML sign-in of an account with a key yields a ticket, not a session; the request is spent | `SamlSignInFlowTest` (API.Tests) |
+| Only the bound account's keys answer; a replayed or unverified assertion is refused | `SamlSecondFactorTest` (ServerServices.Tests) |
+| The ticket is single-use, short-lived, unknown tickets start nothing | `SamlSecondFactorTest` |
+| The code goes only to the client registration of the SAML sign-in | `SamlSecondFactorTest`, `SecurityKeyCeremonyControllerTest` |
+| A federated account's key never signs in alone | `SamlSecondFactorTest`, `SignInGateParityTest` |
+| The SAML browser cookie reaches only the approval, GetToken included | `FederatedBrowserSessionInventoryTest` |
+
+Each claim above was observed failing with its rule removed. Not observed: the flow with a real
+identity provider, browser and key.
+
 ## Out of scope
 
 - A native ceremony inside the desktop window with no browser (Windows `webauthn.dll`, `libfido2`):
   backlog T446. It removes the browser round trip and moves origin binding into the client, which
   needs its own threat model.
-- Keys for federated accounts, and platform passkeys (Windows Hello, Touch ID, phone passkeys).
+- Platform passkeys (Windows Hello, Touch ID, phone passkeys). Keys for federated accounts are now a
+  second factor only (T495); they never replace the identity provider's credential.
 - Recording in the session how it was authenticated, and requiring a key for a single sensitive
   action (step-up). The handler would have to carry such a claim through every renewal first.
 - Merging FaceID and security keys into one factor registry.
@@ -452,7 +519,7 @@ Where the build departs from the text above, the build is right; the reason is e
 - Revoking a key is administrator-only. An administrator cannot issue a code for, or flag, their own
   account (422 `security_key_enrolment_own_account`).
 - `AuthenticatedUserInfo` is on the enrolment-only allowlist (the desktop reads the state there). Must-enrol
-  is always false for a SAML account.
+  is true for a SAML account only through its own flag (T495).
 - Revoke, remove, console reset and return-to-password end **every** session with no 30 s tolerance
   (`ServerServices/Security/SessionCutoff.cs`; `SecurityKeySessionCutoffTest`). Ordinary password changes
   keep the tolerance. Unused enrolment codes are withdrawn when an account stops having to enrol, and a

@@ -37,6 +37,8 @@ namespace API.Tests.Security;
 ///  3. the person in the browser has to approve explicitly, with an anti-forgery token, because the
 ///     SAML session cookie is necessarily <c>SameSite=None</c>;
 ///  4. the token is handed only to the client registration that minted the request, once.
+/// T495 adds a fifth: an account that holds a security key gets no token here at all, only a ticket for the
+/// key ceremony bound to it and to the minting client.
 /// </summary>
 public class SamlSignInFlowTest : BaseControllerTest
 {
@@ -56,9 +58,17 @@ public class SamlSignInFlowTest : BaseControllerTest
     /// Builds the controller over a real memory cache (the flow's state lives there, so substituting
     /// it would test nothing) and a principal of the caller's choosing.
     /// </summary>
+    private const string IssuedTicket = "issued-second-factor-ticket";
+
     private static (AuthenticationController Controller, IMemoryCache Cache, HttpContext Http)
         Build(string? authenticatedUser = SamlUserName, string? clientIdHeader = ApprovedClient,
-            bool clientApproved = true)
+            bool clientApproved = true) => Build(out _, authenticatedUser, clientIdHeader, clientApproved);
+
+    /// <param name="keySignIn">The key sign-in as the controller sees it: it issues <see cref="IssuedTicket"/>.</param>
+    /// <param name="samKey">T495: the SAML account's key, or none. "confirmed", "pending" or "revoked".</param>
+    private static (AuthenticationController Controller, IMemoryCache Cache, HttpContext Http)
+        Build(out ServerServices.Auth.IKeySignInService keySignIn, string? authenticatedUser = SamlUserName,
+            string? clientIdHeader = ApprovedClient, bool clientApproved = true, string? samKey = null)
     {
         var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 1024 });
 
@@ -107,8 +117,22 @@ public class SamlSignInFlowTest : BaseControllerTest
                 Value = 7, Login = "alice", Name = "Alice", Email = SamlUserName, Type = "saml",
                 Enabled = true, Lockout = 0, Password = [1], RoleId = 0
             });
+            if (samKey != null)
+                seed.WebAuthnCredentials.Add(new WebAuthnCredential
+                {
+                    Id = 1, UserId = 7, CredentialId = "alice-key", PublicKey = "pk", Name = "alice's key",
+                    CreatedAt = DateTime.UtcNow, ConfirmedAt = samKey == "pending" ? null : DateTime.UtcNow,
+                    RevokedAt = samKey == "revoked" ? DateTime.UtcNow : null
+                });
             seed.SaveChanges();
         }
+
+        var gate = new ServerServices.Security.SignInGate(dal, new ConfigurationBuilder().Build(),
+            Substitute.For<ServerServices.Interfaces.ILoginAttemptTracker>());
+        var signIn = Substitute.For<ServerServices.Auth.IKeySignInService>();
+        signIn.IssueSecondFactorTicket(Arg.Any<User>(), Arg.Any<string>())
+            .Returns(new ServerServices.Auth.KeySecondFactorTicket(IssuedTicket, 120));
+        keySignIn = signIn;
 
         var controller = ResolveController<AuthenticationController>(services =>
         {
@@ -122,6 +146,8 @@ public class SamlSignInFlowTest : BaseControllerTest
             services.AddSingleton(environment);
             services.AddSingleton(Substitute.For<IRolesService>());
             services.AddSingleton<ServerServices.Services.IDalService>(dal);
+            services.AddSingleton<ServerServices.Security.ISignInGate>(gate);
+            services.AddSingleton(signIn);
             services.AddSingleton<IConfiguration>(
                 new ConfigurationBuilder().AddInMemoryCollection(
                     new Dictionary<string, string?> { ["JWT:Timeout"] = "60" }).Build());
@@ -339,7 +365,7 @@ public class SamlSignInFlowTest : BaseControllerTest
     {
         var (controller, _, _, requestId) = await ApprovedFlow();
 
-        var result = Assert.IsType<OkObjectResult>(controller.GetAppSAMLToken(requestId));
+        var result = Assert.IsType<OkObjectResult>(await controller.GetAppSAMLToken(requestId));
 
         Assert.False(string.IsNullOrWhiteSpace(result.Value as string));
     }
@@ -355,7 +381,7 @@ public class SamlSignInFlowTest : BaseControllerTest
 
         http.Request.Headers["ClientId"] = "some-other-device";
 
-        Assert.IsType<UnauthorizedObjectResult>(controller.GetAppSAMLToken(requestId));
+        Assert.IsType<UnauthorizedObjectResult>(await controller.GetAppSAMLToken(requestId));
     }
 
     [Fact]
@@ -365,7 +391,7 @@ public class SamlSignInFlowTest : BaseControllerTest
 
         http.Request.Headers.Remove("ClientId");
 
-        Assert.IsType<UnauthorizedObjectResult>(controller.GetAppSAMLToken(requestId));
+        Assert.IsType<UnauthorizedObjectResult>(await controller.GetAppSAMLToken(requestId));
     }
 
     /// <summary>
@@ -377,8 +403,8 @@ public class SamlSignInFlowTest : BaseControllerTest
     {
         var (controller, _, _, requestId) = await ApprovedFlow();
 
-        Assert.IsType<OkObjectResult>(controller.GetAppSAMLToken(requestId));
-        Assert.IsType<NotFoundObjectResult>(controller.GetAppSAMLToken(requestId));
+        Assert.IsType<OkObjectResult>(await controller.GetAppSAMLToken(requestId));
+        Assert.IsType<NotFoundObjectResult>(await controller.GetAppSAMLToken(requestId));
     }
 
     [Fact]
@@ -389,13 +415,83 @@ public class SamlSignInFlowTest : BaseControllerTest
         http.Request.Headers.Cookie = "SAMLReqID=" + requestId;
         controller.SAMLSingIn();
 
-        Assert.IsType<UnauthorizedObjectResult>(controller.GetAppSAMLToken(requestId));
+        Assert.IsType<UnauthorizedObjectResult>(await controller.GetAppSAMLToken(requestId));
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("short")]
     [InlineData("never-minted-but-long-enough-id")]
-    public void CollectingAnUnknownIdIsANotFound(string requestId) =>
-        Assert.IsType<NotFoundObjectResult>(controllerFor().GetAppSAMLToken(requestId));
+    public async Task CollectingAnUnknownIdIsANotFound(string requestId) =>
+        Assert.IsType<NotFoundObjectResult>(await controllerFor().GetAppSAMLToken(requestId));
+
+    // ---- 5. T495: an account that holds a security key gets no session from the SAML sign-in --------
+
+    private static async Task<(AuthenticationController, ServerServices.Auth.IKeySignInService, string)>
+        ApprovedFlowWithKey(string samKey)
+    {
+        var (controller, cache, http) = Build(out var keySignIn, samKey: samKey);
+        var requestId = (string)Assert.IsType<OkObjectResult>((await controller.CreateSamlRequestId()).Result).Value!;
+        http.Request.Headers.Cookie = "SAMLReqID=" + requestId;
+        controller.SAMLSingIn();
+        controller.ApproveSamlSignIn(Pending(cache, requestId)!.ApprovalToken);
+
+        return (controller, keySignIn, requestId);
+    }
+
+    /// <summary>
+    /// [R] The regression assertion for T495. Before it, the identity provider's sign-in alone was handed a session
+    /// token here; now an account with a confirmed key gets a 202 and a ticket for its key ceremony, no JWT.
+    /// </summary>
+    [Fact]
+    public async Task AnAccountWithAKeyGetsATicketAndNoSession()
+    {
+        var (controller, keySignIn, requestId) = await ApprovedFlowWithKey("confirmed");
+
+        var result = await controller.GetAppSAMLToken(requestId);
+
+        var accepted = Assert.IsType<AcceptedResult>(result);
+        var challenge = Assert.IsType<Model.Authentication.SecurityKeys.FederatedSecondFactorChallenge>(accepted.Value);
+        Assert.Equal(IssuedTicket, challenge.Ticket);
+        Assert.Equal("securityKey", challenge.Method);
+        Assert.DoesNotContain(".", challenge.Ticket); // not a JWT
+        // Bound to the SAML-authenticated account and to the client registration that minted the request.
+        keySignIn.Received(1).IssueSecondFactorTicket(Arg.Is<User>(u => u.Value == 7), ApprovedClient);
+    }
+
+    /// <summary>The SAML request is spent by the answer that carries the ticket: it cannot be collected again as a token.</summary>
+    [Fact]
+    public async Task TheSecondFactorAnswerSpendsTheRequest()
+    {
+        var (controller, _, requestId) = await ApprovedFlowWithKey("confirmed");
+
+        Assert.IsType<AcceptedResult>(await controller.GetAppSAMLToken(requestId));
+        Assert.IsType<NotFoundObjectResult>(await controller.GetAppSAMLToken(requestId));
+    }
+
+    /// <summary>A pending or revoked key is no second factor: the account signs in as before.</summary>
+    [Theory]
+    [InlineData("pending")]
+    [InlineData("revoked")]
+    public async Task AnAccountWithNoLiveKeyKeepsTheTokenAnswer(string samKey)
+    {
+        var (controller, keySignIn, requestId) = await ApprovedFlowWithKey(samKey);
+
+        var result = Assert.IsType<OkObjectResult>(await controller.GetAppSAMLToken(requestId));
+
+        Assert.False(string.IsNullOrWhiteSpace(result.Value as string));
+        keySignIn.DidNotReceiveWithAnyArgs().IssueSecondFactorTicket(default!, default!);
+    }
+
+    /// <summary>An approved identity that names no SAML account gets nothing (it used to get a token for the bare name).</summary>
+    [Fact]
+    public async Task AnIdentityWithNoSamlAccountGetsNoToken()
+    {
+        var (controller, cache, http) = Build(authenticatedUser: "nobody@corp.example");
+        var requestId = (string)Assert.IsType<OkObjectResult>((await controller.CreateSamlRequestId()).Result).Value!;
+        Pending(cache, requestId)!.Status = "accepted";
+        Pending(cache, requestId)!.UserName = "nobody@corp.example";
+
+        Assert.IsType<UnauthorizedObjectResult>(await controller.GetAppSAMLToken(requestId));
+    }
 }

@@ -64,6 +64,33 @@ public class SecurityKeySignInFlowTest
             Arg.Is<string>(v => KeySignInPkce.ChallengeFor(v) == challenge), redirect, Arg.Any<CancellationToken>());
     }
 
+    /// <summary>
+    /// T495: with the ticket a SAML sign-in answered, the flow starts the ceremony bound to that account and never the
+    /// usernameless one; the rest (loopback, PKCE, exchange) is the same.
+    /// </summary>
+    [Fact]
+    public async Task TestATicketStartsTheSecondFactorCeremony()
+    {
+        var tickets = new List<string>();
+        _auth.StartSecurityKeySecondFactorAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                _starts.Add((call.ArgAt<string>(0), call.ArgAt<string>(1)));
+                tickets.Add(call.ArgAt<string>(2));
+                return new KeySignInStartResponse { RequestId = "r2", CeremonyUrl = Ceremony, ExpiresInSeconds = 300 };
+            });
+        var flow = new SecurityKeySignInFlow(_auth, Browser("&code=the-code"), Pages, "the-ticket");
+
+        Assert.Equal(KeySignInOutcome.Succeeded, await flow.RunAsync(Timeout()));
+
+        Assert.Equal(["the-ticket"], tickets);
+        await _auth.DidNotReceiveWithAnyArgs().StartSecurityKeySignInAsync(default!, default!, default);
+        var (challenge, redirect) = Assert.Single(_starts);
+        await _auth.Received(1).CompleteSecurityKeySignInAsync("the-code",
+            Arg.Is<string>(v => KeySignInPkce.ChallengeFor(v) == challenge), redirect, Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task TestEveryAttemptHasItsOwnVerifierStateAndPort()
     {

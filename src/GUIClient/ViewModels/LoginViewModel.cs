@@ -7,7 +7,6 @@ using System.Reactive;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
-using Avalonia.Threading;
 using ClientServices.Interfaces;
 using GUIClient.Tools.SecurityKeys;
 using Model.Authentication;
@@ -148,7 +147,7 @@ public class LoginViewModel : ViewModelBase
         BtSsoClicked = ReactiveCommand.CreateFromTask<Window?>(ExecuteSsoLogin);
         BtLoginClicked = ReactiveCommand.CreateFromTask<Window?>(ExecuteLogin);
         BtExitClicked = ReactiveCommand.Create(ExecuteExit);
-        BtSecurityKeyClicked = ReactiveCommand.CreateFromTask<Window?>(ExecuteSecurityKeySignInAsync);
+        BtSecurityKeyClicked = ReactiveCommand.CreateFromTask<Window?>(w => ExecuteSecurityKeySignInAsync(w));
         BtEnrolmentCodeClicked = ReactiveCommand.Create(() => { IsEnrolmentCodeMode = !IsEnrolmentCodeMode; });
         BtCancelSecurityKeyClicked = ReactiveCommand.Create(() => { _keySignInCts?.Cancel(); });
 
@@ -185,8 +184,6 @@ public class LoginViewModel : ViewModelBase
     public string? Username { get; set;}
     public string? Password { get; set; }
     
-    private bool _loginReady = false;
-    private bool _loginError = false;
     private CancellationTokenSource _samlCts = new CancellationTokenSource();
 
     private async Task ExecuteSsoLogin(Window? loginWindow)
@@ -228,115 +225,83 @@ public class LoginViewModel : ViewModelBase
         if (!ExternalUrlPolicy.IsOpenable(target))
         {
             Logger.Error("Refusing to start SSO: the configured server URL {Url} is not an http(s) URL", url);
-            _loginError = true;
             return;
         }
 
         try
         {
             Process.Start(new ProcessStartInfo(target) {UseShellExecute = true});
-
-            ProgressBarValue = 1;
-            ProgressBarVisibility = true;
-            _loginError = false;
-            _loginReady = false;
-            
-            // Reset cancellation source for new SAML attempt
-            _samlCts.Cancel();
-            _samlCts.Dispose();
-            _samlCts = new CancellationTokenSource();
-            var token = _samlCts.Token;
-
-            // Wire cancellation to window close
-            if (loginWindow != null)
-                loginWindow.Closed += (_, _) => _samlCts.Cancel();
-
-            // Background auth-check loop: polls server until accepted or timeout
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    var accepted = await AuthenticationService.CheckSamlAuthenticationAsync(requestId);
-                    int i = 0;
-                    while (!accepted && i < 60 * 5 && !token.IsCancellationRequested)
-                    {
-                        await Task.Delay(TimeSpan.FromMilliseconds(1000), token);
-                        i++;
-                        accepted = await AuthenticationService.CheckSamlAuthenticationAsync(requestId);
-                        if (accepted)
-                        {
-                            _loginReady = true;
-                            _loginError = false;
-                        }
-                        else _loginError = true;
-                    }
-                }
-                catch (OperationCanceledException) { }
-                catch (Exception ex)
-                {
-                    Logger.Warning("SAML auth check failed: {Message}", ex.Message);
-                }
-            }, token);
-
-            await Dispatcher.UIThread.InvokeAsync(async () =>
-            {
-                int i = 1;
-                while (!_loginReady && i < 60 * 10 && !token.IsCancellationRequested)
-                {
-                    ProgressBarValue = i;
-                    i++;
-                    this.RaisePropertyChanged(nameof(ProgressBarValue));
-                    try { await Task.Delay(TimeSpan.FromMilliseconds(1000), token); }
-                    catch (OperationCanceledException) { break; }
-                }
-
-                if (_loginReady & _loginError == false)
-                {
-                    ProgressBarValue = 100;
-                    ProgressBarVisibility = false;
-                    if (loginWindow != null)
-                    {
-                        loginWindow.Close();
-                    }
-                }else
-                {
-                    Logger.Error("SAML authentication timed out");
-                    var messageBoxStandardWindow = MessageBoxManager
-                        .GetMessageBoxStandard(new MessageBoxStandardParams
-                        {
-                            ContentTitle = Localizer["Warning"],
-                            ContentMessage = Localizer["SAMLAuthenticationTimeoutMSG"],
-                            Icon = Icon.Warning,
-                        });
-
-                    await messageBoxStandardWindow.ShowAsync();
-                }
-            }, DispatcherPriority.Background);
-
-            ProgressBarValue = 100;
-            ProgressBarVisibility = false;
-
-
-
-        }
-        catch (AggregateException aex)
-        {
-            Logger.Warning("Agregate exception received: {Message}", aex.Message);
         }
         catch (System.Exception other)
         {
             Logger.Error("Error opening browser: {Message}", other.Message);
-            var messageBoxStandardWindow = MessageBoxManager
-                .GetMessageBoxStandard(   new MessageBoxStandardParams
-                {
-                    ContentTitle = Localizer["Error"],
-                    ContentMessage = Localizer["ErrorOpeningExternalBrowserMSG"]  ,
-                    Icon = Icon.Warning,
-                });
-                        
-            await messageBoxStandardWindow.ShowAsync(); 
+            await ShowWarningAsync(Localizer["ErrorOpeningExternalBrowserMSG"]);
+            return;
         }
+
+        // Reset cancellation source for new SAML attempt, and wire it to the window closing.
+        _samlCts.Cancel();
+        _samlCts.Dispose();
+        _samlCts = new CancellationTokenSource();
+        var token = _samlCts.Token;
+        if (loginWindow != null)
+            loginWindow.Closed += (_, _) => _samlCts.Cancel();
+
+        ProgressBarValue = 1;
+        ProgressBarVisibility = true;
+
+        // Polls until the browser approval yields a session or, T495, a request for the account's security key.
+        var poll = SamlSignInPoll.Pending;
+        try
+        {
+            for (var second = 1; second <= SamlPollSeconds && !token.IsCancellationRequested; second++)
+            {
+                ProgressBarValue = Math.Min(99, second * 100 / SamlPollSeconds);
+                try
+                {
+                    poll = await AuthenticationService.PollSamlSignInAsync(requestId, token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logger.Warning("SAML auth check failed: {Message}", ex.Message);
+                }
+
+                if (poll.State != SamlSignInState.Pending) break;
+                await Task.Delay(TimeSpan.FromSeconds(1), token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The window closed or a new attempt started: nothing to report.
+        }
+        finally
+        {
+            ProgressBarValue = 100;
+            ProgressBarVisibility = false;
+        }
+
+        switch (poll.State)
+        {
+            case SamlSignInState.SignedIn:
+                CompleteSignIn(loginWindow);
+                return;
+            case SamlSignInState.SecondFactorRequired:
+                await ExecuteSecurityKeySignInAsync(loginWindow, poll.SecondFactorTicket);
+                return;
+            case SamlSignInState.Failed:
+                await ShowWarningAsync(Localizer["SAMLSecondFactorFailedMSG"]);
+                return;
+        }
+
+        if (token.IsCancellationRequested) return;
+
+        Logger.Error("SAML authentication timed out");
+        await ShowWarningAsync(Localizer["SAMLAuthenticationTimeoutMSG"]);
     }
+
+    /// <summary>How long the desktop waits for the browser approval of a SAML sign-in.</summary>
+    private const int SamlPollSeconds = 5 * 60;
+
     public async Task ExecuteLogin(Window? loginWindow)
     {
         ProgressBarValue = 0;
@@ -414,7 +379,11 @@ public class LoginViewModel : ViewModelBase
         loginWindow?.Close();
     }
 
-    private async Task ExecuteSecurityKeySignInAsync(Window? loginWindow)
+    /// <summary>
+    /// The key sign-in, or with <paramref name="secondFactorTicket"/> (T495) the key a SAML sign-in asked for: the identity
+    /// provider's sign-in is done, and no session exists until one of this account's keys answers.
+    /// </summary>
+    private async Task ExecuteSecurityKeySignInAsync(Window? loginWindow, string? secondFactorTicket = null)
     {
         if (IsSecurityKeySignInRunning) return;
 
@@ -427,7 +396,7 @@ public class LoginViewModel : ViewModelBase
         {
             var pages = new CallbackPages(Localizer["SecurityKeySignIn"], Localizer["SecurityKeyCallbackAcceptedMSG"],
                 Localizer["SecurityKeyCallbackRejectedMSG"]);
-            var flow = new SecurityKeySignInFlow(AuthenticationService, SystemBrowser.TryOpen, pages);
+            var flow = new SecurityKeySignInFlow(AuthenticationService, SystemBrowser.TryOpen, pages, secondFactorTicket);
             outcome = await flow.RunAsync(_keySignInCts.Token);
         }
         catch (Exception ex)
@@ -451,6 +420,8 @@ public class LoginViewModel : ViewModelBase
 
         var message = outcome switch
         {
+            KeySignInOutcome.StartFailed or KeySignInOutcome.Refused or KeySignInOutcome.Failed
+                when secondFactorTicket != null => "SAMLSecondFactorFailedMSG",
             KeySignInOutcome.StartFailed => "SecurityKeySignInStartFailedMSG",
             KeySignInOutcome.BrowserFailed => "ErrorOpeningExternalBrowserMSG",
             KeySignInOutcome.TimedOut => "SecurityKeySignInTimedOutMSG",

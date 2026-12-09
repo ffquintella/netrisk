@@ -18,6 +18,9 @@ public static class MockedKeySignInService
 
     public const string ValidEnrolmentCode = "ABCDEFGHIJKLMNOPQRST";
 
+    /// <summary>T495: the one second-factor ticket the mock accepts; every other is the 400 the real service throws.</summary>
+    public const string ValidSecondFactorTicket = "valid-second-factor-ticket";
+
     public static readonly User KnownUser = new()
     {
         Value = 2, Login = "alice", Name = "Alice", Email = "alice@x.test", Type = "local", Enabled = true,
@@ -37,8 +40,13 @@ public static class MockedKeySignInService
             return new KeySignInStart("request-1", 300);
         });
 
+        service.StartSecondFactor(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>())
+            .Returns(call => call.ArgAt<string?>(2) == ValidSecondFactorTicket
+                ? new KeySignInStart("request-2", 300)
+                : throw new InvalidParameterException("secondFactorTicket", "The ticket is unknown, expired or spent."));
+
         service.ExchangeAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(call.ArgAt<string?>(0) == ValidCode
                 ? new KeySignInGrant(KnownUser, false)
                 : null));
@@ -52,6 +60,17 @@ public static class MockedKeySignInService
 
         return service;
     }
+}
+
+/// <summary>
+/// The sign-in gate as a controller sees it (T495: <c>AuthenticationController</c> asks it whether a SAML sign-in needs a
+/// key): no account needs a second factor. Its rules are tested on the real gate (<c>SamlSecondFactorTest</c>,
+/// <c>SignInGateParityTest</c>, and <c>SamlSignInFlowTest</c>, which registers a real one).
+/// </summary>
+public static class MockedSignInGate
+{
+    public static ServerServices.Security.ISignInGate Create() =>
+        Substitute.For<ServerServices.Security.ISignInGate>();
 }
 
 /// <summary>Enrolment tickets as the controllers see them: one ticket for every accepted request.</summary>

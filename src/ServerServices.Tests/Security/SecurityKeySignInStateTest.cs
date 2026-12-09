@@ -41,7 +41,8 @@ public class SecurityKeySignInStateTest : InMemoryServiceTestBase
                 NewUser(5, "pen", u => u.SignInMethod = SignInMethod.SecurityKey),
                 NewUser(6, "fla", u => u.SecurityKeyEnrolmentRequired = true),
                 NewUser(7, "sam", u => { u.Type = "SAML"; u.SecurityKeyEnrolmentRequired = true; }),
-                NewUser(8, "nok", u => u.SignInMethod = SignInMethod.SecurityKey));
+                NewUser(8, "nok", u => u.SignInMethod = SignInMethod.SecurityKey),
+                NewUser(9, "sad", u => { u.Type = "saml"; u.Admin = true; }));
             ctx.WebAuthnCredentials.AddRange(
                 Key(1, 4, confirmed: true, revoked: false),
                 Key(2, 5, confirmed: false, revoked: false),
@@ -93,7 +94,8 @@ public class SecurityKeySignInStateTest : InMemoryServiceTestBase
     [InlineData(5, null, true)] // only a pending key and a revoked one
     [InlineData(8, null, true)] // no key at all
     [InlineData(6, null, true)] // the stored flag
-    [InlineData(7, "true", false)] // federated (D9), flag and policy notwithstanding
+    [InlineData(7, "true", true)] // federated: its own flag makes it enrol, as its second factor (T495)
+    [InlineData(9, "true", false)] // federated: the administrators' policy is about replacing a password (T495)
     public async Task MustEnrolFollowsTheAccountStateTable(int userId, string? policy, bool expected)
     {
         Assert.Equal(expected, await Gate(policy).MustEnrolAsync(Stored(userId)));
@@ -175,15 +177,18 @@ public class SecurityKeySignInStateTest : InMemoryServiceTestBase
         Assert.Empty(Events());
     }
 
+    /// <summary>
+    /// T495 replaces D9's refusal: a federated account's key is the second factor of its SAML sign-in, so an administrator
+    /// may require one and lift the requirement, recorded like any other account's.
+    /// </summary>
     [Fact]
-    public async Task AFederatedAccountIsRefusedAndNothingIsWritten()
+    public async Task AFederatedAccountsRequirementIsClearedAndRecordedLikeAnyOther()
     {
-        var refused = await Assert.ThrowsAsync<RuleBrokenException>(() =>
-            Accounts().SetEnrolmentRequiredAsync(7, false, SecurityKeyActor.ForUser(Stored(2)), null));
+        var state = await Accounts().SetEnrolmentRequiredAsync(7, false, SecurityKeyActor.ForUser(Stored(2)), null);
 
-        Assert.Equal(ISecurityKeyAccountService.FederatedAccountRule, refused.RuleName);
-        Assert.True(Stored(7).SecurityKeyEnrolmentRequired);
-        Assert.Empty(Events());
+        Assert.True(state.Changed);
+        Assert.False(Stored(7).SecurityKeyEnrolmentRequired);
+        Assert.Equal(SecurityKeyEventType.EnrolmentRequiredCleared, Assert.Single(Events()).EventType);
     }
 
     [Fact]

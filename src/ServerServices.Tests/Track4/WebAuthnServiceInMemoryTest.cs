@@ -70,11 +70,14 @@ public class WebAuthnServiceInMemoryTest : SecurityKeyTestBase
     }
 
     [Fact]
-    public async Task AnUnknownOrFederatedAccountCannotRegister()
+    public async Task AnUnknownAccountCannotRegisterAndAFederatedOneCan()
     {
         await Assert.ThrowsAsync<DataNotFoundException>(() => WebAuthn().BeginRegistrationAsync(404, Actor(1, "x")));
-        var federated = await Assert.ThrowsAsync<RuleBrokenException>(() => WebAuthn().BeginRegistrationAsync(Sam, Actor(Sam, "sam")));
-        Assert.Equal(Interfaces.ISecurityKeyAccountService.FederatedAccountRule, federated.RuleName);
+
+        // T495: a federated account's key is its second factor; who may register it is the enrolment ticket's proof table
+        // (SamlSecondFactorTest), and the key path never signs it in alone (SignInGate).
+        var federated = await WebAuthn().BeginRegistrationAsync(Sam, Actor(2, "ada"));
+        Assert.False(string.IsNullOrEmpty(federated.OptionsJson));
     }
 
     // --- registration completion -------------------------------------------------------------------------------------

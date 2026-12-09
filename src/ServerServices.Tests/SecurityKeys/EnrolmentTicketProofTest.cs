@@ -247,14 +247,19 @@ public class EnrolmentTicketProofTest : SecurityKeyTestBase
             IssueAsync(Self(Ada, admin: true, enrolmentOnly: true), Pat, Password));
     }
 
+    /// <summary>
+    /// T495 replaces D9's blanket refusal: a federated account without a key still gets no ticket of its own (it has no
+    /// password to prove itself with), but an administrator may register its key, its second factor. The rest of the
+    /// federated rows are in <c>SamlSecondFactorTest</c>.
+    /// </summary>
     [Fact]
-    public async Task AFederatedAccountGetsNoTicket()
+    public async Task AFederatedAccountWithoutAKeyGetsATicketOnlyThroughAnAdministrator()
     {
         var self = await Assert.ThrowsAsync<RuleBrokenException>(() => IssueAsync(Self(Sam), password: Password));
-        var onBehalf = await Assert.ThrowsAsync<RuleBrokenException>(() => IssueAsync(Self(Ada, admin: true), Sam, Password));
-
         Assert.Equal(ISecurityKeyAccountService.FederatedAccountRule, self.RuleName);
-        Assert.Equal(ISecurityKeyAccountService.FederatedAccountRule, onBehalf.RuleName);
+
+        var (onBehalf, _) = await IssueAsync(Self(Ada, admin: true), Sam, Password);
+        Assert.Equal(EnrolmentTicketStage.Register, await FirstStageAsync(onBehalf));
     }
 
     [Fact]

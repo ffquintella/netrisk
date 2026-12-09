@@ -19,6 +19,29 @@ public class KeySignInStartRequest
     /// <c>app:allowedRedirectUris</c>. Anything else is a 400 before a ceremony starts.
     /// </summary>
     public string? RedirectUri { get; set; }
+
+    /// <summary>
+    /// T495: the ticket a SAML sign-in answered with (<see cref="FederatedSecondFactorChallenge"/>). With it the sign-in is
+    /// no longer usernameless: only a key of the SAML-authenticated account is asked for and accepted, and the code goes
+    /// only to the client registration that started the SAML sign-in. Single use: any presentation spends it.
+    /// </summary>
+    public string? SecondFactorTicket { get; set; }
+}
+
+/// <summary>
+/// T495: what <c>GET /Authentication/AppSAMLToken</c> answers (202) instead of a session when the SAML-authenticated account
+/// holds a security key. The identity provider's sign-in is the first factor; no session exists until the key answers a
+/// ceremony started with <see cref="Ticket"/> through <c>POST /Authentication/key/signin</c>.
+/// </summary>
+public class FederatedSecondFactorChallenge
+{
+    /// <summary>The only method today: <c>securityKey</c>.</summary>
+    public string Method { get; set; } = "securityKey";
+
+    /// <summary>Single-use, short-lived, bound to the account and to the client registration. Never logged.</summary>
+    public string Ticket { get; set; } = string.Empty;
+
+    public int ExpiresInSeconds { get; set; }
 }
 
 /// <summary>The answer to <see cref="KeySignInStartRequest"/>: the client opens <see cref="CeremonyUrl"/> in the system browser.</summary>

@@ -35,15 +35,12 @@ public static class MockedSecurityKeyAccountService
                 var required = call.ArgAt<bool>(1);
                 var actor = call.ArgAt<SecurityKeyActor>(2);
 
-                if (userId == FederatedUserId)
-                    throw new RuleBrokenException("A federated account signs in at its identity provider.",
-                        ISecurityKeyAccountService.FederatedAccountRule);
-
+                // T495: a federated account may be required to enrol (its key is its SAML second factor).
                 if (required && actor.UserId == userId)
                     throw new RuleBrokenException("You cannot require a security key on your own account.",
                         ISecurityKeyAccountService.OwnAccountRule);
 
-                if (userId != KnownUserId && actor.UserId != userId)
+                if (userId != KnownUserId && userId != FederatedUserId && actor.UserId != userId)
                     throw new DataNotFoundException("user", userId.ToString(),
                         new Exception($"User {userId} was not found."));
 

@@ -20,10 +20,12 @@ public enum KeySignInOutcome
 /// <summary>
 /// One attempt at the desktop key sign-in (S60 "Sign-in", T439): a fresh PKCE verifier and state, a loopback listener,
 /// the ceremony in the browser, one callback, and the code exchanged for a session. Avalonia-free, so
-/// <c>GUIClient.Tests</c> drives it against a real loopback socket.
+/// <c>GUIClient.Tests</c> drives it against a real loopback socket. With <paramref name="secondFactorTicket"/> (T495) it
+/// is the key a SAML sign-in asked for: the same flow, started for the SAML-authenticated account only.
 /// </summary>
 public sealed class SecurityKeySignInFlow(
-    IAuthenticationService authentication, Func<string, bool> openBrowser, CallbackPages pages)
+    IAuthenticationService authentication, Func<string, bool> openBrowser, CallbackPages pages,
+    string? secondFactorTicket = null)
 {
     /// <summary>The longest the desktop waits for the browser, whatever the server allows.</summary>
     public static readonly TimeSpan MaxWait = TimeSpan.FromMinutes(5);
@@ -42,8 +44,11 @@ public sealed class SecurityKeySignInFlow(
         KeySignInStartResponse? started;
         try
         {
-            started = await authentication.StartSecurityKeySignInAsync(KeySignInPkce.ChallengeFor(verifier),
-                listener.RedirectUri, cancellationToken);
+            started = secondFactorTicket == null
+                ? await authentication.StartSecurityKeySignInAsync(KeySignInPkce.ChallengeFor(verifier),
+                    listener.RedirectUri, cancellationToken)
+                : await authentication.StartSecurityKeySecondFactorAsync(KeySignInPkce.ChallengeFor(verifier),
+                    listener.RedirectUri, secondFactorTicket, cancellationToken);
         }
         catch (OperationCanceledException)
         {

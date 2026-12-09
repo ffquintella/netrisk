@@ -47,6 +47,8 @@ internal class PermissionPolicyProvider : IAuthorizationPolicyProvider
         // T438 (S60 D11): likewise on every policy, so an account that must enrol a security key reaches only the actions
         // enrolling needs.
         policy.Requirements.Add(SecurityKeyEnrolmentOnlyRequirement.Instance);
+        // T495: likewise, so the SAML browser cookie of an account whose sign-in asks for a key reaches only the SAML approval.
+        policy.Requirements.Add(FederatedBrowserSessionRequirement.Instance);
 
         if (policyName.StartsWith(POLICY_PREFIX, StringComparison.OrdinalIgnoreCase))
         {

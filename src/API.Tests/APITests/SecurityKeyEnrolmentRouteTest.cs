@@ -77,14 +77,15 @@ public class SecurityKeyEnrolmentRouteTest : BaseControllerTest
             Arg.Any<CancellationToken>());
     }
 
+    /// <summary>T495: a federated account's key is its SAML second factor, so the requirement applies to it too.</summary>
     [Fact]
-    public async Task AFederatedAccountIsUnprocessable()
+    public async Task AFederatedAccountMayBeRequiredToEnrol()
     {
         var result = await Controller().SetSecurityKeyEnrolmentRequired(MockedSecurityKeyAccountService.FederatedUserId,
             new SecurityKeyEnrolmentRequiredRequest { Required = true });
 
-        var refused = Assert.IsType<UnprocessableEntityObjectResult>(result.Result);
-        Assert.Contains(ISecurityKeyAccountService.FederatedAccountRule, JsonSerializer.Serialize(refused.Value));
+        var state = Assert.IsType<SecurityKeySignInState>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.True(state.EnrolmentRequired);
     }
 
     [Fact]

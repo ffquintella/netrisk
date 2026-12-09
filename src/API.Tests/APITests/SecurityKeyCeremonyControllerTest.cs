@@ -142,6 +142,49 @@ public class SecurityKeyCeremonyControllerTest : BaseControllerTest
         _signIn.Received(1).Start(Arg.Any<string?>(), "http://127.0.0.1:50123/cb", "10.4.4.4");
     }
 
+    // --- T495: the second factor of a SAML sign-in -------------------------------------------------------------------
+
+    [Fact]
+    public void ATicketStartsTheBoundSecondFactorAndNeverTheUsernamelessSignIn()
+    {
+        var result = Controller().StartSignIn(new KeySignInStartRequest
+        {
+            CodeChallenge = Challenge(), RedirectUri = "http://127.0.0.1:50123/cb",
+            SecondFactorTicket = MockedKeySignInService.ValidSecondFactorTicket
+        });
+
+        var started = Assert.IsType<KeySignInStartResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(Origin + "/Authentication/key/page#mode=signin&request=request-2", started.CeremonyUrl);
+        _signIn.Received(1).StartSecondFactor(Arg.Any<string?>(), "http://127.0.0.1:50123/cb",
+            MockedKeySignInService.ValidSecondFactorTicket, Arg.Any<string?>());
+        _signIn.DidNotReceiveWithAnyArgs().Start(default, default, default);
+    }
+
+    [Fact]
+    public void AnUnknownOrSpentTicketIsA400()
+    {
+        var result = Controller().StartSignIn(new KeySignInStartRequest
+        {
+            CodeChallenge = Challenge(), RedirectUri = "http://127.0.0.1:50123/cb", SecondFactorTicket = "spent"
+        });
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Contains("secondFactorTicket", System.Text.Json.JsonSerializer.Serialize(bad.Value));
+    }
+
+    /// <summary>The exchange is told which registration asked, so a second-factor code goes only to its own client.</summary>
+    [Fact]
+    public async Task TheExchangeIsToldWhichClientAsked()
+    {
+        await Controller().Token(new KeySignInTokenRequest
+        {
+            Code = MockedKeySignInService.ValidCode, CodeVerifier = "v", RedirectUri = "http://127.0.0.1:50123/cb"
+        });
+
+        await _signIn.Received(1).ExchangeAsync(MockedKeySignInService.ValidCode, "v", "http://127.0.0.1:50123/cb",
+            Arg.Any<string?>(), ClientId, Arg.Any<CancellationToken>());
+    }
+
     // --- the code exchange -------------------------------------------------------------------------------------------
 
     [Fact]

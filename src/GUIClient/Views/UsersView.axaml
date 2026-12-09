@@ -226,6 +226,10 @@
                                     <TextBlock Classes="form_label" Text="{Binding StrSignInMethod}" />
                                     <TextBlock Classes="form_text" Text="{Binding SelectedUserSignInMethod}" />
                                 </StackPanel>
+                                <!-- T495: for a single sign-on account the key is an additional verification after the
+                                     identity provider, not a replacement for its credential. -->
+                                <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding StrFederatedKeyNote}"
+                                           IsVisible="{Binding IsFederatedAccount}" />
                                 <CheckBox Name="ChkRequireSecurityKey"
                                           IsChecked="{Binding SecurityKeyEnrolmentRequired, Mode=TwoWay}"
                                           IsEnabled="{Binding CanChangeEnrolmentRequirement}">
@@ -256,6 +260,7 @@
                                         <TextBlock Text="{Binding StrRegisterKeyForUser}" />
                                     </Button>
                                     <Button Name="BtIssueEnrolmentCode" Classes="type2" Margin="0 0 10 6"
+                                            IsVisible="{Binding IsLocalAccount}"
                                             Command="{Binding BtIssueEnrolmentCodeClicked}">
                                         <TextBlock Text="{Binding StrIssueEnrolmentCode}" />
                                     </Button>
@@ -265,6 +270,7 @@
                                         <TextBlock Text="{Binding StrRevokeKey}" />
                                     </Button>
                                     <Button Name="BtReturnToPassword" Classes="type2" Margin="0 0 10 6"
+                                            IsVisible="{Binding IsLocalAccount}"
                                             IsEnabled="{Binding IsSecurityKeyAccount}"
                                             Command="{Binding BtReturnToPasswordClicked}">
                                         <TextBlock Text="{Binding StrReturnToPassword}" />

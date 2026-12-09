@@ -63,7 +63,8 @@ public class SignInGateParityTest
             NewUser(7, "adm", u => u.Admin = true),
             NewUser(8, "rad", u => u.RoleId = AdminRole),
             NewUser(9, "sam", u => { u.Type = "saml"; u.SecurityKeyEnrolmentRequired = true; }),
-            NewUser(10, "kfl", u => { u.SignInMethod = SignInMethod.SecurityKey; u.SecurityKeyEnrolmentRequired = true; }));
+            NewUser(10, "kfl", u => { u.SignInMethod = SignInMethod.SecurityKey; u.SecurityKeyEnrolmentRequired = true; }),
+            NewUser(11, "sad", u => { u.Type = "saml"; u.Admin = true; }));
         db.WebAuthnCredentials.AddRange(
             Key(1, 4, confirmed: true, revoked: false),
             // "pen" holds a pending key and a confirmed one that was revoked: neither can sign in.
@@ -317,10 +318,16 @@ public class SignInGateParityTest
         Assert.False(Marked(await JwtAsync("kay", adminPolicy: true)));
     }
 
+    /// <summary>
+    /// T495 replaces "a federated account is never marked": its key is now the second factor of its SAML sign-in, so an
+    /// administrator's explicit requirement marks it like any account. The administrators' hardware policy still does not:
+    /// that policy is about replacing a password, which a federated account does not have.
+    /// </summary>
     [Fact]
-    public async Task AFederatedAccountIsNeverMarked()
+    public async Task AFederatedAccountIsMarkedByItsOwnFlagOnly()
     {
-        Assert.False(Marked(await JwtAsync("sam", adminPolicy: true)));
+        Assert.True(Marked(await JwtAsync("sam")));
+        Assert.False(Marked(await JwtAsync("sad", adminPolicy: true)));
     }
 
     /// <summary>D11: the mark comes from the live row on each request, never from the token, so clearing the flag ends it.</summary>

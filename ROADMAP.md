@@ -476,6 +476,8 @@ Detailed specifications: [docs/roadmap/TRACK_4_INTEGRATIONS.md](docs/roadmap/TRA
   - note: found while specifying S60: T70 delivered enrolment and assertion verification, but no sign-in reads the result, `RequiresSecondFactor` has no reader, and no client calls the endpoints
 - [ ] T445 Write the operator guide (provisioning a YubiKey, the PIN, a second key, recovery, the fixed relying-party id) and the change document the FGV norm requires, and take the items in S60's FGV table to the ESI (S60)
   - note: the operator guide is `docs/security/security-key-operations.md`; the ESI approval of the S60 FGV table, the lockout-schedule decision and the physical-key observation are human gates still open
+- [x] T495 Ask a SAML account's security key as a second factor after its identity provider's sign-in, with no session until one of its own keys answers a ceremony bound to the account and to the client registration, and let administrators register, revoke and require keys for SAML accounts (S60)
+  - note: D9 revised: the key never replaces the identity provider's credential nor signs the account in alone; the pending state is in memory (a restart cancels a waiting sign-in); the SAML browser cookie of such an account is confined to the approval page, which also closes a local-login NameID collision; enrolment codes, the return to password and the console reset stay refused for SAML accounts; not observed with a real identity provider, browser and key; UI tests not run (S54 §3)
 
 ## Track 5 — Native Packaging & Release Engineering
 

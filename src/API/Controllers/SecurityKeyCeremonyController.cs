@@ -39,7 +39,10 @@ public class SecurityKeyCeremonyController(
     /// <summary>Page bodies are small; an assertion or attestation is a few kilobytes.</summary>
     private const long MaxPageBody = 64 * 1024;
 
-    /// <summary>Starts a usernameless key sign-in; a bad challenge or redirect is a 400 before any ceremony starts.</summary>
+    /// <summary>
+    /// Starts a usernameless key sign-in; a bad challenge or redirect is a 400 before any ceremony starts. With a
+    /// second-factor ticket (T495) it starts the key ceremony a SAML sign-in asked for, bound to that account instead.
+    /// </summary>
     [AllowAnonymous]
     [HttpPost]
     [Route("signin")]
@@ -51,7 +54,10 @@ public class SecurityKeyCeremonyController(
     {
         try
         {
-            var started = signIn.Start(request?.CodeChallenge, request?.RedirectUri, ClientAddress);
+            var started = string.IsNullOrEmpty(request?.SecondFactorTicket)
+                ? signIn.Start(request?.CodeChallenge, request?.RedirectUri, ClientAddress)
+                : signIn.StartSecondFactor(request.CodeChallenge, request.RedirectUri, request.SecondFactorTicket,
+                    ClientAddress);
             return Ok(new KeySignInStartResponse
             {
                 RequestId = started.RequestId,
@@ -128,7 +134,10 @@ public class SecurityKeyCeremonyController(
         return Ok(new KeyPageStep { Ok = step.Ok, RedirectTo = step.RedirectTo });
     }
 
-    /// <summary>Exchanges a code and its PKCE verifier for a session JWT. Approved clients only.</summary>
+    /// <summary>
+    /// Exchanges a code and its PKCE verifier for a session JWT. Approved clients only; a second-factor code (T495) only
+    /// for the registration that started the SAML sign-in.
+    /// </summary>
     [AllowAnonymous]
     [HttpPost]
     [Route("token")]
@@ -140,7 +149,7 @@ public class SecurityKeyCeremonyController(
         if (!await IsApprovedClientAsync()) return Unauthorized("Invalid Client");
 
         var grant = await signIn.ExchangeAsync(request?.Code, request?.CodeVerifier, request?.RedirectUri, ClientAddress,
-            Aborted);
+            Request.Headers[ApprovedClients.HeaderName].ToString(), Aborted);
         if (grant == null) return Unauthorized(UniformRefusal);
 
         return Ok(SessionTokens.Issue(configuration, environment, tokenLogger, grant.User.Login).Token);

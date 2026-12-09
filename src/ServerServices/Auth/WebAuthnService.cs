@@ -143,9 +143,8 @@ public class WebAuthnService : ServiceBase, IWebAuthnService
                    ?? throw new DataNotFoundException("user", userId.ToString(),
                        new Exception($"User {userId} was not found."));
 
-        if (SignInGate.IsFederated(user))
-            throw new RuleBrokenException("A federated account's credential belongs to its identity provider.",
-                ISecurityKeyAccountService.FederatedAccountRule);
+        // T495: a federated account registers too; its key is the second factor of its SAML sign-in, never a sign-in on its
+        // own (SignInGate refuses it the key path). Who may register it is the enrolment ticket's proof table.
 
         // Only confirmed keys: a pending row is about to be deleted, and excluding it would stop the same key re-trying.
         var existing = await db.WebAuthnCredentials

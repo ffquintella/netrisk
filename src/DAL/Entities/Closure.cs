@@ -31,4 +31,18 @@ public partial class Closure
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public virtual Risk? SupersededByRisk { get; set; }
+
+    /// <summary>
+    /// T496 (S66): the request's explicit opt-in to the governance override. Never stored, never echoed. The server honours
+    /// it only for a direct holder of <c>risk_administrator</c>, with <see cref="BypassJustification"/>, on a request that
+    /// did not come through an agent or an API token (<c>RisksController.CloseRisk</c>). No agent tool sets it.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BypassGovernance { get; set; }
+
+    /// <summary>T496 (S66): the written justification of <see cref="BypassGovernance"/>. Recorded in <c>audit_logs</c>, not here.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? BypassJustification { get; set; }
 }

@@ -136,6 +136,12 @@ this user, and did we acknowledge it" is a question asked during incidents.
 > Security keys are now a sign-in method, not only a second factor: see
 > [security-key-login.md](security-key-login.md). T70's enrolment and assertion verification was never
 > wired into any sign-in, and `RequiresSecondFactor` had no reader; that is what M70 replaced.
+>
+> For a SAML account a key is a **second factor** after the desktop's SAML sign-in (T495): the
+> sign-in answers 202 with a single-use ticket instead of a session, and the session comes from
+> `/Authentication/key/token` once one of the account's own keys has answered. See "SAML second factor"
+> in [security-key-login.md](security-key-login.md). The `/IdentityProviders/*` sign-in flows issue
+> no NetRisk session, so they need no such step.
 
 ```
 POST /Authentication/key/signin | /signin/options | /signin/assert | /ticket | /token | /enrolment-code   (anonymous, ceremony)

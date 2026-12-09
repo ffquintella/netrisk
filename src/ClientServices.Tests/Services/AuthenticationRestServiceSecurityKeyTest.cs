@@ -276,6 +276,81 @@ public class AuthenticationRestServiceSecurityKeyTest
         Assert.Equal(1, announced);
     }
 
+    // ---------------------------------------------------------------- T495: the SAML sign-in and its second factor
+
+    private const string SamlToken = "/Authentication/AppSAMLToken";
+
+    /// <summary>[R] A 202 is the key step, not a session: nothing is stored and nothing is announced.</summary>
+    [Fact]
+    public async Task TestASamlAnswerAskingForTheKeyCarriesTheTicketAndStoresNoSession()
+    {
+        _backend.OnGet(SamlToken, new FederatedSecondFactorChallenge { Ticket = "the-ticket", ExpiresInSeconds = 120 },
+            HttpStatusCode.Accepted);
+        var announced = 0;
+        _service.AuthenticationSucceeded += (_, _) => announced++;
+
+        var poll = await _service.PollSamlSignInAsync("request-1");
+
+        Assert.Equal(SamlSignInState.SecondFactorRequired, poll.State);
+        Assert.Equal("the-ticket", poll.SecondFactorTicket);
+        Assert.False(_service.IsAuthenticated);
+        Assert.Equal(0, announced);
+        _configuration.DidNotReceive().SetConfigurationValue("AuthToken", Arg.Any<string>());
+        Assert.Equal("device-1", _backend.LastRequest.Headers["ClientId"]);
+        Assert.Contains("requestId=request-1", _backend.LastRequest.Query);
+    }
+
+    [Fact]
+    public async Task TestASamlTokenIsStoredButNotAnnouncedByThePoll()
+    {
+        _backend.OnGet(SamlToken, "\"saml-jwt\"");
+        SessionInfo();
+        var announced = 0;
+        _service.AuthenticationSucceeded += (_, _) => announced++;
+
+        var poll = await _service.PollSamlSignInAsync("request-1");
+
+        Assert.Equal(SamlSignInState.SignedIn, poll.State);
+        Assert.True(_service.IsAuthenticated);
+        Assert.Equal("saml-jwt", _service.AuthenticationCredential.JWTToken);
+        // The login window announces it, and only for a session that need not enrol.
+        Assert.Equal(0, announced);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task TestAnUnapprovedSamlRequestIsStillPending(HttpStatusCode status)
+    {
+        _backend.OnGet(SamlToken, "\"Not accepted\"", status);
+
+        Assert.Equal(SamlSignInState.Pending, (await _service.PollSamlSignInAsync("request-1")).State);
+        Assert.False(_service.IsAuthenticated);
+    }
+
+    [Fact]
+    public async Task TestAKeyStepWithoutATicketFails()
+    {
+        _backend.OnGet(SamlToken, new FederatedSecondFactorChallenge(), HttpStatusCode.Accepted);
+
+        Assert.Equal(SamlSignInState.Failed, (await _service.PollSamlSignInAsync("request-1")).State);
+    }
+
+    [Fact]
+    public async Task TestTheSecondFactorStartSendsTheTicket()
+    {
+        _backend.OnPost("/Authentication/key/signin", new KeySignInStartResponse
+        {
+            RequestId = "r2", CeremonyUrl = "https://api.test/Authentication/key/page#r=r2", ExpiresInSeconds = 300
+        });
+
+        var started = await _service.StartSecurityKeySecondFactorAsync("challenge", Redirect, "the-ticket");
+
+        Assert.Equal("r2", started!.RequestId);
+        var sent = Body<KeySignInStartRequest>(_backend.LastRequest);
+        Assert.Equal(("challenge", Redirect, "the-ticket"), (sent.CodeChallenge, sent.RedirectUri, sent.SecondFactorTicket));
+    }
+
     private static readonly object AccessorGate = new();
 
     /// <summary><c>ServiceBase</c> reads its logger from the process-wide accessor at construction.</summary>

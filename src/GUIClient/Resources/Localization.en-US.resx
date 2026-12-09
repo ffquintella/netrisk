@@ -9527,6 +9527,10 @@ Switch agent co-work on?</value>
   <data name="SignInMethod" xml:space="preserve"><value>Sign-in method</value></data>
   <data name="SignInMethodSecurityKey" xml:space="preserve"><value>Security key</value></data>
   <data name="SignInMethodPassword" xml:space="preserve"><value>Password</value></data>
+  <data name="SignInMethodFederated" xml:space="preserve"><value>Single sign-on (identity provider)</value></data>
+  <data name="SignInMethodFederatedWithKey" xml:space="preserve"><value>Single sign-on, then security key</value></data>
+  <data name="SecurityKeyFederatedNoteMSG" xml:space="preserve"><value>This account signs in at its identity provider, which keeps its credential. A security key registered here does not replace it: it is an additional verification asked after the single sign-on completes, and without one of the account's keys no session opens. Returning to a password and enrolment codes do not apply.</value></data>
+  <data name="SAMLSecondFactorFailedMSG" xml:space="preserve"><value>The identity provider accepted the sign-in, but the security key step did not complete. Sign in with single sign-on again and use a security key registered for your account.</value></data>
   <data name="SecurityKeyRequireAtNextSignIn" xml:space="preserve"><value>Require a security key at next sign-in</value></data>
   <data name="SecurityKeyRegisterForUser" xml:space="preserve"><value>Register a key for this user</value></data>
   <data name="SecurityKeyIssueEnrolmentCode" xml:space="preserve"><value>Issue an enrolment code</value></data>

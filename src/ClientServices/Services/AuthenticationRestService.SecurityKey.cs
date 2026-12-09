@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using ClientServices.Http;
+using ClientServices.Interfaces;
 using Model.Authentication;
 using Model.Authentication.SecurityKeys;
 using RestSharp;
@@ -16,6 +17,7 @@ public partial class AuthenticationRestService
     private const string KeyTokenPath = "/Authentication/key/token";
     private const string EnrolmentCodePath = "/Authentication/key/enrolment-code";
     private const string LogoutPath = "/Sessions/Logout";
+    private const string SamlTokenPath = "/Authentication/AppSAMLToken";
 
     /// <summary>
     /// Sends no credential. <c>RestService.GetClient</c> keeps the last authenticator on its shared options, so an
@@ -27,11 +29,74 @@ public partial class AuthenticationRestService
             ValueTask.CompletedTask;
     }
 
-    public async Task<KeySignInStartResponse?> StartSecurityKeySignInAsync(string codeChallenge, string redirectUri,
-        CancellationToken cancellationToken = default)
+    public Task<KeySignInStartResponse?> StartSecurityKeySignInAsync(string codeChallenge, string redirectUri,
+        CancellationToken cancellationToken = default) =>
+        StartKeyCeremonyAsync(new KeySignInStartRequest { CodeChallenge = codeChallenge, RedirectUri = redirectUri },
+            cancellationToken);
+
+    public Task<KeySignInStartResponse?> StartSecurityKeySecondFactorAsync(string codeChallenge, string redirectUri,
+        string secondFactorTicket, CancellationToken cancellationToken = default) =>
+        StartKeyCeremonyAsync(new KeySignInStartRequest
+        {
+            CodeChallenge = codeChallenge, RedirectUri = redirectUri, SecondFactorTicket = secondFactorTicket
+        }, cancellationToken);
+
+    public async Task<SamlSignInPoll> PollSamlSignInAsync(string requestId, CancellationToken cancellationToken = default)
     {
-        var request = new RestRequest(KeySignInPath)
-            .AddJsonBody(new KeySignInStartRequest { CodeChallenge = codeChallenge, RedirectUri = redirectUri });
+        // Anonymous: the client registration (ClientId) is what the server binds the SAML sign-in to (NR-2026-001).
+        var request = new RestRequest(SamlTokenPath).AddQueryParameter("requestId", requestId);
+        request.AddHeader("ClientId", _environmentService.DeviceID);
+
+        var response = await ExecuteAnonymousAsync(request, Method.Get, cancellationToken);
+        if (response == null || string.IsNullOrWhiteSpace(response.Content)) return SamlSignInPoll.Pending;
+
+        if (response.StatusCode == HttpStatusCode.Accepted)
+        {
+            FederatedSecondFactorChallenge? challenge = null;
+            try
+            {
+                challenge = JsonSerializer.Deserialize<FederatedSecondFactorChallenge>(response.Content, CaseInsensitive);
+            }
+            catch (JsonException)
+            {
+                // Handled below: a second factor with no readable ticket cannot be answered.
+            }
+
+            if (string.IsNullOrWhiteSpace(challenge?.Ticket))
+            {
+                Logger.Error("The server asked for a second factor without a usable ticket");
+                return SamlSignInPoll.Failed;
+            }
+
+            Logger.Information("The SAML sign-in asks for the account's security key");
+            return SamlSignInPoll.SecondFactor(challenge.Ticket);
+        }
+
+        if (response.StatusCode != HttpStatusCode.OK
+            || ServerResponseDescription.MarkupKindOf(response.Content, response.ContentType) != null)
+            return SamlSignInPoll.Pending;
+
+        string? token;
+        try
+        {
+            token = JsonSerializer.Deserialize<string>(response.Content);
+        }
+        catch (JsonException)
+        {
+            token = null;
+        }
+
+        if (string.IsNullOrWhiteSpace(token)) return SamlSignInPoll.Pending;
+
+        await StoreSessionAsync(token);
+        Logger.Information("Signed in with SAML");
+        return SamlSignInPoll.SignedIn;
+    }
+
+    private async Task<KeySignInStartResponse?> StartKeyCeremonyAsync(KeySignInStartRequest body,
+        CancellationToken cancellationToken)
+    {
+        var request = new RestRequest(KeySignInPath).AddJsonBody(body);
 
         var response = await ExecuteAnonymousAsync(request, Method.Post, cancellationToken);
         if (response is not { StatusCode: HttpStatusCode.OK } || string.IsNullOrWhiteSpace(response.Content))
@@ -136,6 +201,14 @@ public partial class AuthenticationRestService
             return -1;
         }
 
+        await StoreSessionAsync(token);
+        Logger.Information("Signed in with a {Method}", method);
+        return 0;
+    }
+
+    /// <summary>Stores a session exactly as a password sign-in stores it, then reads the account state.</summary>
+    private async Task StoreSessionAsync(string token)
+    {
         _mutableConfigurationService.SetConfigurationValue("IsAuthenticate", "true");
         _mutableConfigurationService.SetConfigurationValue("AuthToken", token);
         _mutableConfigurationService.SetConfigurationValue("AuthTokenTime", DateTime.Now.Ticks.ToString());
@@ -144,8 +217,6 @@ public partial class AuthenticationRestService
         IsAuthenticated = true;
 
         await GetAuthenticatedUserInfoAsync();
-        Logger.Information("Signed in with a {Method}", method);
-        return 0;
     }
 
     private async Task<RestResponse?> ExecuteAnonymousAsync(RestRequest request, Method method,

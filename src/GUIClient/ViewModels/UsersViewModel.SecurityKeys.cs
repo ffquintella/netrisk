@@ -17,7 +17,9 @@ namespace GUIClient.ViewModels;
 /// <summary>
 /// The administrator's half of the security-key sign-in on the user screen (S60 "Managing keys", T440): the user's method
 /// and keys, the next-sign-in requirement, a key registered on their behalf, an enrolment code shown once, revocation and
-/// the return to a password. The server decides every rule; this half shows its refusals.
+/// the return to a password. The server decides every rule; this half shows its refusals. T495: for a single sign-on
+/// (SAML) account the key is an additional verification after the identity provider, never its credential, so the return
+/// to a password and enrolment codes are not offered.
 /// </summary>
 public partial class UsersViewModel
 {
@@ -30,6 +32,7 @@ public partial class UsersViewModel
     public string StrRevokeKey => Localizer["SecurityKeyRevoke"];
     public string StrIssuedCodeHint => Localizer["SecurityKeyIssuedCodeHintMSG"];
     public string StrYourCurrentPassword => Localizer["SecurityKeyYourCurrentPassword"];
+    public string StrFederatedKeyNote => Localizer["SecurityKeyFederatedNoteMSG"];
 
     private readonly ISecurityKeysService _securityKeys = GetService<ISecurityKeysService>();
     private List<WebAuthnCredentialView> _selectedUserKeys = [];
@@ -43,8 +46,18 @@ public partial class UsersViewModel
 
     public bool IsSecurityKeyAccount => User?.SignInMethod == SignInMethod.SecurityKey;
 
-    public string SelectedUserSignInMethod =>
-        Localizer[IsSecurityKeyAccount ? "SignInMethodSecurityKey" : "SignInMethodPassword"];
+    /// <summary>T495: a single sign-on account. Its identity provider keeps the credential; a key only adds to it.</summary>
+    public bool IsFederatedAccount => string.Equals(User?.Type, "saml", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The return to a password and the enrolment code apply to a local account only (the server refuses both).</summary>
+    public bool IsLocalAccount => !IsFederatedAccount;
+
+    /// <summary>A federated account with a confirmed key: its single sign-on asks for the key afterwards.</summary>
+    private bool HasConfirmedKey => _selectedUserKeys.Any(k => k.RevokedAt == null && !k.IsPending);
+
+    public string SelectedUserSignInMethod => IsFederatedAccount
+        ? Localizer[HasConfirmedKey ? "SignInMethodFederatedWithKey" : "SignInMethodFederated"]
+        : Localizer[IsSecurityKeyAccount ? "SignInMethodSecurityKey" : "SignInMethodPassword"];
 
     /// <summary>A saved user the screen is showing: the placeholder of a new user has no keys yet.</summary>
     public bool IsSecurityKeyManageable => User is { Id: > 0 };
@@ -56,7 +69,11 @@ public partial class UsersViewModel
     public List<WebAuthnCredentialView> SelectedUserKeys
     {
         get => _selectedUserKeys;
-        set => this.RaiseAndSetIfChanged(ref _selectedUserKeys, value);
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _selectedUserKeys, value);
+            this.RaisePropertyChanged(nameof(SelectedUserSignInMethod));
+        }
     }
 
     public WebAuthnCredentialView? SelectedUserKey
@@ -144,6 +161,8 @@ public partial class UsersViewModel
     {
         this.RaisePropertyChanged(nameof(SecurityKeyEnrolmentRequired));
         this.RaisePropertyChanged(nameof(IsSecurityKeyAccount));
+        this.RaisePropertyChanged(nameof(IsFederatedAccount));
+        this.RaisePropertyChanged(nameof(IsLocalAccount));
         this.RaisePropertyChanged(nameof(SelectedUserSignInMethod));
         this.RaisePropertyChanged(nameof(IsSecurityKeyManageable));
         this.RaisePropertyChanged(nameof(CanChangeEnrolmentRequirement));

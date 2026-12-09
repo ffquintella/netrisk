@@ -189,22 +189,18 @@ public class SecurityKeyManagementTest : SecurityKeyTestBase
 
     // --- federated accounts ------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// T495 narrows D9: a federated account's key is the second factor of its SAML sign-in, so what would replace or bypass
+    /// its identity provider's credential stays refused (a return to a password, an enrolment code, which opens a session
+    /// with no identity provider), and nothing is written for those.
+    /// </summary>
     [Fact]
-    public async Task EveryOperationOnAFederatedAccountIsARuleRefusal()
+    public async Task WhatWouldReplaceAFederatedAccountsCredentialIsARuleRefusal()
     {
-        Seed(ctx => ctx.WebAuthnCredentials.Add(new DAL.Entities.WebAuthnCredential
-        {
-            Id = 77, UserId = Sam, CredentialId = "sam-legacy", PublicKey = "pk", Name = "legacy",
-            CreatedAt = DateTime.UtcNow, ConfirmedAt = DateTime.UtcNow
-        }));
-
         foreach (var operation in new Func<Task>[]
                  {
                      () => Accounts().ReturnToPasswordAsync(Sam, AdaActor, Address),
-                     () => Accounts().IssueEnrolmentCodeAsync(Sam, AdaActor, Address),
-                     () => Accounts().RevokeKeyAsync(77, AdaActor, Address),
-                     () => Accounts().SetEnrolmentRequiredAsync(Sam, true, AdaActor, Address),
-                     () => Accounts().RemoveOwnKeyAsync(Sam, 77, new SecurityKeyActor(Sam, "sam"), Address)
+                     () => Accounts().IssueEnrolmentCodeAsync(Sam, AdaActor, Address)
                  })
         {
             var refused = await Assert.ThrowsAsync<RuleBrokenException>(operation);
@@ -212,5 +208,33 @@ public class SecurityKeyManagementTest : SecurityKeyTestBase
         }
 
         Assert.Empty(EventsOf(Sam));
+        Assert.False(Stored(Sam).SecurityKeyEnrolmentRequired);
+    }
+
+    /// <summary>T495: the flag, revoking and removing a key apply to a federated account; its last key only by an administrator.</summary>
+    [Fact]
+    public async Task AFederatedAccountsKeysAreManagedAsItsSecondFactor()
+    {
+        Seed(ctx => ctx.WebAuthnCredentials.AddRange(
+            new DAL.Entities.WebAuthnCredential
+            {
+                Id = 77, UserId = Sam, CredentialId = "sam-1", PublicKey = "pk", Name = "first",
+                CreatedAt = DateTime.UtcNow, ConfirmedAt = DateTime.UtcNow
+            },
+            new DAL.Entities.WebAuthnCredential
+            {
+                Id = 78, UserId = Sam, CredentialId = "sam-2", PublicKey = "pk", Name = "second",
+                CreatedAt = DateTime.UtcNow, ConfirmedAt = DateTime.UtcNow
+            }));
+
+        Assert.True((await Accounts().SetEnrolmentRequiredAsync(Sam, true, AdaActor, Address)).Changed);
+        await Accounts().RemoveOwnKeyAsync(Sam, 77, new SecurityKeyActor(Sam, "sam"), Address);
+        var last = await Assert.ThrowsAsync<RuleBrokenException>(() =>
+            Accounts().RemoveOwnKeyAsync(Sam, 78, new SecurityKeyActor(Sam, "sam"), Address));
+        Assert.Equal(ISecurityKeyAccountService.LastKeyRule, last.RuleName);
+        await Accounts().RevokeKeyAsync(78, AdaActor, Address);
+
+        Assert.All(Keys(Sam), k => Assert.NotNull(k.RevokedAt));
+        Assert.Equal(SignInMethod.Password, Stored(Sam).SignInMethod);
     }
 }

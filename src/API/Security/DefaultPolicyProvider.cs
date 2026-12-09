@@ -30,6 +30,8 @@ public class DefaultPolicyProvider: IAuthorizationPolicyProvider
         policy.Requirements.Add(PluginsSyncTokenConfinementRequirement.Instance);
         // T438 (S60 D11): an account that must enrol a security key is confined on the default and fallback policies too.
         policy.Requirements.Add(SecurityKeyEnrolmentOnlyRequirement.Instance);
+        // T495: likewise, so the SAML browser cookie of an account whose sign-in asks for a key reaches only the SAML approval.
+        policy.Requirements.Add(FederatedBrowserSessionRequirement.Instance);
         return Task.FromResult(policy.Build())!;
     }
 

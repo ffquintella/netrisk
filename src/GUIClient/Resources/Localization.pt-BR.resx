@@ -9590,6 +9590,10 @@ Ligar o co-trabalho com agentes?</value>
   <data name="SignInMethod" xml:space="preserve"><value>Método de entrada</value></data>
   <data name="SignInMethodSecurityKey" xml:space="preserve"><value>Chave de segurança</value></data>
   <data name="SignInMethodPassword" xml:space="preserve"><value>Senha</value></data>
+  <data name="SignInMethodFederated" xml:space="preserve"><value>Login único (provedor de identidade)</value></data>
+  <data name="SignInMethodFederatedWithKey" xml:space="preserve"><value>Login único, depois chave de segurança</value></data>
+  <data name="SecurityKeyFederatedNoteMSG" xml:space="preserve"><value>Esta conta entra pelo provedor de identidade, que guarda a sua credencial. Uma chave de segurança cadastrada aqui não a substitui: é uma verificação adicional pedida depois que o login único termina, e sem uma das chaves da conta nenhuma sessão é aberta. Voltar para senha e códigos de cadastro não se aplicam.</value></data>
+  <data name="SAMLSecondFactorFailedMSG" xml:space="preserve"><value>O provedor de identidade aceitou a entrada, mas a etapa da chave de segurança não foi concluída. Entre de novo pelo login único e use uma chave de segurança cadastrada para a sua conta.</value></data>
   <data name="SecurityKeyRequireAtNextSignIn" xml:space="preserve"><value>Exigir chave de segurança na próxima entrada</value></data>
   <data name="SecurityKeyRegisterForUser" xml:space="preserve"><value>Cadastrar chave para este usuário</value></data>
   <data name="SecurityKeyIssueEnrolmentCode" xml:space="preserve"><value>Emitir código de cadastro</value></data>

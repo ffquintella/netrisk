@@ -41,7 +41,8 @@ public sealed class SecurityKeyAccountService(
     {
         await using var db = dal.GetContext(bypassEntityScope: true);
 
-        var user = await FindUserAsync(db, userId, cancellationToken);
+        // T495: a federated account may be required to enrol too; its key becomes the second factor after its SAML sign-in.
+        var user = await FindUserAsync(db, userId, cancellationToken, allowFederated: true);
 
         // The flag makes the account enrolment-only on its next request, which takes away the route that clears it.
         if (required && actor.UserId == userId)
@@ -80,13 +81,20 @@ public sealed class SecurityKeyAccountService(
                   ?? throw new DataNotFoundException("webauthn_credentials", credentialRowId.ToString(),
                       new Exception($"No pending credential {credentialRowId}."));
 
-        var user = await FindUserAsync(db, key.UserId, cancellationToken);
+        var user = await FindUserAsync(db, key.UserId, cancellationToken, allowFederated: true);
         var now = Now();
 
-        key.ConfirmedAt = now;
-        events.Stage(db, SecurityKeyEventType.KeyConfirmed, user.Value, requester, clientAddress: clientAddress).Credential = key;
+        // T495: a federated account never switches. Its identity provider keeps the credential and the key becomes the
+        // second factor its SAML sign-in asks for: the first one ends every session opened without it.
+        var federated = SignInGate.IsFederated(user);
+        var secondFactorAdded = federated && !await db.WebAuthnCredentials.AnyAsync(c => c.UserId == user.Value
+            && c.Id != key.Id && c.ConfirmedAt != null && c.RevokedAt == null, cancellationToken);
 
-        var switched = user.SignInMethod == SignInMethod.Password;
+        key.ConfirmedAt = now;
+        events.Stage(db, SecurityKeyEventType.KeyConfirmed, user.Value, requester, clientAddress: clientAddress,
+            detail: secondFactorAdded ? SecondFactorAddedDetail : null).Credential = key;
+
+        var switched = !federated && user.SignInMethod == SignInMethod.Password;
         var flagCleared = user.SecurityKeyEnrolmentRequired;
 
         if (switched)
@@ -112,11 +120,14 @@ public sealed class SecurityKeyAccountService(
         // Every session issued more than 30 seconds ago ends: a switch, or a recovery through an enrolment code.
         if (switched || flagCleared) user.LastPasswordChangeDate = now;
 
+        // T495: every session of the account, the last 30 seconds' included, was opened without the key it now requires.
+        if (secondFactorAdded) user.LastPasswordChangeDate = SessionCutoff.EndingEverySessionAt(now);
+
         await db.SaveChangesAsync(cancellationToken);
 
         // The requester's own session closes the 30-second window. An administrator's session is never theirs to lose.
         var revoked = new HashSet<string>(StringComparer.Ordinal);
-        if (requesterSession != null && requester.UserId == user.Value && (switched || flagCleared))
+        if (requesterSession != null && requester.UserId == user.Value && (switched || flagCleared || secondFactorAdded))
         {
             await revocation.RevokeAsync(requesterSession.Jti, user.Value, requesterSession.ExpiresAtUtc,
                 "security key confirmed: the session that asked for the ticket");
@@ -166,7 +177,7 @@ public sealed class SecurityKeyAccountService(
         await using var db = dal.GetContext(bypassEntityScope: true);
 
         var key = await FindOwnKeyAsync(db, userId, credentialRowId, cancellationToken);
-        var user = await FindUserAsync(db, userId, cancellationToken);
+        var user = await FindUserAsync(db, userId, cancellationToken, allowFederated: true);
 
         if (key.ConfirmedAt == null)
         {
@@ -178,13 +189,19 @@ public sealed class SecurityKeyAccountService(
             return;
         }
 
-        if (user.SignInMethod == SignInMethod.SecurityKey)
+        // T495: a federated account's last key is its second factor; only an administrator's revoke may take it away, or
+        // anyone holding the session could drop the factor the next sign-in would ask for.
+        var federated = SignInGate.IsFederated(user);
+        if (user.SignInMethod == SignInMethod.SecurityKey || federated)
         {
             var others = await db.WebAuthnCredentials.CountAsync(c => c.UserId == userId && c.Id != key.Id
                 && c.ConfirmedAt != null && c.RevokedAt == null, cancellationToken);
             if (others == 0)
-                throw new RuleBrokenException("This is the account's last security key: removing it would leave no way to " +
-                                              "sign in. Register another key first.", ISecurityKeyAccountService.LastKeyRule);
+                throw new RuleBrokenException(federated
+                        ? "This is the account's last security key, the second factor of its single sign-on: only an " +
+                          "administrator can revoke it. Register another key first."
+                        : "This is the account's last security key: removing it would leave no way to " +
+                          "sign in. Register another key first.", ISecurityKeyAccountService.LastKeyRule);
         }
 
         var now = Now();
@@ -209,7 +226,8 @@ public sealed class SecurityKeyAccountService(
                   ?? throw new DataNotFoundException("webauthn_credentials", credentialRowId.ToString(),
                       new Exception($"Credential {credentialRowId} was not found."));
 
-        var user = await FindUserAsync(db, key.UserId, cancellationToken);
+        // T495: revoking a federated account's last key leaves it on its identity provider's sign-in alone.
+        var user = await FindUserAsync(db, key.UserId, cancellationToken, allowFederated: true);
 
         if (key.RevokedAt != null) return WebAuthnService.ToView(key);
 
@@ -499,16 +517,27 @@ public sealed class SecurityKeyAccountService(
         Changed = changed
     };
 
-    private static async Task<User> FindUserAsync(NRDbContext db, int userId, CancellationToken cancellationToken)
+    /// <summary>The detail of the confirmation that gives a federated account its first key (T495).</summary>
+    internal const string SecondFactorAddedDetail =
+        "the account's single sign-on now asks for a security key after the identity provider";
+
+    /// <summary>
+    /// The account, refused (422 <see cref="ISecurityKeyAccountService.FederatedAccountRule"/>) when it is federated and the
+    /// operation is one that replaces or bypasses its identity provider's credential: a return to a password, an enrolment
+    /// code (which opens a session with no identity provider), the console reset. T495 allows the rest.
+    /// </summary>
+    private static async Task<User> FindUserAsync(NRDbContext db, int userId, CancellationToken cancellationToken,
+        bool allowFederated = false)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Value == userId, cancellationToken)
                    ?? throw new DataNotFoundException("user", userId.ToString(),
                        new Exception($"User {userId} was not found."));
 
-        if (SignInGate.IsFederated(user))
+        if (!allowFederated && SignInGate.IsFederated(user))
             throw new RuleBrokenException(
-                "A federated account signs in at its identity provider, which owns its credential; a security key " +
-                "for it is configured there.", ISecurityKeyAccountService.FederatedAccountRule);
+                "A single sign-on account's credential belongs to its identity provider: a security key is only its " +
+                "additional verification after that sign-in, so it has no password to return to and no enrolment code.",
+                ISecurityKeyAccountService.FederatedAccountRule);
 
         return user;
     }

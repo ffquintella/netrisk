@@ -12,6 +12,14 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Let administrators register, revoke and require security keys for single sign-on (SAML) accounts in Administration > Users, shown as an additional verification after the identity provider rather than a replacement for its credential, with the return to a password and enrolment codes kept for local accounts (T495, S60).
+
+### Security
+
+- Ask a SAML account that holds a security key for that key after its identity provider's sign-in and open no session until one of its own keys answers, through a single-use ticket bound to the account and to the desktop's client registration, and stop such an account's SAML browser session from minting a session of its own (T495, S60).
+
 ## [2.63.4] - 2026-12-09
 
 ### Added

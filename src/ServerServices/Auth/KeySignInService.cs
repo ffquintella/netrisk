@@ -29,6 +29,9 @@ public sealed record KeySignInStep(bool Ok, string? OptionsJson = null, string? 
 /// <summary>An account a key sign-in (or an enrolment code) has established; the caller mints the JWT.</summary>
 public sealed record KeySignInGrant(User User, bool MustEnrol);
 
+/// <summary>T495: the single-use ticket a SAML sign-in answers with instead of a session, when the account holds a key.</summary>
+public sealed record KeySecondFactorTicket(string Ticket, int ExpiresInSeconds);
+
 /// <summary>
 /// The anonymous start refused because the caller's address, or the whole process, already holds the most pending
 /// sign-ins it may (S60 review finding 4). The API answers 429, as its rate limiter does.
@@ -49,16 +52,38 @@ public interface IKeySignInService
     /// </summary>
     KeySignInStart Start(string? codeChallenge, string? redirectUri, string? clientAddress = null);
 
-    /// <summary>The assertion options for the page: an empty <c>allowCredentials</c>, user verification required.</summary>
+    /// <summary>
+    /// T495: issues the ticket a completed SAML sign-in answers with when the account holds a key
+    /// (<see cref="ISignInGate.RequiresSecondFactorAsync"/>): 256 random bits, single use, short-lived, bound to the
+    /// account and to <paramref name="clientId"/>, the client registration that started the SAML sign-in.
+    /// Throws <see cref="ArgumentException"/> for a local account or an empty client id.
+    /// </summary>
+    KeySecondFactorTicket IssueSecondFactorTicket(User user, string clientId);
+
+    /// <summary>
+    /// T495: starts the key ceremony a second-factor ticket allows. The ticket is spent before anything else is looked at;
+    /// an unknown, expired or spent one is <see cref="InvalidParameterException"/> (400), as a bad challenge or redirect
+    /// is. The request is bound to the ticket's account: its options list only that account's keys, and only they answer.
+    /// </summary>
+    KeySignInStart StartSecondFactor(string? codeChallenge, string? redirectUri, string? secondFactorTicket,
+        string? clientAddress = null);
+
+    /// <summary>
+    /// The assertion options for the page: an empty <c>allowCredentials</c>, user verification required. For a
+    /// second-factor request, the bound account's confirmed keys.
+    /// </summary>
     Task<KeySignInStep> GetOptionsAsync(string? requestId, string? clientAddress, CancellationToken cancellationToken = default);
 
     /// <summary>Verifies the assertion, runs the gate, and mints a 60-second code bound to the challenge and redirect.</summary>
     Task<KeySignInStep> AssertAsync(string? requestId, string? assertionJson, string? clientAddress,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Exchanges a code and its verifier; null for every failure. The client-registration check is the caller's.</summary>
+    /// <summary>
+    /// Exchanges a code and its verifier; null for every failure. The client-registration check is the caller's; a
+    /// second-factor code also needs <paramref name="clientId"/> to be the registration its ticket was issued to.
+    /// </summary>
     Task<KeySignInGrant?> ExchangeAsync(string? code, string? codeVerifier, string? redirectUri, string? clientAddress,
-        CancellationToken cancellationToken = default);
+        string? clientId = null, CancellationToken cancellationToken = default);
 
     /// <summary>Redeems an enrolment code for an enrolment-only session; null for every failure.</summary>
     Task<KeySignInGrant?> RedeemEnrolmentCodeAsync(string? login, string? code, string? clientAddress,
@@ -118,15 +143,27 @@ public sealed class KeySignInStore
         public string? CeremonyId => Volatile.Read(ref _ceremonyId);
         public int Attempts { get; set; }
 
+        /// <summary>T495: the account a second-factor request is for; null for the usernameless sign-in.</summary>
+        public int? BoundUserId { get; init; }
+
+        /// <summary>T495: the client registration the second-factor ticket was issued to.</summary>
+        public string? BoundClientId { get; init; }
+
         /// <summary>Sets the request's ceremony and returns the one it replaces, atomically.</summary>
         public string? SwapCeremony(string? ceremonyId) => Interlocked.Exchange(ref _ceremonyId, ceremonyId);
     }
 
+    /// <param name="Path">The gate path the exchange asks again: the key sign-in or the SAML second factor.</param>
+    /// <param name="BoundClientId">A second-factor code's client registration; null for the usernameless sign-in.</param>
     internal sealed record Code(int UserId, int CredentialRowId, string CodeChallenge, string RedirectUri,
-        DateTimeOffset ExpiresAt);
+        DateTimeOffset ExpiresAt, SignInPath Path = SignInPath.SecurityKey, string? BoundClientId = null);
+
+    /// <summary>T495: an unspent second-factor ticket.</summary>
+    internal sealed record SecondFactorTicket(int UserId, string ClientId, DateTimeOffset ExpiresAt);
 
     internal ConcurrentDictionary<string, Request> Requests { get; } = new(StringComparer.Ordinal);
     internal ConcurrentDictionary<string, Code> Codes { get; } = new(StringComparer.Ordinal);
+    internal ConcurrentDictionary<string, SecondFactorTicket> SecondFactorTickets { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Adds a request unless its address or the process holds as many as it may. At a cap the store is first rid of
@@ -190,6 +227,8 @@ public sealed class KeySignInStore
             if (request.ExpiresAt <= now && Requests.TryRemove(key, out var removed)) ReleaseLocked(removed.Address);
         foreach (var (key, code) in Codes)
             if (code.ExpiresAt <= now) Codes.TryRemove(key, out _);
+        foreach (var (key, ticket) in SecondFactorTickets)
+            if (ticket.ExpiresAt <= now) SecondFactorTickets.TryRemove(key, out _);
     }
 }
 
@@ -208,13 +247,65 @@ public sealed class KeySignInService(
     public static readonly TimeSpan RequestLifetime = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromSeconds(60);
 
+    /// <summary>
+    /// T495: how long a second-factor ticket waits for the client to start its ceremony. The desktop starts it as soon as it
+    /// reads the ticket; the ceremony itself then has <see cref="RequestLifetime"/>.
+    /// </summary>
+    public static readonly TimeSpan SecondFactorTicketLifetime = TimeSpan.FromMinutes(2);
+
     /// <summary>Assertions one sign-in request accepts before the page must start again.</summary>
     public const int MaxAttemptsPerRequest = 3;
+
+    /// <summary>The cause recorded with the success of a second factor, so the trail tells it from a key sign-in.</summary>
+    public const string SecondFactorDetail = "second factor after the identity provider's sign-in";
 
     /// <summary>Who an anonymous step is recorded as, before a credential names an account.</summary>
     private static readonly SecurityKeyActor Anonymous = new(null, "key sign-in");
 
-    public KeySignInStart Start(string? codeChallenge, string? redirectUri, string? clientAddress = null)
+    public KeySignInStart Start(string? codeChallenge, string? redirectUri, string? clientAddress = null) =>
+        StartRequest(codeChallenge, redirectUri, clientAddress, null, null);
+
+    public KeySecondFactorTicket IssueSecondFactorTicket(User user, string clientId)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (!SignInGate.IsFederated(user))
+            throw new ArgumentException("Only a federated account's sign-in asks for a second factor.", nameof(user));
+        if (string.IsNullOrWhiteSpace(clientId))
+            throw new ArgumentException("A second factor is bound to the client registration that asked.", nameof(clientId));
+
+        var now = time.GetUtcNow();
+        store.PruneIfDue(now);
+
+        var ticket = RandomGenerator.RandomToken(32);
+        store.SecondFactorTickets[Key(ticket)] =
+            new KeySignInStore.SecondFactorTicket(user.Value, clientId, now.Add(SecondFactorTicketLifetime));
+
+        logger.Information("A SAML sign-in of user {User} waits for its security key (client {ClientId})", user.Value,
+            clientId);
+        return new KeySecondFactorTicket(ticket, (int)SecondFactorTicketLifetime.TotalSeconds);
+    }
+
+    public KeySignInStart StartSecondFactor(string? codeChallenge, string? redirectUri, string? secondFactorTicket,
+        string? clientAddress = null)
+    {
+        var now = time.GetUtcNow();
+        store.PruneIfDue(now);
+
+        // Single use: removed before anything else is looked at, so a bad challenge or redirect also spends it.
+        if (string.IsNullOrEmpty(secondFactorTicket) || secondFactorTicket.Length > 128
+            || !store.SecondFactorTickets.TryRemove(Key(secondFactorTicket), out var ticket) || ticket.ExpiresAt <= now)
+        {
+            logger.Warning("A second-factor start from {Address} presented an unknown, expired or spent ticket",
+                clientAddress ?? string.Empty);
+            throw new InvalidParameterException("secondFactorTicket",
+                "secondFactorTicket is unknown, expired or already used: sign in at the identity provider again.");
+        }
+
+        return StartRequest(codeChallenge, redirectUri, clientAddress, ticket.UserId, ticket.ClientId);
+    }
+
+    private KeySignInStart StartRequest(string? codeChallenge, string? redirectUri, string? clientAddress,
+        int? boundUserId, string? boundClientId)
     {
         if (!KeySignInPkce.IsWellFormedChallenge(codeChallenge))
             throw new InvalidParameterException("codeChallenge",
@@ -233,7 +324,9 @@ public sealed class KeySignInService(
             CodeChallenge = codeChallenge!,
             RedirectUri = redirectUri!,
             ExpiresAt = now.Add(RequestLifetime),
-            Address = address
+            Address = address,
+            BoundUserId = boundUserId,
+            BoundClientId = boundClientId
         }, now);
 
         if (!added)
@@ -254,9 +347,39 @@ public sealed class KeySignInService(
         // Usernameless: only the address can be throttled before a credential names an account.
         if (gate.CheckAttempt(null, clientAddress).IsLockedOut) return KeySignInStep.Refused;
 
-        // One live ceremony per request: a repeated options call cancels the one it replaces, so re-asking cannot
-        // pile up server-side ceremonies.
-        var options = await webAuthn.BeginSignInAssertionAsync();
+        WebAuthnCeremonyOptions options;
+        if (request.BoundUserId is { } boundUserId)
+        {
+            // T495: the identity provider already named the account, so its own counter applies, and only its keys are
+            // offered (a proof ceremony refuses any other account's key, WrongAccount).
+            var bound = await LoadUserAsync(boundUserId, cancellationToken);
+            if (bound == null || gate.CheckAttempt(bound.Login, clientAddress).IsLockedOut) return KeySignInStep.Refused;
+
+            // A proof ceremony is not one an anonymous id may cancel, so a replaced one only expires: re-asking is
+            // counted with the assertions instead, which bounds what one ticket can hold.
+            if (request.CeremonyId != null && ++request.Attempts > MaxAttemptsPerRequest)
+            {
+                store.RemoveRequest(Key(requestId!));
+                return KeySignInStep.Refused;
+            }
+
+            try
+            {
+                options = await webAuthn.BeginProofAssertionAsync(boundUserId);
+            }
+            catch (InvalidParameterException)
+            {
+                // The key was revoked since the SAML sign-in: nothing can answer, and the uniform refusal says so.
+                return KeySignInStep.Refused;
+            }
+        }
+        else
+        {
+            // One live ceremony per request: a repeated options call cancels the one it replaces, so re-asking cannot
+            // pile up server-side ceremonies.
+            options = await webAuthn.BeginSignInAssertionAsync();
+        }
+
         var replaced = request.SwapCeremony(options.CeremonyId);
         if (replaced != null) webAuthn.CancelSignInCeremony(replaced);
 
@@ -286,6 +409,12 @@ public sealed class KeySignInService(
         if (result.UserId == null)
             return await RefuseAsync(null, null, clientAddress, $"assertion refused: {result.Failure}", true);
 
+        // T495: a second factor is answered by the account the identity provider named, and by no other. Counted against
+        // that account: the other account's owner did nothing.
+        if (request.BoundUserId is { } expected && result.UserId != expected)
+            return await RefuseAsync(await LoadUserAsync(expected, cancellationToken), result.CredentialRowId, clientAddress,
+                $"second factor: a key of another account answered ({result.Failure})", true);
+
         var user = await LoadUserAsync(result.UserId.Value, cancellationToken);
         if (user == null)
             return await RefuseAsync(null, result.CredentialRowId, clientAddress, "the key's account no longer exists", true);
@@ -297,7 +426,8 @@ public sealed class KeySignInService(
         if (!result.Success)
             return await RefuseAsync(user, result.CredentialRowId, clientAddress, $"assertion refused: {result.Failure}", true);
 
-        var decision = await gate.EvaluateAsync(user, SignInPath.SecurityKey, cancellationToken);
+        var path = request.BoundUserId == null ? SignInPath.SecurityKey : SignInPath.FederatedSecondFactor;
+        var decision = await gate.EvaluateAsync(user, path, cancellationToken);
         if (!decision.Allowed)
             return await RefuseAsync(user, result.CredentialRowId, clientAddress, $"gate refused: {decision.Refusal}", true);
 
@@ -306,14 +436,14 @@ public sealed class KeySignInService(
 
         var code = RandomGenerator.RandomToken(32);
         store.Codes[Key(code)] = new KeySignInStore.Code(user.Value, result.CredentialRowId!.Value, request.CodeChallenge,
-            request.RedirectUri, time.GetUtcNow().Add(CodeLifetime));
+            request.RedirectUri, time.GetUtcNow().Add(CodeLifetime), path, request.BoundClientId);
 
         var separator = request.RedirectUri.Contains('?') ? '&' : '?';
         return new KeySignInStep(true, RedirectTo: $"{request.RedirectUri}{separator}code={Uri.EscapeDataString(code)}");
     }
 
     public async Task<KeySignInGrant?> ExchangeAsync(string? code, string? codeVerifier, string? redirectUri,
-        string? clientAddress, CancellationToken cancellationToken = default)
+        string? clientAddress, string? clientId = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(code) || code.Length > 128) return null;
 
@@ -326,14 +456,17 @@ public sealed class KeySignInService(
         var verifierOk = KeySignInPkce.IsWellFormedVerifier(codeVerifier)
                          & FixedEquals(KeySignInPkce.ChallengeFor(codeVerifier ?? string.Empty), issued.CodeChallenge);
         var redirectOk = FixedEquals(redirectUri ?? string.Empty, issued.RedirectUri);
+        // T495: a second factor's session goes to the client registration that started the SAML sign-in, and no other.
+        var clientOk = issued.BoundClientId == null || FixedEquals(clientId ?? string.Empty, issued.BoundClientId);
 
         var user = await LoadUserAsync(issued.UserId, cancellationToken);
 
-        if (!verifierOk || !redirectOk || user == null)
+        if (!verifierOk || !redirectOk || !clientOk || user == null)
         {
             await events.WriteAsync(SecurityKeyEventType.SignInRefused, user?.Value, Anonymous, issued.CredentialRowId,
                 clientAddress, !verifierOk ? "code exchange: wrong verifier" : !redirectOk
-                    ? "code exchange: redirect mismatch" : "code exchange: account gone", cancellationToken);
+                    ? "code exchange: redirect mismatch" : !clientOk
+                        ? "code exchange: another client registration" : "code exchange: account gone", cancellationToken);
             return null;
         }
 
@@ -346,8 +479,8 @@ public sealed class KeySignInService(
             return null;
         }
 
-        // The account may have changed in the code's 60 seconds: the gate is asked again.
-        var decision = await gate.EvaluateAsync(user, SignInPath.SecurityKey, cancellationToken);
+        // The account may have changed in the code's 60 seconds: the gate is asked again, on the path the code was minted on.
+        var decision = await gate.EvaluateAsync(user, issued.Path, cancellationToken);
         if (!decision.Allowed)
         {
             await events.WriteAsync(SecurityKeyEventType.SignInRefused, user.Value, SecurityKeyActor.ForUser(user),
@@ -355,10 +488,12 @@ public sealed class KeySignInService(
             return null;
         }
 
+        var secondFactor = issued.Path == SignInPath.FederatedSecondFactor;
         await events.WriteAsync(SecurityKeyEventType.SignInSucceeded, user.Value, SecurityKeyActor.ForUser(user),
-            issued.CredentialRowId, clientAddress, cancellationToken: cancellationToken);
+            issued.CredentialRowId, clientAddress, secondFactor ? SecondFactorDetail : null, cancellationToken);
 
-        logger.Information("User {User} signed in with security key {Credential}", user.Value, issued.CredentialRowId);
+        logger.Information("User {User} signed in with security key {Credential}{SecondFactor}", user.Value,
+            issued.CredentialRowId, secondFactor ? " as the second factor of a SAML sign-in" : string.Empty);
         return new KeySignInGrant(user, decision.MustEnrol);
     }
 
