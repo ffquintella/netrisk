@@ -9659,4 +9659,19 @@ Switch agent co-work on?</value>
   <data name="Track9ResolutionKindRecommendation" xml:space="preserve"><value>Recommendation</value></data>
   <data name="Track9ResolutionKindDirective" xml:space="preserve"><value>Directive</value></data>
   <data name="Track9ResolutionKindAcknowledgement" xml:space="preserve"><value>Acknowledgement</value></data>
+  <data name="RiskAdministratorGrant" xml:space="preserve"><value>Risk administrator (governance override)</value></data>
+  <data name="RiskAdministratorGrantHint" xml:space="preserve"><value>Lets this user close a risk past Gate A, a missing management review or acceptance, a pending counter-signature or a review asking for another review, only when they tick the override on the close and write a justification. Every use is recorded and a Gate A override is notified. Not implied by Administrator, never through a profile, and Select all never ticks it.</value></data>
+  <data name="GovernanceOverride" xml:space="preserve"><value>Override the governance rules that refuse this close (risk administrator)</value></data>
+  <data name="GovernanceOverrideHint" xml:space="preserve"><value>Use only when the organisation has decided to close the risk despite its governance rules. Your name, the rules lifted and your justification are recorded in the risk's audit trail.</value></data>
+  <data name="GovernanceOverrideJustification" xml:space="preserve"><value>Justification</value></data>
+  <data name="GovernanceOverrideJustificationMSG" xml:space="preserve"><value>Write a one-line justification of at least {0} characters, with no control or invisible characters, to override the governance rules.</value></data>
+  <data name="GovernanceOverrideConfirmTitle" xml:space="preserve"><value>Confirm the governance override</value></data>
+  <data name="GovernanceOverrideConfirmMSG" xml:space="preserve"><value>You are about to close this risk past NetRisk's governance rules. Each of these that holds will be bypassed:
+{0}
+
+The override is recorded in the audit trail with your name and justification, and bypassing Gate A notifies its subscribers. Close the risk?</value></data>
+  <data name="GovernanceOverrideRuleGateA" xml:space="preserve"><value>Gate A: a non-discretionary condition holds</value></data>
+  <data name="GovernanceOverrideRuleNoReview" xml:space="preserve"><value>No management review and no live risk acceptance</value></data>
+  <data name="GovernanceOverrideRuleCountersignature" xml:space="preserve"><value>The latest management review awaits a counter-signature</value></data>
+  <data name="GovernanceOverrideRuleReviewRequested" xml:space="preserve"><value>The latest management review asked for another review</value></data>
 </root>

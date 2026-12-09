@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using API.Security;
+using API.Tools;
 using DAL.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -809,15 +810,39 @@ public class RisksController : ApiBaseController
     public async Task<ActionResult<Closure>> CloseRisk(int riskId, [FromBody] Closure closure)
     {
         var user = GetUser();
-        Logger.Information("User:{UserValue} closed risk:{Id} closure:{Reason}", 
+        Logger.Information("User:{UserValue} closed risk:{Id} closure:{Reason}",
             user.Value, riskId, closure.CloseReason);
+
+        // T496 (S66): the governance override, decided before anything is read or written. The opt-in alone is not enough:
+        // the request must not come through an agent or an API token, must carry a justification, and the caller must hold
+        // risk_administrator as a direct grant (read from the database; the Admin role does not imply it).
+        Model.Governance.GovernanceOverride? governanceOverride = null;
+        if (closure.BypassGovernance)
+        {
+            var refusal = GovernanceOverrideGuard.RequestRefusal(_httpContextAccessor.HttpContext, closure.BypassJustification);
+            if (refusal == null && !await _risksService.HoldsRiskAdministratorAsync(user.Value))
+                refusal = GovernanceOverrideGuard.NotPermitted;
+            if (refusal != null)
+            {
+                Logger.Warning("Refused a governance override closing risk {Id} by user {User}: {Refusal}", riskId,
+                    user.Value, refusal);
+                return GovernanceOverrideGuard.RefusalResult(refusal);
+            }
+
+            governanceOverride = new Model.Governance.GovernanceOverride(user.Value, closure.BypassJustification!.Trim());
+        }
+
+        // Taken from the body once; never carried further, stored on the closure row or echoed in the reply.
+        closure.BypassGovernance = false;
+        closure.BypassJustification = null;
+
         try
         {
             // Let´s check if the risk exists
             var risk = _risksService.GetRisk(riskId);
-            
+
             //if(risk == null) return NotFound($"Risk:{riskId} not found");
-            
+
             if(closure.RiskId != riskId) return BadRequest("RiskId does not match the riskId in the closure");
 
             //let´s check if the risk is already closed
@@ -863,7 +888,11 @@ public class RisksController : ApiBaseController
             // A risk reaches Closed only with a management review that did not ask for another one,
             // or with a live acceptance — the closure row is not on its own evidence that anybody
             // looked.
-            await _risksService.SaveRiskAsync(risk);
+            // T496: the same save, with the override when one was admitted above; nothing else about the close changes.
+            if (governanceOverride == null)
+                await _risksService.SaveRiskAsync(risk);
+            else
+                await _risksService.SaveRiskAsync(risk, governanceOverride);
 
 
             return Ok(newClosure);
@@ -888,9 +917,29 @@ public class RisksController : ApiBaseController
 
             return UnprocessableEntity(new { error = ex.RuleName, ex.Message });
         }
+        catch (PermissionInvalidException) when (governanceOverride != null)
+        {
+            // T496: the service's own re-check refused the override (the grant was revoked in between).
+            if (_risksService.ClosureExists(riskId)) _risksService.DeleteRiskClosure(riskId);
+            return GovernanceOverrideGuard.RefusalResult(GovernanceOverrideGuard.NotPermitted);
+        }
+        catch (InvalidParameterException ex) when (governanceOverride != null)
+        {
+            if (_risksService.ClosureExists(riskId)) _risksService.DeleteRiskClosure(riskId);
+            return UnprocessableEntity(new { error = "invalid_parameter", ex.Message });
+        }
         catch (DataNotFoundException dnfe)
         {
             return NotFound($"Risk not found:{dnfe.Message}");
+        }
+        catch (Exception ex) when (governanceOverride != null)
+        {
+            // T496: the close and its audit record are one save; when it fails, neither is written. The closure row is
+            // removed too, so nothing reads the risk as closed by an override that left no record.
+            Logger.Error(ex, "Refused closing risk {Id} with a governance override: the close could not be recorded", riskId);
+            if (_risksService.ClosureExists(riskId)) _risksService.DeleteRiskClosure(riskId);
+            return StatusCode(StatusCodes.Status500InternalServerError,
+                new { error = GovernanceOverrideGuard.NotRecorded, message = "The close was refused: its governance override could not be recorded." });
         }
 
         catch (Exception ex)

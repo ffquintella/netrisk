@@ -348,12 +348,13 @@ public class UserCommand(IUsersService usersService, IPermissionsService permiss
     /// which restricts rather than grants and would make the first administrator read-only (Stage 9.9, S50 R10) — and the
     /// defaults otherwise. <c>global_scope</c> is left out too (T410, S58): the administrator is global already, and a
     /// direct grant would keep them global after the admin flag is taken away. Nor <c>risk_index_exceptional_publish</c>
-    /// (T463): the approval without the rite is only ever a deliberate, direct grant.
+    /// (T463) or <c>risk_administrator</c> (T496): each is only ever a deliberate, direct grant.
     /// </summary>
     public static List<Permission> InitialPermissions(bool admin, IPermissionsService permissionsService) =>
         admin
             ? Model.DecisionCycle.ThirdLineAssurance.BulkGrantable(permissionsService.GetAllPermissions())
                 .Where(p => Model.Entities.GlobalScopePermission.IsBulkGrantable(p.Key) &&
-                            Model.Entities.ExceptionalPublishPermission.IsBulkGrantable(p.Key)).ToList()
+                            Model.Entities.ExceptionalPublishPermission.IsBulkGrantable(p.Key) &&
+                            Model.Entities.RiskAdministratorPermission.IsBulkGrantable(p.Key)).ToList()
             : permissionsService.GetDefaultPermissions();
 }

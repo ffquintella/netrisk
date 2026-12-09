@@ -9722,4 +9722,19 @@ Ligar o co-trabalho com agentes?</value>
   <data name="Track9ResolutionKindRecommendation" xml:space="preserve"><value>Recomendação</value></data>
   <data name="Track9ResolutionKindDirective" xml:space="preserve"><value>Determinação</value></data>
   <data name="Track9ResolutionKindAcknowledgement" xml:space="preserve"><value>Ciência</value></data>
+  <data name="RiskAdministratorGrant" xml:space="preserve"><value>Administrador de riscos (exceção de governança)</value></data>
+  <data name="RiskAdministratorGrantHint" xml:space="preserve"><value>Permite a este usuário fechar um risco apesar do Gate A, da falta de revisão gerencial ou de aceitação, de uma contra-assinatura pendente ou de uma revisão que pediu outra revisão, somente quando marcar a exceção no fechamento e escrever uma justificativa. Todo uso fica registrado e uma exceção ao Gate A é notificada. Não é implícita em Administrador, nunca vem por um perfil, e Selecionar todos nunca a marca.</value></data>
+  <data name="GovernanceOverride" xml:space="preserve"><value>Ignorar as regras de governança que recusam este fechamento (administrador de riscos)</value></data>
+  <data name="GovernanceOverrideHint" xml:space="preserve"><value>Use somente quando a organização decidiu fechar o risco apesar das suas regras de governança. Seu nome, as regras ignoradas e sua justificativa ficam registrados na trilha de auditoria do risco.</value></data>
+  <data name="GovernanceOverrideJustification" xml:space="preserve"><value>Justificativa</value></data>
+  <data name="GovernanceOverrideJustificationMSG" xml:space="preserve"><value>Escreva uma justificativa de uma linha, com pelo menos {0} caracteres e sem caracteres de controle ou invisíveis, para ignorar as regras de governança.</value></data>
+  <data name="GovernanceOverrideConfirmTitle" xml:space="preserve"><value>Confirmar a exceção de governança</value></data>
+  <data name="GovernanceOverrideConfirmMSG" xml:space="preserve"><value>Você vai fechar este risco apesar das regras de governança do NetRisk. Cada uma destas que estiver valendo será ignorada:
+{0}
+
+A exceção fica registrada na trilha de auditoria com seu nome e justificativa, e ignorar o Gate A notifica os seus assinantes. Fechar o risco?</value></data>
+  <data name="GovernanceOverrideRuleGateA" xml:space="preserve"><value>Gate A: vale uma condição não discricionária</value></data>
+  <data name="GovernanceOverrideRuleNoReview" xml:space="preserve"><value>Sem revisão gerencial e sem aceitação de risco vigente</value></data>
+  <data name="GovernanceOverrideRuleCountersignature" xml:space="preserve"><value>A última revisão gerencial aguarda contra-assinatura</value></data>
+  <data name="GovernanceOverrideRuleReviewRequested" xml:space="preserve"><value>A última revisão gerencial pediu outra revisão</value></data>
 </root>

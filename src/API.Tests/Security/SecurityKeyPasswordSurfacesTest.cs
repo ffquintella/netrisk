@@ -173,6 +173,9 @@ public class SecurityKeyPasswordSurfacesTest : BaseControllerTest
             services.AddSingleton(Substitute.For<IClientRegistrationService>());
             services.AddSingleton(Substitute.For<IEnvironmentService>());
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+            // T496: the user info also reads the caller's direct risk_administrator grant, so it needs a store.
+            services.AddSingleton<ServerServices.Services.IDalService>(
+                new API.Tests.Mock.InMemoryDalService(Guid.NewGuid().ToString()));
         });
         controller.ControllerContext = new ControllerContext { HttpContext = http };
         return controller;

@@ -138,7 +138,22 @@ public interface IRisksService
     /// <see cref="Model.Exceptions.InvalidStateTransitionException"/> when the transition is refused.
     /// </summary>
     Task SaveRiskAsync(Risk risk);
-    
+
+    /// <summary>
+    /// T496 (S66): <see cref="SaveRiskAsync(Risk)"/>, closing the risk with a governance override when
+    /// <paramref name="governanceOverride"/> is set. Refuses a user who does not hold <c>risk_administrator</c> directly
+    /// (<see cref="Model.Exceptions.PermissionInvalidException"/>), a target status other than Closed or a justification
+    /// out of bounds (<see cref="Model.Exceptions.InvalidParameterException"/>). The rules that held are recorded in
+    /// <c>audit_logs</c> in the same save as the status; a failed write closes nothing.
+    /// </summary>
+    Task SaveRiskAsync(Risk risk, Model.Governance.GovernanceOverride? governanceOverride);
+
+    /// <summary>
+    /// T496 (S66): whether <paramref name="userId"/> holds <c>risk_administrator</c> as a direct grant, read from the
+    /// database. A role's grant and the administrator flag do not count.
+    /// </summary>
+    Task<bool> HoldsRiskAdministratorAsync(int userId);
+
     /// <summary>
     /// Deletes the risk from the database
     /// </summary>

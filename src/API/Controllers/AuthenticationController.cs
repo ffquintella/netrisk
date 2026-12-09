@@ -597,7 +597,10 @@ public class AuthenticationController : ControllerBase
             // S60 T431/T438: the account's method, and whether this principal was marked enrolment-only by the handler.
             SignInMethod = user.SignInMethod,
             MustEnrolSecurityKey = API.Security.SecurityKeyEnrolmentOnly.IsEnrolmentOnly(
-                _httpContextAccessor.HttpContext!.User)
+                _httpContextAccessor.HttpContext!.User),
+            // T496 (S66): the caller's own direct grant, so the desktop offers the override exactly when it would be honoured.
+            HoldsRiskAdministratorDirectly =
+                await ServerServices.Governance.RiskAdministratorDirectGrant.HeldAsync(_dalService, user.Value)
         };
         
         _logger.LogDebug("User info requested for user: {0} fromip: {1}", 

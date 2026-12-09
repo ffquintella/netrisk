@@ -91,35 +91,80 @@ public class RiskWorkflowService(ILogger logger, IDalService dalService, IRiskFl
                     : "A risk cannot be marked 'Mgmt Reviewed' with no management review on record.";
 
             case StatusClosed:
-                var latest = await db.MgmtReviews
-                    .Where(r => r.RiskId == riskId)
-                    .OrderByDescending(r => r.SubmissionDate)
-                    .ThenByDescending(r => r.Id)
-                    .FirstOrDefaultAsync();
-
-                if (latest is null)
-                {
-                    var accepted = await HasLiveAcceptanceAsync(db, riskId);
-                    return accepted
-                        ? null
-                        : "A risk cannot be closed without a management review or a live risk " +
-                          "acceptance. Closing is the organization's statement that it looked and " +
-                          "decided; with neither record, there is nothing that statement rests on.";
-                }
-
-                if (latest.RequiresCountersignature && latest.SecondReviewerId is null)
-                    return "The latest management review is waiting for a counter-signature, so the " +
-                           "risk stays in review until a second approver signs it.";
-
-                if (latest.Review == ReviewRequestRiskReview)
-                    return "The latest management review asked for another review, so the risk is not " +
-                           "settled and cannot be closed.";
-
-                return null;
+                // The first rule that holds, in the order the override records them (T496).
+                return (await CloseRulesHeldAsync(db, riskId)).FirstOrDefault()?.Reason;
 
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Every state-machine rule that refuses closing the risk, in evaluation order: no review and no live acceptance; or,
+    /// on the latest review, a pending counter-signature and a request for another review (both, when both hold).
+    /// </summary>
+    private static async Task<List<GovernanceRuleHeld>> CloseRulesHeldAsync(DAL.Context.AuditableContext db, int riskId)
+    {
+        var latest = await db.MgmtReviews
+            .Where(r => r.RiskId == riskId)
+            .OrderByDescending(r => r.SubmissionDate)
+            .ThenByDescending(r => r.Id)
+            .FirstOrDefaultAsync();
+
+        if (latest is null)
+        {
+            return await HasLiveAcceptanceAsync(db, riskId)
+                ? []
+                : [Held(GovernanceOverrideRules.NoReviewOrAcceptance,
+                    "A risk cannot be closed without a management review or a live risk " +
+                    "acceptance. Closing is the organization's statement that it looked and " +
+                    "decided; with neither record, there is nothing that statement rests on.")];
+        }
+
+        var held = new List<GovernanceRuleHeld>();
+
+        if (latest.RequiresCountersignature && latest.SecondReviewerId is null)
+            held.Add(Held(GovernanceOverrideRules.CountersignaturePending,
+                "The latest management review is waiting for a counter-signature, so the " +
+                "risk stays in review until a second approver signs it."));
+
+        if (latest.Review == ReviewRequestRiskReview)
+            held.Add(Held(GovernanceOverrideRules.ReviewRequested,
+                "The latest management review asked for another review, so the risk is not " +
+                "settled and cannot be closed."));
+
+        return held;
+    }
+
+    private static GovernanceRuleHeld Held(string rule, string reason) => new(rule, reason, []);
+
+    public async Task<IReadOnlyList<GovernanceRuleHeld>> EvaluateCloseForOverrideAsync(int riskId)
+    {
+        var held = new List<GovernanceRuleHeld>();
+
+        // Gate A first, as EnsureTransitionAllowedAsync orders it, and evaluated whatever the state-machine switch says.
+        try
+        {
+            await flags.EnsureGateAAllowsAsync(riskId, GateAAction.Close);
+        }
+        catch (RuleBrokenException ex) when (ex.RuleName == RiskFlagsService.GateARule)
+        {
+            var state = await flags.GetAsync(riskId);
+            held.Add(new GovernanceRuleHeld(GovernanceOverrideRules.GateA, ex.Message,
+                state.GateA.Conditions.Select(ConditionLabel).ToList()));
+        }
+
+        if (!await IsEnabledAsync(StateMachineSetting, defaultValue: true)) return held;
+
+        await using var db = DalService.GetContext();
+        held.AddRange(await CloseRulesHeldAsync(db, riskId));
+        return held;
+    }
+
+    private static string ConditionLabel(DAL.Enums.RiskFlagCode code)
+    {
+        var descriptor = RiskFlagCatalogue.Find(code);
+        return descriptor?.Number is { } number ? $"flag {number} ({descriptor.Name})" : descriptor?.Name ?? code.ToString();
     }
 
     private static Task<bool> HasLiveAcceptanceAsync(DAL.Context.AuditableContext db, int riskId) =>

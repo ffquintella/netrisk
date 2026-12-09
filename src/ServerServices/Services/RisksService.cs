@@ -942,13 +942,18 @@ public class RisksService(
 
     // --- Track 8 milestone 8.3.1: the state machine --------------------------------------------
 
-    public async Task SaveRiskAsync(Risk risk)
+    public Task SaveRiskAsync(Risk risk) => SaveRiskAsync(risk, governanceOverride: null);
+
+    public async Task SaveRiskAsync(Risk risk, GovernanceOverride? governanceOverride)
     {
         ArgumentNullException.ThrowIfNull(risk);
 
         // Before any read: an invalid confidence is the caller's error whatever the row holds. All four
         // scenario fields NULL is valid — that is every legacy risk (T155, S42 §8 E1).
         NormalizeScenario(risk);
+
+        // T496 (S66): checked here as well as by the controller, because this is the choke point every write passes.
+        if (governanceOverride is not null) await EnsureMayOverrideAsync(risk, governanceOverride);
 
         await using var context = dalService.GetContext();
 
@@ -964,7 +969,12 @@ public class RisksService(
         // Doing it here rather than in the controller is the point: SaveRisk is the single choke
         // point every client write funnels through, and a rule enforced at one call site out of
         // several is not a rule.
-        await workflow.EnsureTransitionAllowedAsync(risk.Id, dbRisk.Status, risk.Status);
+        // T496: an overridden close evaluates the same rules without refusing, and lifts exactly those that hold.
+        IReadOnlyList<GovernanceRuleHeld> overridden = [];
+        if (governanceOverride is not null && !string.Equals(dbRisk.Status, risk.Status, StringComparison.OrdinalIgnoreCase))
+            overridden = await workflow.EvaluateCloseForOverrideAsync(risk.Id);
+        else
+            await workflow.EnsureTransitionAllowedAsync(risk.Id, dbRisk.Status, risk.Status);
 
         dbRisk.RiskCatalogs.Clear();
         foreach (var rc in risk.RiskCatalogs)
@@ -980,7 +990,69 @@ public class RisksService(
         KeepServerOwnedReviewRequest(risk, dbRisk);
 
         risk.Adapt(dbRisk);
+
+        // T496: the override's record goes into this save, beside the status change, under one correlation id with the
+        // field-level rows the interceptor writes for it. One save, one transaction: if the record cannot be written, the
+        // risk is not closed (fail closed), and a record never describes a close that did not happen.
+        if (overridden.Count > 0)
+        {
+            var correlationId = Guid.NewGuid().ToString("N")[..32];
+            context.AuditCorrelationId = correlationId;
+            context.AuditLogs.AddRange(GovernanceOverrideAudit.Rows(risk.Id, governanceOverride!, overridden,
+                context.AuditActor, correlationId, DateTime.UtcNow));
+        }
+
         await context.SaveChangesAsync();
+
+        if (overridden.Count > 0)
+            await AnnounceOverrideAsync(context, dbRisk, governanceOverride!, overridden);
+    }
+
+    // --- T496 (S66): the governance override of a risk_administrator --------------------------------------------------
+
+    // Direct grants only, read here and now: not the token's claims (cached), not the role, not the admin flag.
+    public Task<bool> HoldsRiskAdministratorAsync(int userId) => RiskAdministratorDirectGrant.HeldAsync(dalService, userId);
+
+    private async Task EnsureMayOverrideAsync(Risk risk, GovernanceOverride governanceOverride)
+    {
+        if (!string.Equals(risk.Status, RiskWorkflowService.StatusClosed, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidParameterException("governanceOverride", "A governance override applies to closing a risk only.");
+
+        if (Model.Entities.RiskAdministratorPermission.JustificationRefusal(governanceOverride.Justification) is { } refusal)
+            throw new InvalidParameterException("justification", refusal);
+
+        if (!await HoldsRiskAdministratorAsync(governanceOverride.ActingUserId))
+            throw new PermissionInvalidException(Model.Entities.RiskAdministratorPermission.PermissionKey,
+                governanceOverride.ActingUserId, "close_risk_governance_override");
+    }
+
+    /// <summary>
+    /// After the commit: the BREAK-GLASS log line and, when Gate A was lifted, the <c>risk.gate_a</c> notification. Never
+    /// throws — the close and its record are already committed, and a failure here must not read as a refused close.
+    /// </summary>
+    private async Task AnnounceOverrideAsync(DAL.Context.AuditableContext context, Risk risk,
+        GovernanceOverride governanceOverride, IReadOnlyList<GovernanceRuleHeld> overridden)
+    {
+        // The justification is not in the line: it is user text, and it is already in audit_logs under the same save.
+        Log.Warning("BREAK-GLASS: user {User} closed risk {RiskId} past the governance rules {Rules} with the " +
+                    "risk_administrator override; the justification is in audit_logs", governanceOverride.ActingUserId,
+            risk.Id, string.Join(", ", overridden.Select(r => r.Rule)));
+
+        var gateA = overridden.FirstOrDefault(r => r.Rule == GovernanceOverrideRules.GateA);
+        if (gateA is null) return;
+
+        try
+        {
+            var scoring = await context.RiskScorings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == risk.Id);
+            double? score = scoring?.ResidualRisk ?? scoring?.CalculatedRisk;
+            await notifications.RiskGateAEscalatedAsync(risk, score, gateA.Conditions,
+                $"Gate A was overridden to close this risk by user {governanceOverride.ActingUserId} " +
+                $"(risk_administrator). Justification: {governanceOverride.Justification}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Risk {RiskId} was closed past Gate A but the risk.gate_a notification failed", risk.Id);
+        }
     }
 
     // --- Track 8 milestone 8.5.2: pending-risk triage ------------------------------------------

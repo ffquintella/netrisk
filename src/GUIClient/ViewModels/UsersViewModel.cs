@@ -68,6 +68,8 @@ public partial class UsersViewModel: ViewModelBase
     public string StrGlobalScopeGrantHint { get; } = Localizer["GlobalScopeGrantHint"];
     public string StrExceptionalPublishGrant { get; } = Localizer["ExceptionalPublishGrant"];
     public string StrExceptionalPublishGrantHint { get; } = Localizer["ExceptionalPublishGrantHint"];
+    public string StrRiskAdministratorGrant { get; } = Localizer["RiskAdministratorGrant"];
+    public string StrRiskAdministratorGrantHint { get; } = Localizer["RiskAdministratorGrantHint"];
 
     
     #endregion
@@ -324,6 +326,18 @@ public partial class UsersViewModel: ViewModelBase
         set => this.RaiseAndSetIfChanged(ref _userGrantsExceptionalPublish, value);
     }
 
+    // T496 (S66): risk_administrator closes a risk past the governance rules. Kept out of the lists like the three above,
+    // granted only to a user through its own switch (RiskAdministratorGrant); never to a role, whose grant would not count.
+    private Permission? _riskAdministratorPermission;
+    public bool RiskAdministratorAvailable => _riskAdministratorPermission is not null;
+
+    private bool _userGrantsRiskAdministrator;
+    public bool UserGrantsRiskAdministrator
+    {
+        get => _userGrantsRiskAdministrator;
+        set => this.RaiseAndSetIfChanged(ref _userGrantsRiskAdministrator, value);
+    }
+
     private string? _name;
     public string? Name
     {
@@ -468,7 +482,8 @@ public partial class UsersViewModel: ViewModelBase
             for (var i = 0; i < source.Count; i++)
                 if (Model.DecisionCycle.ThirdLineAssurance.IsBulkGrantable(source[i].Key) &&
                     Model.Entities.GlobalScopePermission.IsBulkGrantable(source[i].Key) &&
-                    Model.Entities.ExceptionalPublishPermission.IsBulkGrantable(source[i].Key))
+                    Model.Entities.ExceptionalPublishPermission.IsBulkGrantable(source[i].Key) &&
+                    Model.Entities.RiskAdministratorPermission.IsBulkGrantable(source[i].Key))
                     PermissionSelection.Select(i);
         });
         
@@ -630,6 +645,7 @@ public partial class UsersViewModel: ViewModelBase
                     UserGrantsThirdLine = Track9ThirdLineMarker.IsGranted(userPermissions.Select(p => p.Key));
                     UserGrantsGlobalScope = GlobalScopeGrant.IsGranted(userPermissions.Select(p => p.Key));
                     UserGrantsExceptionalPublish = ExceptionalPublishGrant.IsGranted(userPermissions.Select(p => p.Key));
+                    UserGrantsRiskAdministrator = RiskAdministratorGrant.IsGranted(userPermissions.Select(p => p.Key));
 
                 }
                 else
@@ -659,6 +675,7 @@ public partial class UsersViewModel: ViewModelBase
                     UserGrantsThirdLine = false;
                     UserGrantsGlobalScope = false;
                     UserGrantsExceptionalPublish = false;
+                    UserGrantsRiskAdministrator = false;
 
                 }
 
@@ -838,10 +855,11 @@ public partial class UsersViewModel: ViewModelBase
             var selectedPermissionKeys = Permissions?.Where(p => selectedPermissionIds.Contains(p.Id)).Select(p => p.Key).ToList();
             if(selectedPermissionKeys == null) return;
             
-            _rolesService.UpdateRolePermissions(SelectedProfile.Value, ExceptionalPublishGrant.ForRole(
+            _rolesService.UpdateRolePermissions(SelectedProfile.Value, RiskAdministratorGrant.ForRole(
+                ExceptionalPublishGrant.ForRole(
                 GlobalScopeGrant.Compose(
                     Track9ThirdLineMarker.Compose(selectedPermissionKeys, _thirdLineMarker, ProfileGrantsThirdLine),
-                    _globalScopePermission, ProfileGrantsGlobalScope)));
+                    _globalScopePermission, ProfileGrantsGlobalScope))));
             
             Toasts.Success(Localizer["ProfileSavedMSG"]);
             
@@ -1116,10 +1134,12 @@ public partial class UsersViewModel: ViewModelBase
             // An existing user and their permissions go in one request (UserSaveSequence); the FaceID flag only while
             // the plugin is active. A refusal still surfaces here as the same exception.
             var toSave = User;
-            var permissionsToSave = ExceptionalPublishGrant.Compose(GlobalScopeGrant.Compose(Track9ThirdLineMarker.Compose(
+            var permissionsToSave = RiskAdministratorGrant.Compose(ExceptionalPublishGrant.Compose(GlobalScopeGrant.Compose(
+                Track9ThirdLineMarker.Compose(
                 _permissionSelection.Source != null ? _permissionSelection.SelectedItems : new List<Permission?>(),
                 _thirdLineMarker, UserGrantsThirdLine), _globalScopePermission, UserGrantsGlobalScope),
-                _exceptionalPublishPermission, UserGrantsExceptionalPublish);
+                _exceptionalPublishPermission, UserGrantsExceptionalPublish),
+                _riskAdministratorPermission, UserGrantsRiskAdministrator);
             var enableFaceId = SelectedUserHasFaceId;
             var faceIdActive = FaceIDAvailable;
 
@@ -1199,8 +1219,10 @@ public partial class UsersViewModel: ViewModelBase
         this.RaisePropertyChanged(nameof(GlobalScopeAvailable));
         _exceptionalPublishPermission = ExceptionalPublishGrant.Find(allPermissions);
         this.RaisePropertyChanged(nameof(ExceptionalPublishAvailable));
-        Permissions = new ObservableCollection<Permission>(ExceptionalPublishGrant.Selectable(
-            GlobalScopeGrant.Selectable(Track9ThirdLineMarker.Selectable(allPermissions))));
+        _riskAdministratorPermission = RiskAdministratorGrant.Find(allPermissions);
+        this.RaisePropertyChanged(nameof(RiskAdministratorAvailable));
+        Permissions = new ObservableCollection<Permission>(RiskAdministratorGrant.Selectable(ExceptionalPublishGrant.Selectable(
+            GlobalScopeGrant.Selectable(Track9ThirdLineMarker.Selectable(allPermissions)))));
         Teams = new ObservableCollection<Team>(teamsTask.Result);
         // A copy, not the same list: Roles is a List<Role> the selection looks into, Profiles is an editable collection.
         Profiles = new ObservableCollection<Role>(allRoles);

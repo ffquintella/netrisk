@@ -152,6 +152,17 @@
                             </StackPanel>
                             <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding ExceptionalPublishAvailable}"
                                        Text="{Binding StrExceptionalPublishGrantHint, Mode=OneTime}"/>
+                            <!-- T496 (S66): closes a risk past the governance rules, with an opt-in and a justification on
+                                 the close. Not in the permission list, never implied by Administrador, and only ever
+                                 granted to a user, here (RiskAdministratorGrant); the server reads this direct grant only. -->
+                            <StackPanel Orientation="Horizontal" IsVisible="{Binding RiskAdministratorAvailable}">
+                                <TextBlock Margin="0 13 0 0"
+                                           Text="{Binding StrRiskAdministratorGrant, Mode=OneTime}"/>
+                                <ToggleSwitch Name="TgRiskAdministrator" Margin="5" OnContent="" OffContent=""
+                                              IsChecked="{Binding UserGrantsRiskAdministrator}"/>
+                            </StackPanel>
+                            <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding RiskAdministratorAvailable}"
+                                       Text="{Binding StrRiskAdministratorGrantHint, Mode=OneTime}"/>
                             </StackPanel>
                             
                             <!-- FACEID -->

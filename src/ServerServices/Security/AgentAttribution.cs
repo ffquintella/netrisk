@@ -9,6 +9,7 @@ namespace ServerServices.Security;
 /// "User U via agent A" (T358, S55 "Audit and attribution"): what the API records for a request the desktop client made
 /// on behalf of an agent tool. It reads <see cref="AgentContextHeader"/> only for an authenticated request and only to
 /// annotate that user's own records; identity, scope and authorization never read it (<c>AgentContextHeaderTest</c>).
+/// One deny-only reader: a request carrying it is refused a governance override (T496, <c>GovernanceOverrideGuard</c>).
 /// </summary>
 public static class AgentAttribution
 {

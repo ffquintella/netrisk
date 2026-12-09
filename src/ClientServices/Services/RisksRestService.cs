@@ -454,6 +454,12 @@ public class RisksRestService(
                 }
             }
 
+            // T496 (S66): a refused governance override (403, or 500 when it could not be recorded) reaches the dialog as
+            // its rule and the server's fixed sentence; any other 403 or 500 stays a communication error.
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.InternalServerError &&
+                GovernanceOverrideRefusal(response.Content) is { } refusal)
+                throw new RuleBrokenException(refusal.Message, refusal.Error);
+
             if (response.StatusCode == HttpStatusCode.Unauthorized)
                 authenticationService.DiscardAuthenticationToken();
 
@@ -472,6 +478,27 @@ public class RisksRestService(
             }
             Logger.Error("Error closing risk: {Message}", ex.Message);
             throw new RestComunicationException("Error closing risk", ex);
+        }
+    }
+
+    /// <summary>The <c>governance_override_*</c> refusal in a close's answer body, or null.</summary>
+    private static (string Error, string Message)? GovernanceOverrideRefusal(string? content)
+    {
+        if (string.IsNullOrWhiteSpace(content)) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(content);
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
+            var root = document.RootElement;
+            if (!root.TryGetProperty("error", out var error) || error.ValueKind != JsonValueKind.String) return null;
+            var rule = error.GetString();
+            if (rule is null || !rule.StartsWith("governance_override_", StringComparison.Ordinal)) return null;
+            var message = root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
+            return (rule, string.IsNullOrWhiteSpace(message) ? "Error closing risk" : message);
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

@@ -71,8 +71,17 @@ Gate A holds when flag 1, 2 or 3, or "no legitimate acceptance", is set. While i
 | Recording any decision but "act immediately" | `POST /RiskFlags/Risks/{id}/Decisions` |
 
 Gate A is checked **first** — before segregation of duties, band authority and the risk appetite (Gate B) —
-so when both gates would refuse, the refusal says Gate A. There is no override: the way out is to correct
-the fact behind the condition. Live acceptances are not revoked, but cannot be renewed.
+so when both gates would refuse, the refusal says Gate A. The way out is to correct the fact behind the
+condition. Live acceptances are not revoked, but cannot be renewed.
+
+**One override, on closing only (T496, S66).** A user granted the `risk_administrator` permission
+**directly** (not through a role, and not implied by the administrator flag) may close a risk while Gate A
+holds, and only when the close request also opts in (`bypassGovernance: true`) with a one-line written
+justification of 10 to 1,000 characters. The same request may also lift the state machine's three close rules. It is
+refused on a request through an AI agent or an API token. Acceptance, renewal, deletion and decisions stay
+refused with no override. Every override writes `audit_logs` rows in the save that closes the risk, logs a
+`BREAK-GLASS` warning and raises **`risk.gate_a`**. Who may use it, how it is recorded and what each claim
+rests on: [the `risk_administrator` permission](risk-administrator-permission.md).
 
 **Escalation.** When Gate A starts holding on a risk, NetRisk records an automatic "act immediately"
 decision, marks the risk for review and raises the **`risk.gate_a`** notification event — once per onset.
@@ -109,6 +118,7 @@ No new permission. Desktop screens arrive with T303; the REST client is `ClientS
 | Gate A refuses even within appetite, and its refusal wins over the appetite's | `GateAInMemoryTest` G1–G3 |
 | Gate A comes before segregation of duties; the segregation break-glass does not open it | G4, G9 |
 | Renewal, campaign acceptance, closure (state machine off) and deletion are refused | G5–G8; `RisksControllerExtendedTest` (422 and closure removed) |
+| Closing past Gate A needs a direct `risk_administrator` grant, the opt-in and a justification, and is recorded and notified | `RiskAdministratorOverrideInMemoryTest`, `RisksControllerGovernanceOverrideTest` (T496) |
 | A derived flag that loses its basis reverts with an audit entry, as the system | `RiskFlagsServiceInMemoryTest` R1, R2 |
 | A scoped refresh cannot revert a basis outside the caller's scope | R3 |
 | A Gate A onset escalates once | E1–E3 |

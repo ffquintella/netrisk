@@ -91,6 +91,9 @@
          check box (T410, S58). Pure: permissions and keys in, lists out. -->
     <Compile Include="..\GUIClient\Tools\GlobalScopeGrant.cs" LinkBase="Tools" />
     <Compile Include="..\GUIClient\Tools\ExceptionalPublishGrant.cs" LinkBase="Tools" />
+    <!-- T496 (S66): how the user editor grants risk_administrator, and the close dialog's override rules. Pure. -->
+    <Compile Include="..\GUIClient\Tools\RiskAdministratorGrant.cs" LinkBase="Tools" />
+    <Compile Include="..\GUIClient\Tools\GovernanceOverrideChoices.cs" LinkBase="Tools" />
     <!-- The status → icon table behind IntStatusToMaterialIconkindConverter, and which target types it answers
          (T325). Pure: MaterialIconKind is the Avalonia-free Material.Icons enum referenced above. -->
     <Compile Include="..\GUIClient\Tools\StatusIconMap.cs" LinkBase="Tools" />

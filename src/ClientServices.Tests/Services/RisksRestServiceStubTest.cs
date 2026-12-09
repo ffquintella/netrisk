@@ -561,6 +561,48 @@ public class RisksRestServiceStubTest : BaseServiceTest
         Assert.DoesNotContain("supersededByRisk\"", _backend.LastRequest.Body, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>T496 (S66): an ordinary closure carries no governance override on the wire; one the dialog set carries both fields.</summary>
+    [Fact]
+    public void TestCloseRiskSendsTheGovernanceOverrideOnlyWhenSet()
+    {
+        _backend.OnPost("/Risks/1/Closure", OneClosure());
+        _service.CloseRisk(OneClosure());
+        Assert.DoesNotContain("bypass", _backend.LastRequest.Body, StringComparison.OrdinalIgnoreCase);
+
+        var closure = OneClosure();
+        closure.BypassGovernance = true;
+        closure.BypassJustification = "Board minute 42";
+        _service.CloseRisk(closure);
+
+        var body = _backend.LastRequest.Body.Replace(" ", "");
+        Assert.Contains("\"bypassGovernance\":true", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Boardminute42", body);
+    }
+
+    /// <summary>T496 (S66): a refused override (403 governance_override_*) reaches the dialog as its rule and sentence.</summary>
+    [Fact]
+    public void TestCloseRiskRefusedGovernanceOverrideKeepsTheRuleName()
+    {
+        _backend.OnContent(Method.Post, "/Risks/1/Closure",
+            "{\"error\":\"governance_override_not_permitted\",\"message\":\"A governance override needs the risk_administrator permission granted directly to you.\"}",
+            "application/json", HttpStatusCode.Forbidden);
+
+        var ex = Assert.Throws<RuleBrokenException>(() => _service.CloseRisk(OneClosure()));
+
+        Assert.Equal("governance_override_not_permitted", ex.RuleName);
+        Assert.Contains("granted directly to you", ex.Message);
+    }
+
+    /// <summary>Any other 403 stays a communication error: only the override's refusals are rules.</summary>
+    [Fact]
+    public void TestCloseRiskOtherForbiddenStaysACommunicationError()
+    {
+        _backend.OnContent(Method.Post, "/Risks/1/Closure", "{\"error\":\"forbidden\",\"message\":\"no\"}",
+            "application/json", HttpStatusCode.Forbidden);
+
+        Assert.Throws<RestComunicationException>(() => _service.CloseRisk(OneClosure()));
+    }
+
     /// <summary>The server's refusal of a superseding risk (422 with a rule) reaches the screen as the rule and its sentence.</summary>
     [Fact]
     public void TestCloseRiskRefusedForItsSupersedingRiskKeepsTheRuleName()

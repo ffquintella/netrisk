@@ -737,6 +737,14 @@ exercised end to end against a real MariaDB and API.
 - [x] T142 Add the FAIR-lite Monte Carlo scoring method with ALE percentiles and loss-exceedance curve
   - note: the mapped score was taken from median ALE and scored a low-frequency high-impact risk as 0; fixed to map from the mean
 
+### [M76] Governance override for risk administrators
+> outcome: A user an administrator grants `risk_administrator` directly can close a risk the governance rules refuse, only with an explicit opt-in and a written justification, and every such close is recorded and, past Gate A, notified.
+> spec: S66
+> depends-on: M34, M43
+
+- [x] T496 Add the `risk_administrator` permission in database version 127 and let a direct holder close a risk past Gate A and the state machine's three close rules with an explicit opt-in and a justification, recorded in `audit_logs` in the same save, with its own switch on the Users tab and the option in the close dialog (S66)
+  - note: counts only as a direct grant read from the database at the close (role grants and the administrator flag do not count, as T463); refused on requests carrying `X-NetRisk-Agent` (any value) or authenticated by an API or SCIM token, and the agent's `close_risk` never sends the opt-in; a script or outside agent holding the user's password or session token without that header is not identifiable server-side; the justification is one line with no control or format characters and stays out of the log line; the single save is proven in memory, its MariaDB transaction is not tested; the desktop offers the option only on the server's direct-grant flag; no MFA step-up (FGV NRM §5.3.1, the ESI's call); not observed against a running API, UI tests not run (S54 §3); amends S46 D8 for closing only
+
 ## Track 9 — MIGR-TI/IA Methodology Alignment
 
 Aligns NetRisk with the **MIGR-TI/IA** reference methodology, documented in
@@ -1721,3 +1729,4 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S63 | Stale finding cleanup: close findings unseen by any scan for 90 days | docs/features/stale-finding-cleanup.md |
 | S64 | Entities screen usability: kept selection and expansion, defaults from the parent, type ordering, filters, type colours | docs/features/entities-screen-usability.md |
 | S65 | Committee secretary: meetings, minutes and resolutions of the information-security committee | docs/features/committee-secretary.md |
+| S66 | Governance override for risk administrators: the `risk_administrator` permission | docs/features/risk-administrator-permission.md |

@@ -63,7 +63,8 @@ public class PermissionGrantRecorderTest
         Assert.Equal(new[]
         {
             RiskIndexPermissions.View, RiskIndexPermissions.Configure, RiskIndexPermissions.Approve, EntityPermissions.RiskContext,
-            RiskIndexProfilesService.BusinessRiskReview, GlobalScopePermission.PermissionKey, RiskIndexPermissions.ExceptionalPublish
+            RiskIndexProfilesService.BusinessRiskReview, GlobalScopePermission.PermissionKey, RiskIndexPermissions.ExceptionalPublish,
+            RiskAdministratorPermission.PermissionKey
         }.Order(), PermissionGrantRecorder.WatchedPermissions.Order());
         Assert.Equal(RiskIndexRoles.DefaultApproverRoles, RiskIndexSettingKeys.DefaultApproverRoles);
     }
@@ -105,6 +106,39 @@ public class PermissionGrantRecorderTest
         {
             (PermissionGrantAction.Grant, 100, 7, GlobalScopePermission.PermissionKey),
             (PermissionGrantAction.Revoke, 100, 8, GlobalScopePermission.PermissionKey)
+        }, Events(PermissionGrantKind.UserPermission).Select(e => (e.Action, e.UserId, e.ActorId, e.PermissionKey)).ToArray());
+    }
+
+    /// <summary>
+    /// T496 (S66): <c>risk_administrator</c> lets its holder close a risk past the governance rules, so granting and revoking
+    /// it to a user leaves a record naming who did it, in the same save.
+    /// </summary>
+    [Fact]
+    public async Task TestARiskAdministratorGrantAndRevocationAreRecordedWithTheirAuthor()
+    {
+        await using (var db = Context())
+        {
+            db.Permissions.Add(new Permission { Id = 4, Key = RiskAdministratorPermission.PermissionKey, Name = "ra", Description = "" });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = Context(7))
+        {
+            var key = await db.Permissions.SingleAsync(p => p.Id == 4);
+            (await db.Users.Include(u => u.Permissions).SingleAsync(u => u.Value == 100)).Permissions.Add(key);
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = Context(8))
+        {
+            (await db.Users.Include(u => u.Permissions).SingleAsync(u => u.Value == 100)).Permissions.Clear();
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(new (PermissionGrantAction, int?, int?, string?)[]
+        {
+            (PermissionGrantAction.Grant, 100, 7, RiskAdministratorPermission.PermissionKey),
+            (PermissionGrantAction.Revoke, 100, 8, RiskAdministratorPermission.PermissionKey)
         }, Events(PermissionGrantKind.UserPermission).Select(e => (e.Action, e.UserId, e.ActorId, e.PermissionKey)).ToArray());
     }
 

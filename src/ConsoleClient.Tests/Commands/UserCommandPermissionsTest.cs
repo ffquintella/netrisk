@@ -94,6 +94,27 @@ public class UserCommandPermissionsTest
         Assert.True(Model.Entities.ExceptionalPublishPermission.IsBulkGrantable(null));
     }
 
+    /// <summary>
+    /// T496 (S66): nor <c>risk_administrator</c>. The governance override is never implied by administration, so the first
+    /// administrator's "every permission" must not hand it over.
+    /// </summary>
+    [Fact]
+    public void TestAnAdministratorIsNotGivenTheRiskAdministratorPermissionByTheBulkGrant()
+    {
+        var service = Permissions();
+        service.GetAllPermissions().Returns(new List<Permission>
+        {
+            new() { Id = 16, Key = "riskmanagement", Name = "Risk management", Description = "" },
+            new() { Id = 17, Key = "close_risks", Name = "Close risks", Description = "" },
+            new() { Id = 96, Key = Model.Entities.RiskAdministratorPermission.PermissionKey, Name = "Risk admin", Description = "" }
+        });
+
+        Assert.Equal(new[] { "riskmanagement", "close_risks" },
+            UserCommand.InitialPermissions(admin: true, service).Select(p => p.Key));
+        Assert.False(Model.Entities.RiskAdministratorPermission.IsBulkGrantable(Model.Entities.RiskAdministratorPermission.PermissionKey));
+        Assert.True(Model.Entities.RiskAdministratorPermission.IsBulkGrantable("close_risks"));
+    }
+
     /// <summary>The rule itself: the marker is the only key no bulk grant may include.</summary>
     [Fact]
     public void TestOnlyTheMarkerIsExcludedFromBulkGrants()

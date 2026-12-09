@@ -24,6 +24,13 @@ public interface IRiskWorkflowService
     Task EnsureTransitionAllowedAsync(int riskId, string fromStatus, string toStatus);
 
     /// <summary>
+    /// T496 (S66): the governance rules that would refuse closing the risk — Gate A, then the state machine's close rules
+    /// when it is on — evaluated without refusing. Empty when the close is allowed. The governance override lifts exactly
+    /// these and records each one (<c>RisksService.SaveRiskAsync</c>); nothing else calls it.
+    /// </summary>
+    Task<IReadOnlyList<GovernanceRuleHeld>> EvaluateCloseForOverrideAsync(int riskId);
+
+    /// <summary>
     /// Refuses a decision made by someone too close to the risk (8.3.2) — its submitter, owner or
     /// manager. Administrators are <em>not</em> exempt.
     /// </summary>
@@ -38,7 +45,8 @@ public interface IRiskWorkflowService
     /// Gate A (Stage 9.5, S46 §4.7): re-derives the risk's flags and refuses <paramref name="action"/> with
     /// <see cref="Model.Exceptions.RuleBrokenException"/> <c>gate_a_non_discretionary</c> when a
     /// non-discretionary condition holds. The first merit check of acceptance, renewal, closure and deletion —
-    /// before segregation of duties, band authority and the appetite (Gate B). No break-glass.
+    /// before segregation of duties, band authority and the appetite (Gate B). No break-glass here: the only way past it is
+    /// the close-only governance override of a direct <c>risk_administrator</c> holder (T496, <see cref="EvaluateCloseForOverrideAsync"/>).
     /// </summary>
     Task EnsureGateAAllowsAsync(int riskId, GateAAction action);
 

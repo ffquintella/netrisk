@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -39,6 +40,9 @@ public class CloseRiskViewModel
         public string StrSupersededBy { get; } = Localizer["RiskSupersededByLabel"];
         public new string StrSave { get; } = Localizer["Save"];
         public new string StrCancel { get; } = Localizer["Cancel"];
+        public string StrGovernanceOverride { get; } = Localizer["GovernanceOverride"];
+        public string StrGovernanceOverrideHint { get; } = Localizer["GovernanceOverrideHint"];
+        public string StrGovernanceOverrideJustification { get; } = Localizer["GovernanceOverrideJustification"];
 
     #endregion
 
@@ -88,6 +92,27 @@ public class CloseRiskViewModel
             set => this.RaiseAndSetIfChanged(ref _selectedSupersedingOption, value);
         }
 
+        // T496 (S66): the governance override, shown only to a user whose own permissions hold risk_administrator
+        // (GovernanceOverrideChoices.IsOffered — never the administrator shortcut). The server decides.
+        public bool GovernanceOverrideOffered { get; }
+
+        /// <summary>Taller when the override section is shown: the dialog is pinned to its opening size (IX-1).</summary>
+        public double DialogHeight => GovernanceOverrideOffered ? 520 : 330;
+
+        private bool _bypassGovernance;
+        public bool BypassGovernance
+        {
+            get => _bypassGovernance;
+            set => this.RaiseAndSetIfChanged(ref _bypassGovernance, value);
+        }
+
+        private string _bypassJustification = "";
+        public string BypassJustification
+        {
+            get => _bypassJustification;
+            set => this.RaiseAndSetIfChanged(ref _bypassJustification, value);
+        }
+
     #endregion
 
     #region COMMANDS
@@ -114,6 +139,7 @@ public class CloseRiskViewModel
     {
         _risksService = GetService<IRisksService>();
         _authenticationService = GetService<IAuthenticationService>();
+        GovernanceOverrideOffered = GovernanceOverrideChoices.IsOffered(_authenticationService.AuthenticatedUserInfo);
 
         CloseReasons = _risksService.GetRiskCloseReasons();
 
@@ -152,6 +178,21 @@ public class CloseRiskViewModel
             var closure = RiskReviewChoices.NewClosure(_risk.Id,
                 _authenticationService.AuthenticatedUserInfo!.UserId!.Value, SelectedCloseReason.Value, Notes,
                 SelectedSupersedingOption);
+
+            // T496: the opt-in is sent only from here, after the justification and an explicit confirmation naming the
+            // rules it lifts. The dialog stays open, with its input, when either is missing.
+            if (GovernanceOverrideOffered && BypassGovernance)
+            {
+                if (!GovernanceOverrideChoices.IsJustificationValid(BypassJustification))
+                {
+                    await ShowErrorAsync(string.Format(Localizer["GovernanceOverrideJustificationMSG"],
+                        Model.Entities.RiskAdministratorPermission.JustificationMinLength));
+                    return;
+                }
+
+                if (!await ConfirmGovernanceOverrideAsync()) return;
+                GovernanceOverrideChoices.Apply(closure, BypassJustification);
+            }
 
             _risksService.CloseRisk(closure);
 
@@ -219,6 +260,33 @@ public class CloseRiskViewModel
                 .ShowAsync();
         }
     }
+
+    /// <summary>T496: the confirmation names every rule the override may lift and says it is recorded. Yes closes.</summary>
+    private static async Task<bool> ConfirmGovernanceOverrideAsync()
+    {
+        var rules = string.Join("\n", GovernanceOverrideChoices.RuleLabelKeys.Select(key => "• " + Localizer[key]));
+        var answer = await MessageBoxManager
+            .GetMessageBoxStandard(new MessageBoxStandardParams
+            {
+                ContentTitle = Localizer["GovernanceOverrideConfirmTitle"],
+                ContentMessage = string.Format(Localizer["GovernanceOverrideConfirmMSG"], rules),
+                ButtonDefinitions = ButtonEnum.YesNo,
+                Icon = Icon.Warning,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            })
+            .ShowAsync();
+        return answer == ButtonResult.Yes;
+    }
+
+    private static Task ShowErrorAsync(string message) => MessageBoxManager
+        .GetMessageBoxStandard(new MessageBoxStandardParams
+        {
+            ContentTitle = Localizer["Error"],
+            ContentMessage = message,
+            Icon = Icon.Error,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        })
+        .ShowAsync();
 
     private void ExecuteCancel() => Close(new CloseRiskDialogResult { Action = ResultActions.Cancel });
 

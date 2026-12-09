@@ -35,6 +35,7 @@ These are placeholder stubs — contributions welcome.
 - [Enterprise authentication: SSO, SCIM and WebAuthn](enterprise-authentication.md)
   - [Security-key sign-in (FIDO2 / YubiKey) in place of the password](security-key-login.md)
 - [Global scope without administration: the `global_scope` permission](global-scope-permission.md)
+- [Closing a risk past the governance rules: the `risk_administrator` permission](risk-administrator-permission.md)
 - [Notification channels](notification-channels.md)
 - [Issue-tracker synchronization](issue-tracker-sync.md)
 - [Jira Service Management & Assets](jira-service-management.md)

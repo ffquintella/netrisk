@@ -5,9 +5,9 @@ namespace Model.Agents;
 
 /// <summary>
 /// The agent-context header the desktop client sends on the API calls an agent tool makes (T358, S55):
-/// <c>X-NetRisk-Agent: &lt;registration id&gt;</c>. Informational only: the API records it next to the authenticated
-/// user and nothing else reads it, so a forged value can never change who the caller is or what they may do
-/// (<c>API.Tests/Security/AgentContextHeaderTest</c>). Shared by the client that sends it and the server that records it.
+/// <c>X-NetRisk-Agent: &lt;registration id&gt;</c>. Informational: the API records it next to the authenticated user, so a
+/// forged value can never change who the caller is or what they may do (<c>API.Tests/Security/AgentContextHeaderTest</c>).
+/// Its one other reader only takes away: a request carrying it is refused a governance override (T496). Shared by the client that sends it and the server that records it.
 /// </summary>
 public static class AgentContextHeader
 {

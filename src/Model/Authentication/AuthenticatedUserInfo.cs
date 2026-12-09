@@ -55,4 +55,11 @@ public class AuthenticatedUserInfo
     /// shows the forced-enrolment screen. Computed by the server on this request, not stored.
     /// </summary>
     public bool MustEnrolSecurityKey { get; set; }
+
+    /// <summary>
+    /// T496 (S66): this user holds <c>risk_administrator</c> as a direct grant, the only grant the close's governance
+    /// override honours. <see cref="UserPermissions"/> merges role and direct grants, so it cannot say this. Computed by
+    /// the server on this request (<c>RiskAdministratorDirectGrant</c>); false from a server that predates it.
+    /// </summary>
+    public bool HoldsRiskAdministratorDirectly { get; set; }
 }

@@ -223,8 +223,14 @@ Windows and Linux packages do not ship the bridge yet (T373).
 ## Audit and attribution
 
 - Each call carries an agent-context header the GUI adds (`X-NetRisk-Agent: <registration id>`); the API
-  records it in the audit trail next to the user. The header is informational — **it never changes
-  authorization**, and a test proves a call with and without it is authorised identically. (M72 D5, delivered: an optional
+  records it in the audit trail next to the user. The header is informational — **it never grants
+  anything**, and every action policy authorises a call with and without it identically (`AgentContextHeaderTest`).
+  One reader, outside the policies, takes something away: `POST /Risks/{id}/Closure` refuses the governance
+  override (T496) on any request where the header is present, well-formed or not
+  (`RisksControllerGovernanceOverrideTest.TestAnOverrideThroughTheAgentIsRefused`,
+  `…TestAMalformedAgentHeaderStillRefusesTheOverride`). So a call with the header is *not* treated identically
+  when it asks for that override. No agent tool sends the opt-in
+  (`AgentEditToolTest.TestCloseRiskNeverSendsTheGovernanceOverrideWhateverTheAgentAsks`). (M72 D5, delivered: an optional
   declared agent name in the log line only, and the server stamping a risk closure's author — see
   [Decisions taken during delivery](#decisions-taken-during-delivery), D10-f.)
 - Local log (agent id, tool, item id, outcome, timings) with no field *values* for personal data.

@@ -12,6 +12,14 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Add the `risk_administrator` permission (database version 127), granted only directly to a user by an administrator, so its holder can close a risk past Gate A, a missing management review or acceptance, a pending counter-signature or a review asking for another review when the close opts in with a written justification, recorded in the risk's audit trail in the same save and notified on `risk.gate_a` when Gate A is lifted (T496, S66).
+
+### Security
+
+- Refuse the governance override on a close request made through the AI agent or with an API or SCIM token, refuse a justification carrying control or invisible formatting characters, and close nothing when the override's audit record cannot be written (T496, S66).
+
 ## [2.64.0] - 2026-12-09
 
 ### Changed
