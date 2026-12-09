@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Make a connector's "Test connection" read its vault secrets from the vault instead of the cache, and strip surrounding whitespace from every resolved connector secret, so Tenable no longer rejects with 401 a key just rotated in the vault or stored there with a trailing newline (T494).
+
 ## [2.63.2] - 2026-12-09
 
 ### Changed

@@ -85,6 +85,15 @@ public interface ISecretVaultService
     Task<string> ResolveAsync(SecretReference reference, CancellationToken ct = default);
 
     /// <summary>
+    /// Resolves a reference from the vault, never from the cache, and puts the value it read in the cache. For an
+    /// operator checking a credential they may have just rotated in the vault (a connector's "Test connection", T494):
+    /// the cache would answer with the value it fetched before the rotation for up to its TTL. Refreshing the entry is
+    /// what lets the next sync use the rotated value too; a sync never reads fresh, so the cache keeps doing its job.
+    /// </summary>
+    /// <exception cref="Model.Exceptions.SecretVaultResolutionException">As <see cref="ResolveAsync"/>.</exception>
+    Task<string> ResolveFreshAsync(SecretReference reference, CancellationToken ct = default);
+
+    /// <summary>
     /// Describes what a stored value points at, for display beside a field. Returns
     /// <c>IsVaultReference = false</c> for a literal credential, and
     /// <c>Resolvable = false</c> when the reference no longer names a live connection.

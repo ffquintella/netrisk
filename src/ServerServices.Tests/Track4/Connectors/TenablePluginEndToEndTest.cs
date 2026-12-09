@@ -117,6 +117,41 @@ public class TenablePluginEndToEndTest : IDisposable
         Assert.Equal("{}", db.IntegrationConnections.Single().CursorsJson);
     }
 
+    /// <summary>
+    /// T494: a key whose stored value carries surrounding whitespace — a vault secret written with a trailing newline, which
+    /// no operator sees and a curl with the copied key does not send — reaches Tenable exactly as typed keys do. Before the
+    /// fix the newline went into <c>X-ApiKeys</c>, where HttpClient sends it raw (a CR/LF splits the header), and Tenable
+    /// answered 401 to keys it accepts. Seeded as ciphertext because the typed path refuses such a value at save; the host
+    /// trims after <see cref="ISecretResolver"/>, so a vault reference takes the same path.
+    /// </summary>
+    [Fact]
+    public async Task TestAKeyWithSurroundingWhitespaceReachesTenableTrimmedAndTheProbePasses()
+    {
+        TenablePluginArtifact.RequireStaged();
+        TenablePluginArtifact.Install();
+        var engine = await _plugin.PluginAsync();
+        var id = (await engine.Connections.CreateConnectionAsync(TenableWorld.PluginUpsert())).Id;
+        var protector = _plugin.Service<ISecretProtector>();
+        _plugin.Arrange(ctx =>
+        {
+            ctx.IntegrationConnectionSecrets.Single(s => s.FieldKey == "access_key").EncryptedValue =
+                protector.Protect(" " + TenableFixtures.AccessKey + "\r\n")!;
+            ctx.IntegrationConnectionSecrets.Single(s => s.FieldKey == "secret_key").EncryptedValue =
+                protector.Protect(TenableFixtures.SecretKey + "\n")!;
+        });
+        _plugin.Http.Probe();
+
+        var result = await engine.Connections.TestConnectionAsync(id);
+
+        Assert.NotEmpty(_plugin.Http.Requests);
+        Assert.All(_plugin.Http.Requests, r => Assert.Equal(Header, r.Headers["X-ApiKeys"]));
+        Assert.True(result.Success, string.Join(" | ", result.Steps.Select(s => $"{s.StepKey}: {s.Detail}")));
+        // The operator can find out why without the value: the field is named, the key is not.
+        Assert.Contains(_plugin.Events, e => e.Contains("surrounding whitespace") && e.Contains("access_key"));
+        Assert.Contains(_plugin.Events, e => e.Contains("surrounding whitespace") && e.Contains("secret_key"));
+        Assert.DoesNotContain(_plugin.Events, TenableFixtures.Leaks);
+    }
+
     // --- a failing step ------------------------------------------------------------------------------------------------------
 
     [Fact]

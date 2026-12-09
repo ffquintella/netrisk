@@ -185,13 +185,30 @@ public class ConnectorRunExecutor(
 
         var stored = await LoadSecretsAsync(connection.Id, ct);
 
+        // A connection test reads every vault secret past the cache: the operator may have just rotated it (T494).
+        var fresh = mode == ConnectorRunMode.Test;
+
         // The redaction set is every secret of the connection, resolved whether or not the plugin asks for it (S2 §4).
         var redactor = new ConnectorRedactor();
         foreach (var (field, value) in stored)
         {
             try
             {
-                redactor.Add(await resolver.ResolveAsync(value, ct));
+                var resolved = await ConnectorSecrets.ResolveAsync(resolver, value, fresh, ct);
+                var handedOut = ConnectorSecrets.Normalize(resolved);
+
+                // Both forms: the stored one may still surface in a message. A blank value redacts nothing but blanks.
+                if (!string.IsNullOrEmpty(handedOut))
+                {
+                    redactor.Add(resolved);
+                    redactor.Add(handedOut);
+                }
+
+                // Once per run and field, never the value: the only trace of a vault secret written with a newline.
+                if (!string.Equals(resolved, handedOut, StringComparison.Ordinal))
+                    logger.Warning("Secret field {Field} of connector connection {Connection} had surrounding whitespace, " +
+                                   "which was removed before the connector read it; fix the value where it is stored " +
+                                   "(a vault secret written with a trailing newline, typically)", field, connection.Id);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -212,7 +229,7 @@ public class ConnectorRunExecutor(
         if (cursorsUnreadable)
             sink.Note("cursors", "The stored cursors were unreadable and were ignored: this run reads from the start.");
 
-        var secrets = new ConnectorSecrets(logger, resolver, stored, redactor, connection.Id);
+        var secrets = new ConnectorSecrets(logger, resolver, stored, redactor, connection.Id, fresh);
         var http = new ConnectorHttpClient(outbound, _options.MaxResponseBytesFor(profile));
         var context = new ConnectorContext
         {

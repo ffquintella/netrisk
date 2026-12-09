@@ -10,15 +10,30 @@ namespace ServerServices.Integrations.Connectors;
 /// The connection's credentials for one run (connector spec S2 §4, S4 §5): read through <see cref="ISecretResolver"/> on
 /// every call, never <c>ISecretProtector.Unprotect</c>, so a <c>vault:v1:</c>/<c>v2:</c> reference resolves as a value
 /// does. Every value handed out joins the run's redaction set. Useless once the run is over.
+/// <para>T494: in a connection test (<paramref name="fresh"/>) a vault reference is read past the cache, so the key tested
+/// is the one in the vault now; and every value is handed out without surrounding whitespace (<see cref="Normalize"/>).</para>
 /// </summary>
 public sealed class ConnectorSecrets(
     ILogger logger,
     ISecretResolver resolver,
     IReadOnlyDictionary<string, string> stored,
     ConnectorRedactor redactor,
-    int connectionId) : IConnectorSecrets
+    int connectionId,
+    bool fresh = false) : IConnectorSecrets
 {
     private int _invalid;
+
+    /// <summary>
+    /// The value a connector receives: without leading or trailing whitespace. A typed secret with any is refused at save
+    /// (<see cref="ConnectorDeclaration"/>), so no connector ever received one that way; a vault value is never checked,
+    /// and one written with a trailing newline (<c>echo</c>, a file) went into the request as is — a raw LF or a header
+    /// split by CR/LF — and the vendor answered 401 to keys a curl with the copied value accepts (T494).
+    /// </summary>
+    public static string? Normalize(string? resolved) => resolved?.Trim();
+
+    /// <summary>The stored value resolved the way this run reads it: past the vault cache in a connection test.</summary>
+    public static Task<string?> ResolveAsync(ISecretResolver resolver, string stored, bool fresh, CancellationToken ct) =>
+        fresh ? resolver.ResolveFreshAsync(stored, ct) : resolver.ResolveAsync(stored, ct);
 
     public async Task<string> GetAsync(string fieldKey, CancellationToken ct = default)
     {
@@ -31,7 +46,7 @@ public sealed class ConnectorSecrets(
         string? secret;
         try
         {
-            secret = await resolver.ResolveAsync(value, ct);
+            secret = Normalize(await ResolveAsync(resolver, value, fresh, ct));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

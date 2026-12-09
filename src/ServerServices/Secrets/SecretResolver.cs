@@ -26,12 +26,20 @@ public class SecretResolver : ISecretResolver
 
     public bool IsVaultReference(string? stored) => SecretReference.IsReference(stored);
 
-    public async Task<string?> ResolveAsync(string? stored, CancellationToken ct = default)
+    public Task<string?> ResolveAsync(string? stored, CancellationToken ct = default) =>
+        ResolveCoreAsync(stored, fresh: false, ct);
+
+    public Task<string?> ResolveFreshAsync(string? stored, CancellationToken ct = default) =>
+        ResolveCoreAsync(stored, fresh: true, ct);
+
+    private async Task<string?> ResolveCoreAsync(string? stored, bool fresh, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(stored)) return null;
 
         if (SecretReference.TryParse(stored, out var reference))
-            return await _vaults.ResolveAsync(reference, ct);
+            return fresh
+                ? await _vaults.ResolveFreshAsync(reference, ct)
+                : await _vaults.ResolveAsync(reference, ct);
 
         // A value that carries the marker but does not parse is not a credential and must not be
         // sent as one. It is a truncated or hand-edited reference, and handing it to a third party

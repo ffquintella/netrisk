@@ -316,14 +316,23 @@ public class SecretVaultService(
             .ToList();
     }
 
-    public async Task<string> ResolveAsync(SecretReference reference, CancellationToken ct = default)
+    public Task<string> ResolveAsync(SecretReference reference, CancellationToken ct = default) =>
+        ResolveCoreAsync(reference, fromCache: true, ct);
+
+    public Task<string> ResolveFreshAsync(SecretReference reference, CancellationToken ct = default) =>
+        ResolveCoreAsync(reference, fromCache: false, ct);
+
+    /// <summary>
+    /// The one read path behind both. A fresh read skips only the cache lookup: the value it reads is cached like any
+    /// other, so what an operator just tested is what the next sync uses.
+    /// </summary>
+    private async Task<string> ResolveCoreAsync(SecretReference reference, bool fromCache, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(reference);
 
         var cacheKey = CacheKey(reference);
 
-        var cached = cache.Get(cacheKey);
-        if (cached != null) return cached;
+        if (fromCache && cache.Get(cacheKey) is { } cached) return cached;
 
         await using var db = DalService.GetContext();
 

@@ -15,6 +15,7 @@ using DAL.Enums;
 using JetBrains.Annotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Model.Secrets;
 using NSubstitute;
 using Serilog;
 using Serilog.Core;
@@ -22,7 +23,10 @@ using Serilog.Events;
 using ServerServices.Integrations;
 using ServerServices.Integrations.Connectors;
 using ServerServices.Interfaces;
+using ServerServices.Secrets;
+using ServerServices.Security;
 using ServerServices.Services;
+using ServerServices.Tests.Mock;
 using ServerServices.Tests.ServiceTests;
 using Xunit;
 
@@ -52,6 +56,9 @@ public class ConnectorRunExecutorTest : InMemoryServiceTestBase
         _logger = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(new Capture(_events)).CreateLogger();
         _resolver.ResolveAsync("stored-access", Arg.Any<CancellationToken>()).Returns(Access);
         _resolver.ResolveAsync("stored-secret", Arg.Any<CancellationToken>()).Returns(SecretKey);
+        // A connection test reads past the vault cache (T494); the same stored values resolve the same way.
+        _resolver.ResolveFreshAsync("stored-access", Arg.Any<CancellationToken>()).Returns(Access);
+        _resolver.ResolveFreshAsync("stored-secret", Arg.Any<CancellationToken>()).Returns(SecretKey);
 
         Seed(ctx =>
         {
@@ -597,6 +604,123 @@ public class ConnectorRunExecutorTest : InMemoryServiceTestBase
         Assert.Equal(ConnectorRunExecutor.CredentialsUnreadableKey, Assert.Single(credentials.Steps).MessageKey);
         Assert.False(wrote.Success);
         Assert.Equal(ConnectorRunExecutor.TestFailedKey, wrote.Steps[^1].MessageKey);
+        Assert.DoesNotContain(_events, e => e.Contains(Access) || e.Contains(SecretKey));
+    }
+
+    // --- T494: what "Test connection" reads ----------------------------------------------------------------------------
+
+    private const string VaultSecret = "secret/tenable/api-netrisk";
+
+    /// <summary>The real resolver over the real vault service and its cache, the connection's keys as references into it.</summary>
+    private async Task<(ISecretResolver Resolver, FakeSecretVaultPlugin Vault)> VaultBackedAsync()
+    {
+        var vault = new FakeSecretVaultPlugin().With(VaultSecret, ("key", "AK-v1"), ("secret", "SK-v1"));
+        var plugins = Substitute.For<IPluginsService>();
+        plugins.GetPluginByNameAsync<INetriskSecretVaultPlugin>(Arg.Any<string>()).Returns(vault);
+        plugins.GetEnabledPluginsAsync<INetriskSecretVaultPlugin>().Returns([vault]);
+        plugins.PluginIsEnabledAsync(Arg.Any<string>()).Returns(true);
+
+        var protector = GetService<ISecretProtector>();
+        var vaults = new SecretVaultService(_logger, GetService<IDalService>(), protector, plugins, new ObfuscatedSecretCache(_logger),
+            new PluginHttpClientFactory(FakeOutboundHttpClient),
+            new VaultEndpointResolver(_logger, new FakeDnsSrvLookup(), FakeOutboundHttpClient),
+            Substitute.For<IMachineIdentityProvider>());
+        var created = await vaults.CreateConnectionAsync(new SecretVaultConnectionInput
+        {
+            Name = "BastionVault", PluginName = vault.PluginName, BaseUrl = "https://vault.example.com", Enabled = true,
+            CacheTtlMinutes = SecretVaultDefaults.CacheTtlMinutes
+        }, "bv-api-key");
+
+        Seed(ctx =>
+        {
+            ctx.IntegrationConnectionSecrets.Single(s => s.FieldKey == "access_key").EncryptedValue =
+                SecretReference.Create(created.Id, VaultSecret, "key").ToString();
+            ctx.IntegrationConnectionSecrets.Single(s => s.FieldKey == "secret_key").EncryptedValue =
+                SecretReference.Create(created.Id, VaultSecret, "secret").ToString();
+        });
+        return (new SecretResolver(protector, vaults), vault);
+    }
+
+    /// <summary>
+    /// T494: a key rotated in the vault is the key "Test connection" tests, at once — before the fix the probe was served
+    /// the value the cache fetched for the last sync, for up to its TTL, and failed with 401 against keys that work. A sync
+    /// inside the TTL still reads the cache (it is not weakened), and the probe's fresh read refreshes it for the next sync.
+    /// </summary>
+    [Fact]
+    public async Task TestAProbeReadsVaultSecretsPastTheCacheWhileASyncKeepsUsingIt()
+    {
+        var (resolver, vault) = await VaultBackedAsync();
+        var executor = Executor(resolver);
+        var reads = new List<string>();
+        async Task ReadAsync(ConnectorContext ctx, CancellationToken ct) =>
+            reads.Add(await ctx.Secrets.GetAsync("access_key", ct) + "/" + await ctx.Secrets.GetAsync("secret_key", ct));
+        var sync = new FakeConnector
+        {
+            Sync = async (ctx, ct) =>
+            {
+                await ReadAsync(ctx, ct);
+                return new ConnectorRunOutcome();
+            }
+        };
+        var probe = new FakeConnector
+        {
+            Test = async (ctx, ct) =>
+            {
+                await ReadAsync(ctx, ct);
+                return new ConnectorTestResult { Steps = [new ConnectorTestStep { StepKey = "authentication", Passed = true, MessageKey = "Fixture_Ok" }] };
+            }
+        };
+
+        await ExecuteAsync(sync, executor);
+        vault.With(VaultSecret, ("key", "AK-v2"), ("secret", "SK-v2"));
+        await ExecuteAsync(sync, executor);
+        var readsBeforeTheProbe = vault.GetCalls;
+        var result = await executor.TestAsync(Connection(), probe, CancellationToken.None);
+        var readsAfterTheProbe = vault.GetCalls;
+        await ExecuteAsync(sync, executor);
+
+        Assert.True(result.Success);
+        Assert.Equal(["AK-v1/SK-v1", "AK-v1/SK-v1", "AK-v2/SK-v2", "AK-v2/SK-v2"], reads);
+        Assert.Equal(2, readsBeforeTheProbe); // one vault read per field for both syncs: the cache served the rest
+        Assert.Equal(readsAfterTheProbe, vault.GetCalls); // the sync after the probe read the refreshed cache
+        Assert.DoesNotContain(_events, e => e.Contains("AK-v") || e.Contains("SK-v"));
+    }
+
+    /// <summary>
+    /// T494: a resolved value reaches the connector without surrounding whitespace — the shape a typed secret is held to
+    /// at save — and a blank one is missing; the run's log names the field, never the value.
+    /// </summary>
+    [Fact]
+    public async Task TestSurroundingWhitespaceOfAResolvedSecretIsRemovedAndABlankOneIsMissing()
+    {
+        _resolver.ResolveAsync("stored-access", Arg.Any<CancellationToken>()).Returns(" \t" + Access + "\r\n");
+        _resolver.ResolveAsync("stored-secret", Arg.Any<CancellationToken>()).Returns(" \r\n ");
+        _resolver.ResolveFreshAsync("stored-access", Arg.Any<CancellationToken>()).Returns(SecretKey + "\n");
+        string? synced = null, probed = null;
+        var plugin = new FakeConnector
+        {
+            Sync = async (ctx, ct) =>
+            {
+                synced = await ctx.Secrets.GetAsync("access_key", ct);
+                await ctx.Secrets.GetAsync("secret_key", ct);
+                return new ConnectorRunOutcome();
+            },
+            Test = async (ctx, ct) =>
+            {
+                probed = await ctx.Secrets.GetAsync("access_key", ct);
+                return new ConnectorTestResult { Steps = [new ConnectorTestStep { StepKey = "s", Passed = true, MessageKey = "Fixture_Ok" }] };
+            }
+        };
+
+        var (_, failure, _) = await ExecuteAsync(plugin);
+        var probe = await Executor().TestAsync(Connection(), plugin, CancellationToken.None);
+
+        Assert.Equal(Access, synced);
+        Assert.Equal(SecretKey, probed); // trimmed at the ends only: the space inside the fixture's secret stays
+        Assert.True(probe.Success);
+        Assert.StartsWith(ConnectorRunExecutor.CredentialsRequired, failure!.Message);
+        Assert.Contains("secret_key", failure.Message);
+        Assert.Contains(_events, e => e.Contains("surrounding whitespace") && e.Contains("access_key") && e.Contains(Conn.ToString()));
         Assert.DoesNotContain(_events, e => e.Contains(Access) || e.Contains(SecretKey));
     }
 

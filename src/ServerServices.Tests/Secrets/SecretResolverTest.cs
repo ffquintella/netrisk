@@ -62,6 +62,24 @@ public class SecretResolverTest
             Arg.Any<CancellationToken>());
     }
 
+    /// <summary>T494: the fresh read takes the same two branches, and only the vault branch changes — past the cache.</summary>
+    [Fact]
+    public async Task AFreshReadSendsAReferenceToTheVaultsFreshPathAndTreatsEverythingElseAsUsual()
+    {
+        var reference = SecretReference.Create(3, "db-prod", "password");
+        _vaults.ResolveFreshAsync(Arg.Any<SecretReference>(), Arg.Any<CancellationToken>()).Returns("p4ss");
+
+        Assert.Equal("p4ss", await _resolver.ResolveFreshAsync(reference.ToString()));
+        Assert.Equal("token", await _resolver.ResolveFreshAsync(_protector.Protect("token")));
+        Assert.Null(await _resolver.ResolveFreshAsync(null));
+        await Assert.ThrowsAsync<SecretVaultResolutionException>(() => _resolver.ResolveFreshAsync("vault:v1:notanumber:abc"));
+
+        await _vaults.Received(1).ResolveFreshAsync(
+            Arg.Is<SecretReference>(r => r.ConnectionId == 3 && r.SecretId == "db-prod" && r.Field == "password"),
+            Arg.Any<CancellationToken>());
+        await _vaults.DidNotReceiveWithAnyArgs().ResolveAsync(null!, CancellationToken.None);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

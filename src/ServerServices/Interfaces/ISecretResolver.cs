@@ -30,6 +30,15 @@ public interface ISecretResolver
     Task<string?> ResolveAsync(string? stored, CancellationToken ct = default);
 
     /// <summary>
+    /// As <see cref="ResolveAsync"/>, but a vault reference is read from the vault and never from the obfuscated cache,
+    /// whose entry it then refreshes (<see cref="ISecretVaultService.ResolveFreshAsync"/>). Only for an operator checking
+    /// a credential — a connector's "Test connection" (T494) — never for a sync, which the cache exists for.
+    /// </summary>
+    /// <exception cref="Model.Exceptions.SecretVaultResolutionException">As <see cref="ResolveAsync"/>.</exception>
+    /// <exception cref="Model.Exceptions.SecretProtectionException">As <see cref="ResolveAsync"/>.</exception>
+    Task<string?> ResolveFreshAsync(string? stored, CancellationToken ct = default);
+
+    /// <summary>
     /// Whether a stored value is a vault reference. Lets a caller report "this field is vault-backed"
     /// without resolving it — which the connection list does, since listing connections must not
     /// make a vault call per row.

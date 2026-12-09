@@ -730,6 +730,26 @@ public class SecretVaultServiceInMemoryTest : InMemoryServiceTestBase
         Assert.Equal(1, _plugin.GetCalls);
     }
 
+    /// <summary>
+    /// T494: what a connector's "Test connection" reads — past the cache, so a key rotated in the vault is the key tested —
+    /// and what it leaves behind: the fresh value in the cache, so the next sync uses it instead of the stale one.
+    /// </summary>
+    [Fact]
+    public async Task AFreshResolutionReadsPastTheCacheAndRefreshesIt()
+    {
+        var created = await CreateAsync();
+        var reference = SecretReference.Create(created.Id, "tm-key");
+        await _svc.ResolveAsync(reference);
+        _plugin.With("tm-key", "rotated-key");
+
+        var cached = await _svc.ResolveAsync(reference);
+        var fresh = await _svc.ResolveFreshAsync(reference);
+        var after = await _svc.ResolveAsync(reference);
+
+        Assert.Equal(("vision-one-key", "rotated-key", "rotated-key"), (cached, fresh, after));
+        Assert.Equal(2, _plugin.GetCalls);
+    }
+
     [Fact]
     public async Task DoesNotConfuseTwoFieldsOfTheSameSecret()
     {
