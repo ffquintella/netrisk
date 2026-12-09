@@ -147,20 +147,20 @@ public class StaleFindingCleanupServiceInMemoryTest : InMemoryServiceTestBase
 
     // --- silent-scanner safeguard --------------------------------------------------------------------
 
+    /// <summary>
+    /// A source that imported successfully at some point in the last six months but not inside the 90-day window has
+    /// gone quiet recently: it may have broken rather than the findings been fixed, so it is protected.
+    /// </summary>
     [Theory]
-    [InlineData(null, ScanImportStatus.Succeeded)]
-    // An import older than the cutoff says nothing about the window.
+    // An import older than the cutoff says nothing about the window, but it is recent enough to be a broken scanner.
     [InlineData(120, ScanImportStatus.Succeeded)]
-    // A failed or cancelled run inside the window is what an expired credential looks like.
-    [InlineData(1, ScanImportStatus.Failed)]
-    [InlineData(1, ScanImportStatus.Cancelled)]
-    public async Task TestASourceWithNoSuccessfulImportInsideTheWindowIsSkipped(int? importDaysAgo,
-        ScanImportStatus importStatus)
+    [InlineData(170, ScanImportStatus.Succeeded)]
+    public async Task TestASourceThatWentQuietWithinSixMonthsIsSkipped(int importDaysAgo, ScanImportStatus importStatus)
     {
         Seed(ctx =>
         {
             ctx.Vulnerabilities.AddRange(NewFinding(1, 120), NewFinding(2, 150));
-            if (importDaysAgo is { } days) ctx.ScanImports.Add(NewImport("nessus", days, importStatus));
+            ctx.ScanImports.Add(NewImport("nessus", importDaysAgo, importStatus));
         });
 
         var result = await _svc.RunAsync(Now);
@@ -173,22 +173,74 @@ public class StaleFindingCleanupServiceInMemoryTest : InMemoryServiceTestBase
         Assert.Equal(0, result.Remaining);
     }
 
+    /// <summary>
+    /// A source with no successful import for six months is treated as retired, not broken, so its findings are no
+    /// longer protected and can be closed. A failed or cancelled run never counts as an import.
+    /// </summary>
+    [Theory]
+    [InlineData(null, ScanImportStatus.Succeeded)]
+    [InlineData(200, ScanImportStatus.Succeeded)]
+    [InlineData(1, ScanImportStatus.Failed)]
+    [InlineData(1, ScanImportStatus.Cancelled)]
+    public async Task TestASourceSilentForSixMonthsIsNoLongerProtected(int? importDaysAgo,
+        ScanImportStatus importStatus)
+    {
+        Seed(ctx =>
+        {
+            ctx.Vulnerabilities.AddRange(NewFinding(1, 120), NewFinding(2, 150));
+            if (importDaysAgo is { } days) ctx.ScanImports.Add(NewImport("nessus", days, importStatus));
+        });
+
+        var result = await _svc.RunAsync(Now);
+
+        Assert.Equal(FindingStatus.Mitigated, StatusOf(1));
+        Assert.Equal(FindingStatus.Mitigated, StatusOf(2));
+        Assert.Equal(2, result.Closed);
+        Assert.Equal(0, result.SkippedSilentScanner);
+    }
+
+    /// <summary>The six-month line: an import exactly six months ago is retired, one a minute newer still protects.</summary>
+    [Theory]
+    [InlineData(0, FindingStatus.Mitigated)]
+    [InlineData(1, FindingStatus.Active)]
+    public async Task TestTheSixMonthBoundaryIsStrict(int minutesInsideTheWindow, FindingStatus expected)
+    {
+        Seed(ctx =>
+        {
+            ctx.Vulnerabilities.Add(NewFinding(1, 120));
+            ctx.ScanImports.Add(new ScanImport
+            {
+                Importer = "nessus",
+                StartedAt = Now.AddMonths(-StaleFindingCleanupOptions.AbandonedAfterMonths)
+                    .AddMinutes(minutesInsideTheWindow),
+                Status = (int)ScanImportStatus.Succeeded
+            });
+        });
+
+        await _svc.RunAsync(Now);
+
+        Assert.Equal(expected, StatusOf(1));
+    }
+
     [Fact]
     public async Task TestTheSafeguardIsPerSource()
     {
         Seed(ctx =>
         {
-            ctx.Vulnerabilities.AddRange(NewFinding(1, 120, source: "nessus"), NewFinding(2, 120, source: "trivy"));
-            ctx.ScanImports.AddRange(NewImport("nessus", 3), NewImport("trivy", 200));
+            ctx.Vulnerabilities.AddRange(NewFinding(1, 120, source: "nessus"), NewFinding(2, 120, source: "trivy"),
+                NewFinding(3, 120, source: "retired"));
+            ctx.ScanImports.AddRange(NewImport("nessus", 3), NewImport("trivy", 170), NewImport("retired", 200));
         });
 
         var result = await _svc.RunAsync(Now);
 
         Assert.Equal(FindingStatus.Mitigated, StatusOf(1));
         Assert.Equal(FindingStatus.Active, StatusOf(2));
-        Assert.Equal(1, result.Closed);
+        Assert.Equal(FindingStatus.Mitigated, StatusOf(3));
+        Assert.Equal(2, result.Closed);
         Assert.Equal(1, result.SkippedBySource["trivy"]);
         Assert.False(result.SkippedBySource.ContainsKey("nessus"));
+        Assert.False(result.SkippedBySource.ContainsKey("retired"));
     }
 
     [Fact]

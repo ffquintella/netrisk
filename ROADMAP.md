@@ -321,6 +321,8 @@ scanner outputs. Detailed specifications:
 - [x] T476 Add `netrisk-console findings stale-cleanup [--dry-run]` (S63)
   - note: the console's shared principal reads `EntityScope.DenyAll` by design, so the command holds a grant of its own, `BackgroundServiceHttpContextAccessor.ForStaleFindingCleanupCommand()`. It is created inside the command's run, never registered, and given only to the DAL of the cleanup it composes. `BackgroundScopeContainmentTest.OnlyTheStaleCleanupCommandNamesItsGrant` allows that one call site. Every other caller with a restricted scope gets `StaleFindingCleanupScopeException` and exits non-zero rather than reporting zero candidates.
 - [x] T477 Cover the service, job and command with tests, including the 90-day boundary and the re-import reactivation (S63)
+- [x] T492 Stop the silent-scanner safeguard from protecting a source with no successful import for six months, so the findings of a retired scanner can be closed (S63)
+  - note: protected only while a source has a successful import in the last six months but none since the 90-day cutoff (`StaleFindingCleanupOptions.AbandonedAfterMonths`, a constant, not a setting). A source with no `ScanImport` row at all counts as retired, so client-side importers (the desktop's `nessus`, `secureScoreCard`) are no longer skipped outright and their findings close once stale.
 
 ## Track 4 — Integrations & Notification Channels
 

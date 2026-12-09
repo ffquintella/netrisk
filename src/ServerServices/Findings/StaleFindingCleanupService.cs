@@ -12,8 +12,9 @@ namespace ServerServices.Findings;
 
 /// <summary>
 /// The stale-finding cleanup (S63, docs/features/stale-finding-cleanup.md; M73, T473–T474): closes open, scanner-sourced
-/// findings last seen strictly before <c>now − StaleDays</c>, skipping sources with no successful import since the
-/// cutoff (silent-scanner safeguard) and capping each run at the batch size, oldest first.
+/// findings last seen strictly before <c>now − StaleDays</c>, skipping sources that went quiet recently (a successful
+/// import in the last six months, none since the cutoff: the silent-scanner safeguard) and capping each run at the
+/// batch size, oldest first. A source with no successful import for six months is treated as retired and not skipped.
 /// </summary>
 public class StaleFindingCleanupService(
     ILogger logger,
@@ -45,8 +46,12 @@ public class StaleFindingCleanupService(
         var cutoff = nowUtc.AddDays(-options.StaleDays);
         var candidate = IsCandidate(cutoff);
 
+        // A source with no successful import since this instant is retired, not broken (see AbandonedAfterMonths).
+        var abandonedCutoff = nowUtc.AddMonths(-StaleFindingCleanupOptions.AbandonedAfterMonths);
+
         List<SourceCount> bySource;
         HashSet<string> recentlyScanned;
+        HashSet<string> importedWithinSixMonths;
 
         await using (var db = DalService.GetContext())
         {
@@ -59,14 +64,17 @@ public class StaleFindingCleanupService(
             // Only a successful import counts: a failed or cancelled run is what an expired credential produces, and
             // it is no evidence that the scanner still sees the hosts.
             var succeeded = (int)ScanImportStatus.Succeeded;
-            var importers = await db.ScanImports.AsNoTracking()
-                .Where(i => i.Status == succeeded && i.StartedAt > cutoff)
-                .Select(i => i.Importer)
-                .Distinct()
+            var lastImports = await db.ScanImports.AsNoTracking()
+                .Where(i => i.Status == succeeded && i.StartedAt > abandonedCutoff)
+                .GroupBy(i => i.Importer)
+                .Select(g => new { Importer = g.Key, Last = g.Max(i => i.StartedAt) })
                 .ToListAsync(ct);
 
             // Case-insensitive, as the server's collation compares import_source with importer everywhere else.
-            recentlyScanned = new HashSet<string>(importers, StringComparer.OrdinalIgnoreCase);
+            recentlyScanned = new HashSet<string>(lastImports.Where(i => i.Last > cutoff).Select(i => i.Importer),
+                StringComparer.OrdinalIgnoreCase);
+            importedWithinSixMonths = new HashSet<string>(lastImports.Select(i => i.Importer),
+                StringComparer.OrdinalIgnoreCase);
         }
 
         var skipped = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -75,13 +83,17 @@ public class StaleFindingCleanupService(
 
         foreach (var group in bySource)
         {
-            if (options.RequireRecentScan && !recentlyScanned.Contains(group.Source))
+            // Protected only while the source went quiet recently: imported inside the last six months, but not inside
+            // the stale window. A source silent for the whole six months is treated as retired, so its findings close.
+            if (options.RequireRecentScan && !recentlyScanned.Contains(group.Source)
+                                          && importedWithinSixMonths.Contains(group.Source))
             {
                 skipped[group.Source] = skipped.GetValueOrDefault(group.Source) + group.Count;
                 Logger.Warning(
                     "Stale finding cleanup skipped {Count} finding(s) from {Source}: no successful import from it since " +
-                    "{Cutoff:yyyy-MM-dd}, so the scanner may have stopped rather than the findings been fixed",
-                    group.Count, group.Source, cutoff);
+                    "{Cutoff:yyyy-MM-dd}, so the scanner may have stopped rather than the findings been fixed " +
+                    "(they become eligible once it has had none since {Abandoned:yyyy-MM-dd})",
+                    group.Count, group.Source, cutoff, abandonedCutoff);
                 continue;
             }
 

@@ -37,6 +37,14 @@ out and be closed although nothing was fixed. A candidate is therefore **skipped
 logged per source so the operator can see it. The safeguard is on by default
 (`RequireRecentScan`) and can be turned off in settings.
 
+**It only protects a source that went quiet recently.** A source whose last successful import is older
+than six months (`StaleFindingCleanupOptions.AbandonedAfterMonths`), or that never had one, is treated as
+retired rather than broken, so its findings are no longer skipped and close like any other stale finding.
+A source that imported in the last six months but not inside the stale window stays protected, and the
+log line names the date from which it stops being protected. Covered by
+`StaleFindingCleanupServiceInMemoryTest.TestASourceSilentForSixMonthsIsNoLongerProtected` and
+`TestTheSixMonthBoundaryIsStrict`.
+
 Only a `Succeeded` import counts; a failed or cancelled run is what an expired credential produces. Two
 limits of the safeguard as built:
 
@@ -44,9 +52,9 @@ limits of the safeguard as built:
   stale finding with the same `ImportSource` eligible, including another entity's whose scans stopped.
 - **Client-side importers have no `ScanImport` row.** The desktop client's `nessus` and `secureScoreCard`
   importers write findings through the REST API, not through `FindingIngestionService`. A client-side
-  `nessus` finding is eligible only while the server-side `nessus` importer has a successful import in the
-  window; `secureScoreCard` never matches the server's `securityscorecard` importer, so those findings are
-  always skipped while the safeguard is on.
+  `nessus` finding is eligible while the server-side `nessus` importer has a successful import in the
+  window, or none in six months; `secureScoreCard` never matches the server's `securityscorecard`
+  importer, so it has no import row at all and, since the six-month rule, its findings close once stale.
 
 ## Closing
 

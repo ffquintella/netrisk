@@ -19,6 +19,12 @@ public sealed record StaleFindingCleanupOptions(bool Enabled, int StaleDays, boo
     public const int DefaultBatchSize = 500;
 
     /// <summary>
+    /// A source with no successful import for this many months is treated as retired rather than broken, so the
+    /// silent-scanner safeguard stops protecting its findings and they can be closed.
+    /// </summary>
+    public const int AbandonedAfterMonths = 6;
+
+    /// <summary>
     /// The largest threshold accepted: a hundred years. Not in the spec; it exists because a larger value makes
     /// <c>now.AddDays(-days)</c> fall before <see cref="DateTime.MinValue"/> and throw, which would stop every run.
     /// </summary>
