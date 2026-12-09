@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.65.0] - 2026-12-09
+
 ### Added
 
 - Add the `risk_administrator` permission (database version 127), granted only directly to a user by an administrator, so its holder can close a risk past Gate A, a missing management review or acceptance, a pending counter-signature or a review asking for another review when the close opts in with a written justification, recorded in the risk's audit trail in the same save and notified on `risk.gate_a` when Gate A is lifted (T496, S66).
