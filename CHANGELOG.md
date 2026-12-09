@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.63.4] - 2026-12-09
+
+### Added
+
+- Add a guide to writing good IT risk scenarios, mapped to NetRisk's scenario fields (docs/guia-cenario-de-risco-ti.md).
+
 ## [2.63.3] - 2026-12-09
 
 ### Fixed
