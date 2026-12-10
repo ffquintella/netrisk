@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.65.3] - 2026-12-10
+
+### Security
+
+- Lift `System.Formats.Cbor` and the transitive `Microsoft.Bcl.Cryptography` to 11.0.1 to close the .NET denial-of-service advisory GHSA-jhxf-6qff-p2jg.
+
 ## [2.65.2] - 2026-12-10
 
 ### Fixed
