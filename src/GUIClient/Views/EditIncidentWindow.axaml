@@ -65,13 +65,13 @@
             
             <!-- Incident Details -->
             <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding StrIncidentDetails, Mode=OneTime}" Classes="header2"/>
-            <ScrollViewer Grid.Row="5" Grid.Column="0" >
+            <ScrollViewer Grid.Row="5" Grid.Column="0" HorizontalScrollBarVisibility="Disabled">
                 <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*" 
                                      RowSpacing="15" 
                                      ColumnSpacing="10"
                                      VerticalAlignment="Top" 
                                      RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
-                                     HorizontalAlignment="Left">
+                                     HorizontalAlignment="Stretch">
                     
                     <!-- LEFT COLUMN -->
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding StrStatus}" Classes="form_label" />

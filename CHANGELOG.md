@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.65.1] - 2026-12-10
+
+### Fixed
+
+- Wrap the long text fields (description, report, cause, impact, solution, recommendations and notes) of the Edit Incident window at the window width instead of letting them grow sideways.
+
 ## [2.65.0] - 2026-12-09
 
 ### Added
