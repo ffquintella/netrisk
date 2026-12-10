@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using AvaloniaExtraControls.Models;
 using Model.Entities;
 using ReactiveUI;
@@ -161,15 +162,18 @@ public class EntityFieldViewModel : ReactiveObject
         }
     }
 
-    private List<SelectEntity> _availableItems = new();
-    public List<SelectEntity> AvailableItems
+    // IEnumerable, not List: the MultiSelect control exposes both as IEnumerable<SelectEntity> and, when an item moves,
+    // hands back a lazy LINQ sequence. A List-typed TwoWay binding cannot take that back, fails silently, and the
+    // view-model keeps the list it loaded — so a save wrote the original selection, never the user's.
+    private IEnumerable<SelectEntity> _availableItems = new List<SelectEntity>();
+    public IEnumerable<SelectEntity> AvailableItems
     {
         get => _availableItems;
         set => this.RaiseAndSetIfChanged(ref _availableItems, value);
     }
 
-    private List<SelectEntity> _selectedItems = new();
-    public List<SelectEntity> SelectedItems
+    private IEnumerable<SelectEntity> _selectedItems = new List<SelectEntity>();
+    public IEnumerable<SelectEntity> SelectedItems
     {
         get => _selectedItems;
         set
@@ -199,7 +203,7 @@ public class EntityFieldViewModel : ReactiveObject
             {
                 FieldKind.Text => !string.IsNullOrWhiteSpace(TextValue),
                 FieldKind.SingleSelect => SelectedOption != null,
-                FieldKind.MultiSelect => SelectedItems.Count > 0,
+                FieldKind.MultiSelect => SelectedItems.Any(),
                 _ => true
             };
         }

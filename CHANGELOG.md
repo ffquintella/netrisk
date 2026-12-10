@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.65.2] - 2026-12-10
+
+### Fixed
+
+- Save the selection of the multi-valued fields of the entity form (Applications, Organizational Unit, Strategic Objectives) instead of the one the form loaded with.
+
 ## [2.65.1] - 2026-12-10
 
 ### Fixed
