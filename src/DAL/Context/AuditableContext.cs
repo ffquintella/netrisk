@@ -11,6 +11,14 @@ public class AuditableContext(DbContextOptions<NRDbContext> options) : NRDbConte
 {
     public int UserId { get; set; } = 0;
 
+    /// <summary>
+    /// The id the background principal (the Hangfire job host, the console client) carries as its <c>Sid</c>. It was the
+    /// seeded administrator of the legacy schema and is not a row in a database whose users start higher, so the
+    /// field-level trail records it as "no user" — <c>audit_logs.user_id</c> is a foreign key to <c>user</c> — and names
+    /// the actor in <c>audit_logs.actor</c> instead.
+    /// </summary>
+    public const int BackgroundServiceUserId = 1;
+
     /// <summary>The name recorded in the Track 8 field-level trail when there is no user row to
     /// point at — a background job, the console client, a migration.</summary>
     public const string SystemActor = "system";

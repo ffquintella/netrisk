@@ -335,7 +335,11 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
 
         try
         {
-            var userId = context is AuditableContext auditable && auditable.UserId > 0
+            // The background principal's Sid is not a user row on every install, and audit_logs.user_id is a foreign key:
+            // a job's save recorded it died on fk_audit_logs_user_id. The actor column names who it was instead.
+            var userId = context is AuditableContext auditable
+                         && auditable.UserId > 0
+                         && auditable.UserId != AuditableContext.BackgroundServiceUserId
                 ? auditable.UserId
                 : (int?)null;
             var actor = context is AuditableContext ac ? ac.AuditActor : AuditableContext.SystemActor;

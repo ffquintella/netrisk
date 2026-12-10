@@ -12,12 +12,15 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.66.0] - 2026-12-10
+
 ### Added
 
 - Record a person's link with its parent entity (employee, intern, outsourced, contractor or other), whether that link is active or the person has left, and the leaving date, as optional fields of the entity form validated by the server, and mark people who left in the entity tree with a dimmed name and a "left" badge (T497).
 
 ### Fixed
 
+- Stop the audited saves of background jobs (the nightly residual-risk pass, a connector sync writing hosts) from dying on `fk_audit_logs_user_id`: the job principal's user id 1 is not a row on an install whose users start higher, so the trail now records it as no user and keeps the actor name.
 - Report the database's own error (the innermost exception, redacted) when a connector sync fails writing its data, and log the whole failure with its stack, instead of only "see the inner exception".
 - Log the full exception when the Tenable or connector synchronization pass fails, instead of only its type name.
 

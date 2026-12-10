@@ -11,7 +11,11 @@ namespace ServerServices.Security;
 /// </summary>
 public sealed class BackgroundServiceHttpContextAccessor : IHttpContextAccessor
 {
-    /// <summary>User id the background principal acts as. Matches the seeded admin row.</summary>
+    /// <summary>
+    /// User id the background principal acts as. It matched the seeded admin row of the legacy schema, which an install
+    /// need not have; the audit trail therefore never points <c>audit_logs.user_id</c> at it
+    /// (<see cref="DAL.Context.AuditableContext.BackgroundServiceUserId"/>).
+    /// </summary>
     public const string ServiceAccountSid = "1";
 
     /// <summary>Name the background principal is logged and audited under.</summary>
