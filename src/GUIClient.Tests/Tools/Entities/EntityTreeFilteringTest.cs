@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using DAL.Entities;
 using GUIClient.Tools.Entities;
 using JetBrains.Annotations;
 using Xunit;
@@ -105,5 +106,24 @@ public class EntityTreeFilteringTest
     public void TestOnlyAStatusOtherThanActiveMakesAnEntityInactive(string? status, bool active)
     {
         Assert.Equal(active, EntityTreeItem.IsActiveStatus(status));
+    }
+
+    /// <summary>T497: "left" is read from the person's linkStatus property, and leaves the record's own status alone.</summary>
+    [Theory]
+    [InlineData("person", "left", true)]
+    [InlineData("person", "active", false)]
+    [InlineData("person", null, false)]
+    [InlineData("team", "left", false)]
+    public void TestOnlyAPersonWhoseLinkStatusIsLeftIsReadAsLeft(string type, string? linkStatus, bool hasLeft)
+    {
+        var entity = Entity(6, type, name: "Ana");
+        if (linkStatus is not null)
+            entity.EntitiesProperties.Add(new EntitiesProperty { Type = "linkStatus", Value = linkStatus });
+
+        var item = EntityTreeItem.From(entity);
+
+        Assert.Equal(hasLeft, item.HasLeft);
+        Assert.True(item.IsActive);
+        Assert.Equal("Ana", item.Name);
     }
 }

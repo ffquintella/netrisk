@@ -91,12 +91,16 @@
                         <!-- S64 §3: the type names where each run of one type starts; every node has it as tooltip. -->
                         <StackPanel Orientation="Horizontal" ToolTip.Tip="{Binding TypeLabel}">
                             <!-- S64 §6: the type's colour family, as a style class; the shape stays the second cue. -->
+                            <!-- T497: a person who has left is dimmed and says so with a badge, in text (§2.6). -->
                             <material:MaterialIcon Kind="{Binding Icon}" Margin="0 0 5 0 "
+                                                   Classes.entityLeft="{Binding HasLeft}"
                                                    behaviors:StyleClassBinding.Class="{Binding ColorKey}"/>
-                            <TextBlock Text="{Binding Title}"/>
+                            <TextBlock Text="{Binding Title}" Classes.entityLeft="{Binding HasLeft}"/>
                             <TextBlock Classes="listSubtitle" Text="{Binding TypeLabel}" Margin="6 0 0 0"
                                        VerticalAlignment="Center" IsVisible="{Binding ShowTypeLabel}"
                                        behaviors:StyleClassBinding.Class="{Binding ColorKey}"/>
+                            <TextBlock Classes="listSubtitle entityLeftBadge" Text="{Binding LeftLabel}" Margin="6 0 0 0"
+                                       VerticalAlignment="Center" IsVisible="{Binding HasLeft}"/>
                         </StackPanel>
                     </TreeDataTemplate>
                 </TreeView.DataTemplates>

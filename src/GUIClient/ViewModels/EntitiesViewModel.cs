@@ -286,7 +286,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
 
     public EntitiesViewModel()
     {
-        _tree = new EntityTreePresenter(TypeLabel, TypeIcon);
+        _tree = new EntityTreePresenter(TypeLabel, TypeIcon, leftLabel: Localizer["EntityPersonLeftBadge"]);
         _tree.StateChanged += ScheduleStateSave;
         // One write per burst of changes (expanding a branch node by node, typing in the filter), off the UI thread.
         _stateSaves.Throttle(TimeSpan.FromMilliseconds(500)).Subscribe(save => save.Store.Save(save.State));
@@ -694,6 +694,8 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
         try
         {
             _tree.Rename(e.Entity.Id, e.Entity.DisplayName);
+            // T497: a person marked as left (or back to active) changes its node's badge without a rebuild.
+            _tree.SetHasLeft(e.Entity.Id, EntityTreeItem.From(e.Entity).HasLeft);
         }
         finally
         {

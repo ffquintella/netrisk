@@ -271,8 +271,26 @@ public sealed partial class ConnectorSink : IConnectorSink, IAsyncDisposable
         return new ConnectorSinkException(text);
     }
 
-    private ConnectorSinkException Failed(string what, Exception ex) =>
-        Fail($"{what} failed ({ex.GetType().Name}): {Clip(Redact(ex.Message), ConnectorSinkLimits.MaxMessageValueLength)}");
+    /// <summary>
+    /// The failure the run reports. A wrapper such as EF's <c>DbUpdateException</c> says only "see the inner exception", so
+    /// the innermost message (the database's own: the column, the key, the constraint) is part of it, redacted and clipped
+    /// like the outer one. The server log gets the same redacted text plus the stack: the raw exception is never logged,
+    /// because its message may carry a secret the redaction exists to keep out.
+    /// </summary>
+    private ConnectorSinkException Failed(string what, Exception ex)
+    {
+        var root = ex;
+        while (root.InnerException is { } inner) root = inner;
+
+        var message = $"{what} failed ({ex.GetType().Name}): {Clip(Redact(ex.Message), ConnectorSinkLimits.MaxMessageValueLength)}";
+        if (!ReferenceEquals(root, ex))
+            message += $" Cause ({root.GetType().Name}): {Clip(Redact(root.Message), ConnectorSinkLimits.MaxMessageValueLength)}";
+
+        var failure = Fail(message);
+        _services.Logger.Error("Connector sink step failed: {Failure}{NewLine}{Stack}", failure.Message, Environment.NewLine,
+            Redact(root.StackTrace) ?? string.Empty);
+        return failure;
+    }
 
     private void CheckBatch<T>(IReadOnlyList<T>? batch, string member) where T : class
     {

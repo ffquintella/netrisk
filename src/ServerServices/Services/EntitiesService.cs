@@ -122,8 +122,27 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
         {
             ValidateProperty(entityDefinitionName, property);
         }
-        
-        
+
+        ValidateConditions(definition, properties);
+    }
+
+    /// <summary>
+    /// Refuses a property whose <see cref="EntityType.OnlyWhen"/> the same property set does not meet — a person's
+    /// <c>leftAt</c> while its <c>linkStatus</c> is <c>active</c>, or absent and so active by default. Only a complete
+    /// property set can be judged, so this runs where one is validated (create, and the PUT's reconcile).
+    /// </summary>
+    private static void ValidateConditions(EntityDefinition definition, List<EntitiesPropertyDto> properties)
+    {
+        foreach (var property in properties)
+        {
+            if (!definition.Properties.TryGetValue(property.Type, out var propType) || propType.OnlyWhen is not { } condition)
+                continue;
+
+            if (!EntityPropertyTypes.IsConditionMet(definition, propType,
+                    key => properties.FirstOrDefault(p => p.Type == key)?.Value))
+                throw new Exception(
+                    $"Property {property.Type} is only accepted while {condition.Property} is {condition.Value}");
+        }
     }
 
     private void ValidateProperty(string entityDefinitionName, EntitiesPropertyDto property)
@@ -150,6 +169,18 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
             case "Integer":
                 if(!Int32.TryParse(property.Value, out _))
                     throw new Exception("Value must be a integer");
+                break;
+            // The value is not echoed back in either message: it is caller input, and the controller logs the message.
+            case EntityPropertyTypes.Choice:
+                if (!EntityPropertyTypes.IsAllowedChoice(propType, property.Value))
+                    throw new Exception($"Value of {property.Type} must be one of: " +
+                                        string.Join(", ", propType.Options?.Select(o => o.Value) ?? []));
+                break;
+            case EntityPropertyTypes.Date:
+                if (!EntityPropertyTypes.TryParseDate(property.Value, out var date))
+                    throw new Exception($"Value of {property.Type} must be a date as {EntityPropertyTypes.DateFormat}");
+                if (!propType.AllowFuture && date > EntityPropertyTypes.LatestAllowedDate(DateTime.UtcNow))
+                    throw new Exception($"Value of {property.Type} cannot be in the future");
                 break;
             default:
                 if (propType.Type.StartsWith("Definition"))
@@ -337,6 +368,8 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
 
         foreach (var property in properties)
             ValidateProperty(entity.DefinitionName, property);
+
+        ValidateConditions(definition, properties);
 
         // Whether a property holds one value or many is a fact about the definition. The old code
         // inferred it from how many rows the payload happened to carry, so a multi-valued property

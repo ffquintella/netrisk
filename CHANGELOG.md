@@ -12,6 +12,15 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Record a person's link with its parent entity (employee, intern, outsourced, contractor or other), whether that link is active or the person has left, and the leaving date, as optional fields of the entity form validated by the server, and mark people who left in the entity tree with a dimmed name and a "left" badge (T497).
+
+### Fixed
+
+- Report the database's own error (the innermost exception, redacted) when a connector sync fails writing its data, and log the whole failure with its stack, instead of only "see the inner exception".
+- Log the full exception when the Tenable or connector synchronization pass fails, instead of only its type name.
+
 ## [2.65.3] - 2026-12-10
 
 ### Security

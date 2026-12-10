@@ -65,6 +65,8 @@ public static class AgentDataPolicy
     /// <summary>
     /// Entity property keys reviewed as safe to return: every property of <c>API/EntitiesConfiguration.yaml</c> (2.7) that
     /// is neither contact data nor a credential. <c>Definition(…)</c> properties hold entity ids. Anything else is withheld.
+    /// 2.8's person link properties (<c>linkType</c>, <c>linkStatus</c>, <c>leftAt</c>, T497) are deliberately absent: they
+    /// describe a person's employment relationship, personal data that stays withheld until the DPO review (S55).
     /// </summary>
     public static readonly IReadOnlySet<string> SafeEntityProperties = new HashSet<string>(StringComparer.Ordinal)
     {

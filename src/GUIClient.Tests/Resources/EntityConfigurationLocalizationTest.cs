@@ -38,7 +38,13 @@ public class EntityConfigurationLocalizationTest
             keys.Add((definitionName, $"definition {definitionName}"));
 
             foreach (var (propertyName, property) in definition.Properties)
+            {
                 keys.Add((property.Label, $"{definitionName}.{propertyName}.label"));
+
+                // T497: a Choice's options are labels the form localizes the same way, with the same silent fallback.
+                foreach (var option in property.Options ?? [])
+                    keys.Add((option.Label, $"{definitionName}.{propertyName}.options.{option.Value}"));
+            }
         }
 
         return keys;

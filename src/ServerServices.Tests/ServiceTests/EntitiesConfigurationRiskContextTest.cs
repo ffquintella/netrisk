@@ -28,11 +28,12 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
     private static EntitiesPropertyDto Dto(string type, string value) => new() { Type = type, Value = value, Name = type };
 
     [Fact]
-    public async Task TestTheConfigurationParsesAtVersion27()
+    public async Task TestTheConfigurationParsesAtVersion28()
     {
         var config = await Config();
 
-        Assert.Equal("2.7", config.Version);
+        // 2.8 (T497) added the person's link properties on top of 2.7; the 2.7 definitions asserted here are unchanged.
+        Assert.Equal("2.8", config.Version);
         Assert.Contains("activity", config.Definitions.Keys);
     }
 

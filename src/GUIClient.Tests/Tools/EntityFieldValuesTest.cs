@@ -120,4 +120,85 @@ public class EntityFieldValuesTest
         Assert.Null(EntityFieldValues.LoadInteger(["high"], nullable: true, defaultValue: ""));
         Assert.Null(EntityFieldValues.LoadBoolean(["maybe"], nullable: true, defaultValue: "False"));
     }
+
+    // ---- T497: Choice and Date, the person's link -------------------------------------------------------------------
+
+    private static EntityType PersonProperty(string key) =>
+        EntityConfigurationSchema.Load().Definitions[PersonLink.Definition].Properties[key];
+
+    [Fact]
+    public void TestALinkStatusWithNothingStoredLoadsActiveTheDefault()
+    {
+        Assert.Equal(PersonLink.Active, EntityFieldValues.LoadChoice(Nothing, PersonProperty(PersonLink.LinkStatusProperty)));
+    }
+
+    [Fact]
+    public void TestALinkTypeWithNothingStoredLoadsNotSetAndSavesNothing()
+    {
+        var loaded = EntityFieldValues.LoadChoice(Nothing, PersonProperty(PersonLink.LinkTypeProperty));
+
+        Assert.Null(loaded);
+        Assert.Null(EntityFieldValues.SaveChoice(loaded));
+        Assert.Null(EntityFieldValues.SaveChoice("")); // the combo's "not set" entry
+    }
+
+    [Theory]
+    [InlineData("contractor")]
+    [InlineData("other")]
+    public void TestAStoredLinkTypeRoundTripsUnchanged(string stored)
+    {
+        var type = PersonProperty(PersonLink.LinkTypeProperty);
+
+        Assert.Equal(stored, EntityFieldValues.SaveChoice(EntityFieldValues.LoadChoice([stored], type)));
+    }
+
+    /// <summary>A value the list does not offer is never shown as if it were a choice: the default, or not set.</summary>
+    [Fact]
+    public void TestAStoredValueOutsideTheListFallsBackToTheDefaultOrNotSet()
+    {
+        Assert.Null(EntityFieldValues.LoadChoice(["volunteer"], PersonProperty(PersonLink.LinkTypeProperty)));
+        Assert.Equal(PersonLink.Active,
+            EntityFieldValues.LoadChoice(["gone"], PersonProperty(PersonLink.LinkStatusProperty)));
+    }
+
+    [Fact]
+    public void TestAStoredLeavingDateRoundTripsUnchanged()
+    {
+        var loaded = EntityFieldValues.LoadDate(["2025-03-31"]);
+
+        Assert.Equal(new DateTimeOffset(2025, 3, 31, 0, 0, 0, TimeSpan.Zero), loaded);
+        Assert.Equal("2025-03-31", EntityFieldValues.SaveDate(loaded));
+    }
+
+    /// <summary>The picker hands back the day at local midnight with the local offset: the day is what is stored.</summary>
+    [Theory]
+    [InlineData(-3)]
+    [InlineData(10)]
+    public void TestAPickedDaySavesAsThatDayWhateverTheOffset(int offsetHours)
+    {
+        var picked = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.FromHours(offsetHours));
+
+        Assert.Equal("2026-12-10", EntityFieldValues.SaveDate(picked));
+    }
+
+    [Fact]
+    public void TestAnAbsentOrUnparseableDateIsNotSetAndSavesNothing()
+    {
+        Assert.Null(EntityFieldValues.LoadDate(Nothing));
+        Assert.Null(EntityFieldValues.LoadDate(["31/03/2025"]));
+        Assert.Null(EntityFieldValues.SaveDate(null));
+    }
+
+    /// <summary>The form hides and leaves out <c>leftAt</c> by the same rule the server refuses it with.</summary>
+    [Fact]
+    public void TestTheLeavingDateAppliesOnlyWhileTheStatusIsLeft()
+    {
+        var person = EntityConfigurationSchema.Load().Definitions[PersonLink.Definition];
+        var leftAt = person.Properties[PersonLink.LeftAtProperty];
+
+        Assert.True(EntityPropertyTypes.IsConditionMet(person, leftAt, _ => PersonLink.Left));
+        Assert.False(EntityPropertyTypes.IsConditionMet(person, leftAt, _ => PersonLink.Active));
+        Assert.False(EntityPropertyTypes.IsConditionMet(person, leftAt, _ => null)); // not set reads as active
+        Assert.True(EntityPropertyTypes.IsConditionMet(person, person.Properties["name"], _ => null));
+    }
 }

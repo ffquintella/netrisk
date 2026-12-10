@@ -218,4 +218,64 @@ public class EntityTreePresenterTest
         presenter.SetFilterVisible(true);
         Assert.Equal(2, _stateChanges);
     }
+
+    // ---- T497: a person who has left its parent entity --------------------------------------------------------------
+
+    private static List<EntityTreeItem> ItemsWithAnaLeft() =>
+        Items().Select(i => i.Id == 6 ? i with { HasLeft = true } : i).ToList();
+
+    [Fact]
+    public void TestAPersonWhoLeftIsMarkedAndCarriesTheLocalizedBadge()
+    {
+        var presenter = new EntityTreePresenter(type => type, _ => MaterialIconKind.Folder, leftLabel: "saiu");
+
+        presenter.Build(ItemsWithAnaLeft(), Configuration());
+
+        var ana = presenter.Find(6)!;
+        Assert.True(ana.HasLeft);
+        Assert.Equal("saiu", ana.LeftLabel);
+        Assert.False(ana.IsInactive); // still an active record: listed, not filtered as inactive
+        Assert.False(presenter.Find(7)!.HasLeft);
+    }
+
+    /// <summary>A person who left is still shown with "show inactive" off: leaving is not the record's status.</summary>
+    [Fact]
+    public void TestAPersonWhoLeftIsNotHiddenByTheInactiveFilter()
+    {
+        var presenter = Presenter();
+        presenter.SetShowInactive(false);
+
+        presenter.Build(ItemsWithAnaLeft(), Configuration());
+
+        Assert.NotNull(presenter.Find(6));
+        Assert.Null(presenter.Find(5)); // Bruno's status is inactive
+    }
+
+    [Fact]
+    public void TestASaveThatMarksAPersonAsLeftChangesTheSameNodeInPlace()
+    {
+        var presenter = Presenter();
+        Build(presenter);
+        var ana = presenter.Find(6)!;
+
+        Assert.True(presenter.SetHasLeft(6, true));
+        Assert.Same(ana, presenter.Find(6));
+        Assert.True(ana.HasLeft);
+
+        Assert.True(presenter.SetHasLeft(6, false));
+        Assert.False(ana.HasLeft);
+        Assert.False(presenter.SetHasLeft(99, true));
+    }
+
+    /// <summary>A rename re-sorts the siblings from the nodes; the left mark must survive that projection.</summary>
+    [Fact]
+    public void TestARenameKeepsThePersonsLeftMark()
+    {
+        var presenter = Presenter();
+        presenter.Build(ItemsWithAnaLeft(), Configuration());
+
+        Assert.True(presenter.Rename(6, "Ana Maria"));
+
+        Assert.True(presenter.Find(6)!.HasLeft);
+    }
 }

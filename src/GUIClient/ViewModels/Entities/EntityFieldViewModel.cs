@@ -22,7 +22,8 @@ public class EntityFieldViewModel : ReactiveObject
         Integer,
         Boolean,
         SingleSelect,
-        MultiSelect
+        MultiSelect,
+        Date
     }
 
     public EntityFieldViewModel(string propertyKey, string label, EntityType definition, FieldKind kind, int propertyId)
@@ -52,6 +53,25 @@ public class EntityFieldViewModel : ReactiveObject
     public bool IsBoolean => Kind == FieldKind.Boolean;
     public bool IsSingleSelect => Kind == FieldKind.SingleSelect;
     public bool IsMultiSelect => Kind == FieldKind.MultiSelect;
+    public bool IsDate => Kind == FieldKind.Date;
+
+    private bool _isConditionMet = true;
+
+    /// <summary>
+    /// False while the definition's <see cref="EntityType.OnlyWhen"/> is not met by the form's current values (T497):
+    /// the field is hidden, counts as valid and saves nothing — a person's <c>leftAt</c> while it is still active.
+    /// Set by the form.
+    /// </summary>
+    public bool IsConditionMet
+    {
+        get => _isConditionMet;
+        set
+        {
+            if (_isConditionMet == value) return;
+            this.RaiseAndSetIfChanged(ref _isConditionMet, value);
+            Revalidate();
+        }
+    }
 
     /// <summary>
     /// The control is disabled (T241): the user lacks <c>entities_manage</c>, or this is a risk-context property and
@@ -137,6 +157,42 @@ public class EntityFieldViewModel : ReactiveObject
         }
     }
 
+    private DateTimeOffset? _dateValue;
+
+    /// <summary>Null is <em>not set</em> (T497): a Date field with nothing stored saves nothing until the user picks a day.</summary>
+    public DateTimeOffset? DateValue
+    {
+        get => _dateValue;
+        set
+        {
+            if (_dateValue == value) return;
+            this.RaiseAndSetIfChanged(ref _dateValue, value);
+            RaiseValidityChanged();
+        }
+    }
+
+    /// <summary>
+    /// The single value this field would save now, or null when it would save none — what another field's
+    /// <see cref="EntityType.OnlyWhen"/> is judged against. A read-only field holds what it was loaded with.
+    /// </summary>
+    public string? CurrentValue
+    {
+        get
+        {
+            if (IsReadOnly) return OriginalValues.Count > 0 ? OriginalValues[0] : null;
+
+            return Kind switch
+            {
+                FieldKind.Text => TextValue,
+                FieldKind.Integer => GUIClient.Tools.EntityFieldValues.SaveInteger(IntegerValue),
+                FieldKind.Boolean => GUIClient.Tools.EntityFieldValues.SaveBoolean(BooleanValue),
+                FieldKind.SingleSelect => GUIClient.Tools.EntityFieldValues.SaveChoice(SelectedOption?.Key),
+                FieldKind.Date => GUIClient.Tools.EntityFieldValues.SaveDate(DateValue),
+                _ => null
+            };
+        }
+    }
+
     /// <summary>A Boolean field the user has not set: the form says nothing will be saved for it.</summary>
     public bool IsBooleanNotSet => IsBoolean && BooleanValue == null;
 
@@ -197,12 +253,14 @@ public class EntityFieldViewModel : ReactiveObject
     {
         get
         {
-            if (Definition.Nullable) return true;
+            if (Definition.Nullable || !IsConditionMet) return true;
 
             return Kind switch
             {
                 FieldKind.Text => !string.IsNullOrWhiteSpace(TextValue),
-                FieldKind.SingleSelect => SelectedOption != null,
+                // A key, not merely a selection: a Choice field's "not set" entry is selected with an empty key.
+                FieldKind.SingleSelect => !string.IsNullOrEmpty(SelectedOption?.Key),
+                FieldKind.Date => DateValue != null,
                 FieldKind.MultiSelect => SelectedItems.Any(),
                 _ => true
             };

@@ -17,6 +17,7 @@ public sealed class EntityTreePresenter
 {
     private readonly Func<string, string> _typeLabel;
     private readonly Func<string, MaterialIconKind> _icon;
+    private readonly string _leftLabel;
     private readonly Dictionary<int, TreeNode> _visible = new();
     private HashSet<int> _inTree = new();
     private ObservableCollection<TreeNode> _roots = new();
@@ -24,11 +25,13 @@ public sealed class EntityTreePresenter
     private EntityTreeFilterResult? _lastResult;
     private bool _narrowing;
 
+    /// <param name="leftLabel">The localized badge a person who has left carries in the tree (T497).</param>
     public EntityTreePresenter(Func<string, string> typeLabel, Func<string, MaterialIconKind> icon,
-        EntityTreeViewState? state = null)
+        EntityTreeViewState? state = null, string leftLabel = "")
     {
         _typeLabel = typeLabel;
         _icon = icon;
+        _leftLabel = leftLabel;
         State = state ?? new EntityTreeViewState();
     }
 
@@ -119,6 +122,17 @@ public sealed class EntityTreePresenter
         });
     }
 
+    /// <summary>
+    /// A save changed whether a person has left (T497): its node takes the new state in place, as <see cref="Rename"/>
+    /// does the name. False when the node is not shown.
+    /// </summary>
+    public bool SetHasLeft(int id, bool hasLeft)
+    {
+        if (!_visible.TryGetValue(id, out var node)) return false;
+        node.HasLeft = hasLeft;
+        return true;
+    }
+
     /// <summary>The first visible node, in display order, whose name starts with <paramref name="prefix"/>.</summary>
     public TreeNode? FindFirstStartingWith(string prefix)
     {
@@ -157,7 +171,11 @@ public sealed class EntityTreePresenter
             var expanded = State.ExpandedEntityIds.Contains(item.Id)
                            || (_narrowing && _lastResult.AutoExpand.Contains(item.Id));
             var node = new TreeNode(item.Id, item.Name, item.Type, _typeLabel(item.Type), _icon(item.Type),
-                !item.IsActive, expanded, parent);
+                !item.IsActive, expanded, parent)
+            {
+                HasLeft = item.HasLeft,
+                LeftLabel = _leftLabel
+            };
             node.SubNodes = Materialize(branch.Children, node);
             node.ExpansionChanged = OnExpansionChanged;
             _visible[item.Id] = node;
@@ -199,7 +217,7 @@ public sealed class EntityTreePresenter
     }
 
     private static EntityTreeItem Project(TreeNode node) =>
-        new(node.EntityId, node.Parent?.EntityId, node.Type, node.Title, !node.IsInactive);
+        new(node.EntityId, node.Parent?.EntityId, node.Type, node.Title, !node.IsInactive, node.HasLeft);
 
     private static IEnumerable<TreeNode> Walk(IEnumerable<TreeNode> nodes)
     {

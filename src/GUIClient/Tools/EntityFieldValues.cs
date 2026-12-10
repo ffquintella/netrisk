@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Model.Entities;
 
 namespace GUIClient.Tools;
 
@@ -47,6 +48,36 @@ public static class EntityFieldValues
         true => "true",
         false => "false"
     };
+
+    /// <summary>
+    /// The value a <c>Choice</c> field loads with (T497): the stored one when it is an option; else the definition's
+    /// default when that is an option (a person's <c>linkStatus</c> loads <c>active</c>); else not set. A stored value
+    /// the list no longer offers loads not set, so the form never shows a choice the server would refuse.
+    /// </summary>
+    public static string? LoadChoice(IReadOnlyList<string> stored, EntityType type)
+    {
+        if (stored.Count > 0 && EntityPropertyTypes.IsAllowedChoice(type, stored[0])) return stored[0];
+        return EntityPropertyTypes.DefaultOf(type);
+    }
+
+    /// <summary>What a <c>Choice</c> field saves: nothing while it is not set (the empty "not set" entry included).</summary>
+    public static string? SaveChoice(string? key) => string.IsNullOrEmpty(key) ? null : key;
+
+    /// <summary>
+    /// The value a <c>Date</c> field loads with (T497): the stored <c>yyyy-MM-dd</c> date at midnight with no offset, or
+    /// not set when nothing parses. Dates have no default: an absent date stays absent.
+    /// </summary>
+    public static DateTimeOffset? LoadDate(IReadOnlyList<string> stored) =>
+        stored.Count > 0 && EntityPropertyTypes.TryParseDate(stored[0], out var date)
+            ? new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)
+            : null;
+
+    /// <summary>
+    /// What a <c>Date</c> field saves: nothing while it is not set, else the calendar date the picker shows as
+    /// <c>yyyy-MM-dd</c>. The picker's offset is ignored — the day the user picked is the day stored, in any zone.
+    /// </summary>
+    public static string? SaveDate(DateTimeOffset? value) =>
+        value is { } set ? EntityPropertyTypes.FormatDate(DateOnly.FromDateTime(set.DateTime)) : null;
 
     private static bool TryParseInteger(string? raw, out decimal value) =>
         decimal.TryParse(raw?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out value);

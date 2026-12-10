@@ -2,7 +2,11 @@
 # 2.7 (T242, S39 §5.2/§5.3/§10.2): `criticality` (1-5) on businessProcess, application, organizationUnit and
 # subOrganizationUnit, `internetFacing` on application, and the `activity` type under businessProcess. The
 # risk-context properties are nullable, so every entity saved under 2.6 stays valid and reads "not declared".
-version: 2.7
+# 2.8 (T497): a person's link with its parent entity — `linkType` (a fixed Choice list), `linkStatus` (active or left,
+# default active) and `leftAt` (a Date accepted only while linkStatus is left, never after today). All three are
+# nullable, so every person saved under 2.7 stays valid and reads active. `Choice` takes `options` (value + label
+# resource key), `Date` is stored as yyyy-MM-dd and takes `allowFuture`, and any property may take `onlyWhen`.
+version: 2.8
 definitions:
   organization:
     isRoot: True
@@ -66,6 +70,47 @@ definitions:
         maxSize: 250
         nullable: True
         defaultValue: ""
+      linkType:
+        type: Choice
+        label: Link Type
+        multiple: False
+        maxSize: 50
+        nullable: True
+        defaultValue: ""
+        options:
+          - value: employee
+            label: Employee
+          - value: intern
+            label: Intern
+          - value: outsourced
+            label: Outsourced
+          - value: contractor
+            label: Contractor
+          - value: other
+            label: Other
+      linkStatus:
+        type: Choice
+        label: Link Status
+        multiple: False
+        maxSize: 50
+        nullable: True
+        defaultValue: "active"
+        options:
+          - value: active
+            label: Active
+          - value: left
+            label: Has Left
+      leftAt:
+        type: Date
+        label: Left At
+        multiple: False
+        maxSize: 10
+        nullable: True
+        defaultValue: ""
+        allowFuture: False
+        onlyWhen:
+          property: linkStatus
+          value: left
   team:
     isRoot: False
     iconKind: AccountGroup

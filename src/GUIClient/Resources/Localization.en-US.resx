@@ -9674,4 +9674,31 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="GovernanceOverrideRuleNoReview" xml:space="preserve"><value>No management review and no live risk acceptance</value></data>
   <data name="GovernanceOverrideRuleCountersignature" xml:space="preserve"><value>The latest management review awaits a counter-signature</value></data>
   <data name="GovernanceOverrideRuleReviewRequested" xml:space="preserve"><value>The latest management review asked for another review</value></data>
+    <data name="Link Type" xml:space="preserve">
+        <value>Link Type</value>
+    </data>
+    <data name="Link Status" xml:space="preserve">
+        <value>Link Status</value>
+    </data>
+    <data name="Left At" xml:space="preserve">
+        <value>Left At</value>
+    </data>
+    <data name="Employee" xml:space="preserve">
+        <value>Employee</value>
+    </data>
+    <data name="Intern" xml:space="preserve">
+        <value>Intern</value>
+    </data>
+    <data name="Outsourced" xml:space="preserve">
+        <value>Outsourced</value>
+    </data>
+    <data name="Contractor" xml:space="preserve">
+        <value>Contractor</value>
+    </data>
+    <data name="Has Left" xml:space="preserve">
+        <value>Left</value>
+    </data>
+    <data name="EntityPersonLeftBadge" xml:space="preserve">
+        <value>left</value>
+    </data>
 </root>

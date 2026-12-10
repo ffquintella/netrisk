@@ -505,6 +505,18 @@
         <Setter Property="Foreground" Value="{DynamicResource NrEntityNeutralText}"/>
     </Style>
 
+    <!-- T497: a person who has left its parent entity, in the entity tree. The name and icon recede; the
+         `entityLeftBadge` beside them carries the state in words, so the dimming is never the only cue (§2.6). -->
+    <Style Selector="TextBlock.entityLeft">
+        <Setter Property="Opacity" Value="0.55"/>
+    </Style>
+    <Style Selector="avalonia|MaterialIcon.entityLeft">
+        <Setter Property="Opacity" Value="0.55"/>
+    </Style>
+    <Style Selector="TextBlock.listSubtitle.entityLeftBadge">
+        <Setter Property="FontStyle" Value="Italic"/>
+    </Style>
+
     <Style Selector="TextBlock.footer">
         <Setter Property="Margin" Value="0 0 0 0"/>
         <Setter Property="Foreground" Value="{DynamicResource NrTextTertiary}"/>

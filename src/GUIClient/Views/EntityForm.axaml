@@ -18,7 +18,9 @@
             <ItemsControl ItemsSource="{Binding Fields}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="entities:EntityFieldViewModel">
-                        <StackPanel Orientation="Vertical" Margin="5 3">
+                        <!-- T497: a field whose definition applies only while another holds a value (onlyWhen) is
+                             hidden otherwise, and saves nothing then. -->
+                        <StackPanel Orientation="Vertical" Margin="5 3" IsVisible="{Binding IsConditionMet}">
 
                             <!-- Booleans carry their own label, so they skip the separate one. -->
                             <TextBlock Text="{Binding Label}" Classes="form_label"
@@ -53,6 +55,11 @@
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
+
+                            <!-- T497: a Date property; not set until the user picks a day, and then saved as yyyy-MM-dd. -->
+                            <DatePicker SelectedDate="{Binding DateValue, Mode=TwoWay}" Margin="0 2 0 0"
+                                        HorizontalAlignment="Left"
+                                        IsVisible="{Binding IsDate}" IsEnabled="{Binding !IsReadOnly}"/>
 
                             <multiSelect:MultiSelect Height="250" Margin="0 2 0 0"
                                                      IsVisible="{Binding IsMultiSelect}"

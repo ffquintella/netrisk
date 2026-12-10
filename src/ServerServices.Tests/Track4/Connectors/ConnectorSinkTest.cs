@@ -322,6 +322,27 @@ public class ConnectorSinkTest : InMemoryServiceTestBase
     }
 
     [Fact]
+    public async Task TestAWrappedDatabaseFailureReportsTheInnermostCauseRedacted()
+    {
+        // EF says only "see the inner exception"; the run's report must carry the database's own message (the column, the
+        // key), or an operator cannot tell a too-long value from a duplicate — and still never the secret.
+        var ingestion = Substitute.For<IFindingIngestionService>();
+        ingestion.IngestAsync(default!, default!).ThrowsAsyncForAnyArgs(new DbUpdateException(
+            "An error occurred while saving the entity changes. See the inner exception for details.",
+            new InvalidOperationException("Duplicate entry 'srv-01' for key 'uq_host_external_ids' " + Secret)));
+        var (sink, _) = await NewAsync(ingestion: ingestion);
+        await sink.WriteFindingsAsync([Finding("f-1")]);
+
+        var ex = await Assert.ThrowsAsync<ConnectorSinkException>(() =>
+            sink.CommitStepAsync("findings", new Dictionary<string, string> { ["findings_cursor"] = "x" }));
+
+        Assert.Contains("(DbUpdateException)", ex.Message);
+        Assert.Contains("Cause (InvalidOperationException): Duplicate entry 'srv-01' for key 'uq_host_external_ids'", ex.Message);
+        Assert.DoesNotContain(Secret, ex.Message);
+        Assert.Equal(ex.Message, sink.Failure);
+    }
+
+    [Fact]
     public async Task TestTheCursorDoesNotMoveWhenTheClosuresCannotBeRead()
     {
         var (sink, _) = await NewAsync();

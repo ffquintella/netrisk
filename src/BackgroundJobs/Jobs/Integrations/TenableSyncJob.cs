@@ -39,7 +39,7 @@ public class TenableSyncJob(ILogger logger, DalService dalService, ITenableServi
         }
         catch (Exception ex)
         {
-            Log.Error("The Tenable synchronization pass failed ({Type})", ex.GetType().Name);
+            Log.Error(ex, "The Tenable synchronization pass failed");
             return null;
         }
     }

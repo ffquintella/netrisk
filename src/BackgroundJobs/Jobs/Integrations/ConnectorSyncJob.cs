@@ -37,7 +37,7 @@ public class ConnectorSyncJob(ILogger logger, DalService dalService, IConnectorS
         }
         catch (Exception ex)
         {
-            Log.Error("The connector synchronization pass failed ({Type})", ex.GetType().Name);
+            Log.Error(ex, "The connector synchronization pass failed");
             return null;
         }
     }

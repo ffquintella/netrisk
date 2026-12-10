@@ -165,6 +165,7 @@ public class EntityFormViewModel : ViewModelBase
         }
 
         Fields = fields;
+        ApplyConditions();
         IsDirty = false;
         Recompute();
         ApplyAgentHighlights();
@@ -256,6 +257,27 @@ public class EntityFormViewModel : ViewModelBase
                 field.BooleanValue = EntityFieldValues.LoadBoolean(StoredValues(values), type.Nullable, type.DefaultValue);
                 return field;
             }
+            // T497: a fixed list from the definition, shown as a combo of localized labels. A nullable one starts with a
+            // "not set" entry, so a choice once made can be taken back; that entry saves nothing.
+            case EntityPropertyTypes.Choice:
+            {
+                var field = New(EntityFieldViewModel.FieldKind.SingleSelect);
+                var options = (type.Options ?? [])
+                    .Select(o => new SelectEntity(o.Value, LocalizedLabel(o.Label)))
+                    .ToList();
+                if (type.Nullable) options.Insert(0, new SelectEntity("", Localizer["EntityFieldNotSet"]));
+
+                field.Options = options;
+                var selected = EntityFieldValues.LoadChoice(StoredValues(values), type) ?? "";
+                field.SelectedOption = options.FirstOrDefault(o => o.Key == selected);
+                return field;
+            }
+            case EntityPropertyTypes.Date:
+            {
+                var field = New(EntityFieldViewModel.FieldKind.Date);
+                field.DateValue = EntityFieldValues.LoadDate(StoredValues(values));
+                return field;
+            }
             default:
             {
                 var field = New(EntityFieldViewModel.FieldKind.Text);
@@ -278,7 +300,21 @@ public class EntityFormViewModel : ViewModelBase
     private void OnFieldChanged()
     {
         IsDirty = true;
+        ApplyConditions();
         Recompute();
+    }
+
+    /// <summary>
+    /// Shows each field whose <see cref="EntityType.OnlyWhen"/> the form's current values meet and hides the rest
+    /// (T497) — the rule the server applies to the saved set (<see cref="EntityPropertyTypes.IsConditionMet"/>).
+    /// </summary>
+    private void ApplyConditions()
+    {
+        if (_definition == null) return;
+
+        foreach (var field in Fields)
+            field.IsConditionMet = EntityPropertyTypes.IsConditionMet(_definition, field.Definition,
+                key => Fields.FirstOrDefault(f => f.PropertyKey == key)?.CurrentValue);
     }
 
     private void Recompute()
@@ -322,6 +358,10 @@ public class EntityFormViewModel : ViewModelBase
 
         foreach (var field in Fields)
         {
+            // T497: a field whose condition is not met does not apply, so it is left out and the server clears it — a
+            // person set back to active loses its leaving date rather than being refused for keeping one.
+            if (!field.IsConditionMet) continue;
+
             // A read-only field goes back exactly as it was stored (T241). Its control may show a default the user
             // never chose — an absent criticality loads as 0 — and sending that would be a change the API refuses.
             if (field.IsReadOnly)
@@ -355,8 +395,13 @@ public class EntityFormViewModel : ViewModelBase
                     break;
 
                 case EntityFieldViewModel.FieldKind.SingleSelect:
-                    if (field.SelectedOption != null)
-                        dto.EntitiesProperties.Add(Property(field, field.SelectedOption.Key));
+                    if (EntityFieldValues.SaveChoice(field.SelectedOption?.Key) is { } key)
+                        dto.EntitiesProperties.Add(Property(field, key));
+                    break;
+
+                case EntityFieldViewModel.FieldKind.Date:
+                    if (EntityFieldValues.SaveDate(field.DateValue) is { } date)
+                        dto.EntitiesProperties.Add(Property(field, date));
                     break;
 
                 case EntityFieldViewModel.FieldKind.MultiSelect:

@@ -59,6 +59,21 @@ public class TreeNode : ReactiveObject
 
     public bool IsInactive { get; }
 
+    private bool _hasLeft;
+
+    /// <summary>
+    /// A person who has left its parent entity (T497): the view dims the node and shows <see cref="LeftLabel"/> after
+    /// the name, so the state is said in text and not by the dimming alone (ui-standard §2.6).
+    /// </summary>
+    public bool HasLeft
+    {
+        get => _hasLeft;
+        set => this.RaiseAndSetIfChanged(ref _hasLeft, value);
+    }
+
+    /// <summary>The localized "left" badge shown while <see cref="HasLeft"/>; supplied by the presenter.</summary>
+    public string LeftLabel { get; init; } = "";
+
     public MaterialIconKind Icon { get; }
 
     private ObservableCollection<TreeNode> _subNodes = new();

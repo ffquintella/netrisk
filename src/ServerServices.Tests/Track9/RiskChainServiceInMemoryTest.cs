@@ -717,9 +717,10 @@ public class RiskChainServiceInMemoryTest : RiskChainTestBase
         Assert.Equal("Definition(person)", owner.Type);
         Assert.False(owner.Nullable);
 
-        // 2.7 since T242 added criticality, internetFacing and the activity type (S39); 2.6 was Stage 9.5's
-        // securityClassificationLevel.sensitive (S46 §4.4). The 9.1 types are unchanged.
-        Assert.Equal("2.7", configuration.Version);
+        // 2.8 since T497 added the person's link properties; 2.7 was T242's criticality, internetFacing and the
+        // activity type (S39); 2.6 was Stage 9.5's securityClassificationLevel.sensitive (S46 §4.4). The 9.1 types are
+        // unchanged.
+        Assert.Equal("2.8", configuration.Version);
     }
 
     /// <summary>A1 — declaring and deleting a link each write the field-level trail.</summary>
