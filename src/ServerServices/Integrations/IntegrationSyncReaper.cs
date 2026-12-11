@@ -65,7 +65,7 @@ public class IntegrationSyncReaper(
             {
                 await notifier.FinishedAsync(run.Kind, run.ConnectionName ?? $"#{run.ConnectionId}",
                     IntegrationSyncStatus.Failed, null,
-                    IntegrationSyncLedger.AbandonedMessage(run.Age), ct);
+                    IntegrationSyncLedger.AbandonedMessage(run.Age, run.Silence), ct);
             }
             catch (Exception ex)
             {

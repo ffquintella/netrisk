@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ServerServices.Services;
@@ -158,6 +159,12 @@ public sealed class IntegrationSyncRun : IAsyncDisposable
     /// </summary>
     private static readonly TimeSpan FlushAfter = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// How often <see cref="WithHeartbeatAsync{T}"/> beats while its work is pending: a minute, so a phase silent for hours
+    /// stays far inside <see cref="IntegrationSyncLedger.StaleAfter"/> without writing a row more often than that.
+    /// </summary>
+    public static readonly TimeSpan DefaultHeartbeatInterval = TimeSpan.FromMinutes(1);
+
     private readonly ILogger _logger;
     private readonly IDalService _dalService;
     private readonly IIntegrationSyncNotifier _notifier;
@@ -244,6 +251,108 @@ public sealed class IntegrationSyncRun : IAsyncDisposable
 
         _logger.Debug("Integration sync {Kind}/{Connection} [{Log}]: {Line}", Kind, ConnectionName,
             LogId, line);
+    }
+
+    /// <summary>
+    /// Stamps the run's heartbeat and nothing else — no trail line, no flush of the buffer.
+    ///
+    /// For a phase that works for a long time between two steps (a loop over thousands of batches, one opaque call): the
+    /// abandoned-run sweep measures from the last heartbeat, and only a persisted step stamps one, so without this a run
+    /// that is alive reads as dead after <see cref="IntegrationSyncLedger.StaleAfter"/>. Touches a Running row only — a row
+    /// the sweep already settled stays settled. Never throws, like <see cref="StepAsync"/>.
+    /// </summary>
+    public async Task BeatAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await using var db = _dalService.GetContext();
+
+            var now = DateTime.UtcNow;
+
+            if (db.Database.IsRelational())
+            {
+                await db.IntegrationSyncLogs
+                    .Where(l => l.Id == LogId && l.Status == IntegrationSyncStatus.Running)
+                    .ExecuteUpdateAsync(u => u.SetProperty(l => l.HeartbeatAt, now), ct);
+                return;
+            }
+
+            // The in-memory provider has no set-based update.
+            var row = await db.IntegrationSyncLogs
+                .FirstOrDefaultAsync(l => l.Id == LogId && l.Status == IntegrationSyncStatus.Running, ct);
+
+            if (row == null) return;
+
+            row.HeartbeatAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Could not record a heartbeat for integration sync {Kind}/{Connection} [{Log}]",
+                Kind, ConnectionName, LogId);
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> while beating every <paramref name="interval"/>, for a call that writes no steps of its
+    /// own and cannot be made to. Beats once on entry, and the timer is stopped and awaited before this returns or throws,
+    /// so no beat outlives the phase it covers.
+    /// </summary>
+    public async Task<T> WithHeartbeatAsync<T>(Func<Task<T>> work, TimeSpan? interval = null,
+        CancellationToken ct = default)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        await BeatAsync(ct);
+
+        var beating = BeatEveryAsync(interval ?? DefaultHeartbeatInterval, stop.Token);
+
+        try
+        {
+            return await work();
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await beating;
+        }
+    }
+
+    private async Task BeatEveryAsync(TimeSpan interval, CancellationToken stop)
+    {
+        using var timer = new PeriodicTimer(interval);
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stop)) await BeatAsync(stop);
+        }
+        catch (OperationCanceledException)
+        {
+            // The phase ended.
+        }
+    }
+
+    /// <summary>
+    /// Marks the run as finishing over a row the abandoned-run sweep already settled as Failed, and returns whether it was.
+    ///
+    /// The sweep cannot tell a dead process from a long phase that recorded nothing, so a live run can be settled and then
+    /// finish. Its real outcome still goes onto the row (the caller overwrites the status and counts as it always does), but
+    /// the sweep already announced the run, and a second, contradictory announcement is what this prevents: when it returns
+    /// true the trail says so and <see cref="NotifyFinishedAsync"/> becomes a no-op. Call it on the loaded row before the
+    /// caller overwrites its status.
+    /// </summary>
+    /// <param name="stored">The run's row as loaded for settling.</param>
+    /// <param name="status">The outcome the run is about to record.</param>
+    public bool NoteIfSettledAsAbandoned(IntegrationSyncLog? stored, IntegrationSyncStatus status)
+    {
+        if (stored == null || !IntegrationSyncLedger.IsSettledAsAbandoned(stored)) return false;
+
+        Note("finished", $"Run {status} — finished after being settled as abandoned by the abandoned-run sweep; the outcome "
+                         + "recorded here is the real one, and no second notification is sent.");
+
+        lock (_bufferLock) _completed = true;
+
+        return true;
     }
 
     /// <summary>

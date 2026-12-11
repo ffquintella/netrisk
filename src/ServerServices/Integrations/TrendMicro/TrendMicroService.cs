@@ -34,6 +34,9 @@ public partial class TrendMicroService(
     IExploitationSignalsSyncService exploitationSignals)
     : ServiceBase(logger, dalService), ITrendMicroService
 {
+    /// <summary>How often a phase that writes no progress step beats while it works; a test shortens it.</summary>
+    internal TimeSpan HeartbeatInterval { get; init; } = IntegrationSyncRun.DefaultHeartbeatInterval;
+
     /// <summary>The importer name Vision One findings are recorded under, and their dedup identity.</summary>
     public const string ImporterName = "trendmicro-visionone";
 
@@ -924,7 +927,10 @@ public partial class TrendMicroService(
         {
             await run.StepAsync("epss", $"Recording EPSS for {epssByCve.Count} CVE(s).", ct: ct);
 
-            var changed = await exploitationSignals.RecordVisionOneEpssAsync(epssByCve, DateTime.UtcNow, ct);
+            // One opaque call that can run for a long time and writes no step: beaten from outside so the sweep does not
+            // settle a live run as abandoned.
+            var changed = await run.WithHeartbeatAsync(
+                () => exploitationSignals.RecordVisionOneEpssAsync(epssByCve, DateTime.UtcNow, ct), HeartbeatInterval, ct);
 
             Logger.Information("Vision One EPSS: {Cves} CVE(s) recorded, {Findings} finding(s) re-projected",
                 epssByCve.Count, changed);
@@ -979,7 +985,7 @@ public partial class TrendMicroService(
 
         // Looked up in batches rather than one query per record, for the same reason the ingestion
         // pipeline is batched: this list is a slice of the same half-million.
-        var statuses = await LoadPatchTargetsAsync(patched, ct);
+        var statuses = await LoadPatchTargetsAsync(patched, run, ct);
 
         var considered = 0;
         var lastPercent = -1;
@@ -1032,7 +1038,7 @@ public partial class TrendMicroService(
     /// The id and lifecycle status of every finding the patched records name, in batched lookups.
     /// </summary>
     private async Task<Dictionary<string, (int Id, FindingStatus Status)>> LoadPatchTargetsAsync(
-        List<TrendMicroDeviceVulnerability> patched, CancellationToken ct)
+        List<TrendMicroDeviceVulnerability> patched, IntegrationSyncRun run, CancellationToken ct)
     {
         var ids = patched
             .Select(v => $"{v.DeviceId}:{v.CveId}")
@@ -1055,6 +1061,9 @@ public partial class TrendMicroService(
                 .ToListAsync(ct);
 
             foreach (var row in rows) found[row.ToolUniqueId!] = (row.Id, row.LifecycleStatus);
+
+            // A batch writes no step, and there can be thousands of them.
+            await run.BeatAsync(ct);
         }
 
         return found;
@@ -1199,6 +1208,9 @@ public partial class TrendMicroService(
 
                 await db.SaveChangesAsync(ct);
                 db.ChangeTracker.Clear();
+
+                // A batch writes no step unless something changed, and the loop covers every finding of the tenant.
+                await run.BeatAsync(ct);
             }
 
             if (changed > 0)
@@ -1365,6 +1377,10 @@ public partial class TrendMicroService(
 
         if (stored != null)
         {
+            // Before the row is overwritten: a run the abandoned-run sweep settled while it was alive records its real
+            // outcome but is not announced a second time (see NoteIfSettledAsAbandoned).
+            run.NoteIfSettledAsAbandoned(stored, status);
+
             stored.FinishedAt = DateTime.UtcNow;
             stored.Status = status;
             stored.CreatedCount = result.HostsCreated + result.FindingsCreated;

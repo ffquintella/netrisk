@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.66.1] - 2026-12-11
+
+### Fixed
+
+- Stop the hourly abandoned-run sweep from settling a Vision One sync that is still working (its EPSS recording, exploit-signal and patch-target phases now record a heartbeat), keep the real outcome of a run the sweep already settled without announcing it a second time (Vision One and Tenable), and say how long a settled run was silent instead of only how long it had been running.
+
 ## [2.66.0] - 2026-12-10
 
 ### Added

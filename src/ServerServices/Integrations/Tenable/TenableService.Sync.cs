@@ -497,6 +497,10 @@ public partial class TenableService
         var stored = await db.IntegrationSyncLogs.FirstOrDefaultAsync(l => l.Id == run.LogId, ct);
         if (stored != null)
         {
+            // Before the row is overwritten: a run the abandoned-run sweep settled while it was alive records its real
+            // outcome but is not announced a second time.
+            run.NoteIfSettledAsAbandoned(stored, status);
+
             stored.FinishedAt = DateTime.UtcNow;
             stored.HeartbeatAt = stored.FinishedAt;
             stored.Status = status;

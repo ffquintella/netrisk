@@ -223,7 +223,8 @@ public class ConnectorSyncService(
         {
             if (row.Status == IntegrationSyncStatus.Running)
             {
-                row.ErrorMessage = IntegrationSyncLedger.AbandonedMessage(nowUtc - row.StartedAt);
+                row.ErrorMessage = IntegrationSyncLedger.AbandonedMessage(nowUtc - row.StartedAt,
+                    nowUtc - (row.HeartbeatAt ?? row.StartedAt));
                 tick.Reaped++;
             }
             else

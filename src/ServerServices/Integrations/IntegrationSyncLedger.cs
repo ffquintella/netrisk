@@ -68,7 +68,7 @@ public static class IntegrationSyncLedger
         {
             row.Status = IntegrationSyncStatus.Failed;
             row.FinishedAt = nowUtc;
-            row.ErrorMessage = AbandonedMessage(nowUtc - row.StartedAt);
+            row.ErrorMessage = AbandonedMessage(nowUtc - row.StartedAt, nowUtc - (row.HeartbeatAt ?? row.StartedAt));
         }
 
         if (abandoned.Count > 0) await db.SaveChangesAsync(ct);
@@ -108,17 +108,19 @@ public static class IntegrationSyncLedger
 
         foreach (var row in abandoned)
         {
+            var silence = nowUtc - (row.HeartbeatAt ?? row.StartedAt);
+
             reaped.Add(new AbandonedRun(row.Id, row.Integration, row.ConnectionId, row.ConnectionName,
-                row.StartedAt, nowUtc - row.StartedAt));
+                row.StartedAt, nowUtc - row.StartedAt, silence));
 
             row.Status = IntegrationSyncStatus.Failed;
             row.FinishedAt = nowUtc;
-            row.ErrorMessage = AbandonedMessage(nowUtc - row.StartedAt);
+            row.ErrorMessage = AbandonedMessage(nowUtc - row.StartedAt, silence);
             row.ProgressLog = IntegrationSyncProgressLog.Append(row.ProgressLog,
             [
-                IntegrationSyncProgressLog.Line(nowUtc, "reaped",
+                IntegrationSyncProgressLog.Line(nowUtc, ReapedStep,
                     "No progress was recorded for "
-                    + $"{FormatAge(nowUtc - (row.HeartbeatAt ?? row.StartedAt))}, so the run was settled as failed by the "
+                    + $"{FormatAge(silence)}, so the run was settled as failed by the "
                     + "abandoned-run sweep. The process it was running in stopped before it could "
                     + "record an outcome.")
             ]);
@@ -129,13 +131,40 @@ public static class IntegrationSyncLedger
         return reaped;
     }
 
+    /// <summary>The progress-trail step the global sweep writes on a row it settles.</summary>
+    internal const string ReapedStep = "reaped";
+
+    /// <summary>How every <see cref="AbandonedMessage"/> begins; what <see cref="IsSettledAsAbandoned"/> recognises.</summary>
+    internal const string AbandonedPrefix = "The run was abandoned:";
+
     /// <summary>
     /// What a settled row says about why. Shared by both reapers so the operator reads one
     /// explanation, not two that differ by which code path happened to notice.
+    ///
+    /// Says how long the run was <em>silent</em> as well as how long it had been running. The sweep is hourly, so the age
+    /// at which it notices a run is up to an hour past <see cref="StaleAfter"/>; reading "3 hour(s)" against a two-hour
+    /// limit made the sweep look wrong, and it also hid that a run which works without recording progress (not only a dead
+    /// process) is settled the same way.
     /// </summary>
-    internal static string AbandonedMessage(TimeSpan age) =>
-        $"The run was abandoned: it was still marked as running {FormatAge(age)} after it started, "
-        + "which means the process it was running in stopped before it could record an outcome.";
+    /// <param name="age">How long ago the run started.</param>
+    /// <param name="silence">How long ago it last recorded progress; <paramref name="age"/> when it never did.</param>
+    internal static string AbandonedMessage(TimeSpan age, TimeSpan? silence = null) =>
+        $"{AbandonedPrefix} no progress was recorded for {FormatAge(silence ?? age)} "
+        + $"(the limit is {FormatAge(StaleAfter)}, checked hourly), and it had been marked as running for {FormatAge(age)} "
+        + "since it started. Either the process it was running in stopped before it could record an outcome, or it kept "
+        + "working without recording progress.";
+
+    /// <summary>
+    /// True when the sweep settled this row as abandoned: Failed, and either the sweep's trail line or its message is on it.
+    ///
+    /// For a run that is still alive and about to record its real outcome (the sweep cannot tell a dead process from a long
+    /// silent phase): it finishes over the row, and must not announce itself a second time on top of the sweep's
+    /// announcement. See <see cref="IntegrationSyncRun.NoteIfSettledAsAbandoned"/>.
+    /// </summary>
+    public static bool IsSettledAsAbandoned(IntegrationSyncLog row) =>
+        row.Status == IntegrationSyncStatus.Failed
+        && ((row.ProgressLog?.Contains($"] {ReapedStep}: ", StringComparison.Ordinal) ?? false)
+            || (row.ErrorMessage?.StartsWith(AbandonedPrefix, StringComparison.Ordinal) ?? false));
 
     /// <summary>
     /// Renders an age the way an operator reads one — hours below a day, days above.
@@ -220,5 +249,6 @@ public static class IntegrationSyncLedger
 /// <param name="ConnectionName">That connection's name, as the operator sees it.</param>
 /// <param name="StartedAt">When the run started, UTC.</param>
 /// <param name="Age">How long it had been Running when the sweep settled it.</param>
+/// <param name="Silence">How long since it last recorded progress; <c>null</c> when the caller did not measure it.</param>
 public record AbandonedRun(int LogId, IntegrationKind Kind, int? ConnectionId, string? ConnectionName,
-    DateTime StartedAt, TimeSpan Age);
+    DateTime StartedAt, TimeSpan Age, TimeSpan? Silence = null);
