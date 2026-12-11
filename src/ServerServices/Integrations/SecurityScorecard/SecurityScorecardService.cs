@@ -215,7 +215,13 @@ public class SecurityScorecardService(
             {
                 await run.StepAsync("ingestion", "Ingesting as findings.", issues.Count, ct);
 
-                await IngestIssuesAsync(connection, issues, result, ct);
+                // One opaque ingestion that writes no step of its own: beaten from outside so the abandoned-run sweep
+                // does not settle a live run.
+                await run.WithHeartbeatAsync(async () =>
+                {
+                    await IngestIssuesAsync(connection, issues, result, ct);
+                    return 0;
+                }, ct: ct);
 
                 await run.StepAsync("ingestion",
                     $"{result.FindingsCreated} finding(s) created, {result.FindingsUpdated} updated.",
@@ -768,7 +774,12 @@ public class SecurityScorecardService(
 
         if (stored != null)
         {
+            // Before the row is overwritten: a run the abandoned-run sweep settled while it was alive records its real
+            // outcome but is not announced a second time.
+            run.NoteIfSettledAsAbandoned(stored, status);
+
             stored.FinishedAt = DateTime.UtcNow;
+            stored.HeartbeatAt = stored.FinishedAt;
             stored.Status = status;
             stored.CreatedCount = result.HostsCreated + result.FindingsCreated;
             stored.UpdatedCount = result.HostsUpdated + result.FindingsUpdated;

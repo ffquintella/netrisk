@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the real outcome of a SecurityScorecard run the abandoned-run sweep already settled without announcing it a second time, and record a heartbeat while its findings are ingested.
+
 ## [2.66.1] - 2026-12-11
 
 ### Fixed
