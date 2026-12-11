@@ -155,15 +155,12 @@ NetRisk will record (`gate_a: does not hold → holds`, `review_requested: no �
 
 ## Residuals
 
-- **Server defect, not fixed here:** `POST /Mitigations` on a **closed** risk sets it to *Mitigation Planned*
-  (`MitigationsService.Create`, no `EnsureTransitionAllowedAsync`), so a holder of `plan_mitigations` reopens a risk
-  without `RequireCloseRisk`; and it does not refuse a second mitigation for a risk that has one (`mitigations.risk_id`
-  has a plain index, not a unique one), after which the risk's `MitigationId` names the new row while
-  `GET /Risks/{id}/Mitigation` answers whichever row it finds first (`MitigationsService.GetByRiskId`) while the residual
-  job uses the newest by `LastUpdate` (`RiskCalculationService.CalculateResidualRiskAsync`) — so a second mitigation at
-  100% can drive the residual to about 0 unseen on the risk screen. A reopened risk also keeps its `CloseId`. The agent
-  tools refuse both cases; the human route does not. Recorded as **T500** (Backlog): refuse a closed risk (or call
-  `EnsureTransitionAllowedAsync`), refuse a second mitigation, make `mitigations.risk_id` unique.
+- **Server defect, fixed by T500:** `POST /Mitigations` used to reopen a **closed** risk and accept a second mitigation for a
+  risk that had one, which could lower the residual unseen. `MitigationsService.Create` now refuses a Closed risk (422)
+  and a risk with a mitigation (409), and `mitigations.risk_id` is unique (`uq_mitigations_risk_id`, db_version 128;
+  `MitigationsServiceCreateGuardsTest`, `MitigationsControllerTest`, `MitigationsUniqueRiskIdTests`). The agent tools
+  still refuse both cases client-side. An install with existing duplicates must resolve them before upgrading
+  (`docs/product-guides/installation.md`).
 - `PUT /Mitigations/{id}` takes the whole record, so `RiskId` and every field are the caller's: the agent builds it from
   a copy read at the write and checks the version, but there is no server-side concurrency token (as T369 for risks).
 - The GUI's mitigation dialog has no agent save guard (`AgentEditGuard`): a dialog opened before an agent's update can save

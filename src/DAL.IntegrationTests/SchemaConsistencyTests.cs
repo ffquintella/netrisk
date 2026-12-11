@@ -31,6 +31,23 @@ public class SchemaConsistencyTests
         Assert.Equal("uq_ra_renewed_from_id", index.GetDatabaseName());
     }
 
+    /// <summary>T500 (S67): one mitigation per risk, and the unique index is the only one on risk_id (it backs fk_risks).</summary>
+    [Fact]
+    public void MitigationRiskIdIsUnique()
+    {
+        var options = new DbContextOptionsBuilder<NRDbContext>()
+            .UseMySql("server=unused;database=netrisk;user=x;password=y", ServerVersion.Parse("10.11.0-mariadb"))
+            .Options;
+        using var ctx = new NRDbContext(options);
+
+        var entity = ctx.Model.FindEntityType(typeof(Entities.Mitigation))!;
+        var index = entity.GetIndexes().Single(i => i.Properties.Select(p => p.Name)
+            .SequenceEqual([nameof(Entities.Mitigation.RiskId)]));
+
+        Assert.True(index.IsUnique);
+        Assert.Equal("uq_mitigations_risk_id", index.GetDatabaseName());
+    }
+
     /// <summary>
     /// The model must match the snapshot of the latest migration. Before the <c>AddUserEntityRoles</c>
     /// fix this returned <c>true</c> (entities like <c>UserEntityRole</c> were in the model but not the

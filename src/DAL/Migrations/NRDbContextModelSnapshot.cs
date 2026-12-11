@@ -6220,7 +6220,8 @@ namespace DAL.Migrations
 
                     b.HasIndex(new[] { "PlanningStrategy" }, "fk_planning_strategy");
 
-                    b.HasIndex(new[] { "RiskId" }, "fk_risks");
+                    b.HasIndex(new[] { "RiskId" }, "uq_mitigations_risk_id")
+                        .IsUnique();
 
                     b.HasIndex(new[] { "SubmittedBy" }, "fk_submitted_by");
 

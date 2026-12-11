@@ -1,9 +1,11 @@
 ﻿using Mapster;
 using DAL;
 using DAL.Entities;
+using Microsoft.EntityFrameworkCore;
 using Model.Exceptions;
 using Model.Risks;
 using Serilog;
+using ServerServices.Governance;
 using ServerServices.Interfaces;
 
 namespace ServerServices.Services;
@@ -85,6 +87,13 @@ public class MitigationsService: IMitigationsService
         return costs;
     }
 
+    /// <summary>The index that keeps one mitigation per risk under concurrency (T500); MariaDB names it in a 1062.</summary>
+    public const string UniqueRiskIndex = "uq_mitigations_risk_id";
+
+    /// <summary>
+    /// Plans the mitigation of an open risk that has none (T500, S67): a closed risk is reopened only through
+    /// <c>RequireCloseRisk</c>, and a second plan would drive the residual the job reads from the newest one.
+    /// </summary>
     public Mitigation Create(Mitigation mitigation)
     {
         using var context = _dalService.GetContext();
@@ -92,16 +101,50 @@ public class MitigationsService: IMitigationsService
         var risk = context.Risks.FirstOrDefault(r => r.Id == mitigation.RiskId);
 
         if (risk == null) throw new DataNotFoundException("Risk", mitigation.RiskId.ToString());
-        
-        var createdMitigation = context.Mitigations.Add(mitigation);
-        context.SaveChanges();
-        
-        risk.MitigationId = createdMitigation.Entity.Id;
-        risk.Status = RiskHelper.GetRiskStatusName(RiskStatus.MitigationPlanned);
-        context.SaveChanges();
-        
-        return createdMitigation.Entity;
+
+        var planned = RiskHelper.GetRiskStatusName(RiskStatus.MitigationPlanned);
+
+        if (string.Equals(risk.Status?.Trim(), RiskHelper.GetRiskStatusName(RiskStatus.Closed),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            _log.Warning("Refused a mitigation for closed risk {RiskId}", risk.Id);
+            throw new InvalidStateTransitionException(risk.Status!, planned,
+                $"Risk {risk.Id} is closed. Planning a mitigation would reopen it, and reopening a risk is a decision " +
+                "of its own: reopen it first, then plan the mitigation.");
+        }
+
+        var existing = context.Mitigations.Where(m => m.RiskId == risk.Id).Select(m => (int?)m.Id).FirstOrDefault();
+        if (existing != null)
+        {
+            _log.Warning("Refused a second mitigation for risk {RiskId}, which has mitigation {MitigationId}", risk.Id,
+                existing);
+            throw AlreadyPlanned(risk.Id,
+                $"Risk {risk.Id} already has a mitigation (#{existing}). A risk has one mitigation plan: change that " +
+                "one instead of adding another.");
+        }
+
+        // One save: the row, the risk's pointer and its status land together or not at all.
+        context.Mitigations.Add(mitigation);
+        risk.Mitigation = mitigation;
+        risk.Status = planned;
+
+        try
+        {
+            context.SaveChanges();
+        }
+        catch (DbUpdateException ex) when (ContinuityService.Mentions(ex, UniqueRiskIndex))
+        {
+            _log.Warning("A concurrent request planned the mitigation of risk {RiskId} first", risk.Id);
+            throw AlreadyPlanned(risk.Id,
+                $"Risk {risk.Id} already has a mitigation: another request planned it first. Change that one instead " +
+                "of adding another.");
+        }
+
+        return mitigation;
     }
+
+    private static DataAlreadyExistsException AlreadyPlanned(int riskId, string message) =>
+        new("netrisk", "mitigations", riskId.ToString(), message);
 
     public void Save(Mitigation mitigation)
     {

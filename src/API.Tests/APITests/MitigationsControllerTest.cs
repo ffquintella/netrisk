@@ -126,6 +126,36 @@ public class MitigationsControllerTest : BaseControllerTest
         Assert.IsType<NotFoundResult>(result.Result);
     }
 
+    /// <summary>T500: planning a mitigation is not how a closed risk is reopened — 422, as the other refused transitions.</summary>
+    [Fact]
+    public void TestCreateForAClosedRiskIsUnprocessable()
+    {
+        var (controller, mitigations, _, _) = NewController();
+        mitigations.Create(Arg.Any<Mitigation>()).Returns(_ =>
+            throw new InvalidStateTransitionException("Closed", "Mitigation Planned", "Risk 10 is closed."));
+
+        var result = controller.Create(SampleDto());
+
+        var refused = Assert.IsType<UnprocessableEntityObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, refused.StatusCode);
+        Assert.Contains("invalid_transition", refused.Value!.ToString());
+    }
+
+    /// <summary>T500: a risk has one mitigation plan — a second one is 409, not a new row and not a generic 400.</summary>
+    [Fact]
+    public void TestCreateSecondMitigationIsConflict()
+    {
+        var (controller, mitigations, _, _) = NewController();
+        mitigations.Create(Arg.Any<Mitigation>()).Returns(_ =>
+            throw new DataAlreadyExistsException("netrisk", "mitigations", "10", "Risk 10 already has a mitigation."));
+
+        var result = controller.Create(SampleDto());
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status409Conflict, conflict.StatusCode);
+        Assert.Contains("already_exists", conflict.Value!.ToString());
+    }
+
     [Fact]
     public void TestCreateInternalErrorReturnsBadRequest()
     {

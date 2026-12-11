@@ -48,15 +48,18 @@ public class MitigationsController: ApiBaseController
     [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(Mitigation))]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public ActionResult<Mitigation> Create([FromBody]MitigationDto mitigationDto)
     {
         var user = GetUser();
         Logger.Information("User:{UserValue} creating mitigation", user.Value);
-        
+
         try
         {
             var mitigation = mitigationDto.Adapt<Mitigation>();
-            
+
             var createdMitigation = _mitigations.Create(mitigation);
             Logger.Information("User:{UserValue} created mitigation with id={Id}", user.Value, createdMitigation.Id);
             return CreatedAtAction(nameof(GetById), new {id = createdMitigation.Id}, createdMitigation);
@@ -65,6 +68,20 @@ public class MitigationsController: ApiBaseController
         {
             Logger.Warning("The risk with id: {Id} does not exists: {ExMessage}", mitigationDto.RiskId, ex.Message);
             return this.NotFound();
+        }
+        catch (InvalidStateTransitionException ex)
+        {
+            // T500: a closed risk is reopened through DELETE /Risks/{id}/Closure (RequireCloseRisk), not by planning.
+            Logger.Warning("User:{UserValue} refused a mitigation for risk {Id}: {ExMessage}", user.Value,
+                mitigationDto.RiskId, ex.Message);
+            return UnprocessableEntity(new { error = "invalid_transition", ex.FromState, ex.ToState, ex.Message });
+        }
+        catch (DataAlreadyExistsException ex)
+        {
+            // T500: one mitigation per risk; the existing one is changed with PUT /Mitigations/{id}.
+            Logger.Warning("User:{UserValue} refused a second mitigation for risk {Id}: {ExMessage}", user.Value,
+                mitigationDto.RiskId, ex.Message);
+            return Conflict(new { error = "already_exists", ex.Identification, ex.Message });
         }
         catch (Exception ex)
         {

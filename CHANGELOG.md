@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.67.0] - 2026-12-11
+
 ### Added
 
 - Let an agent plan a risk's mitigation and change the descriptive and planning fields of the one it has (`list_risk_mitigation_options`, `plan_risk_mitigation`, `update_risk_mitigation`), each change approved on screen field by name, never on a closed risk, never naming a person and never raising a plan's progress, which would lower the residual score the risk appetite gates read (T498, S67).
@@ -20,6 +22,7 @@ follow [SemVer](http://semver.org/).
 
 ### Fixed
 
+- Refuse a mitigation for a closed risk (422) and a second mitigation for a risk that already has one (409), and make `mitigations.risk_id` unique (db_version 128, which stops and lists the cause when a risk already has duplicates), so `plan_mitigations` alone can no longer reopen a risk or add a plan that lowers its residual past the risk appetite gates (T500, S67).
 - Keep the real outcome of a SecurityScorecard run the abandoned-run sweep already settled without announcing it a second time, and record a heartbeat while its findings are ingested.
 
 ## [2.66.1] - 2026-12-11

@@ -1484,7 +1484,8 @@ public partial class NRDbContext : DbContext
 
             entity.HasIndex(e => e.PlanningStrategy, "fk_planning_strategy");
 
-            entity.HasIndex(e => e.RiskId, "fk_risks");
+            // T500 (S67): one mitigation per risk. Replaces the legacy fk_risks index, and backs the fk_risks constraint.
+            entity.HasIndex(e => e.RiskId, "uq_mitigations_risk_id").IsUnique();
 
             entity.HasIndex(e => e.SubmittedBy, "fk_submitted_by");
 

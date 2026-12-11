@@ -130,6 +130,38 @@ You can list your current users with the command: ConsoleClient user list
 
 
 
+## Upgrade notes
+
+`netrisk-console database update` applies every database version between the one recorded in `settings.db_version`
+and the one the console ships. A version that stops leaves `db_version` at the previous one; fix what it names and run
+the command again.
+
+### db_version 128 — one mitigation per risk (T500)
+
+Version 128 makes `mitigations.risk_id` unique. An installation where some risk already has more than one mitigation
+stops with `Cannot add uq_mitigations_risk_id: N risk(s) have more than one mitigation. Nothing was changed.` The upgrade
+never picks or deletes a plan for you: each one can carry tasks, teams, controls, files and economics. To list them:
+
+```sql
+SELECT m.risk_id, m.id AS mitigation_id, m.last_update, m.mitigation_percent,
+       (r.mitigation_id = m.id) AS shown_on_risk,
+       (SELECT COUNT(*) FROM mitigation_tasks t WHERE t.mitigation_id = m.id) AS tasks,
+       (SELECT COUNT(*) FROM mitigation_to_team x WHERE x.mitigation_id = m.id) AS teams,
+       (SELECT COUNT(*) FROM mitigation_to_controls c WHERE c.mitigation_id = m.id) AS controls,
+       (SELECT COUNT(*) FROM nr_files f WHERE f.mitigation_id = m.id) AS files
+FROM mitigations m JOIN risks r ON r.id = m.risk_id
+WHERE m.risk_id IN (SELECT risk_id FROM mitigations GROUP BY risk_id HAVING COUNT(*) > 1)
+ORDER BY m.risk_id, m.last_update DESC, m.id DESC;
+```
+
+Before 128 the residual job used the newest row (first in that list) while the risk screen could show another, so
+check with the risk owner which plan is real. Take a backup (`netrisk-console database backup`), then for each risk:
+move what you keep from the other rows to the kept one (`UPDATE mitigation_tasks SET mitigation_id = <kept> WHERE
+mitigation_id = <other>`, and the same for `mitigation_to_team`, `mitigation_to_controls` and `nr_files`), point the
+risk at it (`UPDATE risks SET mitigation_id = <kept> WHERE id = <risk>`) and delete the others
+(`DELETE FROM mitigations WHERE id = <other>`; that also deletes their remaining tasks, economics and dependencies).
+Then run `netrisk-console database update` again.
+
 ## Running console commands on a deployed host
 
 Every `netrisk-console` command in this documentation runs inside the console container. That
