@@ -77,9 +77,34 @@ public sealed record AgentAttackTechnique(string TechniqueId, string Name, IRead
 /// <summary>M72: one page of a catalogue search and the version of the catalogue it searched.</summary>
 public sealed record AgentAttackTechniqueSearch(string? CatalogueVersion, AgentPage<AgentAttackTechnique> Techniques);
 
+/// <param name="Version">M77: the token update_risk_mitigation takes (<see cref="AgentVersions.Mitigation"/>).</param>
 public sealed record AgentRiskMitigation(int Id, int RiskId, DateTime SubmissionDate, DateTime LastUpdate,
     string? PlanningStrategy, string? Effort, string? Cost, int OwnerId, string? OwnerName, string? CurrentSolution,
-    string? SecurityRequirements, string? SecurityRecommendations, DateOnly PlanningDate, int PercentComplete);
+    string? SecurityRequirements, string? SecurityRecommendations, DateOnly PlanningDate, int PercentComplete,
+    string Version);
+
+/// <summary>M77: the strategies, efforts and costs plan_risk_mitigation and update_risk_mitigation take ids from.</summary>
+public sealed record AgentRiskMitigationOptions(IReadOnlyList<AgentOption> Strategies, IReadOnlyList<AgentOption> Efforts,
+    IReadOnlyList<AgentOption> Costs);
+
+/// <summary>
+/// M77: one flag of a risk (S46 §4.2), both halves. <see cref="DeclarationNote"/> is the declarer's reason while
+/// <see cref="Declared"/> is true, and the reason of the last withdrawal once it is false. <see cref="Origin"/> is where its
+/// derived half comes from (<c>declared_only</c> when nothing derives it).
+/// </summary>
+public sealed record AgentRiskFlag(int Code, int? Number, string Name, string? Description, string Origin,
+    bool GateACondition, bool IsSet, bool Declared, string? DeclarationNote, DateTime? DeclaredAt, int? DeclaredById,
+    bool Derived, string? DerivedBasis, string? DerivedNote);
+
+/// <summary>M77: the Gate A predicate on one risk (S46 §4.7) and the codes that make it hold.</summary>
+public sealed record AgentRiskGateA(bool Holds, IReadOnlyList<int> Conditions, string? Explanation);
+
+/// <summary>M77: the Phase 4 decision in force — its kind and who recorded it (a person or Gate A), not its text.</summary>
+public sealed record AgentRiskDecisionInForce(string Decision, string Source, DateTime DecidedAt);
+
+/// <summary>M77: the flags, Gate A and the decision in force on one risk, and the <c>flags_version</c> declare_risk_flag takes.</summary>
+public sealed record AgentRiskFlags(int RiskId, IReadOnlyList<AgentRiskFlag> Flags, AgentRiskGateA GateA,
+    AgentRiskDecisionInForce? CurrentDecision, string FlagsVersion);
 
 public sealed record AgentRiskReview(int Id, DateTime SubmissionDate, string? Review, int ReviewerId, string? ReviewerName,
     string? NextStep, DateOnly NextReview, string? Comments);
@@ -126,7 +151,8 @@ public sealed record AgentResponsePlanExecution(int Id, DateTime? ExecutionDate,
 public sealed record AgentResponsePlanDetail(int Id, string Name, int Status, string? Description, string? Notes,
     DateTime CreationDate, DateTime LastUpdate, bool? HasBeenTested, bool? HasBeenExercised, bool? HasBeenReviewed,
     bool? HasBeenApproved, DateTime? LastTestDate, DateTime? LastExerciseDate, DateTime? LastReviewDate,
-    DateTime? ApprovalDate, AgentPage<AgentResponsePlanTask> Tasks, AgentPage<AgentResponsePlanExecution> Executions);
+    DateTime? ApprovalDate, AgentPage<AgentResponsePlanTask> Tasks, AgentPage<AgentResponsePlanExecution> Executions,
+    string Version);
 
 public sealed record AgentAssessmentSummary(int Id, string Name, DateTime Created, int? EntityId);
 

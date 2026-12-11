@@ -172,7 +172,36 @@ public class AgentToolsNeverEscalateTest
         ["get_risk_techniques"] = u => u.UserRole == "Administrator" || Holds(u, "riskmanagement"),
         ["search_attack_techniques"] = _ => true,
         ["add_risk_techniques"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
-        ["unlink_risk_techniques"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u)
+        ["unlink_risk_techniques"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+
+        // M77 (T498): MitigationsController's class policy RequireMitigation (the Administrator role, accept_mitigation or
+        // plan_mitigations) on the lists, with RequirePlanMitigations (the Administrator role or plan_mitigations) on POST;
+        // the risk reads (GET /Risks, /Scoring, /Entity, /Mitigation) are RequireRiskmanagement.
+        ["list_risk_mitigation_options"] = u => u.UserRole == "Administrator" || Holds(u, "accept_mitigation")
+                                                || Holds(u, "plan_mitigations"),
+        ["plan_risk_mitigation"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
+                                        && (u.UserRole == "Administrator" || Holds(u, "plan_mitigations")) && !ThirdLine(u),
+        ["update_risk_mitigation"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
+                                          && (u.UserRole == "Administrator" || Holds(u, "accept_mitigation")
+                                              || Holds(u, "plan_mitigations")) && !ThirdLine(u),
+        // M77 (T499): RiskFlagsController.ReadPolicy (RequireRiskmanagement) on GET and PUT …/Flags/{code}, and
+        // RiskGovernanceController's RequireRiskmanagement on POST /Risks/{id}/RequestReview.
+        ["get_risk_flags"] = u => u.UserRole == "Administrator" || Holds(u, "riskmanagement"),
+        ["declare_risk_flag"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        ["request_risk_review"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+
+        // M78 (T501): IncidentResponsePlansController's class [PermissionAuthorize("incident-response-plans")] on every plan,
+        // task and dependency route; create_response_plan also reads and links the risk (GET /Risks, /Scoring, /Entity and
+        // PATCH /Risks/{id}/IncidentResponsePlan: RequireRiskmanagement + irp); start_response_plan_execution reads the
+        // incident and POSTs its plan list (IncidentsController's incident_management) and reads the approved plans (irp).
+        ["list_response_plan_tasks"] = u => AdminClaim(u) || Holds(u, "incident-response-plans"),
+        ["create_response_plan"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
+                                        && (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u),
+        ["update_response_plan"] = u => (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u),
+        ["add_response_plan_task"] = u => (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u),
+        ["update_response_plan_task"] = u => (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u),
+        ["start_response_plan_execution"] = u => (AdminClaim(u) || Holds(u, "incident_management"))
+                                                 && (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u)
     };
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
@@ -187,7 +216,9 @@ public class AgentToolsNeverEscalateTest
         // and set_risk_response_plan also asks for submit_risks — the update_risk rule plus the plan permission (spec D1).
         "list_risk_assignees", "list_risk_review_options", "set_risk_response_plan",
         // and the technique writes take the update_risk rule (submit_risks too), stricter than the routes (spec M72 table).
-        "add_risk_techniques", "unlink_risk_techniques"
+        "add_risk_techniques", "unlink_risk_techniques",
+        // M78: create_response_plan links the plan to the risk with set_risk_response_plan's rule, submit_risks included.
+        "create_response_plan"
     };
 
     /// <summary>Users that probe every policy shape: no permission, each role variant, each single permission, all.</summary>
@@ -539,8 +570,46 @@ public class AgentToolsNeverEscalateTest
         { "add_risk_techniques", "submit_risks" }, { "add_risk_techniques", "riskmanagement" },
         { "add_risk_techniques", "third-line" }, { "unlink_risk_techniques", "submit_risks" },
         { "unlink_risk_techniques", "riskmanagement" }, { "unlink_risk_techniques", "third-line" },
-        { "get_risk_techniques", "riskmanagement" }
+        { "get_risk_techniques", "riskmanagement" },
+        // M77: each piece of the mitigation and gate tools' rules. update_risk_mitigation admits accept_mitigation OR
+        // plan_mitigations, so lacking one of them alone is not a refusal (TestUpdateRiskMitigationAdmitsEitherMitigationPermission).
+        { "plan_risk_mitigation", "plan_mitigations" }, { "plan_risk_mitigation", "riskmanagement" },
+        { "plan_risk_mitigation", "third-line" }, { "update_risk_mitigation", "riskmanagement" },
+        { "update_risk_mitigation", "third-line" }, { "declare_risk_flag", "riskmanagement" },
+        { "declare_risk_flag", "third-line" }, { "request_risk_review", "riskmanagement" },
+        { "request_risk_review", "third-line" }, { "get_risk_flags", "riskmanagement" },
+        // M78 (T501): each piece of every response-plan tool's rule.
+        { "list_response_plan_tasks", "incident-response-plans" },
+        { "create_response_plan", "incident-response-plans" }, { "create_response_plan", "riskmanagement" },
+        { "create_response_plan", "submit_risks" }, { "create_response_plan", "third-line" },
+        { "update_response_plan", "incident-response-plans" }, { "update_response_plan", "third-line" },
+        { "add_response_plan_task", "incident-response-plans" }, { "add_response_plan_task", "third-line" },
+        { "update_response_plan_task", "incident-response-plans" }, { "update_response_plan_task", "third-line" },
+        { "start_response_plan_execution", "incident_management" },
+        { "start_response_plan_execution", "incident-response-plans" }, { "start_response_plan_execution", "third-line" }
     };
+
+    [Fact]
+    public async Task TestUpdateRiskMitigationAdmitsEitherMitigationPermissionAndRefusesNeither()
+    {
+        // RequireMitigation is the Administrator role, accept_mitigation OR plan_mitigations: lacking both is a refusal with
+        // no request; holding either one lists the tool (the server would admit the PUT).
+        static AuthenticatedUserInfo Without(params string[] lacking) =>
+            AgentRig.DefaultUser(AgentReadRig.AllCatalogKeys().Where(k => !lacking.Contains(k)).ToArray());
+        var api = new RefusingRestService(HttpStatusCode.OK);
+        var neither = AgentReadRig.OverAllRealServices(new RealClientServices(api), Without("accept_mitigation", "plan_mitigations"));
+
+        Assert.DoesNotContain("update_risk_mitigation", await neither.ListAsync());
+        var refused = await neither.CallAsync("update_risk_mitigation", AgentAllTools.ArgumentsFor("update_risk_mitigation"));
+        Assert.Equal("forbidden", refused.Status);
+        Assert.Empty(api.Requests);
+
+        foreach (var held in new[] { "accept_mitigation", "plan_mitigations" })
+        {
+            var other = held == "accept_mitigation" ? "plan_mitigations" : "accept_mitigation";
+            Assert.Contains("update_risk_mitigation", await AgentReadRig.OverAllFixtures(user: Without(other)).ListAsync());
+        }
+    }
 
     [Theory]
     [MemberData(nameof(ReviewToolWithoutOnePermission))]

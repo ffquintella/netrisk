@@ -482,6 +482,15 @@ public class AgentLeaseTest
     [InlineData("set_risk_response_plan")]
     [InlineData("add_risk_techniques")]
     [InlineData("unlink_risk_techniques")]
+    [InlineData("plan_risk_mitigation")]
+    [InlineData("update_risk_mitigation")]
+    [InlineData("declare_risk_flag")]
+    [InlineData("request_risk_review")]
+    [InlineData("create_response_plan")]
+    [InlineData("update_response_plan")]
+    [InlineData("add_response_plan_task")]
+    [InlineData("update_response_plan_task")]
+    [InlineData("start_response_plan_execution")]
     public async Task TestEachReviewToolRunsOnlyUnderAReadWriteLeaseAndThenStillAsks(string tool)
     {
         // M72: a read lease (or none) refuses before the tool reads anything; a read-write lease runs it — and, the lease

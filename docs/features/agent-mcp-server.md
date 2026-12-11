@@ -117,7 +117,9 @@ administration, settings, plugin and integration configuration, backups, anythin
 (credential columns, vault references, keys) — keep it so ([Security Conventions](../../CLAUDE.md)). The M72 additions to this list (creating or editing response plans, TAXII,
 ATT&CK mitigations, groups, software and CVE-to-technique mappings, deleting catalogue rows, a configurable-upward size cap)
 are in [Risk review through an agent (M72)](#risk-review-through-an-agent-m72); that milestone also adds risk
-classification, closure, response-plan and technique tools to the Risks row above, each always confirmed.
+classification, closure, response-plan and technique tools to the Risks row above, each always confirmed. M78 removes
+*creating or editing response plans* from that list again and adds plan, task and start tools to the Incidents & IRPs row,
+each always confirmed ([Incident response plans through an agent (M78)](#incident-response-plans-through-an-agent-m78)).
 Edits are single-item, validated by the same rules as the GUI, and use the item's concurrency token: a
 stale write fails and the agent must re-read.
 
@@ -1557,6 +1559,111 @@ Existing tests that must keep passing unchanged: `AgentToolsNeverEscalateTest`, 
 UI tests not run (S54 §3): `GUIClient.UiTests` were not run for this milestone. The views M72 changes (the risk screen, the
 closing dialog, the write dialog, the technique panel) are covered by pure-logic tests only; if a UI test of them exists it was
 updated to compile, not executed.
+
+## Mitigation plan and gate state (M77)
+
+Six more tools, specified in [agent-risk-mitigation-tools.md](agent-risk-mitigation-tools.md) (S67): a risk's mitigation
+plan (`list_risk_mitigation_options`, `plan_risk_mitigation`, `update_risk_mitigation`) and its gate state
+(`get_risk_flags`, `declare_risk_flag`, `request_risk_review`). They follow every rule of the M72 section above: each write
+is always confirmed and shown field by name, each rule is the AND of the routes the tool calls and refuses the third line,
+and a stale version is refused at prepare and at the write. The gate tools only raise — withdrawing a flag, re-deriving the
+flags and recording a decision are not agent tools — and `get_risk_mitigation` now also returns the mitigation's `version`.
+
+## Incident response plans through an agent (M78)
+
+Status: **implemented in code and tests on 2026-12-11 (T501); not committed, not seen running, human gates open.**
+`GUIClient.UiTests` were not run (S54 §3). Code: `GUIClient/Agents/Core/Tools/AgentResponsePlanTools.cs`; tests:
+`GUIClient.Tests/Agents/AgentEditToolTest.ResponsePlans.cs` and the tests that enumerate every tool.
+
+### Decisions (taken on the delivery brief; the product owner has not yet confirmed them)
+
+- **D11-a — reverses the M72 "never exposed" entry *creating or editing response plans*.** A plan's text, its tasks and the
+  dependencies between them are now agent tools, every write always confirmed. Approving, reviewing, testing and exercising a
+  plan, a plan's or task's status, completing a task (the blocked-task override included), task executions and every delete
+  stay with people.
+- **D11-b — an agent may set a task's assignee (`assigned_to_id`)**, the person or team a started plan e-mails a report link:
+  a second amendment of the M63/T354 rule that people fields stay human-set (D8 was the first). *Why:* the task screen
+  requires an assignee and `incident_response_plan_tasks.AssignedToId` is `NOT NULL` with a foreign key to `entities`, so no
+  task can be added without one. Bounded by: an entity of type `person` or `team` (the task screen's picker), refused when
+  the classification policy withholds it, shown by name in the dialog, never with contact data. **DPO confirmation pending**,
+  as for D8. *Rejected:* creating unassigned tasks — the database refuses them.
+- **D11-c — a plan is started by linking it to the incident** (`POST /Incidents/{id}/IncidentResponsePlans`, current list plus
+  the plan), as the incident screen does. *Rejected:* `POST /IncidentResponsePlans/{id}/Executions`, which names the plan's
+  newest activating incident rather than the one asked for, and whose client expects `201` where the server answers `200`.
+- **D11-d — no tool records a task execution's outcome.** No route reads a task execution correctly and the `PUT` requires
+  an `Active` plan execution that nothing creates (T502). The assignee's e-mailed report link stays the way to record it.
+- **D11-e — `list_response_plan_tasks` is new** because `get_response_plan` reads its tasks through `GET /{id}?includeTasks=true`,
+  whose action ignores the flag (in production it lists none); the new tool reads `GET /{id}/Tasks` and `/Dependencies`.
+  `get_response_plan` is otherwise unchanged and now also returns the plan's `version`.
+
+### Tools
+
+Rules are the AND of the policies of every route the tool calls, plus "not the third line" for every write.
+
+| Tool | Kind | Routes it calls | Rule | Confirmation |
+|---|---|---|---|---|
+| `list_response_plan_tasks` | read | `GET /IncidentResponsePlans/{id}`, `/{id}/Tasks`, `/{id}/Dependencies` | permission `incident-response-plans` | — |
+| `create_response_plan` | edit, creates | `GET /Risks` (+ `/Scoring`, `/Entity`), `POST /IncidentResponsePlans`, `PATCH /Risks/{id}/IncidentResponsePlan/{planId}` | `set_risk_response_plan`'s rule: role `Administrator` or `riskmanagement`, claim `submit_risks` (stricter than the server), `incident-response-plans` | a creation: always, and it counts against the 20-write budget |
+| `update_response_plan` | edit | `GET` and `PUT /IncidentResponsePlans/{id}` | `incident-response-plans` | always; an approved plan adds an acknowledgement box |
+| `add_response_plan_task` | edit | the plan, task and dependency reads, `GET /Entities`, `POST /{id}/Tasks`, `POST …/Dependencies/{taskId}` | `incident-response-plans` | always: NetRisk sends the task-assigned notification |
+| `update_response_plan_task` | edit | the same reads, `PUT /{id}/Tasks/{taskId}`, `POST` and `DELETE …/Dependencies/{taskId}` | `incident-response-plans` | always: a new assignee is who the next start e-mails; unlinking removes an association |
+| `start_response_plan_execution` | edit | `GET /Incidents`, `GET` and `POST /Incidents/{id}/IncidentResponsePlans`, `GET /IncidentResponsePlans/Approved`, `/{id}/Tasks`, `GET /Entities` | `incident_management` and `incident-response-plans` | always: every assignee is e-mailed and the start cannot be undone |
+
+Rules that bind every tool:
+- **Versions.** The plan's `version` (`AgentVersions.ResponsePlan`: its text, status, approval, review, test and exercise
+  records with their dates and people, and its update stamp) comes from `get_response_plan` or `list_response_plan_tasks`;
+  each task's (`AgentVersions.ResponsePlanTask`: every field, its assignee, status and override stamp, and the ids it waits on)
+  from `list_response_plan_tasks`. Each is checked at prepare and again at the write. A start checks, at the write, the
+  incident's `version`, its plan list, the plan's approval and every task–assignee pair the user was shown.
+- **The dialog.** Field by field (task fields prefixed `task_`); what NetRisk sets itself is shown, never chosen
+  (`status: Awaiting approval`, `approved: no`, `has_been_updated`); people and teams, dependencies and plans by name; a
+  start lists every recipient, one per line. An e-mail address is read to check it exists and is never shown or returned.
+- **Dependencies.** At most ten per call. A cycle — a task waiting on itself included — is refused before the user is asked
+  (`refused_by_rule`), with `IrpScheduleService`'s own algorithm mirrored (`AgentResponsePlanTools.WouldCloseACycle`); one the
+  server finds at the write is `refused_by_rule` too, without the server's text. A dependency that fails after the task
+  landed answers `written_partially`.
+- **The screens' rules.** A plan needs a name and a description; a task needs a name, a description, success, failure and
+  completion criteria, a type from the task screen's list, an assignee and a duration above zero; a task is never optional
+  and parallel at once (the server's rule). A plan is created only for a risk without one, and started only when approved,
+  not already linked to the incident, and every task has an assignee with an e-mail address — otherwise the server stops
+  midway after e-mailing the others.
+- **Classification (T362).** Plans have no classification source. A task is withheld with its assignee: the list leaves it
+  out and counts it, and the edit tools refuse it, a withheld assignee and a withheld dependency target. A start refuses a
+  withheld incident and a plan whose e-mail would reach a withheld assignee.
+
+### Defects found, not fixed
+
+- **T502** — the execution API: the task-execution reads filter by the wrong id or answer a list where one object is read,
+  nothing sets a plan execution `Active`, `CreateExecutionAsync`/`CreateTaskExecutionAsync` expect `201` against `200`,
+  `POST /{id}/Executions` picks its own incident, and `GET /{id}` ignores `includeTasks`.
+- **T503** — security: `PUT /IncidentResponsePlans/{id}` copies the whole body with no `irp-approve`, `irp-review`, `irp-test` or
+  `irp-exercise` check, so `incident-response-plans` alone can mark a plan approved; `DELETE /{id}/Tasks/{taskId}` and
+  `DELETE /{id}/Executions/{execId}` need no `irp-delete`. The agent tools never send those flags nor reach a delete.
+- **Residual.** The server e-mails each assignee inside one loop without a transaction: a failure after the pre-checks (the
+  mail server, a concurrent edit) leaves some assignees e-mailed. The dialog says so.
+
+### Rule → test map
+
+| Rule | Test |
+|---|---|
+| The surface, rules and schemas are pinned | `AgentToolInventoryTest.TestTheResponsePlanToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes`, `TestEveryRiskReviewToolAlwaysConfirmsAndIsOutsideTheBudget`, `TestOnlyTheTwoCreateToolsCreateItemsAndNoReadToolDoes`, `TestNoEditToolTakesAnArgumentThatCarriesADecisionOrACredential` |
+| Only unlinking a dependency removes a row | `AgentToolInventoryTest.TestOnlyTheUnlinkToolsDeleteAnyRow` |
+| No tool escalates; each piece of each rule refuses alone | `AgentToolsNeverEscalateTest` (`ServerAdmits`, `ReviewToolWithoutOnePermission`) |
+| Always confirmed, under any lease, outside the budget | `AgentLeaseTest.TestEachReviewToolRunsOnlyUnderAReadWriteLeaseAndThenStillAsks`, `AgentWriteConfirmationTest.TestEveryReviewToolAsksUnderALeaseWithoutConfirmationAndAfterTwentyWritesAndSpendsNoBudget` |
+| Versions handed out and refused when stale, at prepare and at the write | `AgentEditToolTest.TestListResponsePlanTasksHandsOutTheVersionsTheTaskAndPlanToolsAccept`, `TestGetResponsePlanHandsOutThePlanVersionUpdateResponsePlanAccepts`, `TestTheResponsePlanAndTaskVersionsMoveWithWhatTheyCover`, `TestAChangeMadeWhileTheWriteWaitedForApprovalIsNeverOverwritten`, `TestStartRefusesAPlanOrIncidentThatChangedWhileTheDialogWasOpen` |
+| Cycles refused before the dialog and at the write | `TestADependencyThatWouldCloseACycleIsRefusedBeforeTheUserIsAsked`, `TestTheCycleCheckMirrorsTheServersAcrossALongerChain`, `TestACycleTheServerFindsAtTheWriteIsACleanRefusalWithNothingWritten` |
+| The screens' rules and NetRisk's lists | `TestAddResponsePlanTaskRefusesWhatTheTaskScreenRefusesWithoutADialog`, `TestUpdateResponsePlanTaskRefusesWithoutADialog`, `TestATaskCannotBeBothOptionalAndParallel`, `TestCreateResponsePlanRefusesAMissingOrOutOfBoundsTextWithoutADialog`, `TestStartRefusesWhatWouldFailOrMisleadBeforeTheUserIsAsked` |
+| The dialog names everything, never an address | `TestCreateResponsePlanFilesAnUnapprovedPlanAndLinksItToTheRisk`, `TestStartLinksTheApprovedPlanToTheIncidentAndNamesEveryoneItEmails`, `TestUpdatingAnApprovedPlanAsksTheUserToAcknowledgeThatTheApprovalStays`, `AgentScreenGuardTest.TestEveryFieldAnEditToolWritesIsShownOrNamedOnTheScreenOfItsKind` |
+| Partial writes are reported | `TestACreatedPlanWhoseRiskLinkFailsIsReportedCreatedIncomplete`, `TestATaskWhoseDependencyTheServerRefusesIsWrittenPartially`, `TestATaskChangeWhoseDependencyFailsAfterTheTaskLandedIsWrittenPartially` |
+| Classification | `AgentDataClassExclusionTest.TestNoEditToolTouchesAnExcludedItem`, `TestAnEditToolStillWritesAnIncludedItem`, `AgentEditToolTest.TestListResponsePlanTasksLeavesOutATaskWhoseAssigneeIsWithheld`, `TestCreateResponsePlanRefusesAWithheldRiskWithNothingWritten`, `TestStartRefusesAPlanWhoseAssigneeIsWithheld` |
+| Every dialog sentence exists in the three cultures | `AgentEditToolTest.TestEverySideEffectAndAcknowledgementKeyOfThePlanToolsResolvesIn` |
+
+### Human gates still open
+
+1. **Product owner** — D11-a (reversing the M72 exclusion) and D11-b (assignees), taken on the brief, not by an approval
+   recorded here.
+2. **DPO** — D11-b, as for D8: the agent chooses who is e-mailed a link that carries incident data.
+3. **ESI** — the new write surface, and T503 before production.
 
 ## Out of scope (first release)
 

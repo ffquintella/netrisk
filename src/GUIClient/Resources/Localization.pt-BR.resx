@@ -6911,8 +6911,32 @@ Salvar mesmo assim?</value>
     <data name="AgentAckReviewRequestedMSG" xml:space="preserve">
         <value>Uma revisão deste risco foi solicitada e não foi respondida. Fechá-lo deixa essa solicitação sem resposta.</value>
     </data>
+    <data name="AgentDeclareGateAFlagSideEffectsMSG" xml:space="preserve">
+        <value>Este sinalizador é uma condição do Portão A. Depois de declarado, o risco não pode ser aceito, ter uma aceitação renovada, ser fechado nem excluído, e nenhuma decisão além de 'agir imediatamente' pode ser registrada nele, até que alguém que não seja quem o submeteu, seu dono ou seu gestor retire o sinalizador com uma justificativa escrita. Se o Portão A não estava valendo antes, o NetRisk registra uma decisão 'agir imediatamente', marca o risco para revisão e notifica os assinantes de escalonamento. A declaração também reavalia os sinalizadores que o NetRisk deriva para este risco, como faz a rotina noturna.</value>
+    </data>
+    <data name="AgentDeclareRiskFlagSideEffectsMSG" xml:space="preserve">
+        <value>O sinalizador fica no risco até que alguém com permissão de revisão gerencial o retire com uma justificativa escrita, e aparece no risco, na lista de riscos sinalizados e na lista dos Principais Riscos. A declaração também reavalia os sinalizadores que o NetRisk deriva para este risco, como faz a rotina noturna.</value>
+    </data>
     <data name="AgentRiskPlanSideEffectsMSG" xml:space="preserve">
         <value>Trocar o plano de resposta do risco também muda o fator de prontidão de resposta que este risco soma à Visão Geral de Risco Cibernético, a partir do próximo cálculo: nenhum com um plano aprovado testado recentemente, metade com um plano aprovado sem teste recente, integral sem plano aprovado.</value>
+    </data>
+    <data name="AgentCreateResponsePlanSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk registra o novo plano como aguardando aprovação, sem tarefas, e o vincula ao risco mostrado, como faz a tela do risco. Aprovar, revisar, testar e exercitar o plano continuam com as pessoas. Um plano não aprovado conta como nenhum plano no fator de prontidão de resposta do risco na Visão Geral de Risco Cibernético.</value>
+    </data>
+    <data name="AgentUpdateResponsePlanSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk registra você como o último a atualizar o plano e o marca como atualizado. Os registros de aprovação, revisão, teste e exercício, as tarefas e os riscos vinculados ao plano não mudam.</value>
+    </data>
+    <data name="AgentAddResponsePlanTaskSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk registra a tarefa como aguardando aprovação e envia a notificação de tarefa atribuída, com o nome do responsável, a quem assina essa notificação. Cada vez que o plano é iniciado para um incidente, o responsável recebe por e-mail um link de uso único para relatar o resultado da tarefa.</value>
+    </data>
+    <data name="AgentReassignResponsePlanTaskSideEffectsMSG" xml:space="preserve">
+        <value>O novo responsável é quem o NetRisk avisará por e-mail, com um link de relato de uso único para esta tarefa, na próxima vez que o plano for iniciado para um incidente. Execuções já iniciadas mantêm o responsável que tinham.</value>
+    </data>
+    <data name="AgentStartResponsePlanSideEffectsMSG" xml:space="preserve">
+        <value>Vincular o plano ao incidente inicia agora uma nova execução dele, e isso não pode ser desfeito daqui: o NetRisk cria uma execução por tarefa, envia a cada responsável listado acima um link de uso único para relatar o resultado da tarefa e envia um alerta para você. Se um e-mail falhar, o NetRisk para no meio e alguns responsáveis podem já ter recebido o e-mail.</value>
+    </data>
+    <data name="AgentAckApprovedResponsePlanMSG" xml:space="preserve">
+        <value>Este plano está aprovado. A aprovação continua valendo e passará a cobrir o texto alterado até que alguém o revise de novo.</value>
     </data>
     <data name="AgentWriteApprove" xml:space="preserve">
         <value>Aprovar alteração</value>

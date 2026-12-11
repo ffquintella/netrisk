@@ -83,6 +83,20 @@ public sealed class AgentToolPermission
     }
 
     /// <summary>
+    /// M77: the mirror of a policy admitting one role by name or any of several permissions (<c>RequireMitigation</c>: the
+    /// <c>Administrator</c> role, <c>accept_mitigation</c> or <c>plan_mitigations</c>). The admin flag's <c>Admin</c> claim
+    /// is not that role, as in <see cref="RoleOrPermission"/>.
+    /// </summary>
+    public static AgentToolPermission RoleOrAnyOf(string role, params string[] keys)
+    {
+        if (string.IsNullOrWhiteSpace(role) || keys.Length == 0 || keys.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("A role and at least one permission key are required.");
+        var copy = keys.ToArray();
+        return new AgentToolPermission($"role {role} or any of {string.Join(", ", copy)}", copy,
+            user => string.Equals(user.UserRole, role, StringComparison.Ordinal) || copy.Any(key => Holds(user, key)));
+    }
+
+    /// <summary>
     /// The mirror of a claims requirement listing several permissions (e.g. <c>RequireMgmtReviewAccess</c>): any one of
     /// them, with no administrator shortcut, because the server grants none.
     /// </summary>
@@ -230,8 +244,54 @@ public static class AgentToolInventory
         new ReviewedAgentTool("add_risk_techniques", RiskRule + " and claim submit_risks" + NotThirdLine, true,
             AlwaysConfirms: true),
         new ReviewedAgentTool("unlink_risk_techniques", RiskRule + " and claim submit_risks" + NotThirdLine, true,
-            AlwaysConfirms: true)
+            AlwaysConfirms: true),
+
+        // ---- M77 (T498, S67) a risk's mitigation plan. GET /Mitigations/Strategies, /Efforts and /Costs: the class's
+        // RequireMitigation with RequireValidUser on the action — mirrored exactly; a read.
+        new ReviewedAgentTool("list_risk_mitigation_options", MitigationRule, false),
+        // GET /Risks, /Risks/{id}/Scoring, /Entity and /Mitigation (RequireRiskmanagement), the lists (RequireMitigation) and
+        // POST /Mitigations (RequireMitigation + RequirePlanMitigations: the Administrator role or plan_mitigations).
+        new ReviewedAgentTool("plan_risk_mitigation",
+            RiskRule + " and role Administrator or permission plan_mitigations" + NotThirdLine, true, AlwaysConfirms: true),
+        // GET /Risks and /Risks/{id}/Mitigation (RequireRiskmanagement), the lists and PUT /Mitigations/{id} (the class's
+        // RequireMitigation only).
+        new ReviewedAgentTool("update_risk_mitigation", RiskRule + " and " + MitigationRule + NotThirdLine, true,
+            AlwaysConfirms: true),
+
+        // ---- M77 (T499, S67) the gate state of a risk. GET /Risks and GET /RiskFlags/Risks/{id}
+        // (RiskFlagsController.ReadPolicy = RequireRiskmanagement), mirrored exactly; a read.
+        new ReviewedAgentTool("get_risk_flags", RiskRule, false),
+        // PUT /RiskFlags/Risks/{id}/Flags/{code}: RequireRiskmanagement (ReadPolicy). Only ever raises a condition; the
+        // withdrawal (RequireMgmtReviewAccess), the re-derivation and the decisions are not offered to an agent.
+        new ReviewedAgentTool("declare_risk_flag", RiskRule + NotThirdLine, true, AlwaysConfirms: true),
+        // POST /Risks/{id}/RequestReview (RiskGovernanceController, RequireRiskmanagement) and the risk version's reads.
+        new ReviewedAgentTool("request_risk_review", RiskRule + NotThirdLine, true, AlwaysConfirms: true),
+
+        // ---- M78 (T501) incident response plans. GET /IncidentResponsePlans/{id}, /{id}/Tasks and /{id}/Dependencies: the
+        // class's [PermissionAuthorize(irp)], mirrored exactly; a read.
+        new ReviewedAgentTool("list_response_plan_tasks", "permission " + PlanPermission, false),
+        // GET /Risks, /Scoring, /Entity (RequireRiskmanagement), POST /IncidentResponsePlans (irp) and PATCH
+        // /Risks/{id}/IncidentResponsePlan/{planId} (RequireRiskmanagement + irp): set_risk_response_plan's rule, submit_risks
+        // included (stricter). A creation: always confirmed, and it counts against the write budget (T354).
+        new ReviewedAgentTool("create_response_plan",
+            RiskRule + " and claim submit_risks and permission " + PlanPermission + NotThirdLine, true, AlwaysConfirms: true),
+        // PUT /IncidentResponsePlans/{id}, POST and PUT /{id}/Tasks, POST and DELETE …/Dependencies: the class rule only.
+        // Every write confirmed: a plan is approved by people, and a new task raises the task-assigned notification.
+        new ReviewedAgentTool("update_response_plan", "permission " + PlanPermission + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("add_response_plan_task", "permission " + PlanPermission + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("update_response_plan_task", "permission " + PlanPermission + NotThirdLine, true,
+            AlwaysConfirms: true),
+        // GET /Incidents and GET and POST /Incidents/{id}/IncidentResponsePlans (incident_management), GET
+        // /IncidentResponsePlans/Approved and /{id}/Tasks (irp): starting a plan e-mails every task's assignee a report link.
+        new ReviewedAgentTool("start_response_plan_execution",
+            "permission incident_management and permission " + PlanPermission + NotThirdLine, true, AlwaysConfirms: true)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
+
+    /// <summary>M78: <c>[PermissionAuthorize("incident-response-plans")]</c> on IncidentResponsePlansController.</summary>
+    private const string PlanPermission = "incident-response-plans";
+
+    /// <summary>M77: <c>RequireMitigation</c> — the Administrator role, accept_mitigation or plan_mitigations.</summary>
+    private const string MitigationRule = "role Administrator or any of accept_mitigation, plan_mitigations";
 }
 
 /// <summary>

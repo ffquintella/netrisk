@@ -76,7 +76,12 @@ internal sealed class AgentEditFixtures
     public Entity Person { get; } = new()
     {
         Id = 3, DefinitionName = "person", Status = "Active",
-        EntitiesProperties = new List<EntitiesProperty> { new() { Id = 30, Type = "name", Name = "name-3", Value = "Ana" } }
+        EntitiesProperties = new List<EntitiesProperty>
+        {
+            new() { Id = 30, Type = "name", Name = "name-3", Value = "Ana" },
+            // M78: the address a started plan e-mails her report link to; never shown to the user or the agent.
+            new() { Id = 31, Type = "email", Name = "email-3", Value = "ana@example.test" }
+        }
     };
 
     public Host Host { get; } = new() { Id = 1, HostName = "web01", Ip = "10.0.0.1", Source = "scan", Comment = "old", Os = "Linux" };
@@ -129,10 +134,27 @@ internal sealed class AgentEditFixtures
     public List<Impact> Impacts { get; } = new[] { "Insignificant", "Minor", "Moderate", "Major", "Extreme" }
         .Select((name, i) => new Impact { Value = i + 1, Name = name }).ToList();
 
-    /// <summary>The plans this user can read. Id 8 exists but the server refuses it; any other id does not exist.</summary>
+    /// <summary>
+    /// The plans this user can read. Id 8 exists but the server refuses it; any other id does not exist. M78: plans 1 and 2
+    /// are approved, plan 3 is a draft awaiting approval.
+    /// </summary>
     public List<IncidentResponsePlan> PlansList { get; } = new()
     {
-        new() { Id = 1, Name = "Ransomware playbook" }, new() { Id = 2, Name = "Payroll fraud playbook" }
+        new()
+        {
+            Id = 1, Name = "Ransomware playbook", Description = "Contain and recover", Status = 51, HasBeenApproved = true,
+            HasBeenUpdated = false, LastUpdate = new DateTime(2026, 6, 1)
+        },
+        new()
+        {
+            Id = 2, Name = "Payroll fraud playbook", Description = "Stop the payments", Status = 51, HasBeenApproved = true,
+            LastUpdate = new DateTime(2026, 6, 2)
+        },
+        new()
+        {
+            Id = 3, Name = "Draft playbook", Description = "Not approved yet", Notes = "Old notes", Status = 28,
+            HasBeenApproved = false, LastUpdate = new DateTime(2026, 6, 3)
+        }
     };
 
     /// <summary>Risk 1's mitigation (null: none) and management reviews, and whether Gate A holds on it.</summary>
@@ -193,6 +215,135 @@ internal sealed class AgentEditFixtures
 
     public IExploitationSignalsService Signals { get; } = Substitute.For<IExploitationSignalsService>();
 
+    // ---- M77: a risk's mitigation plan and its gate state ------------------------------------------------------------
+
+    /// <summary>
+    /// The open risk's (risk 2's) mitigation, which update_risk_mitigation changes; risk 1 has none (<see cref="Mitigation"/>
+    /// null) until plan_risk_mitigation creates one.
+    /// </summary>
+    public Mitigation OpenRiskMitigation { get; } = new()
+    {
+        Id = 21, RiskId = 2, SubmissionDate = new DateTime(2026, 3, 1), LastUpdate = new DateTime(2026, 3, 2),
+        PlanningStrategy = 1, MitigationEffort = 1, MitigationCost = 2, MitigationOwner = 4, SubmittedBy = 4,
+        CurrentSolution = "Manual reconciliation " + AgentReadFixtures.Vault, SecurityRequirements = "Dual control",
+        SecurityRecommendations = "", PlanningDate = new DateOnly(2027, 1, 31), MitigationPercent = 40
+    };
+
+    public List<PlanningStrategy> Strategies { get; } = new() { new() { Value = 1, Name = "Mitigate" }, new() { Value = 2, Name = "Transfer" } };
+    public List<MitigationEffort> Efforts { get; } = new() { new() { Value = 1, Name = "Minor" }, new() { Value = 2, Name = "Considerable" } };
+    public List<MitigationCost> Costs { get; } = new() { new() { Value = 1, Name = "Low" }, new() { Value = 2, Name = "High" } };
+
+    /// <summary>What reached POST /Mitigations and PUT /Mitigations/{id}, in order.</summary>
+    public List<MitigationDto> CreatedMitigations { get; } = new();
+    public List<MitigationDto> SavedMitigations { get; } = new();
+
+    /// <summary>Each risk's flags as GET /RiskFlags/Risks/{id} answers them (every flag clear unless a test sets one).</summary>
+    public Dictionary<int, List<Model.RiskFlags.RiskFlagStateDto>> FlagRows { get; } = new();
+
+    /// <summary>The declarations PUT /RiskFlags/Risks/{id}/Flags/{code} received: (risk, code, reason).</summary>
+    public List<(int Risk, RiskFlagCode Code, string Reason)> Declarations { get; } = new();
+
+    /// <summary>The review requests POST /Risks/{id}/RequestReview received: (risk, reason).</summary>
+    public List<(int Risk, string Reason)> ReviewRequests { get; } = new();
+
+    /// <summary>The <c>X-NetRisk-Agent</c> scope each write call ran in (AgentCallContext.Current), by the call's name.</summary>
+    public List<(string Call, string? Agent)> WriteScopes { get; } = new();
+
+    public IRiskGovernanceService Governance { get; } = Substitute.For<IRiskGovernanceService>();
+
+    /// <summary>The risk's flags_version as get_risk_flags hands it out now.</summary>
+    public string FlagsVersion(int riskId = 1) => AgentVersions.RiskFlags(riskId, FlagsState(riskId));
+
+    /// <summary>GET /RiskFlags/Risks/{id} now: a fresh copy each time, Gate A holding when a condition is set or GateAHolds.</summary>
+    public Model.RiskFlags.RiskFlagsStateDto FlagsState(int riskId)
+    {
+        if (!FlagRows.TryGetValue(riskId, out var rows))
+            FlagRows[riskId] = rows = Model.RiskFlags.RiskFlagCatalogue.All.Select(d => new Model.RiskFlags.RiskFlagStateDto
+            {
+                Code = d.Code, Number = d.Number, Name = d.Name, Derivation = d.Derivation, NonDiscretionary = d.NonDiscretionary
+            }).ToList();
+        var copies = rows.Select(r => new Model.RiskFlags.RiskFlagStateDto
+        {
+            Code = r.Code, Number = r.Number, Name = r.Name, Derivation = r.Derivation, NonDiscretionary = r.NonDiscretionary,
+            IsSet = r.Declared || r.Derived, Declared = r.Declared, DeclaredReason = r.DeclaredReason, DeclaredAt = r.DeclaredAt,
+            DeclaredById = r.DeclaredById, Derived = r.Derived, DerivedBasis = r.DerivedBasis, DerivedChangedAt = r.DerivedChangedAt
+        }).ToList();
+        var conditions = copies.Where(r => r.IsSet && r.NonDiscretionary).Select(r => r.Code).ToList();
+        return new Model.RiskFlags.RiskFlagsStateDto
+        {
+            RiskId = riskId,
+            Flags = copies.Where(r => r.Code != RiskFlagCode.NoLegitimateAcceptance).ToList(),
+            NoLegitimateAcceptance = copies.Single(r => r.Code == RiskFlagCode.NoLegitimateAcceptance),
+            GateA = new Model.RiskFlags.GateAEvaluationDto { Holds = GateAHolds || conditions.Count > 0, Conditions = conditions }
+        };
+    }
+
+    // ---- M78: incident response plans, their tasks and the incidents they are started for -----------------------------
+
+    /// <summary>Each plan's tasks as GET /IncidentResponsePlans/{id}/Tasks answers them (a fresh copy on every read).</summary>
+    public Dictionary<int, List<IncidentResponsePlanTask>> PlanTasks { get; } = new()
+    {
+        [1] = new() { PlanTask(11, 1, "Isolate the hosts", 1), PlanTask(12, 1, "Restore from backup", 2) },
+        [2] = new() { PlanTask(21, 2, "Freeze payments", 1) },
+        [3] = new()
+    };
+
+    /// <summary>The dependency edges (a task waits on another): plan 1's restore waits on the isolation.</summary>
+    public List<Model.IncidentResponsePlan.IrpTaskDependency> Edges { get; } = new()
+    {
+        new() { Id = 1, TaskId = 12, DependsOnTaskId = 11 }
+    };
+
+    /// <summary>Each incident's linked — started — plans (GET /Incidents/{id}/IncidentResponsePlans).</summary>
+    public Dictionary<int, List<int>> IncidentPlans { get; } = new();
+
+    /// <summary>What reached the plan routes and the incident's plan link, in order.</summary>
+    public List<IncidentResponsePlan> CreatedPlans { get; } = new();
+    public List<IncidentResponsePlan> SavedPlans { get; } = new();
+    public List<IncidentResponsePlanTask> CreatedTasks { get; } = new();
+    public List<IncidentResponsePlanTask> SavedTasks { get; } = new();
+    public List<string> DependencyWrites { get; } = new();
+    public List<(int Incident, List<int> Plans)> PlanStarts { get; } = new();
+
+    /// <summary>Tasks a dependency on which the server refuses (its cycle rule), or fails to save.</summary>
+    public HashSet<int> CycleOnTheServer { get; } = new();
+    public HashSet<int> FailingDependencyAdds { get; } = new();
+
+    public static IncidentResponsePlanTask PlanTask(int id, int planId, string name, int order) => new()
+    {
+        Id = id, PlanId = planId, Name = name, Description = name + ", step by step", ExecutionOrder = order, Priority = 1,
+        TaskType = "mitigation", AssignedToId = 3, EstimatedDuration = TimeSpan.FromMinutes(60), SuccessCriteria = "Done",
+        FailureCriteria = "Not done in time", CompletionCriteria = "Checked by the lead", Status = 28, IsOptional = false,
+        IsParallel = false, IsSequential = true, LastUpdate = new DateTime(2026, 6, 1)
+    };
+
+    public static IncidentResponsePlan CopyPlan(IncidentResponsePlan p) => new()
+    {
+        Id = p.Id, Name = p.Name, Description = p.Description, Notes = p.Notes, Status = p.Status, CreationDate = p.CreationDate,
+        CreatedById = p.CreatedById, LastUpdate = p.LastUpdate, UpdatedById = p.UpdatedById, HasBeenApproved = p.HasBeenApproved,
+        HasBeenTested = p.HasBeenTested, HasBeenUpdated = p.HasBeenUpdated, HasBeenExercised = p.HasBeenExercised,
+        HasBeenReviewed = p.HasBeenReviewed, ApprovalDate = p.ApprovalDate, ApprovedById = p.ApprovedById
+    };
+
+    public static IncidentResponsePlanTask CopyTask(IncidentResponsePlanTask t) => new()
+    {
+        Id = t.Id, PlanId = t.PlanId, Name = t.Name, Description = t.Description, Notes = t.Notes, Status = t.Status,
+        ExecutionOrder = t.ExecutionOrder, Priority = t.Priority, TaskType = t.TaskType, IsOptional = t.IsOptional,
+        IsParallel = t.IsParallel, IsSequential = t.IsSequential, EstimatedDuration = t.EstimatedDuration,
+        AssignedToId = t.AssignedToId, SuccessCriteria = t.SuccessCriteria, FailureCriteria = t.FailureCriteria,
+        CompletionCriteria = t.CompletionCriteria, VerificationCriteria = t.VerificationCriteria,
+        ConditionToProceed = t.ConditionToProceed, ConditionToSkip = t.ConditionToSkip, CreationDate = t.CreationDate,
+        CreatedById = t.CreatedById, LastUpdate = t.LastUpdate, UpdatedById = t.UpdatedById, HasBeenTested = t.HasBeenTested
+    };
+
+    public IncidentResponsePlan PlanOf(int id) => PlansList.Single(p => p.Id == id);
+
+    public IncidentResponsePlanTask TaskOf(int id) => PlanTasks.Values.SelectMany(t => t).Single(t => t.Id == id);
+
+    /// <summary>A task's version as list_response_plan_tasks hands it out now.</summary>
+    public string TaskVersion(int id) => AgentVersions.ResponsePlanTask(TaskOf(id),
+        Edges.Where(e => e.TaskId == id).Select(e => e.DependsOnTaskId));
+
     public IRisksService Risks { get; } = Substitute.For<IRisksService>();
     public IVulnerabilitiesService Findings { get; } = Substitute.For<IVulnerabilitiesService>();
     public ITeamsService TeamsService { get; } = Substitute.For<ITeamsService>();
@@ -215,22 +366,162 @@ internal sealed class AgentEditFixtures
         Risks.GetRiskScore(Arg.Any<int>(), Arg.Any<int>()).Returns(c => c.ArgAt<int>(0) * c.ArgAt<int>(1) * 1.0f);
         Risks.GetRiskMgmtReviews(Arg.Any<int>()).Returns(_ => Reviews.ToList());
         Risks.When(r => r.CloseRisk(Arg.Any<Closure>())).Do(c => Closures.Add(c.Arg<Closure>()));
-        Mitigations.GetByRiskIdAsync(Arg.Any<int>()).Returns(c => Task.FromResult(c.Arg<int>() == 1 ? Mitigation : null));
+        Mitigations.GetByRiskIdAsync(Arg.Any<int>()).Returns(c => Task.FromResult(MitigationOf(c.Arg<int>())));
         // The strict read close_risk decides on: null only for "the risk has no mitigation" (404); a failed read throws.
         Mitigations.GetByRiskIdOrThrowAsync(Arg.Any<int>()).Returns(c => MitigationReadFailure is { } failure
             ? Task.FromException<Mitigation?>(failure)
-            : Task.FromResult(c.Arg<int>() == 1 ? Mitigation : null));
-        Users.GetAllAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Assignees.ToList()));
-        RiskFlags.GetRiskFlagsAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new Model.RiskFlags.RiskFlagsStateDto
+            : Task.FromResult(MitigationOf(c.Arg<int>())));
+        // M77: the lists, and the two mitigation writes as MitigationsService does them (Create also moves the risk to
+        // Mitigation Planned and links the mitigation; Save copies the whole record).
+        Mitigations.GetStrategiesAsync().Returns(_ => Task.FromResult<List<PlanningStrategy>?>(Strategies.ToList()));
+        Mitigations.GetEffortsAsync().Returns(_ => Task.FromResult<List<MitigationEffort>?>(Efforts.ToList()));
+        Mitigations.GetCostsAsync().Returns(_ => Task.FromResult<List<MitigationCost>?>(Costs.ToList()));
+        Mitigations.Create(Arg.Any<MitigationDto>()).Returns(c =>
         {
-            RiskId = c.Arg<int>(), GateA = new Model.RiskFlags.GateAEvaluationDto { Holds = GateAHolds }
-        }));
+            var sent = c.Arg<MitigationDto>();
+            WriteScopes.Add((nameof(IMitigationService.Create), ClientServices.Http.AgentCallContext.Current));
+            CreatedMitigations.Add(sent);
+            var created = new Mitigation
+            {
+                Id = 50 + CreatedMitigations.Count, RiskId = sent.RiskId, SubmissionDate = sent.SubmissionDate,
+                LastUpdate = sent.LastUpdate, PlanningStrategy = sent.PlanningStrategy, MitigationEffort = sent.MitigationEffort,
+                MitigationCost = sent.MitigationCost, MitigationOwner = sent.MitigationOwner, SubmittedBy = sent.SubmittedBy,
+                CurrentSolution = sent.CurrentSolution ?? "", SecurityRequirements = sent.SecurityRequirements ?? "",
+                SecurityRecommendations = sent.SecurityRecommendations ?? "", PlanningDate = sent.PlanningDate,
+                MitigationPercent = sent.MitigationPercent
+            };
+            var risk = new[] { Risk, OpenRisk, ClosedRisk }.Single(r => r.Id == sent.RiskId);
+            if (risk.Id == 1) Mitigation = created;
+            (risk.MitigationId, risk.Status) = (created.Id, "Mitigation Planned");
+            return created;
+        });
+        Mitigations.When(m => m.Save(Arg.Any<MitigationDto>())).Do(c =>
+        {
+            var sent = c.Arg<MitigationDto>();
+            WriteScopes.Add((nameof(IMitigationService.Save), ClientServices.Http.AgentCallContext.Current));
+            SavedMitigations.Add(sent);
+            var target = MitigationOf(sent.RiskId)!;
+            (target.PlanningStrategy, target.MitigationEffort, target.MitigationCost, target.MitigationOwner) =
+                (sent.PlanningStrategy, sent.MitigationEffort, sent.MitigationCost, sent.MitigationOwner);
+            (target.CurrentSolution, target.SecurityRequirements, target.SecurityRecommendations) =
+                (sent.CurrentSolution!, sent.SecurityRequirements!, sent.SecurityRecommendations!);
+            (target.PlanningDate, target.MitigationPercent, target.LastUpdate, target.SubmittedBy) =
+                (sent.PlanningDate, sent.MitigationPercent, sent.LastUpdate, sent.SubmittedBy);
+        });
+        Users.GetAllAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Assignees.ToList()));
+        RiskFlags.GetRiskFlagsAsync(Arg.Any<int>()).Returns(c => Task.FromResult(FlagsState(c.Arg<int>())));
+        // M77: PUT /RiskFlags/Risks/{id}/Flags/{code} as RiskFlagsService.DeclareAsync answers it — the new state; a Gate A
+        // onset also marks the risk for review (DetectOnset).
+        RiskFlags.DeclareAsync(Arg.Any<int>(), Arg.Any<RiskFlagCode>(), Arg.Any<string>()).Returns(c =>
+        {
+            var (riskId, code, reason) = (c.ArgAt<int>(0), c.ArgAt<RiskFlagCode>(1), c.ArgAt<string>(2));
+            WriteScopes.Add((nameof(IRiskFlagsService.DeclareAsync), ClientServices.Http.AgentCallContext.Current));
+            Declarations.Add((riskId, code, reason));
+            var before = FlagsState(riskId).GateA.Holds;
+            var row = FlagRows[riskId].Single(r => r.Code == code);
+            (row.Declared, row.DeclaredReason, row.DeclaredAt, row.DeclaredById) = (true, reason, new DateTime(2026, 12, 11), AgentRig.UserId);
+            if (!before && row.NonDiscretionary && riskId == 1) Risk.ReviewRequested = true;
+            return Task.FromResult(FlagsState(riskId));
+        });
+        // M77: POST /Risks/{id}/RequestReview as RisksService.RequestReviewAsync does it (the first reason is kept).
+        Governance.RequestReviewAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IRiskGovernanceService.RequestReviewAsync), ClientServices.Http.AgentCallContext.Current));
+            ReviewRequests.Add((c.ArgAt<int>(0), c.ArgAt<string>(1)));
+            var risk = new[] { Risk, OpenRisk, ClosedRisk }.Single(r => r.Id == c.ArgAt<int>(0));
+            if (!risk.ReviewRequested) (risk.ReviewRequested, risk.ReviewRequestedReason) = (true, c.ArgAt<string>(1));
+            return Task.CompletedTask;
+        });
         Plans.GetByIdAsync(Arg.Any<int>(), Arg.Any<bool>()).Returns(c =>
         {
             var id = c.ArgAt<int>(0);
             if (id == 8) throw new System.Net.Http.HttpRequestException("Forbidden", null, System.Net.HttpStatusCode.Forbidden);
-            return Task.FromResult(PlansList.FirstOrDefault(p => p.Id == id)
-                                   ?? throw new System.Net.Http.HttpRequestException("Not found", null, System.Net.HttpStatusCode.NotFound));
+            // M78: a copy, as the REST client deserializes one on every read.
+            return Task.FromResult(CopyPlan(PlansList.FirstOrDefault(p => p.Id == id)
+                                   ?? throw new System.Net.Http.HttpRequestException("Not found", null, System.Net.HttpStatusCode.NotFound)));
+        });
+        // M78: the plan, task and dependency routes and the incident's plan link, as the server answers them.
+        Plans.GetAllApprovedAsync().Returns(_ =>
+            Task.FromResult(PlansList.Where(p => p.HasBeenApproved == true).Select(CopyPlan).ToList()));
+        Plans.GetTasksByPlanIdAsync(Arg.Any<int>()).Returns(c =>
+            Task.FromResult((PlanTasks.GetValueOrDefault(c.Arg<int>()) ?? new List<IncidentResponsePlanTask>()).Select(CopyTask).ToList()));
+        Plans.GetDependenciesAsync(Arg.Any<int>()).Returns(c =>
+        {
+            var ids = (PlanTasks.GetValueOrDefault(c.Arg<int>()) ?? new List<IncidentResponsePlanTask>()).Select(t => t.Id).ToHashSet();
+            return Task.FromResult(Edges.Where(e => ids.Contains(e.TaskId)).Select(e => new Model.IncidentResponsePlan.IrpTaskDependency
+            {
+                Id = e.Id, TaskId = e.TaskId, DependsOnTaskId = e.DependsOnTaskId
+            }).ToList());
+        });
+        Plans.CreateAsync(Arg.Any<IncidentResponsePlan>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IIncidentResponsePlansService.CreateAsync), ClientServices.Http.AgentCallContext.Current));
+            CreatedPlans.Add(CopyPlan(c.Arg<IncidentResponsePlan>()));
+            var created = CopyPlan(c.Arg<IncidentResponsePlan>());
+            (created.Id, created.Status) = (100 + CreatedPlans.Count, 28); // IncidentResponsePlansService: awaiting approval
+            PlansList.Add(created);
+            PlanTasks[created.Id] = new List<IncidentResponsePlanTask>();
+            return Task.FromResult(CopyPlan(created));
+        });
+        Plans.UpdateAsync(Arg.Any<IncidentResponsePlan>()).Returns(c =>
+        {
+            var sent = c.Arg<IncidentResponsePlan>();
+            WriteScopes.Add((nameof(IIncidentResponsePlansService.UpdateAsync), ClientServices.Http.AgentCallContext.Current));
+            SavedPlans.Add(CopyPlan(sent));
+            var stored = PlanOf(sent.Id);
+            // IncidentResponsePlansService.UpdateAsync: the body adapted onto the row, then stamped as updated by the caller.
+            (stored.Name, stored.Description, stored.Notes, stored.Status, stored.HasBeenApproved) =
+                (sent.Name, sent.Description, sent.Notes, sent.Status, sent.HasBeenApproved);
+            (stored.HasBeenUpdated, stored.UpdatedById, stored.LastUpdate) = (true, AgentRig.UserId, new DateTime(2026, 12, 11));
+            return Task.FromResult(CopyPlan(stored));
+        });
+        Plans.CreateTaskAsync(Arg.Any<IncidentResponsePlanTask>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IIncidentResponsePlansService.CreateTaskAsync), ClientServices.Http.AgentCallContext.Current));
+            CreatedTasks.Add(CopyTask(c.Arg<IncidentResponsePlanTask>()));
+            var created = CopyTask(c.Arg<IncidentResponsePlanTask>());
+            (created.Id, created.Status) = (100 + CreatedTasks.Count, 28);
+            PlanTasks[created.PlanId].Add(created);
+            return Task.FromResult(CopyTask(created));
+        });
+        Plans.UpdateTaskAsync(Arg.Any<IncidentResponsePlanTask>()).Returns(c =>
+        {
+            var sent = CopyTask(c.Arg<IncidentResponsePlanTask>());
+            WriteScopes.Add((nameof(IIncidentResponsePlansService.UpdateTaskAsync), ClientServices.Http.AgentCallContext.Current));
+            SavedTasks.Add(sent);
+            var list = PlanTasks[sent.PlanId];
+            sent.LastUpdate = new DateTime(2026, 12, 11);
+            list[list.FindIndex(t => t.Id == sent.Id)] = sent;
+            return Task.FromResult(CopyTask(sent));
+        });
+        Plans.AddDependencyAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            var (taskId, dependsOn) = (c.ArgAt<int>(1), c.ArgAt<int>(2));
+            WriteScopes.Add((nameof(IIncidentResponsePlansService.AddDependencyAsync), ClientServices.Http.AgentCallContext.Current));
+            DependencyWrites.Add($"ADD {taskId}->{dependsOn}");
+            if (CycleOnTheServer.Contains(dependsOn))
+                throw new RuleBrokenException("'Restore' cannot wait on 'Isolate': server text vault:v1:9:c2VjcmV0", "DependsOnTaskId");
+            if (FailingDependencyAdds.Contains(dependsOn)) throw new RestComunicationException("Error adding the dependency");
+            var edge = new Model.IncidentResponsePlan.IrpTaskDependency { Id = 100 + Edges.Count, TaskId = taskId, DependsOnTaskId = dependsOn };
+            Edges.Add(edge);
+            return Task.FromResult(edge);
+        });
+        Plans.RemoveDependencyAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            var (taskId, dependsOn) = (c.ArgAt<int>(1), c.ArgAt<int>(2));
+            WriteScopes.Add((nameof(IIncidentResponsePlansService.RemoveDependencyAsync), ClientServices.Http.AgentCallContext.Current));
+            DependencyWrites.Add($"REMOVE {taskId}->{dependsOn}");
+            Edges.RemoveAll(e => e.TaskId == taskId && e.DependsOnTaskId == dependsOn);
+            return Task.CompletedTask;
+        });
+        Incidents.GetIncidentResponsPlanIdsByIdAsync(Arg.Any<int>()).Returns(c =>
+            Task.FromResult((IncidentPlans.GetValueOrDefault(c.Arg<int>()) ?? new List<int>()).ToList()));
+        Incidents.AssociateIncidentResponsPlanIdsByIdAsync(Arg.Any<int>(), Arg.Any<List<int>>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IIncidentsService.AssociateIncidentResponsPlanIdsByIdAsync), ClientServices.Http.AgentCallContext.Current));
+            PlanStarts.Add((c.ArgAt<int>(0), c.ArgAt<List<int>>(1).ToList()));
+            IncidentPlans[c.ArgAt<int>(0)] = c.ArgAt<List<int>>(1).ToList();
+            return Task.CompletedTask;
         });
         Risks.RiskSubjectExists("Taken subject").Returns(true);
         Risks.GetRiskCategoriesAsync().Returns(_ => Task.FromResult(new List<Category>
@@ -358,7 +649,11 @@ internal sealed class AgentEditFixtures
         new() { Id = l.Id, TechniqueId = l.TechniqueId, TechniqueName = l.TechniqueName, CreatedAt = l.CreatedAt };
 
     public AgentEditServices Services() =>
-        new(Risks, Findings, TeamsService, Incidents, Assessments, Entities, Hosts, Mitigations, Plans, Users, RiskFlags, Signals);
+        new(Risks, Findings, TeamsService, Incidents, Assessments, Entities, Hosts, Mitigations, Plans, Users, RiskFlags, Signals,
+            Governance);
+
+    /// <summary>The mitigation the server holds for a risk: risk 1's <see cref="Mitigation"/>, risk 2's <see cref="OpenRiskMitigation"/>.</summary>
+    public Mitigation? MitigationOf(int riskId) => riskId switch { 1 => Mitigation, 2 => OpenRiskMitigation, _ => null };
 
     public IReadOnlyList<IAgentTool> Catalog() => AgentEditToolCatalog.Create(Services());
 
@@ -415,6 +710,53 @@ internal sealed class AgentEditFixtures
         "unlink_risk_techniques" => new JsonObject
         {
             ["risk_id"] = 1, ["techniques_version"] = TechniquesVersion(), ["technique_ids"] = new JsonArray("T1566")
+        },
+        // M77: a plan for risk 1 (which has none) at the risk's version; a change to risk 2's plan at the mitigation's.
+        "plan_risk_mitigation" => new JsonObject
+        {
+            ["risk_id"] = 1, ["version"] = RiskVersion(Risk), ["strategy_id"] = 1, ["effort_id"] = 2, ["cost_id"] = 1,
+            ["planning_date"] = "2027-03-31", ["current_solution"] = "Enforce MFA on the payroll portal"
+        },
+        "update_risk_mitigation" => new JsonObject
+        {
+            ["risk_id"] = 2, ["version"] = AgentVersions.Mitigation(OpenRiskMitigation),
+            ["current_solution"] = "Automated reconciliation with dual approval"
+        },
+        // M77: a flag that is not a Gate A condition (6, single point of failure) at the flags_version get_risk_flags hands out.
+        "declare_risk_flag" => new JsonObject
+        {
+            ["risk_id"] = 1, ["flags_version"] = FlagsVersion(), ["flag"] = 6,
+            ["reason"] = "Payroll runs on one server with no failover."
+        },
+        "request_risk_review" => new JsonObject
+        {
+            ["risk_id"] = 1, ["version"] = RiskVersion(Risk), ["reason"] = "A new phishing campaign targets payroll staff."
+        },
+        // M78: a plan for risk 1 (which has none); the draft plan's notes; a task for plan 1 waiting on its isolation; the
+        // restore task's notes; and plan 1 started for incident 1.
+        "create_response_plan" => new JsonObject
+        {
+            ["risk_id"] = 1, ["version"] = RiskVersion(Risk), ["name"] = "Payroll ransomware playbook",
+            ["description"] = "Contain, eradicate and recover the payroll servers."
+        },
+        "update_response_plan" => new JsonObject
+        {
+            ["plan_id"] = 3, ["version"] = AgentVersions.ResponsePlan(PlanOf(3)), ["notes"] = "Reviewed with the payroll team"
+        },
+        "add_response_plan_task" => new JsonObject
+        {
+            ["plan_id"] = 1, ["name"] = "Notify the DPO", ["description"] = "Tell the DPO what data was reached.",
+            ["success_criteria"] = "The DPO acknowledged", ["failure_criteria"] = "No answer in 24 hours",
+            ["completion_criteria"] = "Notice filed", ["task_type"] = "notification", ["estimated_duration_minutes"] = 30,
+            ["assigned_to_id"] = 3, ["depends_on_task_ids"] = new JsonArray(11)
+        },
+        "update_response_plan_task" => new JsonObject
+        {
+            ["plan_id"] = 1, ["task_id"] = 12, ["version"] = TaskVersion(12), ["notes"] = "Use the offline copy"
+        },
+        "start_response_plan_execution" => new JsonObject
+        {
+            ["incident_id"] = 1, ["version"] = AgentVersions.Incident(Incident), ["plan_id"] = 1
         },
         _ => throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };

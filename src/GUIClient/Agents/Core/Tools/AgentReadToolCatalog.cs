@@ -23,7 +23,8 @@ public sealed record AgentReadServices(
     IEntitiesService Entities,
     IHostsService Hosts,
     IUsersService Users,
-    IExploitationSignalsService Signals);
+    IExploitationSignalsService Signals,
+    IRiskFlagsService RiskFlags);
 
 /// <summary>
 /// The M62 read tools (T351, S55 tool surface). Each is a thin wrapper over existing ClientServices calls that reach the
@@ -50,7 +51,8 @@ public static class AgentReadToolCatalog
                 services.GetRequiredService<IEntitiesService>(),
                 services.GetRequiredService<IHostsService>(),
                 services.GetRequiredService<IUsersService>(),
-                services.GetRequiredService<IExploitationSignalsService>()),
+                services.GetRequiredService<IExploitationSignalsService>(),
+                services.GetRequiredService<IRiskFlagsService>()),
             services.GetServices<IAgentToolSource>().SelectMany(source => source.Tools));
 
     /// <param name="moduleTools">
@@ -58,8 +60,10 @@ public static class AgentReadToolCatalog
     /// only the module names the index contracts (S40 §11.5).
     /// </param>
     public static IReadOnlyList<IAgentTool> Create(AgentReadServices s, IEnumerable<IAgentTool> moduleTools) =>
-        Session().Concat(Risks(s)).Concat(EditTools.AgentRiskTechniqueTools.Reads(s)).Concat(Findings(s))
-            .Concat(Incidents(s)).Concat(Assessments(s)).Concat(Inventory(s)).Concat(moduleTools).ToList();
+        Session().Concat(Risks(s)).Concat(EditTools.AgentRiskTechniqueTools.Reads(s))
+            .Concat(EditTools.AgentRiskMitigationTools.Reads(s)).Concat(EditTools.AgentRiskFlagTools.Reads(s)).Concat(Findings(s))
+            .Concat(Incidents(s)).Concat(EditTools.AgentResponsePlanTools.Reads(s)).Concat(Assessments(s)).Concat(Inventory(s))
+            .Concat(moduleTools).ToList();
 
     private static IEnumerable<IAgentTool> Session()
     {
@@ -191,7 +195,8 @@ public static class AgentReadToolCatalog
             });
 
         yield return new AgentReadTool<AgentRiskMitigation>("get_risk_mitigation",
-            "The mitigation plan of one risk: strategy, effort, cost, owner, solution and progress.",
+            "The mitigation plan of one risk: strategy, effort, cost, owner, solution and progress, and its 'version', " +
+            "which update_risk_mitigation takes.",
             risks, AgentSchema.Object(AgentSchema.Id("risk_id", "The risk id.")),
             async (call, args, ct) =>
             {

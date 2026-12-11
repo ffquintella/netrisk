@@ -6904,8 +6904,32 @@ Save anyway?</value>
     <data name="AgentAckReviewRequestedMSG" xml:space="preserve">
         <value>A review of this risk was requested and has not been answered. Closing it leaves that request unanswered.</value>
     </data>
+    <data name="AgentDeclareGateAFlagSideEffectsMSG" xml:space="preserve">
+        <value>This flag is a Gate A condition. Once declared, the risk cannot be accepted, have an acceptance renewed, be closed or be deleted, and no decision other than 'act immediately' can be recorded on it, until someone other than its submitter, owner or manager withdraws the flag with a written reason. If Gate A did not hold before, NetRisk records an 'act immediately' decision, marks the risk for review and notifies the escalation subscribers. Declaring also re-checks the flags NetRisk derives for this risk, as its nightly pass does.</value>
+    </data>
+    <data name="AgentDeclareRiskFlagSideEffectsMSG" xml:space="preserve">
+        <value>The flag stays on the risk until someone holding a management-review permission withdraws it with a written reason, and it shows on the risk, in the flagged-risks list and in the Top Risks list. Declaring also re-checks the flags NetRisk derives for this risk, as its nightly pass does.</value>
+    </data>
     <data name="AgentRiskPlanSideEffectsMSG" xml:space="preserve">
         <value>Changing the risk's response plan also changes the response-readiness factor this risk adds to the Cyber Risk Overview, from its next computation: none with an approved plan tested recently, half with an approved plan not tested recently, full with no approved plan.</value>
+    </data>
+    <data name="AgentCreateResponsePlanSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk files the new plan as awaiting approval, with no tasks, and links it to the risk shown, as the risk screen does. Approving, reviewing, testing and exercising it stay with people. A plan that is not approved counts as no plan in the risk's response-readiness factor of the Cyber Risk Overview.</value>
+    </data>
+    <data name="AgentUpdateResponsePlanSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk records you as the plan's last updater and marks it as updated. Its approval, review, test and exercise records, its tasks and the risks linked to it are not changed.</value>
+    </data>
+    <data name="AgentAddResponsePlanTaskSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk files the task as awaiting approval and sends its task-assigned notification, naming the assignee, to the subscribers of that notification. Each time the plan is started for an incident, the assignee is e-mailed a single-use link to report the task's outcome.</value>
+    </data>
+    <data name="AgentReassignResponsePlanTaskSideEffectsMSG" xml:space="preserve">
+        <value>The new assignee is who NetRisk e-mails a single-use report link for this task the next time the plan is started for an incident. Executions already started keep their assignee.</value>
+    </data>
+    <data name="AgentStartResponsePlanSideEffectsMSG" xml:space="preserve">
+        <value>Linking the plan to the incident starts a new execution of it now and cannot be undone from here: NetRisk creates one task execution per task, e-mails each assignee named above a single-use link to report the task's outcome, and sends you an alert. If an e-mail fails, NetRisk stops midway and some assignees may already have been e-mailed.</value>
+    </data>
+    <data name="AgentAckApprovedResponsePlanMSG" xml:space="preserve">
+        <value>This plan is approved. Its approval stays in place and will cover the changed text until someone reviews it again.</value>
     </data>
     <data name="AgentWriteApprove" xml:space="preserve">
         <value>Approve change</value>

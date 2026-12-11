@@ -60,7 +60,9 @@ public class AgentDataClassExclusionTest
         { "get_risk_overview", "{\"node_ref\":\"e:20\"}" },
         { "list_risk_overview_children", "{\"node_ref\":\"e:20\"}" },
         { "get_risk_techniques", "{\"risk_id\":2}" },                        // M72: a withheld risk's techniques
-        { "get_risk_techniques", "{\"risk_id\":3}" }
+        { "get_risk_techniques", "{\"risk_id\":3}" },
+        { "get_risk_flags", "{\"risk_id\":2}" },                             // M77: a withheld risk's gate state
+        { "get_risk_flags", "{\"risk_id\":3}" }
     };
 
     [Theory]
@@ -83,7 +85,7 @@ public class AgentDataClassExclusionTest
         { "search_incidents", "{}", "1", 1 },
         { "list_assessments", "{}", "1", 1 },
         { "list_assessment_runs", "{\"assessment_id\":1}", "1", 1 },
-        { "search_entities", "{}", "10,11,12,22,31,33,40", 4 },
+        { "search_entities", "{}", "10,11,12,22,31,33,40,50", 4 },
         { "search_hosts", "{}", "1", 1 },
         { "get_entity_relationships", "{\"entity_id\":10}", "11,12,22,31,33,40", 3 },
         { "list_risk_overview_children", "{}", "e:22,u", 1 }
@@ -152,11 +154,16 @@ public class AgentDataClassExclusionTest
 
     public static TheoryData<string> EditTools() => AgentEditFixtures.AllTools();
 
-    /// <summary>Every edit tool that works on an existing item: all but the creating ones (tested below).</summary>
+    /// <summary>
+    /// Every edit tool that works on an existing item: all but the creating ones (tested below), and update_response_plan —
+    /// a response plan has no classification source (T362), so nothing it names can be withheld (M78; its tasks are
+    /// withheld with their assignees, below).
+    /// </summary>
     public static TheoryData<string> ExistingItemEditTools()
     {
         var data = new TheoryData<string>();
-        foreach (var tool in new AgentEditFixtures().Catalog().OfType<IAgentEditTool>().Where(t => !t.CreatesItems)) data.Add(tool.Name);
+        foreach (var tool in new AgentEditFixtures().Catalog().OfType<IAgentEditTool>()
+                     .Where(t => !t.CreatesItems && t.Name != "update_response_plan")) data.Add(tool.Name);
         return data;
     }
 
@@ -193,7 +200,8 @@ public class AgentDataClassExclusionTest
         { "get_host", "{\"host_id\":1}" },
         { "get_risk_overview", "{\"node_ref\":\"e:22\"}" },
         { "list_risk_overview_children", "{\"node_ref\":\"e:22\"}" },
-        { "get_risk_techniques", "{\"risk_id\":1}" }
+        { "get_risk_techniques", "{\"risk_id\":1}" },
+        { "get_risk_flags", "{\"risk_id\":1}" }
     };
 
     [Theory]
@@ -691,7 +699,9 @@ internal sealed class ClassifiedWorld
         AgentDataClassExclusionTest.Entity(31, "organizationData", "Public catalogue", 10),
         AgentDataClassExclusionTest.Entity(32, "organizationData", Marker + " uncatalogued", 10),
         AgentDataClassExclusionTest.Entity(33, "organizationData", "Contacts", 10),
-        AgentDataClassExclusionTest.Entity(40, "businessProcess", "Admissions", 10, ("data", "30"), ("data", "31"))
+        AgentDataClassExclusionTest.Entity(40, "businessProcess", "Admissions", 10, ("data", "30"), ("data", "31")),
+        // M78: a person a response-plan task may be assigned to.
+        AgentDataClassExclusionTest.Entity(50, "person", "Bruno Reis", null, ("email", "bruno@example.test"))
     };
 
     public List<DataRecordSummaryDto> Records { get; } = new()
@@ -761,6 +771,16 @@ internal sealed class ClassifiedWorld
     public IRiskChainService Chains { get; } = Substitute.For<IRiskChainService>();
     public IUsersService Users { get; } = Substitute.For<IUsersService>();
     public IExploitationSignalsService Signals { get; } = Substitute.For<IExploitationSignalsService>();
+    public IRiskGovernanceService Governance { get; } = Substitute.For<IRiskGovernanceService>();
+
+    /// <summary>M77: risks the strict mitigation read answers "none" for (404), so plan_risk_mitigation may plan one.</summary>
+    public HashSet<int> WithoutMitigation { get; } = new();
+
+    /// <summary>Each risk's mitigation as the server holds it; a withheld risk's text carries the marker.</summary>
+    public static Mitigation MitigationFor(int riskId) => new()
+    {
+        Id = riskId, RiskId = riskId, CurrentSolution = riskId == 1 ? "Patch" : Marker + " mitigation"
+    };
 
     /// <summary>M72: each risk's technique links; a withheld risk's link name carries the marker.</summary>
     public Dictionary<int, List<Model.ExploitationSignals.AttackTechniqueDto>> TechniqueLinks { get; } = new()
@@ -789,6 +809,20 @@ internal sealed class ClassifiedWorld
         RisksService.GetImpactsAsync().Returns(_ => Task.FromResult<List<Impact>?>(new List<Impact> { new() { Value = 1, Name = "Minor" } }));
         Flags.GetRiskFlagsAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new RiskFlagsStateDto { RiskId = c.Arg<int>() }));
         Plans.GetByIdAsync(Arg.Any<int>(), Arg.Any<bool>()).Returns(c => Task.FromResult(new IncidentResponsePlan { Id = c.ArgAt<int>(0), Name = "Portal playbook" }));
+        // M78: plan 1's tasks — one assigned to a visible person, one to the withheld clinic application — and plan 2, an
+        // approved plan with no tasks that may be started for an incident; and the plan, task and incident-link writes.
+        Plans.GetTasksByPlanIdAsync(Arg.Any<int>()).Returns(c => Task.FromResult(c.Arg<int>() != 1
+            ? new List<IncidentResponsePlanTask>()
+            : PlanOneTasks()));
+        Plans.GetDependenciesAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<Model.IncidentResponsePlan.IrpTaskDependency>()));
+        Plans.GetAllApprovedAsync().Returns(_ => Task.FromResult(new List<IncidentResponsePlan>
+        {
+            new() { Id = 1, Name = "Portal playbook", HasBeenApproved = true }, new() { Id = 2, Name = "Outage playbook", HasBeenApproved = true }
+        }));
+        Plans.CreateAsync(Arg.Any<IncidentResponsePlan>()).Returns(c => Task.FromResult(new IncidentResponsePlan { Id = 60, Name = c.Arg<IncidentResponsePlan>().Name }));
+        Plans.UpdateAsync(Arg.Any<IncidentResponsePlan>()).Returns(c => Task.FromResult(c.Arg<IncidentResponsePlan>()));
+        Plans.CreateTaskAsync(Arg.Any<IncidentResponsePlanTask>()).Returns(c => Task.FromResult(new IncidentResponsePlanTask { Id = 70, PlanId = 1 }));
+        Plans.UpdateTaskAsync(Arg.Any<IncidentResponsePlanTask>()).Returns(c => Task.FromResult(c.Arg<IncidentResponsePlanTask>()));
         Users.GetAllAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(new List<UserListing> { new() { Id = 7, Name = "Ana Lima" } }));
         RisksService.GetAllRisksAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Risks.ToList()));
         Findings.First(f => f.Id == 4).Risks = new List<Risk> { Risks.First(r => r.Id == 5) };
@@ -810,10 +844,13 @@ internal sealed class ClassifiedWorld
         {
             Id = c.Arg<int>(), RiskId = c.Arg<int>(), CurrentSolution = c.Arg<int>() == 1 ? "Patch" : Marker + " mitigation"
         }));
-        Mitigations.GetByRiskIdOrThrowAsync(Arg.Any<int>()).Returns(c => Task.FromResult<Mitigation?>(new Mitigation
-        {
-            Id = c.Arg<int>(), RiskId = c.Arg<int>(), CurrentSolution = c.Arg<int>() == 1 ? "Patch" : Marker + " mitigation"
-        }));
+        Mitigations.GetByRiskIdOrThrowAsync(Arg.Any<int>()).Returns(c => Task.FromResult<Mitigation?>(
+            WithoutMitigation.Contains(c.Arg<int>()) ? null : MitigationFor(c.Arg<int>())));
+        // M77: the lists the mitigation tools take ids from, and the creation.
+        Mitigations.GetStrategiesAsync().Returns(_ => Task.FromResult<List<PlanningStrategy>?>(new List<PlanningStrategy> { new() { Value = 1, Name = "Mitigate" } }));
+        Mitigations.GetEffortsAsync().Returns(_ => Task.FromResult<List<MitigationEffort>?>(new List<MitigationEffort> { new() { Value = 1, Name = "Minor" } }));
+        Mitigations.GetCostsAsync().Returns(_ => Task.FromResult<List<MitigationCost>?>(new List<MitigationCost> { new() { Value = 1, Name = "Low" } }));
+        Mitigations.Create(Arg.Any<MitigationDto>()).Returns(c => new Mitigation { Id = 60, RiskId = c.Arg<MitigationDto>().RiskId });
 
         FindingsService.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<bool>())
             .Returns(_ => Task.FromResult(Tuple.Create(Findings.ToList(), Findings.Count, true)));
@@ -927,10 +964,10 @@ internal sealed class ClassifiedWorld
     public IReadOnlyList<IAgentTool> Tools() =>
         AgentReadToolCatalog.Create(
                 new AgentReadServices(RisksService, Mitigations, FindingsService, IncidentsService, Plans, AssessmentsService,
-                    Evidence, EntitiesService, HostsService, Users, Signals),
+                    Evidence, EntitiesService, HostsService, Users, Signals, Flags),
                 new RiskOverviewAgentTools(RiskIndex).Tools)
             .Concat(AgentEditToolCatalog.Create(new AgentEditServices(RisksService, FindingsService, Teams, IncidentsService,
-                AssessmentsService, EntitiesService, HostsService, Mitigations, Plans, Users, Flags, Signals)))
+                AssessmentsService, EntitiesService, HostsService, Mitigations, Plans, Users, Flags, Signals, Governance)))
             .ToList();
 
     public AgentReadRig Rig(ScriptedPrompter? prompter = null) =>
@@ -985,7 +1022,70 @@ internal sealed class ClassifiedWorld
                 ["risk_id"] = risk.Id, ["techniques_version"] = AgentVersions.RiskTechniques(risk.Id, TechniqueLinks[risk.Id]),
                 ["technique_ids"] = new JsonArray("T1566")
             },
+            // M77: a plan for a risk the server says has none; a change to the plan it has; a flag; a review request.
+            "plan_risk_mitigation" => PlanArguments(risk),
+            "update_risk_mitigation" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["version"] = AgentVersions.Mitigation(MitigationFor(risk.Id)), ["current_solution"] = "Patch weekly"
+            },
+            "declare_risk_flag" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["flags_version"] = AgentVersions.RiskFlags(risk.Id, new RiskFlagsStateDto { RiskId = risk.Id }),
+                ["flag"] = 6, ["reason"] = "The portal runs on one server."
+            },
+            "request_risk_review" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["version"] = AgentVersions.Risk(risk, null, null), ["reason"] = "A new attack campaign started."
+            },
+            // M78: a plan for risk 1; a task assigned to the visible person or to the withheld clinic application; a change to
+            // the task assigned to either; and an approved plan started for incident 1 or for the withheld incident 2.
+            "create_response_plan" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["version"] = AgentVersions.Risk(risk, null, null), ["name"] = "Portal playbook",
+                ["description"] = "Restore the portal."
+            },
+            "update_response_plan" => new JsonObject
+            {
+                ["plan_id"] = 1, ["version"] = AgentVersions.ResponsePlan(new IncidentResponsePlan { Id = 1, Name = "Portal playbook" }),
+                ["notes"] = "Reviewed"
+            },
+            "add_response_plan_task" => new JsonObject
+            {
+                ["plan_id"] = 1, ["name"] = "Call the vendor", ["description"] = "Open a ticket.", ["success_criteria"] = "Ticket open",
+                ["failure_criteria"] = "No ticket", ["completion_criteria"] = "Ticket number logged", ["task_type"] = "notification",
+                ["estimated_duration_minutes"] = 15, ["assigned_to_id"] = excluded ? 20 : 50
+            },
+            "update_response_plan_task" => TaskArguments(excluded ? 2 : 1),
+            "start_response_plan_execution" => new JsonObject
+            {
+                ["incident_id"] = incident.Id, ["version"] = AgentVersions.Incident(incident), ["plan_id"] = 2
+            },
             _ => throw new Xunit.Sdk.XunitException("No arguments for " + tool)
+        };
+    }
+
+    /// <summary>M78: plan 1's tasks, a fresh copy each read — one assigned to a visible person, one to the clinic application.</summary>
+    private static List<IncidentResponsePlanTask> PlanOneTasks() => new()
+    {
+        new() { Id = 1, PlanId = 1, Name = "Isolate the portal", AssignedToId = 50, TaskType = "mitigation" },
+        new() { Id = 2, PlanId = 1, Name = Marker + " clinic task", AssignedToId = 20, TaskType = "mitigation" }
+    };
+
+    /// <summary>M78: a change to the notes of plan 1's task <paramref name="taskId"/>, at the version the server would answer.</summary>
+    private static JsonObject TaskArguments(int taskId) => new()
+    {
+        ["plan_id"] = 1, ["task_id"] = taskId,
+        ["version"] = AgentVersions.ResponsePlanTask(PlanOneTasks().Single(t => t.Id == taskId), Array.Empty<int>()),
+        ["notes"] = "Checked"
+    };
+
+    private JsonObject PlanArguments(Risk risk)
+    {
+        WithoutMitigation.Add(risk.Id);
+        return new JsonObject
+        {
+            ["risk_id"] = risk.Id, ["version"] = AgentVersions.Risk(risk, null, null), ["strategy_id"] = 1, ["effort_id"] = 1,
+            ["cost_id"] = 1, ["planning_date"] = "2027-01-31"
         };
     }
 
@@ -1005,7 +1105,22 @@ internal sealed class ClassifiedWorld
         EntitiesService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.SaveEntityAsync)) +
         HostsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IHostsService.UpdateHostAsync)) +
         Signals.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IExploitationSignalsService.AddRiskTechniqueAsync)
-            or nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync));
+            or nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync)) +
+        // M77: the mitigation, flag and review-request writes.
+        Mitigations.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IMitigationService.Create)
+            or nameof(IMitigationService.Save)) +
+        Flags.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IRiskFlagsService.DeclareAsync)
+            or nameof(IRiskFlagsService.WithdrawAsync) or nameof(IRiskFlagsService.RefreshAsync)
+            or nameof(IRiskFlagsService.RecordDecisionAsync)) +
+        Governance.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IRiskGovernanceService.RequestReviewAsync)) +
+        // M78: the plan, task and dependency writes, and the incident's plan link that starts a plan.
+        Plans.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IIncidentResponsePlansService.CreateAsync)
+            or nameof(IIncidentResponsePlansService.UpdateAsync) or nameof(IIncidentResponsePlansService.CreateTaskAsync)
+            or nameof(IIncidentResponsePlansService.UpdateTaskAsync) or nameof(IIncidentResponsePlansService.AddDependencyAsync)
+            or nameof(IIncidentResponsePlansService.RemoveDependencyAsync) or nameof(IIncidentResponsePlansService.CreateExecutionAsync)
+            or nameof(IIncidentResponsePlansService.UpdateExecutionAsync) or nameof(IIncidentResponsePlansService.CreateTaskExecutionAsync)
+            or nameof(IIncidentResponsePlansService.UpdateTaskExecutionAsync)) +
+        IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IIncidentsService.AssociateIncidentResponsPlanIdsByIdAsync));
 
     public void AssertNothingWritten() => Assert.Equal(0, Writes());
 

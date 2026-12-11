@@ -51,7 +51,8 @@ public class AgentToolInventoryTest
                      typeof(IIncidentResponsePlansService), typeof(IAssessmentsService), typeof(IAssessmentEvidenceService),
                      typeof(IEntitiesService), typeof(IHostsService), typeof(IRiskIndexService), typeof(ITeamsService),
                      typeof(IUsersService), typeof(IRiskFlagsService), // M72: the people list and Gate A
-                     typeof(IExploitationSignalsService)               // M72: the technique tools
+                     typeof(IExploitationSignalsService),              // M72: the technique tools
+                     typeof(IRiskGovernanceService)                    // M77: request_risk_review
                  })
             services.AddSingleton(contract, Substitute.For(new[] { contract }, Array.Empty<object>()));
         services.AddSingleton<IAgentToolSource>(sp => new RiskOverviewAgentTools(sp.GetRequiredService<IRiskIndexService>()));
@@ -97,8 +98,10 @@ public class AgentToolInventoryTest
         Assert.Equal(AgentToolInventory.Reviewed.Values.Where(t => t.RequiresEdit).Select(t => t.Name).OrderBy(n => n),
             edits.Select(t => t.Name).OrderBy(n => n));
         // M72 (T464): 12 before, plus update_risk_classification, close_risk and set_risk_response_plan, plus
-        // add_risk_techniques and unlink_risk_techniques.
-        Assert.Equal(17, edits.Count);
+        // add_risk_techniques and unlink_risk_techniques. M77 (T498, T499): plus plan_risk_mitigation, update_risk_mitigation,
+        // declare_risk_flag and request_risk_review. M78 (T501): plus create_response_plan, update_response_plan,
+        // add_response_plan_task, update_response_plan_task and start_response_plan_execution.
+        Assert.Equal(26, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -109,9 +112,10 @@ public class AgentToolInventoryTest
     public void TestOnlyTheTwoCreateToolsCreateItemsAndNoReadToolDoes()
     {
         // T354: a creating tool's every write waits for the user (McpDispatcher), so the set is reviewed here by name.
+        // M78 (T501): create_response_plan is the third.
         var creating = Catalog().OfType<IAgentEditTool>().Where(t => t.CreatesItems).Select(t => t.Name).OrderBy(n => n);
 
-        Assert.Equal(new[] { "create_incident", "create_risk" }, creating);
+        Assert.Equal(new[] { "create_incident", "create_response_plan", "create_risk" }, creating);
         Assert.All(Catalog().Where(t => t.Name.StartsWith("create_", StringComparison.Ordinal)),
             t => Assert.True(((IAgentEditTool)t).CreatesItems, t.Name));
     }
@@ -175,13 +179,31 @@ public class AgentToolInventoryTest
             ["unlink_risk_techniques"] = new[]
             {
                 new DecisionArgument("technique_ids", "array", true), new DecisionArgument("techniques_version", "string", true)
-            }
+            },
+            // M77 (T498): the plan's date is a calendar date written yyyy-MM-dd (a string, parsed strictly), on tools whose
+            // every write is shown and approved; no owner, submitter or status argument exists on either.
+            ["plan_risk_mitigation"] = new[] { new DecisionArgument("planning_date", "string", true) },
+            ["update_risk_mitigation"] = new[] { new DecisionArgument("planning_date", "string", true) },
+            // M77 (T499): the flag is a code from the catalogue (an integer from 1 to 12) with its own version token; pinned
+            // by type although no stem forbids them, so neither can turn into free text or lose AlwaysConfirms.
+            ["declare_risk_flag"] = new[]
+            {
+                new DecisionArgument("flag", "integer", true), new DecisionArgument("flags_version", "string", true)
+            },
+            // M78 (T501): a task's assignee — who a started plan e-mails its report link — is a person or team entity id the
+            // tool checks against the entities the task screen offers, on tools whose every write is shown by name and approved.
+            ["add_response_plan_task"] = new[] { new DecisionArgument("assigned_to_id", "integer", true) },
+            ["update_response_plan_task"] = new[] { new DecisionArgument("assigned_to_id", "integer", true) }
         };
 
     /// <summary>M72 D1: the risk-review tools, each always confirmed and outside the write budget (T464).</summary>
     private static readonly IReadOnlySet<string> RiskReviewTools = new HashSet<string>(StringComparer.Ordinal)
     {
-        "update_risk_classification", "close_risk", "set_risk_response_plan", "add_risk_techniques", "unlink_risk_techniques"
+        "update_risk_classification", "close_risk", "set_risk_response_plan", "add_risk_techniques", "unlink_risk_techniques",
+        // M77 (T498, T499): the mitigation plan and the gate tools.
+        "plan_risk_mitigation", "update_risk_mitigation", "declare_risk_flag", "request_risk_review",
+        // M78 (T501): the response plan tools that change an existing plan, task or incident (create_response_plan creates).
+        "update_response_plan", "add_response_plan_task", "update_response_plan_task", "start_response_plan_execution"
     };
 
     /// <summary>The arguments left to screen once <paramref name="allowlist"/> vouched for the tool's own exceptions.</summary>
@@ -322,6 +344,60 @@ public class AgentToolInventoryTest
         Assert.Equal(50, (int)search.InputSchema()["properties"]!["page_size"]!["maximum"]!);
     }
 
+    [Fact]
+    public void TestTheMitigationAndGateToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes()
+    {
+        // M77: each schema is pinned whole, so an owner, a status, a team, a withdrawal or an override can never be added
+        // to one quietly; and each rule is the AND of the routes the tool calls (S67 tool table).
+        var catalog = Catalog();
+        string[] Properties(string name) => catalog.Single(t => t.Name == name).InputSchema()["properties"]!.AsObject()
+            .Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        string Rule(string name) => catalog.Single(t => t.Name == name).Permission.Description;
+        var mitigationFields = new[]
+        {
+            "cost_id", "current_solution", "effort_id", "percent_complete", "planning_date", "risk_id", "security_recommendations",
+            "security_requirements", "strategy_id", "version"
+        };
+
+        Assert.Equal(mitigationFields, Properties("plan_risk_mitigation"));
+        Assert.Equal(mitigationFields, Properties("update_risk_mitigation"));
+        Assert.Equal(new[] { "flag", "flags_version", "reason", "risk_id" }, Properties("declare_risk_flag"));
+        Assert.Equal(new[] { "reason", "risk_id", "version" }, Properties("request_risk_review"));
+        Assert.Equal(new[] { "risk_id" }, Properties("get_risk_flags"));
+        Assert.Empty(Properties("list_risk_mitigation_options"));
+        // S67 D4: progress lowers the residual the appetite gates read. A plan declares only 0; an update declares 0 to 100
+        // but the tool refuses anything above the current value (AgentEditToolTest.TestUpdateRiskMitigationMayKeepOrLower…).
+        int Maximum(string name) => (int)catalog.Single(t => t.Name == name).InputSchema()["properties"]!["percent_complete"]!["maximum"]!;
+        Assert.Equal(0, Maximum("plan_risk_mitigation"));
+        Assert.Equal(100, Maximum("update_risk_mitigation"));
+        Assert.Contains("never raise", (string?)catalog.Single(t => t.Name == "update_risk_mitigation").InputSchema()
+            ["properties"]!["percent_complete"]!["description"]);
+
+        Assert.Equal("role Administrator or permission riskmanagement and role Administrator or permission plan_mitigations " +
+                     "and not the third line", Rule("plan_risk_mitigation"));            // + POST /Mitigations (RequirePlanMitigations)
+        Assert.Equal("role Administrator or permission riskmanagement and role Administrator or any of accept_mitigation, " +
+                     "plan_mitigations and not the third line", Rule("update_risk_mitigation")); // + PUT /Mitigations/{id} (RequireMitigation)
+        Assert.Equal("role Administrator or any of accept_mitigation, plan_mitigations", Rule("list_risk_mitigation_options"));
+        Assert.Equal("role Administrator or permission riskmanagement and not the third line", Rule("declare_risk_flag"));
+        Assert.Equal("role Administrator or permission riskmanagement and not the third line", Rule("request_risk_review"));
+        Assert.Equal("role Administrator or permission riskmanagement", Rule("get_risk_flags"));
+        Assert.False(catalog.Single(t => t.Name == "get_risk_flags").RequiresEdit);
+        Assert.False(catalog.Single(t => t.Name == "list_risk_mitigation_options").RequiresEdit);
+    }
+
+    [Fact]
+    public void TestNoToolReachesARouteThatLowersAGate()
+    {
+        // M77 (S67 guardrail 1): no tool is named for withdrawing a flag, re-deriving the flags, recording a decision or
+        // clearing a review request — the only routes that lower or settle a gate — and none of the gate tools' names reads
+        // as anything but raising or reading.
+        var names = AgentToolInventory.Reviewed.Keys.ToList();
+        foreach (var stem in new[] { "withdraw", "refresh", "rederive", "decision", "decide", "clear", "acknowledge", "waive", "lift" })
+            Assert.DoesNotContain(names, n => n.Contains(stem, StringComparison.Ordinal));
+        Assert.Contains("declare_risk_flag", names);
+        Assert.Contains("request_risk_review", names);
+    }
+
     /// <summary>Client calls that remove a row, by the ClientServices method's name.</summary>
     private static readonly string[] DeletingVerbs = { "Delete", "Remove", "Unlink", "Reopen", "Clean", "Purge", "Drop" };
 
@@ -330,18 +406,25 @@ public class AgentToolInventoryTest
     {
         // M72: every edit tool run once with its arguments (and set_risk_response_plan once more with clear), approved on
         // screen. A row goes only through unlink_risk_techniques (a technique link) and set_risk_response_plan with clear
-        // (the plan link): both associations, not records. update_* and close_risk remove nothing.
+        // (the plan link): both associations, not records. update_* and close_risk remove nothing. M78 (T501): and
+        // update_response_plan_task once more unlinking a dependency (an association between two tasks of one plan).
         var removals = new List<string>();
-        var runs = new AgentEditFixtures().Catalog().Select(t => (t.Name, Clear: false))
-            .Append(("set_risk_response_plan", Clear: true)).ToList();
-        foreach (var (tool, clear) in runs)
+        var runs = new AgentEditFixtures().Catalog().Select(t => (t.Name, Variant: ""))
+            .Append(("set_risk_response_plan", Variant: "clear")).Append(("update_response_plan_task", Variant: "unlink")).ToList();
+        foreach (var (tool, variant) in runs)
         {
             var f = new AgentEditFixtures();
-            f.Risk.IncidentResponsePlanId = clear ? 1 : null;
+            f.Risk.IncidentResponsePlanId = variant == "clear" ? 1 : null;
             var rig = AgentReadRig.OverAllFixtures(edits: f, prompter: new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) });
-            var answer = await rig.CallAsync(tool, clear
-                ? new JsonObject { ["risk_id"] = 1, ["version"] = f.RiskVersion(f.Risk), ["clear"] = true }
-                : f.ArgumentsFor(tool));
+            var answer = await rig.CallAsync(tool, variant switch
+            {
+                "clear" => new JsonObject { ["risk_id"] = 1, ["version"] = f.RiskVersion(f.Risk), ["clear"] = true },
+                "unlink" => new JsonObject
+                {
+                    ["plan_id"] = 1, ["task_id"] = 12, ["version"] = f.TaskVersion(12), ["unlink_depends_on_task_ids"] = new JsonArray(11)
+                },
+                _ => f.ArgumentsFor(tool)
+            });
             Assert.False(answer.IsError, tool + ": " + answer.Body);
 
             var services = new object[]
@@ -351,14 +434,59 @@ public class AgentToolInventoryTest
             };
             removals.AddRange(services.SelectMany(s => s.ReceivedCalls()).Select(c => c.GetMethodInfo().Name)
                 .Where(m => DeletingVerbs.Any(v => m.StartsWith(v, StringComparison.Ordinal)))
-                .Select(m => (clear ? tool + "(clear)" : tool) + " -> " + m));
+                .Select(m => (variant.Length > 0 ? tool + "(" + variant + ")" : tool) + " -> " + m));
         }
 
         Assert.Equal(new[]
         {
             "set_risk_response_plan(clear) -> " + nameof(IRisksService.UnlinkIncidentResponsePlanAsync),
-            "unlink_risk_techniques -> " + nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync)
+            "unlink_risk_techniques -> " + nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync),
+            "update_response_plan_task(unlink) -> " + nameof(IIncidentResponsePlansService.RemoveDependencyAsync)
         }, removals.OrderBy(r => r, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TestTheResponsePlanToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes()
+    {
+        // M78 (T501): each schema is pinned whole, so a status, an approval, a test or exercise record, a task outcome or a
+        // delete can never be added to one quietly; and each rule is the AND of the routes the tool calls.
+        var catalog = Catalog();
+        string[] Properties(string name) => catalog.Single(t => t.Name == name).InputSchema()["properties"]!.AsObject()
+            .Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        string Rule(string name) => catalog.Single(t => t.Name == name).Permission.Description;
+        var taskFields = new[]
+        {
+            "assigned_to_id", "completion_criteria", "condition_to_proceed", "condition_to_skip", "description",
+            "estimated_duration_minutes", "failure_criteria", "is_optional", "is_parallel", "is_sequential", "name", "notes",
+            "priority", "success_criteria", "task_type", "verification_criteria"
+        };
+
+        Assert.Equal(new[] { "page", "plan_id" }, Properties("list_response_plan_tasks"));
+        Assert.Equal(new[] { "description", "name", "notes", "risk_id", "version" }, Properties("create_response_plan"));
+        Assert.Equal(new[] { "description", "name", "notes", "plan_id", "version" }, Properties("update_response_plan"));
+        Assert.Equal(taskFields.Append("depends_on_task_ids").Append("plan_id").OrderBy(k => k, StringComparer.Ordinal),
+            Properties("add_response_plan_task"));
+        Assert.Equal(taskFields.Concat(new[] { "add_depends_on_task_ids", "plan_id", "task_id", "unlink_depends_on_task_ids", "version" })
+            .OrderBy(k => k, StringComparer.Ordinal), Properties("update_response_plan_task"));
+        Assert.Equal(new[] { "incident_id", "plan_id", "version" }, Properties("start_response_plan_execution"));
+        // The task types are exactly the task screen's list; a duration and a dependency list are bounded.
+        var add = catalog.Single(t => t.Name == "add_response_plan_task").InputSchema()["properties"]!;
+        Assert.Equal(new[] { "documentation", "investigation", "mitigation", "monitoring", "notification", "recovery" },
+            add["task_type"]!["enum"]!.AsArray().Select(v => (string)v!).OrderBy(v => v, StringComparer.Ordinal));
+        Assert.Equal(43_200, (int)add["estimated_duration_minutes"]!["maximum"]!);
+        Assert.Equal(10, (int)add["depends_on_task_ids"]!["maxItems"]!);
+
+        const string plans = "permission incident-response-plans";
+        Assert.Equal(plans, Rule("list_response_plan_tasks"));
+        Assert.Equal("role Administrator or permission riskmanagement and claim submit_risks and " + plans + " and not the third line",
+            Rule("create_response_plan"));
+        foreach (var name in new[] { "update_response_plan", "add_response_plan_task", "update_response_plan_task" })
+            Assert.Equal(plans + " and not the third line", Rule(name));
+        Assert.Equal("permission incident_management and " + plans + " and not the third line", Rule("start_response_plan_execution"));
+        // No plan tool is named for, or reaches, an approval, a task outcome or an execution's record.
+        foreach (var stem in new[] { "approv", "outcome", "complete", "execution_status", "override", "test", "exercise" })
+            Assert.DoesNotContain(catalog.Where(t => t.Name.Contains("response_plan", StringComparison.Ordinal)),
+                t => t.Name.Contains(stem, StringComparison.Ordinal));
     }
 
     [Theory]

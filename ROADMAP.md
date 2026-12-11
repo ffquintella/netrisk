@@ -1475,6 +1475,36 @@ grants, shortens or refuses it. Design, trust model and threat table:
   - note: delivered 2026-12-04 with a stricter rule than the route it reads: `list_risk_assignees` needs the risk rule (role `Administrator` or `riskmanagement`) and is never offered to the third line, while `GET /Users/Listings` asks only `RequireValidUser`; it returns `id` and name only, at most 50 with `total` and `truncated`, a name query of at most 64 characters and no paging; the ESI must still confirm that permission
   - note: residual for the DPO: the cap of 50 erodes with successive narrower queries and `total` reveals the size of the asset-owner directory; the server checks no permission per field on `PUT /Risks/{id}` (T469), so the tool's own AND-of-policies rule is the safeguard
 
+### [M77] Agent-assisted mitigation planning and gate raising
+> outcome: With a read-and-edit lease an agent can plan a risk's mitigation, change the descriptive and planning fields of
+> the one it has, read and explain the risk's flags and Gate A, and only raise them — declare a flag with a written reason
+> or ask for a review — each write confirmed on screen field by name; nothing an agent does lowers, withdraws or settles a gate.
+> spec: S55, S67
+> depends-on: M72, M63
+
+- [ ] T498 Add the mitigation-plan agent tools — `list_risk_mitigation_options`, `plan_risk_mitigation` and `update_risk_mitigation` — with a mitigation `version` on `get_risk_mitigation`, always confirmed, never on a closed risk, never raising a plan's progress and never setting a person field (S67)
+  - note: implemented and tested on 2026-12-11, awaiting review and release (not committed); tick it when it ships
+  - note: `AgentRiskMitigationTools`; named `plan_risk_mitigation`, not `create_risk_mitigation`, because the write moves the risk (status, link) and is confirmed as a change of the risk (S67 D1); the dialog shows the `Mitigation Planned` status the server sets; a plan starts at 0% and an update may only keep or lower progress, because progress lowers the residual score the risk appetite's ceiling and dual-approval threshold read (D4, after an independent review found the 0–99 rule left that path open); the update mirrors `RequireMitigation`, so `accept_mitigation` alone suffices, as on the server (D8)
+  - note: server defect found and NOT fixed here: `POST /Mitigations` reopens a closed risk and accepts a second mitigation per risk (S67 Residuals); the tools refuse both, the human route does not — recorded as T500
+  - note: not observed running; `GUIClient.UiTests` were not run (UI tests not run, S54 §3)
+- [ ] T499 Add the gate agent tools — `get_risk_flags` (read and explain the flags, Gate A and the decision in force, with a `flags_version`), `declare_risk_flag` (raise one flag with a written reason) and `request_risk_review` — and leave every route that lowers or settles a gate (withdraw, re-derive, decisions, clearing a review request) to the user (S67)
+  - note: implemented and tested on 2026-12-11, awaiting review and release (not committed); tick it when it ships
+  - note: `AgentRiskFlagTools`; a Gate A declaration's dialog shows the onset NetRisk records (`gate_a`, `review_requested`) and a side-effect line in the three `Localization*.resx`; the S66 guarantee is unchanged (`TestNoToolSchemaOffersAGovernanceOverride`, `TestNoAgentSourceReferencesTheGovernanceOverride`)
+  - note: not observed running; ESI review of the new write surface still open
+
+### [M78] Agent-assisted incident response plans
+> outcome: With a read-and-edit lease an agent can draft an incident response plan for a risk, edit its text, add and edit
+> its tasks and the dependencies between them, and start an approved plan for an incident, each write confirmed on screen
+> field by field with everyone a start e-mails named; approving, testing, exercising, task outcomes and deletes stay with people.
+> spec: S55
+> depends-on: M72, M63
+
+- [ ] T501 Add the response-plan agent tools — `list_response_plan_tasks` (tasks with dependencies and a per-task `version`), `create_response_plan`, `update_response_plan`, `add_response_plan_task`, `update_response_plan_task` and `start_response_plan_execution` — with a plan `version` on `get_response_plan`, every write always confirmed, the server's dependency-cycle rule checked before the user is asked, and no approval, task-status, task-execution or delete route reachable (S55)
+  - note: implemented and tested on 2026-12-11, awaiting review and release (not committed); tick it when it ships
+  - note: reverses the M72 "never exposed" entry "creating or editing response plans" and lets an agent set an IRP task's assignee (who a started plan e-mails), a second amendment of the M63/T354 rule that people fields stay human-set — both on the coordinator's brief, still to be confirmed by the product owner and, for the assignee, the DPO (S55 "Incident response plans through an agent (M78)")
+  - note: `update_response_plan_task_execution` was NOT built: the API has no working read of a task execution and refuses its `PUT` unless the plan execution is `Active`, which nothing sets (T502); `start_response_plan_execution` links the plan to the incident as the incident screen does instead of `POST /IncidentResponsePlans/{id}/Executions`, which names the plan's newest activating incident, not the one asked for, and whose client expects `201` where the server answers `200`
+  - note: not observed running; `GUIClient.UiTests` were not run (UI tests not run, S54 §3)
+
 ## Track 12 — Platform Currency
 
 Keeps the codebase on a supported .NET release. A platform upgrade touches every tier and the
@@ -1580,6 +1610,13 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 
 ## Backlog
 
+- [ ] T502 Make an incident response plan's executions workable through the API: `IncidentResponsePlansService.GetTaskExecutionsByIdAsync` filters by the execution's `Id` where its callers pass a task id, `GET /{id}/Tasks/{taskId}/Executions/{executionId}` answers a list where its client reads one object, no route or screen moves a plan execution to `Active` although the task-execution `POST` and `PUT` require it, `IncidentResponsePlansRestService.CreateExecutionAsync` and `CreateTaskExecutionAsync` expect `201` where the controller answers `200`, `POST /{id}/Executions` names the plan's newest activating incident rather than the one the caller means, and `GET /{id}` ignores `includeTasks` (so `get_response_plan` lists no tasks) (S55)
+  - note: found while building M78 (T501); each blocks or misleads an agent tool over task executions, so none was built
+- [ ] T503 Enforce the plan permissions on every incident-response-plan write: `PUT /IncidentResponsePlans/{id}` adapts the whole body onto the plan with no `irp-approve`, `irp-review`, `irp-test` or `irp-exercise` check (so `incident-response-plans` alone can mark a plan approved), and `DELETE /{id}/Tasks/{taskId}` and `DELETE /{id}/Executions/{execId}` need no `irp-delete` while the plan and task-execution deletes do (S55)
+  - note: found while building M78 (T501); the agent tools never send those flags nor reach a delete, so they are not exposed through it, but the human and API routes are
+
+- [ ] T500 Refuse `POST /Mitigations` for a closed risk and for a risk that already has a mitigation — call `RiskWorkflowService.EnsureTransitionAllowedAsync` (or refuse Closed outright) in `MitigationsService.Create`, refuse a second row, and make `mitigations.risk_id` unique — so `plan_mitigations` alone can neither reopen a risk nor add a second plan that drives its residual (S67)
+  - note: found by the M77 review (S67 Residuals): `ServerServices/Services/MitigationsService.cs` `Create` (lines 88–100) sets `Mitigation Planned` on a closed risk and leaves its `CloseId` set; a second mitigation is accepted, `RiskCalculationService.CalculateResidualRiskAsync` (lines 184–187) computes the residual from the newest by `LastUpdate` while `GET /Risks/{id}/Mitigation` (`MitigationsService.GetByRiskId`, line 44) answers an unordered `FirstOrDefault`, so a second mitigation at 100% can drive the residual to about 0 unseen on the risk screen; the agent tools already refuse both cases; the fix needs a numbered schema upgrade for the unique index and a plan for existing duplicates
 - [x] T426 Lay out the risk detail pane in two columns, bring the close-risk dialog to the dialog standard and restyle every message box (S1)
   - note: the message boxes are MsBox.Avalonia windows restyled from `ComponentStyles.axaml`, not replaced; the close-risk dialog keeps a declared height because `DialogWindowBase` pins a fixed dialog to its opening size
 - [x] T430 Show the reason the server gives when it refuses to close a risk
@@ -1732,3 +1769,4 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S64 | Entities screen usability: kept selection and expansion, defaults from the parent, type ordering, filters, type colours | docs/features/entities-screen-usability.md |
 | S65 | Committee secretary: meetings, minutes and resolutions of the information-security committee | docs/features/committee-secretary.md |
 | S66 | Governance override for risk administrators: the `risk_administrator` permission | docs/features/risk-administrator-permission.md |
+| S67 | Agent tools for a risk's mitigation plan and gate state | docs/features/agent-risk-mitigation-tools.md |

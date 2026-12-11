@@ -38,6 +38,52 @@ public static class AgentVersions
                 .SelectMany(t => new object?[] { t.Id, t.TechniqueId }))
             .ToArray());
 
+    /// <summary>
+    /// M77: a mitigation's version — every field update_risk_mitigation shows or keeps and the record's own update stamp,
+    /// tagged so it never equals a risk's token. The risk's own <see cref="Risk"/> covers only which mitigation it has.
+    /// </summary>
+    public static string Mitigation(Mitigation m) =>
+        AgentItemVersion.Of(new AgentItemRef("mitigation", m.Id), m.RiskId, m.LastUpdate, m.SubmissionDate,
+            m.PlanningStrategy, m.MitigationEffort, m.MitigationCost, m.MitigationOwner, m.CurrentSolution,
+            m.SecurityRequirements, m.SecurityRecommendations, m.SubmittedBy, m.PlanningDate, m.MitigationPercent);
+
+    /// <summary>
+    /// M77: a risk's <c>flags_version</c> — each flag's declared and derived halves with their stamps, in code order, and
+    /// whether Gate A holds. Tagged, so it never equals the risk's own token or its techniques'.
+    /// </summary>
+    public static string RiskFlags(int riskId, Model.RiskFlags.RiskFlagsStateDto state) =>
+        AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Risk, riskId), new object?[] { "flags", state.GateA?.Holds }
+            .Concat((state.Flags ?? new List<Model.RiskFlags.RiskFlagStateDto>())
+                .Append(state.NoLegitimateAcceptance)
+                .Where(f => f is not null && Model.RiskFlags.RiskFlagCatalogue.IsDefined(f.Code))
+                .OrderBy(f => (int)f.Code)
+                .SelectMany(f => new object?[] { (int)f.Code, f.Declared, f.DeclaredAt, f.Derived, f.DerivedChangedAt }))
+            .ToArray());
+
+    /// <summary>
+    /// M78 (T501): a response plan's version — its text, its approval, review, test and exercise state with their stamps and
+    /// people, its status and its own update stamp. Not its tasks: each task has its own <see cref="ResponsePlanTask"/>.
+    /// </summary>
+    public static string ResponsePlan(IncidentResponsePlan p) =>
+        AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.ResponsePlan, p.Id), p.Name, p.Description, p.Notes, p.Status,
+            p.HasBeenTested, p.HasBeenUpdated, p.HasBeenExercised, p.HasBeenReviewed, p.HasBeenApproved, p.LastTestDate,
+            p.LastExerciseDate, p.LastReviewDate, p.ApprovalDate, p.ApprovedById, p.LastTestedById, p.LastExercisedById,
+            p.LastReviewedById, p.LastUpdate, p.UpdatedById);
+
+    /// <summary>
+    /// M78 (T501): one task's version — every field update_response_plan_task shows or keeps, its assignee, status and
+    /// override stamp, and the tasks it waits on in a fixed order. Tagged, so it never equals its plan's token.
+    /// </summary>
+    public static string ResponsePlanTask(IncidentResponsePlanTask t, IEnumerable<int> dependsOn) =>
+        AgentItemVersion.Of(new AgentItemRef("response_plan_task", t.Id), new object?[]
+            {
+                t.PlanId, t.Name, t.Description, t.Notes, t.Status, t.ExecutionOrder, t.Priority, t.TaskType, t.IsOptional,
+                t.IsParallel, t.IsSequential, t.EstimatedDuration, t.AssignedToId, t.SuccessCriteria, t.FailureCriteria,
+                t.CompletionCriteria, t.VerificationCriteria, t.ConditionToProceed, t.ConditionToSkip, t.HasBeenTested,
+                t.LastUpdate, t.UpdatedById, t.OverrideReason, t.OverriddenAt, "depends_on"
+            }
+            .Concat(dependsOn.Distinct().OrderBy(d => d).Select(d => (object?)d)).ToArray());
+
     public static string Finding(Vulnerability v) => AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Finding, v.Id),
         v.Status, (int)v.LifecycleStatus, v.FixTeamId, v.AnalystId, v.Comments, v.Title, v.Severity, v.LastDetection);
 

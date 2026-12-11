@@ -42,7 +42,7 @@ public static class AgentReadMap
         Title(m.PlanningStrategyNavigation?.Name), Title(m.MitigationEffortNavigation?.Name),
         Title(m.MitigationCostNavigation?.Name), m.MitigationOwner, Title(m.MitigationOwnerNavigation?.Name),
         Text(m.CurrentSolution), Text(m.SecurityRequirements), Text(m.SecurityRecommendations), m.PlanningDate,
-        m.MitigationPercent);
+        m.MitigationPercent, AgentVersions.Mitigation(m));
 
     public static AgentRiskReview Review(MgmtReview r) => new(r.Id, r.SubmissionDate, Title(r.ReviewNavigation?.Name),
         r.Reviewer, Title(r.ReviewerNavigation?.Name), Title(r.NextStepNavigation?.Name), r.NextReview, Text(r.Comments));
@@ -106,7 +106,8 @@ public static class AgentReadMap
                 .OrderBy(t => t.ExecutionOrder).ThenBy(t => t.Id), taskPage, perPage, PlanTask),
             AgentPage<AgentResponsePlanExecution>.Of((runs ?? Array.Empty<IncidentResponsePlanExecution>())
                 .OrderByDescending(e => e.ExecutionDate).ThenBy(e => e.Id), executionPage, perPage,
-                PlanExecution));
+                PlanExecution),
+            AgentVersions.ResponsePlan(p)); // M78 (T501): the version update_response_plan takes
 
     private static AgentResponsePlanTask PlanTask(IncidentResponsePlanTask t) => new(t.Id, Required(t.Name),
         Text(t.Description), t.Status, t.ExecutionOrder, t.Priority, Title(t.TaskType), t.IsOptional, t.EstimatedDuration,

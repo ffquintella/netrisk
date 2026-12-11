@@ -523,7 +523,7 @@ public static class AgentRiskReviewTools
     // ---- shared ----------------------------------------------------------------------------------------------------
 
     /// <summary>The risk from the register (closed included), refused when withheld (T362), with the register itself.</summary>
-    private static async Task<(Risk Risk, List<Risk> Register)> VisibleRiskAsync(AgentToolCall call, AgentEditServices s,
+    internal static async Task<(Risk Risk, List<Risk> Register)> VisibleRiskAsync(AgentToolCall call, AgentEditServices s,
         int id, CancellationToken ct)
     {
         // IRisksService has no single-risk read; the register list (closed included) is what the risk screens edit.
@@ -534,7 +534,7 @@ public static class AgentRiskReviewTools
     }
 
     /// <summary>Review M63 #2: the risk read again at the write, refused when anything its version covers has moved.</summary>
-    private static async Task<Risk> UnchangedSinceAsync(AgentEditServices s, int id, string version)
+    internal static async Task<Risk> UnchangedSinceAsync(AgentEditServices s, int id, string version)
     {
         var register = await s.Risks.GetAllRisksAsync(includeClosed: true) ?? throw AgentToolErrors.NoAnswerError();
         var fresh = register.FirstOrDefault(r => r.Id == id) ?? throw AgentToolErrors.NotFoundError("risk");
@@ -543,7 +543,7 @@ public static class AgentRiskReviewTools
     }
 
     /// <summary>The risk's version after the write; null (not a failure) when the read-back itself fails.</summary>
-    private static async Task<string?> TryVersion(AgentEditServices s, int id)
+    internal static async Task<string?> TryVersion(AgentEditServices s, int id)
     {
         try
         {
@@ -558,11 +558,11 @@ public static class AgentRiskReviewTools
     }
 
     /// <summary>A list entry by its name for the dialog (its id only when it has none); null when nothing was set.</summary>
-    private static string? Named(int? id, string? name) =>
+    internal static string? Named(int? id, string? name) =>
         id is not { } value ? null : Label(name) is { Length: > 0 } n ? n : "#" + value.ToString(CultureInfo.InvariantCulture);
 
-    private static string Label(string? value) => AgentResultLimits.Clip(value, AgentResultLimits.TitleLength) ?? "";
+    internal static string Label(string? value) => AgentResultLimits.Clip(value, AgentResultLimits.TitleLength) ?? "";
 
-    private static AgentToolException Invalid(string argument, string problem) =>
+    internal static AgentToolException Invalid(string argument, string problem) =>
         new(AgentToolErrors.Invalid, $"Argument '{argument}' {problem}. Nothing was written.");
 }

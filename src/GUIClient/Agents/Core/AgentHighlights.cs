@@ -101,21 +101,41 @@ public static class AgentHighlightScreens
 
     /// <summary>
     /// The risk register's detail panel (RiskView). M72: the review tools' manager, entity, likelihood, impact, closure and
-    /// plan lines have no highlighted control there; they are named in the notice.
+    /// plan lines have no highlighted control there; they are named in the notice. M77: so are the mitigation plan's fields
+    /// (its own dialog holds them) and the gate tools' flag, declaration, Gate A and review-request lines.
     /// </summary>
     public static AgentHighlightScreen Risks { get; } = new("risks", AgentItemKinds.Risk, Map(
         ("subject", "Subject"), ("notes", "Notes"), ("scenario_cause", "ScenarioCause"),
         ("scenario_vulnerability", "ScenarioVulnerability"), ("scenario_central_event", "ScenarioCentralEvent"),
         ("scenario_consequences", "ScenarioConsequences"), ("category", "Category"), ("source", "Source"),
         ("status", "Status"), ("owner", "Owner"), ("score", "Score")),
-        new[] { "manager", "entity", "likelihood", "impact", "close_reason", "reason", "superseded_by", "response_plan" },
+        new[]
+        {
+            "manager", "entity", "likelihood", "impact", "close_reason", "reason", "superseded_by", "response_plan",
+            "mitigation_strategy", "mitigation_effort", "mitigation_cost", "planning_date", "percent_complete", "mitigation_owner",
+            "current_solution", "security_requirements", "security_recommendations", "flag", "declared", "gate_a",
+            "review_requested"
+        },
         new[] { EditTools.AgentRiskTechniqueTools.AddedFieldPrefix, EditTools.AgentRiskTechniqueTools.RemovedFieldPrefix });
 
-    /// <summary>The incident detail panel (IncidentsView). It shows no category, no reporting user and no timeline.</summary>
+    /// <summary>
+    /// The incident detail panel (IncidentsView). It shows no category, no reporting user and no timeline. M78: nor the plan
+    /// start_response_plan_execution links, the execution it starts or who is e-mailed: named in the notice.
+    /// </summary>
     public static AgentHighlightScreen Incidents { get; } = new("incidents", AgentItemKinds.Incident, Map(
         ("name", "Name"), ("description", "Description"), ("report", "Report"), ("impact", "Impact"), ("cause", "Cause"),
         ("solution", "Solution"), ("recommendations", "Recommendations"), ("notes", "Notes"), ("status", "Status"),
-        ("kind", "Kind"), ("duration", "Duration")), new[] { "category", "reported_by", "timeline_entry" });
+        ("kind", "Kind"), ("duration", "Duration")),
+        new[] { "category", "reported_by", "timeline_entry", "response_plan", "execution", "notified_assignees" });
+
+    /// <summary>
+    /// M78 (T501): an incident response plan. Its window binds no agent highlights, so every field the plan tools write —
+    /// the plan's and its tasks' — is named in the notice only.
+    /// </summary>
+    public static AgentHighlightScreen ResponsePlans { get; } = new("response_plans", AgentItemKinds.ResponsePlan,
+        new Dictionary<string, string>(StringComparer.Ordinal),
+        new[] { "name", "description", "notes", "status", "approved", "risk", "has_been_updated" },
+        new[] { EditTools.AgentResponsePlanTools.TaskFieldPrefix });
 
     /// <summary>The finding detail panel (VulnerabilitiesView): the lifecycle shows in its timeline, notes in its actions.</summary>
     public static AgentHighlightScreen Findings { get; } = new("findings", AgentItemKinds.Finding, Map(
@@ -136,13 +156,14 @@ public static class AgentHighlightScreens
         Map(("comments", "Comments")), new[] { "analyst", "answer" });
 
     public static IReadOnlyList<AgentHighlightScreen> All { get; } =
-        new[] { Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog };
+        new[] { Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans };
 
     /// <summary>The screen a watcher of <paramref name="kind"/> highlights on (the list screens and the entity form).</summary>
     public static AgentHighlightScreen? ForKind(string kind) => kind switch
     {
         AgentItemKinds.Risk => Risks,
         AgentItemKinds.Incident => Incidents,
+        AgentItemKinds.ResponsePlan => ResponsePlans,
         AgentItemKinds.Finding => Findings,
         AgentItemKinds.Host => Hosts,
         AgentItemKinds.Entity => EntityForm,

@@ -67,6 +67,35 @@ public partial class AgentEditToolTest
         f.Signals.DidNotReceive().AddRiskTechniqueAsync(Arg.Any<int>(), Arg.Any<Model.ExploitationSignals.AttackTechniqueRequest>());
         f.Signals.DidNotReceive().DeleteRiskTechniqueAsync(Arg.Any<int>(), Arg.Any<int>());
         Assert.Empty(f.TechniqueWrites);
+        // M77: the mitigation plan, the flags and the review request — and none of the routes that lower a gate.
+        f.Mitigations.DidNotReceive().Create(Arg.Any<MitigationDto>());
+        f.Mitigations.DidNotReceive().Save(Arg.Any<MitigationDto>());
+        f.Mitigations.DidNotReceive().DeleteTeamsAssociations(Arg.Any<int>());
+        f.Mitigations.DidNotReceive().AssociateMitigationToTeam(Arg.Any<int>(), Arg.Any<int>());
+        f.RiskFlags.DidNotReceive().DeclareAsync(Arg.Any<int>(), Arg.Any<RiskFlagCode>(), Arg.Any<string>());
+        f.RiskFlags.DidNotReceive().WithdrawAsync(Arg.Any<int>(), Arg.Any<RiskFlagCode>(), Arg.Any<string>());
+        f.RiskFlags.DidNotReceive().RefreshAsync(Arg.Any<int>());
+        f.RiskFlags.DidNotReceive().RecordDecisionAsync(Arg.Any<int>(), Arg.Any<RiskDecisionKind>(), Arg.Any<string>());
+        f.Governance.DidNotReceive().RequestReviewAsync(Arg.Any<int>(), Arg.Any<string>());
+        // M78: the plan, task and dependency writes, the incident's plan link — and none of the routes no tool may reach.
+        f.Plans.DidNotReceive().CreateAsync(Arg.Any<IncidentResponsePlan>());
+        f.Plans.DidNotReceive().UpdateAsync(Arg.Any<IncidentResponsePlan>());
+        f.Plans.DidNotReceive().CreateTaskAsync(Arg.Any<IncidentResponsePlanTask>());
+        f.Plans.DidNotReceive().UpdateTaskAsync(Arg.Any<IncidentResponsePlanTask>());
+        f.Plans.DidNotReceive().AddDependencyAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>());
+        f.Plans.DidNotReceive().RemoveDependencyAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>());
+        f.Plans.DidNotReceive().CompleteBlockedTaskAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>());
+        f.Plans.DidNotReceive().CreateExecutionAsync(Arg.Any<IncidentResponsePlanExecution>());
+        f.Plans.DidNotReceive().UpdateExecutionAsync(Arg.Any<IncidentResponsePlanExecution>());
+        f.Plans.DidNotReceive().CreateTaskExecutionAsync(Arg.Any<int>(), Arg.Any<IncidentResponsePlanTaskExecution>());
+        f.Plans.DidNotReceive().UpdateTaskExecutionAsync(Arg.Any<int>(), Arg.Any<IncidentResponsePlanTaskExecution>());
+        f.Plans.DidNotReceive().DeleteAsync(Arg.Any<int>());
+        f.Plans.DidNotReceive().DeleteTaskAsync(Arg.Any<int>(), Arg.Any<int>());
+        f.Plans.DidNotReceive().DeleteExecutionAsync(Arg.Any<int>(), Arg.Any<int>());
+        f.Plans.DidNotReceive().DeleteTaskExecutionAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>());
+        f.Incidents.DidNotReceive().AssociateIncidentResponsPlanIdsByIdAsync(Arg.Any<int>(), Arg.Any<List<int>>());
+        Assert.Empty(f.DependencyWrites);
+        Assert.Empty(f.WriteScopes);
     }
 
     // ---- T425: listed whatever the lease (the client caches tools/list), run only under a read-write lease ---------
@@ -714,6 +743,22 @@ public partial class AgentEditToolTest
             case "unlink_risk_techniques":
                 f.RiskTechniques[1].Add(new AttackTechniqueDto { Id = 60, TechniqueId = "T1190", TechniqueName = "Exploit" });
                 break;
+            // M77: someone else moves the risk the plan is for, edits the plan being changed, declares another flag on the
+            // risk (its flags_version moves) or moves the risk the review is asked for.
+            case "plan_risk_mitigation":
+            case "request_risk_review": f.Risk.Status = "Mgmt Reviewed"; break;
+            case "update_risk_mitigation": f.OpenRiskMitigation.SecurityRecommendations = "Changed by someone else"; break;
+            case "declare_risk_flag":
+                f.FlagsState(1);
+                f.FlagRows[1].Single(r => r.Code == RiskFlagCode.ThirdPartyConcentration).Declared = true;
+                break;
+            // M78: someone else links a plan to the risk, edits the plan or the task being changed, or edits the incident the
+            // plan is being started for.
+            case "create_response_plan": f.Risk.IncidentResponsePlanId = 2; break;
+            case "update_response_plan": f.PlanOf(3).Notes = "Changed by someone else"; break;
+            case "add_response_plan_task": f.PlanOf(1).Notes = "Changed by someone else"; break;
+            case "update_response_plan_task": f.TaskOf(12).Notes = "Changed by someone else"; break;
+            case "start_response_plan_execution": f.Incident.Status = 3; break;
             default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
         }
     }

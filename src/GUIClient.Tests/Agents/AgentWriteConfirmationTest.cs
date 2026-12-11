@@ -325,8 +325,40 @@ public class AgentWriteConfirmationTest
         {
             ["risk_id"] = 1, ["techniques_version"] = f.TechniquesVersion(), ["technique_ids"] = new JsonArray("T1078")
         },
+        // M77: risk 1 has a plan after round 0, so round 1 plans the risk again once its mitigation is gone; the update
+        // writes other text; the declaration another flag; and the review request follows a review that cleared the first.
+        "plan_risk_mitigation" when round > 0 => Fresh(f, () => { f.Mitigation = null; f.Risk.MitigationId = null; }, tool),
+        "update_risk_mitigation" when round > 0 => new JsonObject
+        {
+            ["risk_id"] = 2, ["version"] = GUIClient.Agents.ReadTools.AgentVersions.Mitigation(f.OpenRiskMitigation),
+            ["current_solution"] = "Round " + round
+        },
+        "declare_risk_flag" when round > 0 => new JsonObject
+        {
+            ["risk_id"] = 1, ["flags_version"] = f.FlagsVersion(), ["flag"] = 7,
+            ["reason"] = "Payroll depends on one cloud provider."
+        },
+        "request_risk_review" when round > 0 => Fresh(f, () => f.Risk.ReviewRequested = false, tool),
+        // M78: the fixtures keep what landed, so each round writes other text (at the version that gives), adds another task,
+        // and starts another approved plan for the incident.
+        "update_response_plan" when round > 0 => With(f.ArgumentsFor(tool), "notes", "Round " + round),
+        "update_response_plan_task" when round > 0 => With(f.ArgumentsFor(tool), "notes", "Round " + round),
+        "start_response_plan_execution" when round > 0 => With(f.ArgumentsFor(tool), "plan_id", 2),
         _ => f.ArgumentsFor(tool)
     };
+
+    private static JsonObject With(JsonObject arguments, string name, JsonNode value)
+    {
+        arguments[name] = value;
+        return arguments;
+    }
+
+    /// <summary>The fixtures after <paramref name="change"/>, and the tool's usual arguments at the versions that gives.</summary>
+    private static JsonObject Fresh(AgentEditFixtures f, Action change, string tool)
+    {
+        change();
+        return f.ArgumentsFor(tool);
+    }
 
     [Theory]
     [InlineData("update_risk_classification")]
@@ -334,6 +366,14 @@ public class AgentWriteConfirmationTest
     [InlineData("set_risk_response_plan")]
     [InlineData("add_risk_techniques")]
     [InlineData("unlink_risk_techniques")]
+    [InlineData("plan_risk_mitigation")]
+    [InlineData("update_risk_mitigation")]
+    [InlineData("declare_risk_flag")]
+    [InlineData("request_risk_review")]
+    [InlineData("update_response_plan")]
+    [InlineData("add_response_plan_task")]
+    [InlineData("update_response_plan_task")]
+    [InlineData("start_response_plan_execution")]
     public async Task TestEveryReviewToolAsksUnderALeaseWithoutConfirmationAndAfterTwentyWritesAndSpendsNoBudget(string tool)
     {
         // M72 D1 over the real tools: a lease without confirm-each-write, no write made yet — the review tool still asks.

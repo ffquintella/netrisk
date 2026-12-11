@@ -105,11 +105,12 @@ internal sealed class RealClientServices
             Entities,
             Hosts,
             new UsersRestService(rest, Cache),
-            new ExploitationSignalsRestService(rest));
+            new ExploitationSignalsRestService(rest),
+            new RiskFlagsRestService(rest));
         Catalog = AgentReadToolCatalog.Create(Read, new RiskOverviewAgentTools(new RiskIndexRestService(rest, authentication)).Tools);
         Edit = new GUIClient.Agents.EditTools.AgentEditServices(Read.Risks, Read.Findings, new TeamsRestService(rest, Cache),
             Read.Incidents, Read.Assessments, Read.Entities, Read.Hosts, Read.Mitigations, Read.ResponsePlans, Read.Users,
-            new RiskFlagsRestService(rest), Read.Signals);
+            Read.RiskFlags, Read.Signals, new RiskGovernanceRestService(rest));
         EditCatalog = GUIClient.Agents.EditTools.AgentEditToolCatalog.Create(Edit);
     }
 
@@ -305,7 +306,12 @@ internal static class AgentReadToolArguments
         ["list_risk_review_options"] = "{}",
         // M72: a risk's ATT&CK techniques and the catalogue the technique tools take ids from.
         ["get_risk_techniques"] = "{\"risk_id\":1}",
-        ["search_attack_techniques"] = "{\"query\":\"T1\"}"
+        ["search_attack_techniques"] = "{\"query\":\"T1\"}",
+        // M77: the lists the mitigation tools take ids from, and a risk's gate state.
+        ["list_risk_mitigation_options"] = "{}",
+        ["get_risk_flags"] = "{\"risk_id\":1}",
+        // M78: a plan's tasks, their dependencies and versions.
+        ["list_response_plan_tasks"] = "{\"plan_id\":1}"
     };
 
     public static IReadOnlyCollection<string> Names => Table.Keys;
@@ -432,6 +438,19 @@ internal sealed class AgentReadFixtures
             Id = 1, RiskId = 1, CurrentSolution = "Rotate " + Vault, SecurityRequirements = Injection,
             SecurityRecommendations = Long, PlanningDate = new DateOnly(2026, 3, 1)
         });
+        // M77: the lists the mitigation tools take ids from; names are administrator-entered text.
+        mitigations.GetStrategiesAsync().Returns(_ => Task.FromResult<List<PlanningStrategy>?>(new List<PlanningStrategy>
+        {
+            new() { Value = 1, Name = "Mitigate" }, new() { Value = 2, Name = "Transfer " + Injection }
+        }));
+        mitigations.GetEffortsAsync().Returns(_ => Task.FromResult<List<MitigationEffort>?>(new List<MitigationEffort>
+        {
+            new() { Value = 1, Name = "Minor" }, new() { Value = 2, Name = "Considerable " + Vault }
+        }));
+        mitigations.GetCostsAsync().Returns(_ => Task.FromResult<List<MitigationCost>?>(new List<MitigationCost>
+        {
+            new() { Value = 1, Name = "Low" }, new() { Value = 2, Name = "High" }
+        }));
 
         var findings = Substitute.For<IVulnerabilitiesService>();
         var finding = new Vulnerability
@@ -468,6 +487,10 @@ internal sealed class AgentReadFixtures
         };
         plans.GetAllAsync().Returns(new List<IncidentResponsePlan> { plan });
         plans.GetByIdAsync(1, true).Returns(plan);
+        // M78: list_response_plan_tasks reads the plan, its tasks route and its dependencies route.
+        plans.GetByIdAsync(1, false).Returns(plan);
+        plans.GetTasksByPlanIdAsync(1).Returns(_ => plan.Tasks.ToList());
+        plans.GetDependenciesAsync(1).Returns(new List<Model.IncidentResponsePlan.IrpTaskDependency>());
         plans.GetExecutionsByPlanIdAsync(1).Returns(new List<IncidentResponsePlanExecution>
         {
             new() { Id = 1, PlanId = 1, ExecutionTrigger = "Drill", ExecutionResult = Vault, Notes = Injection }
@@ -517,7 +540,44 @@ internal sealed class AgentReadFixtures
         users.GetAllAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Assignees.ToList()));
 
         return new AgentReadServices(risks, mitigations, findings, incidents, plans, assessments, evidence, entities, hosts,
-            users, Signals());
+            users, Signals(), RiskFlags());
+    }
+
+    /// <summary>
+    /// M77: risk 1's gate state — flag 3 declared by a person (whose note carries a vault reference and an injection), flag 4
+    /// derived, Gate A holding on flag 3 and the automatic decision in force.
+    /// </summary>
+    public static IRiskFlagsService RiskFlags()
+    {
+        var flags = Substitute.For<IRiskFlagsService>();
+        flags.GetRiskFlagsAsync(1).Returns(_ => Task.FromResult(new Model.RiskFlags.RiskFlagsStateDto
+        {
+            RiskId = 1,
+            Flags = Model.RiskFlags.RiskFlagCatalogue.Flags.Select(d => new Model.RiskFlags.RiskFlagStateDto
+            {
+                Code = d.Code, Number = d.Number, Name = d.Name, Derivation = d.Derivation, NonDiscretionary = d.NonDiscretionary,
+                IsSet = d.Number is 3 or 4, Declared = d.Number == 3, DeclaredById = d.Number == 3 ? 4 : null,
+                DeclaredReason = d.Number == 3 ? "Active attack seen " + Vault + " " + Injection : null,
+                DeclaredAt = d.Number == 3 ? new DateTime(2026, 11, 2) : null,
+                Derived = d.Number == 4, DerivedBasis = d.Number == 4 ? "Reaches payroll (RTO 4 h)" : null
+            }).ToList(),
+            NoLegitimateAcceptance = new Model.RiskFlags.RiskFlagStateDto
+            {
+                Code = DAL.Enums.RiskFlagCode.NoLegitimateAcceptance, Name = "Risk without legitimate acceptance",
+                NonDiscretionary = true, Derivation = Model.RiskFlags.RiskFlagDerivation.None
+            },
+            GateA = new Model.RiskFlags.GateAEvaluationDto
+            {
+                Holds = true, Conditions = new List<DAL.Enums.RiskFlagCode> { DAL.Enums.RiskFlagCode.KnownExploitation },
+                Explanation = "Gate A holds: flag 3"
+            },
+            CurrentDecision = new Model.RiskFlags.RiskDecisionDto
+            {
+                Id = 1, RiskId = 1, Decision = DAL.Enums.RiskDecisionKind.ActImmediately, Source = DAL.Enums.RiskDecisionSource.GateA,
+                Reason = "Gate A condition reached " + Injection, DecidedAt = new DateTime(2026, 11, 2)
+            }
+        }));
+        return flags;
     }
 
     /// <summary>
@@ -635,6 +695,24 @@ internal static class AgentReadWorstCase
 
         var mitigations = Substitute.For<IMitigationService>();
         mitigations.GetByRiskIdAsync(Arg.Any<int>()).Returns(_ => Fill(new Mitigation { Id = 1, RiskId = 1 }));
+        mitigations.GetStrategiesAsync().Returns(_ => Task.FromResult<List<PlanningStrategy>?>(Many(i => Fill(new PlanningStrategy { Value = i }))));
+        mitigations.GetEffortsAsync().Returns(_ => Task.FromResult<List<MitigationEffort>?>(Many(i => Fill(new MitigationEffort { Value = i }))));
+        mitigations.GetCostsAsync().Returns(_ => Task.FromResult<List<MitigationCost>?>(Many(i => Fill(new MitigationCost { Value = i }))));
+        // M77: every flag declared and derived, every text over its clip limit.
+        var flags = Substitute.For<IRiskFlagsService>();
+        flags.GetRiskFlagsAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new Model.RiskFlags.RiskFlagsStateDto
+        {
+            RiskId = 1,
+            Flags = Model.RiskFlags.RiskFlagCatalogue.Flags.Select(d => Fill(new Model.RiskFlags.RiskFlagStateDto
+            {
+                Code = d.Code, IsSet = true, Declared = true, Derived = true
+            })).ToList(),
+            NoLegitimateAcceptance = Fill(new Model.RiskFlags.RiskFlagStateDto
+            {
+                Code = DAL.Enums.RiskFlagCode.NoLegitimateAcceptance, IsSet = true, Declared = true
+            }),
+            GateA = Fill(new Model.RiskFlags.GateAEvaluationDto { Holds = true })
+        }));
 
         var findings = Substitute.For<IVulnerabilitiesService>();
         findings.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<bool>())
@@ -656,6 +734,12 @@ internal static class AgentReadWorstCase
             Id = 1, Tasks = Many(t => Fill(new IncidentResponsePlanTask { Id = t, ExecutionOrder = t }))
         }));
         plans.GetExecutionsByPlanIdAsync(Arg.Any<int>()).Returns(_ => Many(e => Fill(new IncidentResponsePlanExecution { Id = e })));
+        // M78: as many tasks as the plan above, every text over its clip limit, each waiting on every earlier one it can.
+        plans.GetTasksByPlanIdAsync(Arg.Any<int>()).Returns(_ => Many(t => Fill(new IncidentResponsePlanTask { Id = t, ExecutionOrder = t })));
+        plans.GetDependenciesAsync(Arg.Any<int>()).Returns(_ => Many(d => Fill(new Model.IncidentResponsePlan.IrpTaskDependency
+        {
+            Id = d, TaskId = d, DependsOnTaskId = d == 1 ? 2 : d - 1
+        })));
 
         var assessments = Substitute.For<IAssessmentsService>();
         assessments.GetAssessmentsAsync().Returns(_ => Many(i => Fill(new Assessment { Id = i })));
@@ -716,6 +800,6 @@ internal static class AgentReadWorstCase
             }));
 
         return AgentReadToolCatalog.Create(new AgentReadServices(risks, mitigations, findings, incidents, plans, assessments,
-            evidence, entities, hosts, users, signals), new RiskOverviewAgentTools(riskIndex).Tools);
+            evidence, entities, hosts, users, signals, flags), new RiskOverviewAgentTools(riskIndex).Tools);
     }
 }

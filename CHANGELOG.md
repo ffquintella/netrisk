@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Let an agent plan a risk's mitigation and change the descriptive and planning fields of the one it has (`list_risk_mitigation_options`, `plan_risk_mitigation`, `update_risk_mitigation`), each change approved on screen field by name, never on a closed risk, never naming a person and never raising a plan's progress, which would lower the residual score the risk appetite gates read (T498, S67).
+- Let an agent read and explain a risk's flags and Gate A (`get_risk_flags`) and only raise them — declare one flag with a written reason (`declare_risk_flag`) or ask for an out-of-cadence review (`request_risk_review`) — while withdrawing a flag, re-deriving the flags and recording a decision stay with the user (T499, S67).
+- Let an agent draft an incident response plan for a risk, edit its text, add and edit its tasks and their dependencies, and start an approved plan for an incident (`list_response_plan_tasks`, `create_response_plan`, `update_response_plan`, `add_response_plan_task`, `update_response_plan_task`, `start_response_plan_execution`), each change approved on screen field by field with everyone a start e-mails named, a dependency cycle refused before the user is asked, and approvals, task outcomes and deletes left to people (T501, S55).
+
 ### Fixed
 
 - Keep the real outcome of a SecurityScorecard run the abandoned-run sweep already settled without announcing it a second time, and record a heartbeat while its findings are ingested.

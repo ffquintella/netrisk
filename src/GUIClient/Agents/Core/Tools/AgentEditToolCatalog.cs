@@ -19,6 +19,7 @@ namespace GUIClient.Agents.EditTools;
 /// <param name="Users">M72: the owner and manager ids come from the same list as <c>list_risk_assignees</c>.</param>
 /// <param name="RiskFlags">M72: <c>close_risk</c> reads Gate A, so a closing the server refuses is never put to the user.</param>
 /// <param name="Signals">M72: the technique tools read the risk's links and the ATT&amp;CK catalogue, and add and unlink.</param>
+/// <param name="Governance">M77: <c>request_risk_review</c> flags a risk for an out-of-cadence review.</param>
 public sealed record AgentEditServices(
     IRisksService Risks,
     IVulnerabilitiesService Findings,
@@ -31,7 +32,8 @@ public sealed record AgentEditServices(
     IIncidentResponsePlansService ResponsePlans,
     IUsersService Users,
     IRiskFlagsService RiskFlags,
-    IExploitationSignalsService Signals);
+    IExploitationSignalsService Signals,
+    IRiskGovernanceService Governance);
 
 /// <summary>How lifecycle states are named to an agent, and the only ones it may set (T354).</summary>
 public static class AgentEditNames
@@ -100,6 +102,46 @@ public static class AgentWritePermissions
     // which asks only RequireRiskmanagement (gap D9-b), on purpose.
     public static AgentToolPermission RiskTechniques { get; } = UpdateRisk;
 
+    /// <summary>M77: <c>RequireMitigation</c> (MitigationsController's class policy), mirrored exactly.</summary>
+    public static AgentToolPermission MitigationAudience { get; } =
+        AgentToolPermission.RoleOrAnyOf("Administrator", "accept_mitigation", "plan_mitigations");
+
+    // M77 (T498): GET /Risks, /Risks/{id}/Scoring, /Entity and /Mitigation (RequireRiskmanagement), GET /Mitigations/Strategies,
+    // /Efforts and /Costs (the class's RequireMitigation, which plan_mitigations satisfies) and POST /Mitigations (the class's
+    // RequireMitigation + RequirePlanMitigations: the Administrator role or plan_mitigations).
+    public static AgentToolPermission PlanMitigation { get; } = AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")
+        .And(AgentToolPermission.RoleOrPermission("Administrator", "plan_mitigations")).And(AgentToolPermission.NotThirdLine);
+
+    // M77 (T498): GET /Risks and /Risks/{id}/Mitigation (RequireRiskmanagement), the lists and PUT /Mitigations/{id} (the class's
+    // RequireMitigation only: the Administrator role, accept_mitigation or plan_mitigations).
+    public static AgentToolPermission UpdateMitigation { get; } = AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")
+        .And(MitigationAudience).And(AgentToolPermission.NotThirdLine);
+
+    // M77 (T499): GET /Risks, GET /RiskFlags/Risks/{id} and PUT /RiskFlags/Risks/{id}/Flags/{code} — all three
+    // RequireRiskmanagement (RiskFlagsController.ReadPolicy, which also guards declaring).
+    public static AgentToolPermission DeclareRiskFlag { get; } =
+        AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement").And(AgentToolPermission.NotThirdLine);
+
+    // M77 (T499): GET /Risks, /Risks/{id}/Scoring and /Entity (the version) and POST /Risks/{id}/RequestReview
+    // (RiskGovernanceController: RequireRiskmanagement).
+    public static AgentToolPermission RequestRiskReview { get; } = DeclareRiskFlag;
+
+    // M78 (T501): GET /IncidentResponsePlans/{id}, /{id}/Tasks and /{id}/Dependencies, PUT /{id}, POST and PUT /{id}/Tasks,
+    // POST and DELETE /{id}/Tasks/{taskId}/Dependencies/{dependsOnTaskId}: the class's [PermissionAuthorize(irp)] only.
+    public static AgentToolPermission ResponsePlan { get; } =
+        AgentToolPermission.Granted(ReadTools.AgentReadToolCatalog.ResponsePlansPermission).And(AgentToolPermission.NotThirdLine);
+
+    // M78 (T501): create_response_plan reads and links the risk as set_risk_response_plan does (GET /Risks, /Scoring and
+    // /Entity, PATCH /Risks/{id}/IncidentResponsePlan/{planId}) and POSTs the plan (irp): that tool's rule, submit_risks
+    // included — stricter than the server, as the GUI creates a plan only from the risk screen.
+    public static AgentToolPermission CreateResponsePlan { get; } = RiskResponsePlan;
+
+    // M78 (T501): GET /Incidents and GET and POST /Incidents/{id}/IncidentResponsePlans (incident_management), GET
+    // /IncidentResponsePlans/Approved and /{id}/Tasks (irp), GET /Entities (valid user).
+    public static AgentToolPermission StartResponsePlan { get; } = AgentToolPermission.Granted("incident_management")
+        .And(AgentToolPermission.Granted(ReadTools.AgentReadToolCatalog.ResponsePlansPermission))
+        .And(AgentToolPermission.NotThirdLine);
+
     // Class [PermissionAuthorize("incident_management")] (GET /Incidents also needs FaceID when on, invisible here).
     public static AgentToolPermission Incident { get; } =
         AgentToolPermission.Granted("incident_management").And(AgentToolPermission.NotThirdLine);
@@ -154,11 +196,13 @@ public static class AgentEditToolCatalog
             services.GetRequiredService<IIncidentResponsePlansService>(),
             services.GetRequiredService<IUsersService>(),
             services.GetRequiredService<IRiskFlagsService>(),
-            services.GetRequiredService<IExploitationSignalsService>()));
+            services.GetRequiredService<IExploitationSignalsService>(),
+            services.GetRequiredService<IRiskGovernanceService>()));
 
     public static IReadOnlyList<IAgentTool> Create(AgentEditServices s) =>
-        Risks(s).Concat(AgentRiskReviewTools.Create(s)).Concat(AgentRiskTechniqueTools.Edits(s)).Concat(Findings(s))
-            .Concat(Incidents(s)).Concat(Assessments(s)).Concat(Inventory(s)).ToList();
+        Risks(s).Concat(AgentRiskReviewTools.Create(s)).Concat(AgentRiskTechniqueTools.Edits(s))
+            .Concat(AgentRiskMitigationTools.Edits(s)).Concat(AgentRiskFlagTools.Edits(s)).Concat(Findings(s))
+            .Concat(Incidents(s)).Concat(AgentResponsePlanTools.Edits(s)).Concat(Assessments(s)).Concat(Inventory(s)).ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =
         (AgentEditArgs.VersionArgument, new System.Text.Json.Nodes.JsonObject

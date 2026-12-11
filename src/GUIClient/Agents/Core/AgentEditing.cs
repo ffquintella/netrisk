@@ -364,6 +364,53 @@ public sealed class AgentEditArgs
         return false;
     }
 
+    /// <summary>M77: an integer from <paramref name="min"/> to <paramref name="max"/>, or null when absent.</summary>
+    public int? OptionalInt(string name, int min, int max)
+    {
+        if (!Has(name)) return null;
+        var value = Integer(name) ?? throw Invalid(name, "must be an integer");
+        if (value < min || value > max) throw Invalid(name, $"must be from {min} to {max}");
+        return value;
+    }
+
+    /// <summary>
+    /// M77: a calendar date written <c>yyyy-MM-dd</c>, or null when absent; refused (never guessed) in any other form or
+    /// outside <paramref name="min"/> to <paramref name="max"/>.
+    /// </summary>
+    public DateOnly? OptionalDate(string name, DateOnly min, DateOnly max)
+    {
+        var text = String(name);
+        if (text is null) return null;
+        if (text.Length != 10 || !DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var date))
+            throw Invalid(name, "must be a date written yyyy-MM-dd");
+        if (date < min || date > max)
+            throw Invalid(name, "must be from " + min.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " to " +
+                                max.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        return date;
+    }
+
+    /// <summary>
+    /// M78: a list of 1 to <paramref name="maxItems"/> positive ids, or null when absent; refused (never cut or deduplicated)
+    /// when it is not an array of positive integers, is empty or too long, or names an id twice.
+    /// </summary>
+    public IReadOnlyList<int>? IdList(string name, int maxItems)
+    {
+        if (!Has(name)) return null;
+        if (_arguments[name] is not JsonArray array) throw Invalid(name, "must be an array of ids");
+        if (array.Count < 1 || array.Count > maxItems) throw Invalid(name, $"must hold 1 to {maxItems} ids");
+        var ids = new List<int>(array.Count);
+        foreach (var item in array)
+        {
+            if (item is not JsonValue v || v.GetValueKind() != JsonValueKind.Number || !v.TryGetValue<double>(out var d)
+                || d != Math.Floor(d) || d is < 1 or > int.MaxValue)
+                throw Invalid(name, "must be an array of positive integer ids");
+            ids.Add((int)d);
+        }
+        if (ids.Distinct().Count() != ids.Count) throw Invalid(name, "names an id twice");
+        return ids;
+    }
+
     /// <summary>A boolean argument, or null when absent; any other JSON type is refused.</summary>
     public bool? Flag(string name)
     {
