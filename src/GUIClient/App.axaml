@@ -4,6 +4,7 @@
              xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:semi="https://irihi.tech/semi"
              x:Class="GUIClient.App"
+             Name="NetRisk"
              RequestedThemeVariant="Dark">
     
     <Application.DataTemplates>

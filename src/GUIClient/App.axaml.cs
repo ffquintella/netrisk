@@ -31,6 +31,24 @@ namespace GUIClient
     {
         private TrayIconManager? _trayIconManager;
 
+        /// <summary>
+        /// The macOS application menu (the one named after the app): only About and Quit. Setting
+        /// <see cref="Application.Name"/> in App.axaml replaces Avalonia's default "Avalonia Application"
+        /// title. Windows/Linux ignore this and use the in-window menu.
+        /// </summary>
+        private void BuildApplicationMenu(MainWindow window)
+        {
+            if (window.DataContext is not GUIClient.ViewModels.MainWindowViewModel vm) return;
+
+            var about = new NativeMenuItem(vm.StrAbout);
+            about.Click += (_, _) => vm.OnMenuAboutCommand();
+
+            var quit = new NativeMenuItem(vm.StrExitMn);
+            quit.Click += (_, _) => vm.OnMenuExitCommand();
+
+            NativeMenu.SetMenu(this, new NativeMenu { about, new NativeMenuItemSeparator(), quit });
+        }
+
         public override void Initialize()
         {
             AvaloniaXamlLoader.Load(this);
@@ -151,7 +169,9 @@ namespace GUIClient
                 {
                     // Size is declared in MainWindow.axaml and then restored from the persisted
                     // geometry (IX-1/IX-7); the launcher no longer forces it.
-                    desktop.MainWindow = new MainWindow();
+                    var mainWindow = new MainWindow();
+                    desktop.MainWindow = mainWindow;
+                    BuildApplicationMenu(mainWindow);
 
                     // System-tray integration (Windows tray / macOS menu-bar extra) with
                     // a quick-status preview and minimise-to-tray on Windows.

@@ -29,19 +29,10 @@
     <!-- macOS Global Menu Redirection:
          On Apple Darwin this NativeMenu is hoisted into the system global menu bar
          automatically; on Windows/Linux it is ignored and the in-window Menu below
-         (which is collapsed on macOS via IsNotMacOS) is shown instead. -->
+         (which is collapsed on macOS via IsNotMacOS) is shown instead. The application
+         menu (About / Quit) is built in App.axaml.cs (BuildApplicationMenu). -->
     <NativeMenu.Menu>
         <NativeMenu>
-            <NativeMenuItem Header="{Binding StrApplicationMn}">
-                <NativeMenuItem.Menu>
-                    <NativeMenu>
-                        <NativeMenuItem Header="{Binding StrAbout}" Command="{Binding OnMenuAboutCommand}"/>
-                        <NativeMenuItem Header="{Binding StrAgentsMn}" Command="{Binding OnMenuAgentsCommand}"/>
-                        <NativeMenuItemSeparator/>
-                        <NativeMenuItem Header="{Binding StrExitMn}" Command="{Binding OnMenuExitCommand}"/>
-                    </NativeMenu>
-                </NativeMenuItem.Menu>
-            </NativeMenuItem>
             <NativeMenuItem Header="{Binding StrDebug}" IsVisible="{Binding IsDebug}">
                 <NativeMenuItem.Menu>
                     <NativeMenu>
