@@ -9893,4 +9893,10 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="EntityHistoryLoadErrorMSG" xml:space="preserve">
         <value>Não foi possível carregar o histórico. Tente novamente.</value>
     </data>
+    <data name="AgentItemKindEntityDocument" xml:space="preserve">
+        <value>Documento de processo</value>
+    </data>
+    <data name="AgentAttachDocumentSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk guarda este arquivo como documento do processo, exatamente como mostrado (mesmo tamanho e SHA-256). Quem pode ver o processo pode baixá-lo. Nada é substituído: para removê-lo, exclua-o na tela de Entidades.</value>
+    </data>
 </root>

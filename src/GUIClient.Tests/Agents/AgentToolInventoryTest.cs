@@ -52,7 +52,8 @@ public class AgentToolInventoryTest
                      typeof(IEntitiesService), typeof(IHostsService), typeof(IRiskIndexService), typeof(ITeamsService),
                      typeof(IUsersService), typeof(IRiskFlagsService), // M72: the people list and Gate A
                      typeof(IExploitationSignalsService),              // M72: the technique tools
-                     typeof(IRiskGovernanceService)                    // M77: request_risk_review
+                     typeof(IRiskGovernanceService),                   // M77: request_risk_review
+                     typeof(IEntityDocumentsService)                   // T521: attach_entity_document
                  })
             services.AddSingleton(contract, Substitute.For(new[] { contract }, Array.Empty<object>()));
         services.AddSingleton<IAgentToolSource>(sp => new RiskOverviewAgentTools(sp.GetRequiredService<IRiskIndexService>()));
@@ -101,8 +102,8 @@ public class AgentToolInventoryTest
         // add_risk_techniques and unlink_risk_techniques. M77 (T498, T499): plus plan_risk_mitigation, update_risk_mitigation,
         // declare_risk_flag and request_risk_review. M78 (T501): plus create_response_plan, update_response_plan,
         // add_response_plan_task, update_response_plan_task and start_response_plan_execution. M79 (T506–T508): plus
-        // create_entity, create_entities, move_entity and delete_entity.
-        Assert.Equal(30, edits.Count);
+        // create_entity, create_entities, move_entity and delete_entity. T521: plus attach_entity_document.
+        Assert.Equal(31, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -113,10 +114,12 @@ public class AgentToolInventoryTest
     public void TestOnlyTheTwoCreateToolsCreateItemsAndNoReadToolDoes()
     {
         // T354: a creating tool's every write waits for the user (McpDispatcher), so the set is reviewed here by name.
-        // M78 (T501): create_response_plan is the third. M79 (T506): create_entity and the batch create_entities.
+        // M78 (T501): create_response_plan is the third. M79 (T506): create_entity and the batch create_entities. T521: a
+        // process document is a new item too — always confirmed, and it spends the write budget.
         var creating = Catalog().OfType<IAgentEditTool>().Where(t => t.CreatesItems).Select(t => t.Name).OrderBy(n => n);
 
-        Assert.Equal(new[] { "create_entities", "create_entity", "create_incident", "create_response_plan", "create_risk" }, creating);
+        Assert.Equal(new[] { "attach_entity_document", "create_entities", "create_entity", "create_incident", "create_response_plan",
+            "create_risk" }, creating);
         Assert.All(Catalog().Where(t => t.Name.StartsWith("create_", StringComparison.Ordinal)),
             t => Assert.True(((IAgentEditTool)t).CreatesItems, t.Name));
     }
@@ -481,7 +484,7 @@ public class AgentToolInventoryTest
             var services = new object[]
             {
                 f.Risks, f.Findings, f.TeamsService, f.Incidents, f.Assessments, f.Entities, f.Hosts, f.Mitigations, f.Plans,
-                f.Users, f.RiskFlags, f.Signals
+                f.Users, f.RiskFlags, f.Signals, f.Documents // T521: a document is never deleted by an agent
             };
             removals.AddRange(services.SelectMany(s => s.ReceivedCalls()).Select(c => c.GetMethodInfo().Name)
                 .Where(m => DeletingVerbs.Any(v => m.StartsWith(v, StringComparison.Ordinal)))

@@ -110,7 +110,12 @@ internal sealed class RealClientServices
         Catalog = AgentReadToolCatalog.Create(Read, new RiskOverviewAgentTools(new RiskIndexRestService(rest, authentication)).Tools);
         Edit = new GUIClient.Agents.EditTools.AgentEditServices(Read.Risks, Read.Findings, new TeamsRestService(rest, Cache),
             Read.Incidents, Read.Assessments, Read.Entities, Read.Hosts, Read.Mitigations, Read.ResponsePlans, Read.Users,
-            Read.RiskFlags, Read.Signals, new RiskGovernanceRestService(rest));
+            Read.RiskFlags, Read.Signals, new RiskGovernanceRestService(rest))
+        {
+            // T521: the real documents client over the same transport, and a read-only intake folder holding one PDF.
+            Documents = new AgentEntityDocumentStore(new EntityDocumentsRestService(rest, new FilesRestService(rest, authentication))),
+            Intake = AgentTestIntake.Shared
+        };
         EditCatalog = GUIClient.Agents.EditTools.AgentEditToolCatalog.Create(Edit);
     }
 

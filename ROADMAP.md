@@ -1557,6 +1557,11 @@ grants, shortens or refuses it. Design, trust model and threat table:
   - note: implemented and tested on 2026-12-14, shipped in 2.69.0
   - note: reverses S55's "never exposed: delete" for this one tool, on the owner's request; still to be confirmed by the product owner and the ESI (S55 "Entity structure through an agent (M79)")
   - note: no `delete_entities` batch: one subtree per approval keeps the blast radius to what one dialog lists; a cascade that fails midway answers `written_partially` with the entities that remain
+- [x] T521 Add the `attach_entity_document` agent tool — one PDF named (never a path) inside the intake folder the user sets in `NETRISK_AGENT_INTAKE_DIR`, at most 10 MiB, read once through one checked handle, put through a structural, fail-closed PDF check (a defence in depth, not a malware scanner), attached to a business process through the documents panel's own staging and `POST /Entities/{id}/Documents`, the user shown its name, size, SHA-256 and the process and approving every attachment, the bytes sent being the bytes shown, the same file reported `already_exists` and another under an attached name refused (S55)
+  - note: delivered 2026-12-14 in 2.72.0
+  - note: the first agent tool that makes NetRisk read a file from the user's disk: S55's surface grows on the owner's decision, still to be confirmed by the owner and the ESI (S55 "Process documents through an agent (M79, T521)")
+  - note: not observed running; `GUIClient.UiTests` were not run (UI tests not run, S54 §3)
+  - note: PENDING — an independent adversarial review of the rewritten PDF check: the second review was interrupted before it tested any bypass, so the check's resistance to hostile PDFs is not verified; what holds is the dedicated folder, the per-file approval and the user's permission
 
 ## Track 12 — Platform Currency
 

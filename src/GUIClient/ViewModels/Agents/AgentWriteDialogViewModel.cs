@@ -245,6 +245,7 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
         AgentItemKinds.AssessmentRun => Localizer["AgentItemKindAssessmentRun"],
         AgentItemKinds.Entity => Localizer["AgentItemKindEntity"],
         AgentItemKinds.Host => Localizer["AgentItemKindHost"],
+        AgentItemKinds.EntityDocument => Localizer["AgentItemKindEntityDocument"],
         _ => kind
     };
 }

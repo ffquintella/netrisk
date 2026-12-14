@@ -761,6 +761,13 @@ public static class AgentEntityTools
         foreach (var id in ids) await classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(id), edit: true, ct);
     }
 
+    /// <summary>T521: "type “name” (#id)", one clean line, for another tool's dialog.</summary>
+    internal static string Describe(IReadOnlyList<Entity> all, int id) =>
+        all.FirstOrDefault(e => e.Id == id) is { } e
+            ? e.DefinitionName + " “" + Label(AgentWriteDisplay.Line(e.EntitiesProperties?.FirstOrDefault(p => p.Type == "name")?.Value))
+              + "” (#" + id.ToString(CultureInfo.InvariantCulture) + ")"
+            : "#" + id.ToString(CultureInfo.InvariantCulture);
+
     private static void RefuseProtected(string definition)
     {
         if (AgentEditToolCatalog.ProtectedDefinitions.Contains(definition))

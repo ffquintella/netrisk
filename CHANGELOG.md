@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.72.0] - 2026-12-14
+
+### Added
+
+- Let an agent attach one PDF to a business process with `attach_entity_document`, naming only a file of the folder the user sets in `NETRISK_AGENT_INTAKE_DIR`, at most 10 MiB, shown to the user with its size and SHA-256 and approved before anything is sent, sent exactly as shown, and never replacing a document; a structural PDF check refuses the scripts, actions, embedded files and filters it lists where it can read them and any file it cannot read — a defence in depth, not a malware scanner, whose resistance to hostile files has not had an independent adversarial review (T521, S55).
+
 ### Fixed
 
 - Attribute the audited saves of a user whose id is 1 to that user again, by recognising the job host's and the console's principal from an identity only they carry instead of from its user id 1, so a job is still recorded as no user under its actor name (T520).

@@ -22,6 +22,19 @@ public interface IEntityDocumentsService
     /// </summary>
     Task<EntityDocument> UploadDocumentAsync(int entityId, Uri filePath);
 
+    /// <summary>
+    /// T521: uploads exactly <paramref name="content"/> as a document named <paramref name="fileName"/> — the bytes the
+    /// caller already holds (and, for an agent, hashed and showed the user), never read again from disk. The same size
+    /// check, staging and completing request as the file overload, which reads its file and calls this one.
+    /// </summary>
+    Task<EntityDocument> UploadDocumentAsync(int entityId, string fileName, byte[] content);
+
+    /// <summary>
+    /// T521: the content of one document of the entity, in memory (<c>GET /Files/{uniqueName}</c>), for comparing it with
+    /// a file about to be attached. Never written to disk; refused as not found when the file is not this entity's document.
+    /// </summary>
+    Task<byte[]> GetDocumentContentAsync(int entityId, string uniqueName);
+
     /// <summary>Deletes one document of the entity.</summary>
     Task DeleteDocumentAsync(int entityId, string uniqueName);
 }

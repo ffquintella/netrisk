@@ -22,6 +22,9 @@ public static class AgentItemKinds
     public const string AssessmentRun = "assessment_run";
     public const string Entity = "entity";
     public const string Host = "host";
+
+    /// <summary>T521: the documents of one business process (the item id is the entity's).</summary>
+    public const string EntityDocument = "entity_document";
 }
 
 /// <summary>One item, by kind and id.</summary>
@@ -109,10 +112,10 @@ public sealed class AgentEditPlan
     /// record the answer with <see cref="ReportResult"/>; it throws only while nothing has been written yet.
     /// </summary>
     public static AgentEditPlan NewItems(string kind, string itemLabel, IReadOnlyList<AgentFieldChange> changes,
-        Func<AgentEditPlan, CancellationToken, Task> create, string? sideEffectsKey = null)
+        Func<AgentEditPlan, CancellationToken, Task> create, string? sideEffectsKey = null, int itemId = 0)
     {
         AgentEditPlan? plan = null;
-        plan = new AgentEditPlan(new AgentItemRef(kind, 0), itemLabel,
+        plan = new AgentEditPlan(new AgentItemRef(kind, itemId), itemLabel,
             changes.Select(c => c with { Before = null }).ToList(), "created", async ct =>
             {
                 await create(plan!, ct).ConfigureAwait(false);
@@ -170,12 +173,17 @@ public sealed class AgentEditPlan
     /// <summary>T506: the audit line of a batch — counts and ids only, composed by the tool, never a value.</summary>
     public string? AuditSummary { get; private set; }
 
+    /// <summary>T521: the fields presence records for each touched item; null names each one created.</summary>
+    public IReadOnlyList<string>? TouchedFields { get; private set; }
+
     /// <summary>Records a batch's answer, the items it wrote and its audit line (<see cref="Result"/>).</summary>
-    public void ReportResult(object result, IEnumerable<AgentItemRef>? touched = null, string? auditSummary = null)
+    public void ReportResult(object result, IEnumerable<AgentItemRef>? touched = null, string? auditSummary = null,
+        IReadOnlyList<string>? touchedFields = null)
     {
         Result = result;
         Touched = touched?.ToList() ?? new List<AgentItemRef>();
         AuditSummary = auditSummary;
+        TouchedFields = touchedFields;
     }
 
     /// <summary>

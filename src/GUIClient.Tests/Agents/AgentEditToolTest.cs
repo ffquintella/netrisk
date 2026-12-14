@@ -55,6 +55,9 @@ public partial class AgentEditToolTest
         // M79: the entity creations and deletions.
         f.Entities.DidNotReceive().CreateEntityAsync(Arg.Any<EntityDto>());
         f.Entities.DidNotReceive().DeleteAsync(Arg.Any<int>());
+        // T521: a process document.
+        f.Documents.DidNotReceive().UploadAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>());
+        Assert.Empty(f.Uploads);
         f.Hosts.DidNotReceive().UpdateHostAsync(Arg.Any<Host>());
         f.Risks.DidNotReceive().CreateRisk(Arg.Any<Risk>());
         f.Risks.DidNotReceive().CreateRiskScoring(Arg.Any<RiskScoring>());
@@ -513,7 +516,8 @@ public partial class AgentEditToolTest
         Assert.All(f.Risks.ReceivedCalls(), c => Assert.Contains(c.GetMethodInfo().Name, reads));
         // And no other service the edit tools hold was called at all (techniques included, once a tool holds them).
         var services = f.Services();
-        foreach (var held in typeof(AgentEditServices).GetProperties())
+        // T521: every service, the documents client included; the intake folder is configuration, not a service.
+        foreach (var held in typeof(AgentEditServices).GetProperties().Where(p => p.PropertyType.IsInterface))
         {
             var service = held.GetValue(services)!;
             if (!ReferenceEquals(service, f.Risks)) Assert.Empty(service.ReceivedCalls());
@@ -765,6 +769,8 @@ public partial class AgentEditToolTest
             // M79: someone files the same process under Finance, or saves Billing, while the dialog is open.
             case "create_entity" or "create_entities": f.AddEntity(60, "businessProcess", "Payroll closing", 4); break;
             case "move_entity" or "delete_entity": f.Billing.Updated = new DateTime(2026, 12, 1); break;
+            // T521: someone renames the process while the dialog is open.
+            case "attach_entity_document": f.Process.Updated = new DateTime(2026, 12, 1); break;
             default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
         }
     }

@@ -9886,4 +9886,10 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="EntityHistoryLoadErrorMSG" xml:space="preserve">
         <value>The history could not be loaded. Try again.</value>
     </data>
+    <data name="AgentItemKindEntityDocument" xml:space="preserve">
+        <value>Process document</value>
+    </data>
+    <data name="AgentAttachDocumentSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk stores this file as a document of the process, exactly as shown (same size and SHA-256). Anyone who can see the process can download it. Nothing is replaced: to remove it, delete it on the Entities screen.</value>
+    </data>
 </root>

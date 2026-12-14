@@ -163,8 +163,12 @@ public static class AgentHighlightScreens
     public static AgentHighlightScreen AssessmentRunDialog { get; } = new("assessment_run_dialog", AgentItemKinds.AssessmentRun,
         Map(("comments", "Comments")), new[] { "analyst", "answer" });
 
+    /// <summary>T521: the process documents panel; it lists documents and lights no field, so each one is named.</summary>
+    public static AgentHighlightScreen EntityDocuments { get; } = new("entity_documents", AgentItemKinds.EntityDocument,
+        new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentEntityDocumentTools.Fields);
+
     public static IReadOnlyList<AgentHighlightScreen> All { get; } =
-        new[] { Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans };
+        new[] { Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans, EntityDocuments };
 
     /// <summary>The screen a watcher of <paramref name="kind"/> highlights on (the list screens and the entity form).</summary>
     public static AgentHighlightScreen? ForKind(string kind) => kind switch
@@ -176,6 +180,7 @@ public static class AgentHighlightScreens
         AgentItemKinds.Host => Hosts,
         AgentItemKinds.Entity => EntityForm,
         AgentItemKinds.AssessmentRun => AssessmentRunDialog,
+        AgentItemKinds.EntityDocument => EntityDocuments,
         _ => null
     };
 }

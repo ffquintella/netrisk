@@ -293,7 +293,11 @@ public static class AgentToolInventory
         new ReviewedAgentTool("create_entity", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
         new ReviewedAgentTool("create_entities", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
         new ReviewedAgentTool("move_entity", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
-        new ReviewedAgentTool("delete_entity", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true)
+        new ReviewedAgentTool("delete_entity", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        // M79 (T521): GET /Entities, /Entities/{id}/Documents, /Files/{name}, /Files/Types, /Files/local/id and POST
+        // /Files/local/chunk (valid user), POST /Entities/{id}/Documents (entities_manage, the server's scope and type
+        // check). The first tool that reads the disk — one PDF of the user's intake folder — and a creation: always confirmed.
+        new ReviewedAgentTool("attach_entity_document", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
     /// <summary>M78: <c>[PermissionAuthorize("incident-response-plans")]</c> on IncidentResponsePlansController.</summary>

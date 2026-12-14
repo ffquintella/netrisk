@@ -816,6 +816,9 @@ internal sealed class ClassifiedWorld
     public IExploitationSignalsService Signals { get; } = Substitute.For<IExploitationSignalsService>();
     public IRiskGovernanceService Governance { get; } = Substitute.For<IRiskGovernanceService>();
 
+    /// <summary>T521: the documents of a process; every upload is a write.</summary>
+    public IAgentEntityDocumentStore DocumentsService { get; } = Substitute.For<IAgentEntityDocumentStore>();
+
     /// <summary>M77: risks the strict mitigation read answers "none" for (404), so plan_risk_mitigation may plan one.</summary>
     public HashSet<int> WithoutMitigation { get; } = new();
 
@@ -961,6 +964,9 @@ internal sealed class ClassifiedWorld
             Entities.Add(created);
             return Task.FromResult<Entity?>(created);
         });
+        DocumentsService.ListAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<EntityDocument>()));
+        DocumentsService.UploadAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>()).Returns(c => Task.FromResult(
+            new EntityDocument { Name = c.ArgAt<string>(1), UniqueName = "doc-1", Size = c.ArgAt<byte[]>(2).Length, EntityId = c.ArgAt<int>(0) }));
         EntitiesService.DeleteAsync(Arg.Any<int>()).Returns(c =>
         {
             Entities.RemoveAll(e => e.Id == c.Arg<int>());
@@ -1045,7 +1051,10 @@ internal sealed class ClassifiedWorld
                     Evidence, EntitiesService, HostsService, Users, Signals, Flags),
                 new RiskOverviewAgentTools(RiskIndex).Tools)
             .Concat(AgentEditToolCatalog.Create(new AgentEditServices(RisksService, FindingsService, Teams, IncidentsService,
-                AssessmentsService, EntitiesService, HostsService, Mitigations, Plans, Users, Flags, Signals, Governance)))
+                AssessmentsService, EntitiesService, HostsService, Mitigations, Plans, Users, Flags, Signals, Governance)
+            {
+                Documents = DocumentsService, Intake = AgentTestIntake.Shared
+            }))
             .ToList();
 
     public AgentReadRig Rig(ScriptedPrompter? prompter = null) =>
@@ -1154,7 +1163,20 @@ internal sealed class ClassifiedWorld
             "delete_entity" => excluded
                 ? new JsonObject { ["entity_id"] = 20, ["version"] = AgentVersions.Entity(entity), ["cascade"] = true }
                 : new JsonObject { ["entity_id"] = 31, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == 31)) },
+            // T521: a process under the withheld clinic application, or under the visible portal.
+            "attach_entity_document" => AttachArguments(excluded ? 41 : 42, excluded ? 20 : 22),
             _ => throw new Xunit.Sdk.XunitException("No arguments for " + tool)
+        };
+    }
+
+    private JsonObject AttachArguments(int processId, int parentId)
+    {
+        if (Entities.All(e => e.Id != processId))
+            Entities.Add(AgentDataClassExclusionTest.Entity(processId, "businessProcess", "Process " + processId, parentId));
+        return new JsonObject
+        {
+            ["entity_id"] = processId, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == processId)),
+            ["file_name"] = AgentTestIntake.FileName
         };
     }
 
@@ -1198,6 +1220,7 @@ internal sealed class ClassifiedWorld
             or nameof(IAssessmentsService.UpdateAssessmentRun)) +
         EntitiesService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IEntitiesService.SaveEntityAsync)
             or nameof(IEntitiesService.CreateEntityAsync) or nameof(IEntitiesService.DeleteAsync)) +
+        DocumentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IAgentEntityDocumentStore.UploadAsync)) +
         HostsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IHostsService.UpdateHostAsync)) +
         Signals.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IExploitationSignalsService.AddRiskTechniqueAsync)
             or nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync)) +

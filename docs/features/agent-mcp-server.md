@@ -122,6 +122,9 @@ classification, closure, response-plan and technique tools to the Risks row abov
 each always confirmed ([Incident response plans through an agent (M78)](#incident-response-plans-through-an-agent-m78)).
 M79 removes *delete* from that list for exactly one tool, `delete_entity`, always confirmed with acknowledgement boxes;
 every other delete, and every bulk delete, stays never exposed ([Entity structure through an agent (M79)](#entity-structure-through-an-agent-m79)).
+T521 adds the first tool that makes NetRisk **read a file from the user's disk**: one PDF of the intake folder the user
+set, by name only ([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)).
+Reading any other file, a path, or a document's content back stays never exposed.
 Edits are single-item, validated by the same rules as the GUI, and use the item's concurrency token: a
 stale write fails and the agent must re-read.
 
@@ -1786,6 +1789,115 @@ as one clean line (`AgentWriteDisplay.Line`).
 1. **Product owner** — D12-e (reversing "never exposed: delete" for `delete_entity`) and D12-b (a non-atomic batch).
 2. **ESI** — the new write and delete surface before production; T509 for an atomic subtree delete and an impact read.
 3. **DPO** — none new: a person's record is never created, moved or deleted by these tools.
+
+## Process documents through an agent (M79, T521)
+
+Status: **implemented in code and tests on 2026-12-14 (T521); not committed, not seen running, human gates open.**
+`GUIClient.UiTests` were not run (S54 §3). Code: `GUIClient/Agents/Core/AgentIntake.cs` (the intake folder and the PDF
+inspector), `GUIClient/Agents/Core/Tools/AgentEntityDocumentTools.cs`; `IEntityDocumentsService` gained a bytes overload
+of `UploadDocumentAsync` (the file overload now calls it) and `GetDocumentContentAsync` (in memory). No API or
+ServerServices change: the same chunk staging and `POST /Entities/{id}/Documents` as the documents panel (T504).
+
+### Decisions (the owner decided to build it with hard limits; the S55 change still needs the owner and the ESI)
+
+- **D13-a — the intake folder is an environment variable, `NETRISK_AGENT_INTAKE_DIR`, read once when the GUI composes its
+  tools.** No UI, no setting an agent could reach through NetRisk; changing it means restarting NetRisk. It must be an
+  absolute path to an existing directory that is not a drive root or the home folder itself; otherwise the tool answers
+  `not_configured`. *Rejected:* a GUI setting (new UI and a settings write path for little gain) and `appsettings.json`
+  (shipped with the app, shared by every user of the machine).
+- **D13-b — a name, never a path, checked in three layers.** The tool's argument is an identifier (letters, digits, `-`,
+  `_`, `.`: `AgentEditArgs.Identifier`); `AgentIntakeFolder.IsAcceptedName` then requires `.pdf`, no leading dot, no `..`,
+  no separator, no drive letter, no device name (`CON.pdf`); `SafePathTool.FileWithin` proves the path is directly inside
+  the folder. A symbolic link or reparse point is refused when the path is checked.
+- **D13-c — one open, checked against what was checked.** The file is opened once (`File.OpenHandle`, with a 5-second
+  time-out) and read through that handle; the handle must report the size and modification time the path showed a moment
+  before, and must not hold more bytes than that. .NET opens without `O_NOFOLLOW` and gives no final path of a handle on
+  every platform, so this **narrows** a swap between the check and the open, and does not rule out one that keeps both the
+  size and the modification time. Those bytes are what is inspected, hashed, shown and sent. At the write the file is read
+  again the same way and its SHA-256 compared: changed or removed means `stale` and nothing is sent; what is sent is still
+  the first read.
+- **D13-d — a PDF the inspector can read, at most 10 MiB** (under the server's 20 MiB). `AgentPdfInspector` is structural
+  and fails closed, not a full parser:
+  - `%PDF-` at the start and `%%EOF` in the last KiB; at least one page object;
+  - every stream is cut by its `/Length` (direct, or an indirect object holding an integer), which must end at `endstream`;
+    with no readable length it is cut at the first `endstream`, and must then inflate completely;
+  - `stream` may be followed by spaces or tabs before CRLF, LF or CR, as readers allow; anything else is refused;
+  - one filter at most: FlateDecode (any zlib window, no preset dictionary) is inflated to its end and its Adler-32
+    checked, 64 MiB inflated at most; JPEG, JPEG 2000, CCITT and JBIG2 are allowed on images and never decoded;
+    **ASCIIHex, ASCII85, LZW, RunLength (and their abbreviations), Crypt, any unknown filter and any chain are refused by
+    design** — Word does not use them;
+  - names (with `#hh` escapes decoded) are read in the file's syntax, in every object stream and in every other stream
+    not declared binary (an image, a cross-reference stream, a font program, an ICC profile); encryption, `/JavaScript`,
+    `/JS`, `/Launch`, `/EmbeddedFile(s)`, `/RichMedia`, `/XFA`, `/AA`, `/SubmitForm`, `/ImportData`, `/GoToE` and an
+    `/OpenAction` other than an inline destination array are refused.
+- **D13-e — always confirmed, and a creation.** One dialog per attachment (kind *Process document*): the file name, size,
+  SHA-256 (first 16 hex digits), the page count labelled *estimated*, and the process and its parent as one clean line
+  each. It spends the lease's write budget like every creation.
+- **D13-f — never overwrite, never delete; a narrow store.** The tool holds `IAgentEntityDocumentStore` (list, read one
+  document's content in memory, upload bytes), never `IEntityDocumentsService`, whose path upload reads the disk and whose
+  delete removes a document. The same name with the same bytes answers `already_exists`; the same name with other bytes
+  is refused; the 50-document limit is checked first. The answer carries the process id, the document's unique name, the
+  agent's own file name, the size and the hash — never the content, never a path.
+- **D13-g — no answer is not "nothing changed".** A failure without an HTTP status (time-out, dropped connection) re-lists
+  the documents: if the file is there, the answer is `created`; if not, `write_unconfirmed`, which says a call again is safe
+  (`already_exists` if it landed). Staged chunks are not a document until the completing request succeeds
+  (`EntityDocumentsService.AttachDocumentAsync` → `CompleteChunkedUpload`).
+
+### Known residuals (recorded, not fixed here)
+
+- **The folder must be dedicated.** An agent may attach any PDF in it that passes the checks; a user who points it at a
+  folder of unrelated documents exposes all of them. An agent that can write files (not sandboxed) can put any PDF there.
+- **A swap that keeps size and modification time** between the check and the open is not detected (D13-c); hard links
+  into the folder are not detected either.
+- **FIFOs and devices** report a length of 0 and are refused as empty before they are opened. One swapped in between the
+  check and the open makes the open block: it is refused after the 5-second time-out, the approval slot is released, and
+  the blocked open's thread stays until something writes to the FIFO.
+- **The page count is an estimate.** It counts `/Type /Page` wherever it appears, strings and comments included: the dialog
+  labels it *estimated*, and a file can make it read any number.
+- **`already_exists` is a content oracle** for an agent that can guess a document's exact bytes: it confirms, without a
+  dialog, that a process holds a document with that name and exactly that content. Guessing requires the whole file.
+- **Not detected:** names in a stream declared binary that a reader would still parse as an object stream; exploits in
+  fonts, images or the parser of whoever opens the file.
+- **File names** with spaces or accents are refused (the identifier allowlist): the user renames the file in the folder.
+- **Two calls racing** can attach the same name twice (check-then-act; the server has no unique key on name per process).
+
+### Rule → test map
+
+| Rule | Test |
+|---|---|
+| Happy path: the bytes shown are the bytes sent; no content or path in the answer; audit and agent header | `AgentEditToolTest.TestAttachEntityDocumentSendsExactlyTheBytesTheUserWasShown` |
+| No folder, no read | `TestAttachEntityDocumentWithoutAnIntakeFolderIsRefusedBeforeAnything` |
+| Layer 1, the tool's identifier | `TestAttachEntityDocumentTakesAFileNameNeverAPath` |
+| Layer 2, the folder's name rule, reached directly | `TestTheIntakeAcceptsOnlyAPlainPdfName` |
+| Layer 3, containment | `Tools.Tests` `SafePathToolTest.FileWithinRefusesToLeaveTheBaseOrDescendIntoIt` |
+| Links and files outside; a swap at the open | `TestAttachEntityDocumentRefusesALinkAndAFileOutsideTheFolder`, `TestAFileSwappedForALinkBetweenTheCheckAndTheOpenIsRefused` |
+| A FIFO swapped in does not block | `TestAFifoSwappedInIsRefusedInTimeInsteadOfBlocking` |
+| Content, size and active content | `TestAttachEntityDocumentRefusesAFileThatIsNotAnAcceptablePdf`, `AgentPdfInspectorTest.TestAScriptAnActionOrAnEmbeddedFileIsRefused`, `TestWhatHidesInACompressedObjectStreamIsSeenAndItsPagesCounted`, `TestAFileThatIsNotACompleteInspectablePdfIsInvalid` |
+| The review's three bypasses (an 8K zlib window, spaces after `stream`, `endstream` inside stored data) | `TestAScriptInAnObjectStreamIsFoundWhateverItsZlibWindow`, `TestAScriptInAnObjectStreamIsFoundWhateverFollowsTheStreamKeyword`, `TestAnEndstreamInsideTheDataDoesNotHideWhatFollowsIt` |
+| Fail closed on streams | `TestAStreamKeywordNotFollowedByAnEndOfLineIsRefused`, `TestAFilterOtherThanFlateOrAnImageCodecIsRefusedByDesign`, `TestChainedOrDisguisedFiltersAreRefused`, `TestATruncatedOrMismeasuredStreamIsRefused`, `TestAnUnfilteredStreamWhoseLengthMissesEndstreamIsRefused` |
+| Legitimate files still pass | `TestAWordShapedPdfIsAcceptedAndItsBinaryDataIsNotReadForNames` (built in the test: no Word export was available), `TestTheRepositorysOwnPdfIsAccepted` (pdf-lib, in `docs/methodology`), `TestEveryPdfOfAManualSampleFolderIsAccepted` (manual, `NETRISK_PDF_SAMPLES_DIR`: 32 real documents accepted on 2026-12-14) |
+| A file changed after approval is never sent | `TestAttachEntityDocumentNeverSendsAFileChangedAfterTheUserApprovedIt` |
+| Only a business process; the user declines | `TestAttachEntityDocumentRefusesAnEntityThatIsNotABusinessProcess`, `TestAttachEntityDocumentDeclinedSendsNothing` |
+| Idempotent, never overwrites; the narrow store | `TestAttachEntityDocumentReportsTheSameFileAsAlreadyAttachedAndRefusesAnotherUnderItsName`, `TestTheToolsDocumentStoreUploadsBytesAndNeverAPath` |
+| Time-outs | `TestAttachEntityDocumentATimeOutAfterTheDocumentLandedIsReportedCreated`, `TestAttachEntityDocumentATimeOutWithNothingListedIsUnconfirmedNeverNothingChanged` |
+| Only the intake folder reads the disk | `TestNoAgentToolReadsTheDiskExceptThroughTheIntakeFolder`, `TestTheDiskRuleCatchesEachWayIntoTheDisk` |
+| Permission, third line, escalation, classification, inventory | `AgentToolsNeverEscalateTest` (`ServerAdmits`, `ReviewToolWithoutOnePermission`), `AgentDataClassExclusionTest`, `AgentToolInventoryTest` |
+| The client calls | `EntityDocumentsRestServiceTest.TestUploadingBytes…`, `TestUploadingEmptyOrOversizedBytesSendsNothing`, `TestTheContentOfADocumentIsReadInMemoryOnlyForItsOwnEntity` |
+
+Each guard was checked on 2026-12-14 by disabling it alone and seeing its test fail (the containment layer is
+`SafePathTool`'s own, tested in `Tools.Tests`).
+
+### Setting it up
+
+macOS (an app started from Finder does not see shell variables): `launchctl setenv NETRISK_AGENT_INTAKE_DIR
+/Users/<you>/NetRiskIntake`, then quit and reopen NetRisk; or start NetRisk from a terminal with the variable exported.
+Windows: a user environment variable, then restart NetRisk. Linux: export it in the session that starts NetRisk. Use an
+empty folder used for nothing else, and put only the PDFs to attach in it.
+
+### Human gates still open
+
+1. **Product owner and ESI** — D13 as a whole: the first agent tool that reads the user's disk (S55 "never exposed").
+2. **DPO** — a process document may carry personal data; the tool attaches only what the user put in the folder and approves.
 
 ## Out of scope (first release)
 

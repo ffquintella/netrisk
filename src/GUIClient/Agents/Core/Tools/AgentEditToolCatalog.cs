@@ -33,7 +33,14 @@ public sealed record AgentEditServices(
     IUsersService Users,
     IRiskFlagsService RiskFlags,
     IExploitationSignalsService Signals,
-    IRiskGovernanceService Governance);
+    IRiskGovernanceService Governance)
+{
+    /// <summary>T521: the documents of a business process (<c>attach_entity_document</c>); absent, the tool answers unavailable.</summary>
+    public IAgentEntityDocumentStore? Documents { get; init; }
+
+    /// <summary>T521: the user's intake folder, the only place an agent may name a file in; not configured unless set.</summary>
+    public AgentIntakeFolder Intake { get; init; } = AgentIntakeFolder.NotConfigured;
+}
 
 /// <summary>How lifecycle states are named to an agent, and the only ones it may set (T354).</summary>
 public static class AgentEditNames
@@ -169,6 +176,10 @@ public static class AgentWritePermissions
     // (RequireRiskmanagement) is read only for a user who holds it, to count the risks; it adds nothing to the rule.
     public static AgentToolPermission DeleteEntity { get; } = Entity;
 
+    // M79 (T521): GET /Entities, GET /Entities/{id}/Documents and GET /Files/{name} (valid user, the server's scope check),
+    // GET /Files/Types, /Files/local/id and POST /Files/local/chunk (valid user), POST /Entities/{id}/Documents (entities_manage).
+    public static AgentToolPermission AttachEntityDocument { get; } = Entity;
+
     // Class [PermissionAuthorize("hosts")] + PUT /Hosts/{id} [PermissionAuthorize("hosts_create")].
     public static AgentToolPermission Host { get; } = AgentToolPermission.Granted("hosts")
         .And(AgentToolPermission.Granted("hosts_create")).And(AgentToolPermission.NotThirdLine);
@@ -208,13 +219,18 @@ public static class AgentEditToolCatalog
             services.GetRequiredService<IUsersService>(),
             services.GetRequiredService<IRiskFlagsService>(),
             services.GetRequiredService<IExploitationSignalsService>(),
-            services.GetRequiredService<IRiskGovernanceService>()));
+            services.GetRequiredService<IRiskGovernanceService>())
+        {
+            // T521: read once, when the GUI composes its tools: no tool, and no agent, can set or change it later.
+            Documents = AgentEntityDocumentStore.From(services),
+            Intake = AgentIntakeFolder.FromEnvironment()
+        });
 
     public static IReadOnlyList<IAgentTool> Create(AgentEditServices s) =>
         Risks(s).Concat(AgentRiskReviewTools.Create(s)).Concat(AgentRiskTechniqueTools.Edits(s))
             .Concat(AgentRiskMitigationTools.Edits(s)).Concat(AgentRiskFlagTools.Edits(s)).Concat(Findings(s))
             .Concat(Incidents(s)).Concat(AgentResponsePlanTools.Edits(s)).Concat(Assessments(s)).Concat(Inventory(s))
-            .Concat(AgentEntityTools.Edits(s)).ToList();
+            .Concat(AgentEntityTools.Edits(s)).Concat(AgentEntityDocumentTools.Edits(s)).ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =
         (AgentEditArgs.VersionArgument, new System.Text.Json.Nodes.JsonObject

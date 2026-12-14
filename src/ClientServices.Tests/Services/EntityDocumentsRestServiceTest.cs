@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using ClientServices.Interfaces;
@@ -198,5 +199,42 @@ public class EntityDocumentsRestServiceTest : BaseServiceTest, IDisposable
                 FileCollectionType.EntityDocumentFile));
 
         Assert.Empty(_backend.Requests);
+    }
+
+    // --- T521: the bytes overload and the in-memory content read ---------------------------------------------------
+
+    [Fact]
+    public async Task TestUploadingBytesSendsExactlyThoseBytesUnderTheGivenName()
+    {
+        StubStaging();
+        _backend.OnPost("/Entities/10/Documents", Document(), HttpStatusCode.Created);
+        var content = "%PDF-1.4 exactly these bytes"u8.ToArray();
+
+        var created = await _service.UploadDocumentAsync(10, "procedure.pdf", content);
+
+        Assert.Equal(10, created.EntityId);
+        var chunk = Assert.Single(_backend.Requests, r => r.ToString() == "POST /Files/local/chunk");
+        Assert.Contains(Convert.ToBase64String(content), chunk.Body, StringComparison.Ordinal);
+        Assert.Contains("\"name\":\"procedure.pdf\"", _backend.Requests[^1].Body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task TestUploadingEmptyOrOversizedBytesSendsNothing()
+    {
+        await Assert.ThrowsAsync<InvalidParameterException>(() => _service.UploadDocumentAsync(10, "a.pdf", []));
+        await Assert.ThrowsAsync<InvalidParameterException>(() =>
+            _service.UploadDocumentAsync(10, "a.pdf", new byte[EntityDocumentPolicy.MaxDocumentBytes + 1]));
+        Assert.Empty(_backend.Requests);
+    }
+
+    [Fact]
+    public async Task TestTheContentOfADocumentIsReadInMemoryOnlyForItsOwnEntity()
+    {
+        var content = "%PDF-1.4 stored"u8.ToArray();
+        _backend.OnGet("/Files/u-1", new NrFile { Name = "procedure.pdf", UniqueName = "u-1", Content = content, DocumentedEntityId = 10 });
+        _backend.OnGet("/Files/u-2", new NrFile { Name = "other.pdf", UniqueName = "u-2", Content = content, DocumentedEntityId = 11 });
+
+        Assert.Equal(content, await _service.GetDocumentContentAsync(10, "u-1"));
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _service.GetDocumentContentAsync(10, "u-2"));
     }
 }

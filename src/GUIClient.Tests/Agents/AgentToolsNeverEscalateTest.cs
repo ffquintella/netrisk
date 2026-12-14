@@ -209,7 +209,10 @@ public class AgentToolsNeverEscalateTest
         ["create_entity"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
         ["create_entities"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
         ["move_entity"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
-        ["delete_entity"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u)
+        ["delete_entity"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        // T521: GET /Entities, /Entities/{id}/Documents, /Files/{name}, /Files/Types, /Files/local/id and POST
+        // /Files/local/chunk (RequireValidUser), POST /Entities/{id}/Documents ([PermissionAuthorize(entities_manage)]).
+        ["attach_entity_document"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u)
     };
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
@@ -599,7 +602,8 @@ public class AgentToolsNeverEscalateTest
         { "create_entity", "entities_manage" }, { "create_entity", "third-line" },
         { "create_entities", "entities_manage" }, { "create_entities", "third-line" },
         { "move_entity", "entities_manage" }, { "move_entity", "third-line" },
-        { "delete_entity", "entities_manage" }, { "delete_entity", "third-line" }
+        { "delete_entity", "entities_manage" }, { "delete_entity", "third-line" },
+        { "attach_entity_document", "entities_manage" }, { "attach_entity_document", "third-line" }
     };
 
     [Fact]

@@ -288,7 +288,7 @@ public partial class AgentEditToolTest
         Assert.True(answer.IsError);
         Assert.Equal(AgentToolErrors.Refused, answer.Status);
         Assert.Single(f.CreatedEntities);           // the one refused attempt
-        Assert.Equal(4, f.EntityMap.Count);
+        Assert.DoesNotContain(f.EntityMap, e => e.Id >= 100); // nothing new in the map
     }
 
     // ---- move_entity ---------------------------------------------------------------------------------------------------

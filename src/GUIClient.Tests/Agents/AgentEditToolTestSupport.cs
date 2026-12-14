@@ -365,6 +365,30 @@ internal sealed class AgentEditFixtures
         EntitiesProperties = new List<EntitiesProperty> { new() { Id = 40, Type = "name", Name = "name-4", Value = "Finance" } }
     };
 
+    /// <summary>T521: a business process under Finance, the one type that carries documents.</summary>
+    public Entity Process { get; } = new()
+    {
+        Id = 5, DefinitionName = "businessProcess", Status = "active", Parent = 4, Updated = new DateTime(2026, 5, 4),
+        EntitiesProperties = new List<EntitiesProperty> { new() { Id = 50, Type = "name", Name = "name-5", Value = "Month-end close" } }
+    };
+
+    // ---- T521: the documents of a process ----------------------------------------------------------------------------
+
+    public IAgentEntityDocumentStore Documents { get; } = Substitute.For<IAgentEntityDocumentStore>();
+
+    /// <summary>The intake folder the tool reads; the shared one unless a test gives it its own.</summary>
+    public AgentIntakeFolder Intake { get; set; } = AgentTestIntake.Shared;
+
+    /// <summary>What GET /Entities/{id}/Documents lists, with each document's content (GET /Files/{name}).</summary>
+    public List<EntityDocument> AttachedDocuments { get; } = new();
+    public Dictionary<string, byte[]> DocumentContents { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Every upload: the entity, the name and the exact bytes sent.</summary>
+    public List<(int Entity, string Name, byte[] Content)> Uploads { get; } = new();
+
+    /// <summary>The upload times out — after the document landed (true) or before (false); null answers normally.</summary>
+    public bool? UploadTimesOutAfterLanding { get; set; }
+
     /// <summary>The entity map GET /Entities answers: every entity above, plus what a test adds or a tool creates.</summary>
     public List<Entity> EntityMap { get; } = new();
 
@@ -689,7 +713,28 @@ internal sealed class AgentEditFixtures
         Assessments.When(a => a.UpdateAssessmentRun(Arg.Any<AssessmentRunDto>()))
             .Do(call => Run.Comments = call.Arg<AssessmentRunDto>().Comments);
 
-        EntityMap.AddRange(new[] { Entity, Billing, Person, Finance });
+        EntityMap.AddRange(new[] { Entity, Billing, Person, Finance, Process });
+        // T521: the documents routes, as EntityDocumentsRestService meets them.
+        Documents.ListAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            AttachedDocuments.Where(d => d.EntityId == c.Arg<int>()).ToList()));
+        Documents.ContentAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(c => Task.FromResult(
+            DocumentContents[c.ArgAt<string>(1)]));
+        Documents.UploadAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>()).Returns(c =>
+        {
+            var (entity, name, content) = (c.ArgAt<int>(0), c.ArgAt<string>(1), c.ArgAt<byte[]>(2));
+            WriteScopes.Add((nameof(IAgentEntityDocumentStore.UploadAsync), ClientServices.Http.AgentCallContext.Current));
+            Uploads.Add((entity, name, content.ToArray()));
+            if (UploadTimesOutAfterLanding == false) throw new TaskCanceledException("The request timed out.");
+            var document = new EntityDocument
+            {
+                Name = name, UniqueName = "doc-" + (AttachedDocuments.Count + 1), Size = content.Length, EntityId = entity,
+                Type = "19", Timestamp = new DateTime(2026, 12, 14)
+            };
+            AttachedDocuments.Add(document);
+            DocumentContents[document.UniqueName] = content.ToArray();
+            if (UploadTimesOutAfterLanding == true) throw new TaskCanceledException("The request timed out.");
+            return Task.FromResult(document);
+        });
         Entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(EntityMap.ToList()));
         Entities.GetEntitiesConfigurationAsync().Returns(_ => Task.FromResult(Configuration));
         // M79: POST /Entities files the entity as the server does (its id, the parent, the properties sent).
@@ -780,7 +825,7 @@ internal sealed class AgentEditFixtures
 
     public AgentEditServices Services() =>
         new(Risks, Findings, TeamsService, Incidents, Assessments, Entities, Hosts, Mitigations, Plans, Users, RiskFlags, Signals,
-            Governance);
+            Governance) { Documents = Documents, Intake = Intake };
 
     /// <summary>The mitigation the server holds for a risk: risk 1's <see cref="Mitigation"/>, risk 2's <see cref="OpenRiskMitigation"/>.</summary>
     public Mitigation? MitigationOf(int riskId) => riskId switch { 1 => Mitigation, 2 => OpenRiskMitigation, _ => null };
@@ -903,6 +948,11 @@ internal sealed class AgentEditFixtures
         },
         "move_entity" => new JsonObject { ["entity_id"] = 2, ["version"] = AgentVersions.Entity(Billing), ["parent_id"] = 4 },
         "delete_entity" => new JsonObject { ["entity_id"] = 2, ["version"] = AgentVersions.Entity(Billing) },
+        // T521: the shared intake's PDF attached to the Month-end close process.
+        "attach_entity_document" => new JsonObject
+        {
+            ["entity_id"] = 5, ["version"] = AgentVersions.Entity(Process), ["file_name"] = AgentTestIntake.FileName
+        },
         _ => throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };
 
