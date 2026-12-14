@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.70.0] - 2026-12-14
+
 ### Added
 
 - Add the `subProcess` entity type under a business process to group its activities, with an optional criticality that the risk index takes from the parent process when left empty, so a risk on a sub-process or on its activities covers the critical process above it (T517).
