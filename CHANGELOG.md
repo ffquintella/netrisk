@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Add the change document the FGV norm requires for the security-key sign-in release (2.58.0 to 2.64.0), with the S60 FGV table as seven numbered items for the ESI (T445, S60).
+
 ## [2.67.0] - 2026-12-11
 
 ### Added
