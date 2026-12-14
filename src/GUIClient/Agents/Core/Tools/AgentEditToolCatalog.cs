@@ -158,6 +158,17 @@ public static class AgentWritePermissions
     public static AgentToolPermission Entity { get; } =
         AgentToolPermission.Granted(EntityPermissions.Manage).And(AgentToolPermission.NotThirdLine);
 
+    // M79 (T506): GET /Entities and /Entities/Configuration (valid user) and POST /Entities ([PermissionAuthorize(entities_manage)]);
+    // the server then checks the parent's subtree scope, a root's global scope and the risk-context rule (T241/T292).
+    public static AgentToolPermission CreateEntity { get; } = Entity;
+
+    // M79 (T507): the reads and PUT /Entities/{id} (entities_manage); the server re-checks scope and the parent cycle.
+    public static AgentToolPermission MoveEntity { get; } = Entity;
+
+    // M79 (T508): the reads and DELETE /Entities/{id} (entities_manage, the entity inside the caller's subtree). GET /Risks
+    // (RequireRiskmanagement) is read only for a user who holds it, to count the risks; it adds nothing to the rule.
+    public static AgentToolPermission DeleteEntity { get; } = Entity;
+
     // Class [PermissionAuthorize("hosts")] + PUT /Hosts/{id} [PermissionAuthorize("hosts_create")].
     public static AgentToolPermission Host { get; } = AgentToolPermission.Granted("hosts")
         .And(AgentToolPermission.Granted("hosts_create")).And(AgentToolPermission.NotThirdLine);
@@ -202,7 +213,8 @@ public static class AgentEditToolCatalog
     public static IReadOnlyList<IAgentTool> Create(AgentEditServices s) =>
         Risks(s).Concat(AgentRiskReviewTools.Create(s)).Concat(AgentRiskTechniqueTools.Edits(s))
             .Concat(AgentRiskMitigationTools.Edits(s)).Concat(AgentRiskFlagTools.Edits(s)).Concat(Findings(s))
-            .Concat(Incidents(s)).Concat(AgentResponsePlanTools.Edits(s)).Concat(Assessments(s)).Concat(Inventory(s)).ToList();
+            .Concat(Incidents(s)).Concat(AgentResponsePlanTools.Edits(s)).Concat(Assessments(s)).Concat(Inventory(s))
+            .Concat(AgentEntityTools.Edits(s)).ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =
         (AgentEditArgs.VersionArgument, new System.Text.Json.Nodes.JsonObject

@@ -425,7 +425,9 @@ public partial class AgentEditToolTest
         var names = AgentAllTools.Catalog().Select(t => t.Name).ToList();
 
         Assert.DoesNotContain(names, n => n.Contains("reopen", StringComparison.Ordinal));
-        Assert.DoesNotContain(names, n => n.Contains("delete", StringComparison.Ordinal));
+        // M79 (T508): delete_entity is the one tool named for a deletion (an entity, always confirmed); none deletes a risk.
+        Assert.Equal(new[] { "delete_entity" }, names.Where(n => n.Contains("delete", StringComparison.Ordinal)));
+        Assert.DoesNotContain(names, n => n.Contains("delete", StringComparison.Ordinal) && n.Contains("risk", StringComparison.Ordinal));
         Assert.Contains("close_risk", names);
     }
 

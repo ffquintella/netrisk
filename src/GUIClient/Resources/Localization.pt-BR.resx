@@ -9821,4 +9821,22 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="EntityDocumentsLoadErrorMSG" xml:space="preserve">
         <value>Não foi possível carregar os documentos do processo.</value>
     </data>
+    <data name="AgentCreateEntitySideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk cria cada entidade como ativa, com as propriedades obrigatórias do tipo preenchidas como a tela de Entidades preenche (listadas em defaults). Quem pode vê-la e alterá-la segue o ramo do pai. Nada mais acontece automaticamente.</value>
+    </data>
+    <data name="AgentMoveEntitySideEffectsMSG" xml:space="preserve">
+        <value>A entidade se move com tudo o que está abaixo dela. Quem pode vê-la e alterá-la segue o novo pai: usuários com escopo no ramo antigo deixam de vê-la, usuários com escopo no novo ramo passam a vê-la, e o panorama de riscos a conta sob o novo pai.</value>
+    </data>
+    <data name="AgentDeleteEntitySideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. A entidade é removida com suas propriedades e documentos, assim como tudo o que existe só para ela (execuções de avaliação, análises de impacto, tarefas de planos de resposta atribuídas a ela, acessos concedidos sobre ela). Riscos, achados, hosts e incidentes registrados nela permanecem, sem a entidade. Se um incidente ainda a indicar como entidade relatora ou impactada, o NetRisk recusa a exclusão.</value>
+    </data>
+    <data name="AgentAckDeleteEntityPermanentMSG" xml:space="preserve">
+        <value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o que remove.</value>
+    </data>
+    <data name="AgentAckDeleteEntityDescendantsMSG" xml:space="preserve">
+        <value>Toda entidade listada abaixo da que está sendo excluída também é excluída.</value>
+    </data>
+    <data name="AgentAckDeleteEntityRisksMSG" xml:space="preserve">
+        <value>Os riscos registrados nestas entidades permanecem, mas perdem a entidade.</value>
+    </data>
 </root>

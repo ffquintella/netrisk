@@ -284,7 +284,16 @@ public static class AgentToolInventory
         // GET /Incidents and GET and POST /Incidents/{id}/IncidentResponsePlans (incident_management), GET
         // /IncidentResponsePlans/Approved and /{id}/Tasks (irp): starting a plan e-mails every task's assignee a report link.
         new ReviewedAgentTool("start_response_plan_execution",
-            "permission incident_management and permission " + PlanPermission + NotThirdLine, true, AlwaysConfirms: true)
+            "permission incident_management and permission " + PlanPermission + NotThirdLine, true, AlwaysConfirms: true),
+
+        // ---- M79 (T506–T508) the entity structure. GET /Entities and /Entities/Configuration need a valid user; POST, PUT
+        // and DELETE /Entities[/{id}] are [PermissionAuthorize(entities_manage)], and the server checks the subtree scope
+        // (T241/T292), the parent cycle and the risk-context rule. Creations and the move always confirm; the deletion
+        // always confirms with acknowledgement boxes and is the one reviewed exception to S55's "never exposed: delete".
+        new ReviewedAgentTool("create_entity", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("create_entities", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("move_entity", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("delete_entity", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
     /// <summary>M78: <c>[PermissionAuthorize("incident-response-plans")]</c> on IncidentResponsePlansController.</summary>

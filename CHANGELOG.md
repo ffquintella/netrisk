@@ -12,6 +12,18 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.69.0] - 2026-12-14
+
+### Added
+
+- Let an agent create entities, one with `create_entity` or a whole tree of up to 200 with `create_entities`, through the Entities screen's own API call with the signed-in user's permission and subtree scope, every item checked before anything is written, one approval for the whole tree, an existing type, name and parent reported as already existing so a re-run creates nothing twice, and a refusal midway reported item by item (T506, S55).
+- Let an agent move an entity under another parent its type is allowed under with `move_entity`, a cycle refused before the user is asked and every move confirmed on screen (T507, S55).
+- Let an agent delete an entity with `delete_entity`, physically and only after the user approves each call and ticks that it is permanent, an entity with descendants refused unless the agent asks for the cascade and the user is shown every descendant, and a person's record or a withheld entity never deleted (T508, S55).
+
+### Fixed
+
+- Keep the hidden parts of the security-key sign-in page hidden: an author `display` rule beat the browser's `[hidden]`, so the key-name field stayed on screen after a registration failed and the page looked stuck.
+
 ## [2.68.0] - 2026-12-14
 
 ### Added

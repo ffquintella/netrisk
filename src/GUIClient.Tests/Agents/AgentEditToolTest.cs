@@ -52,6 +52,9 @@ public partial class AgentEditToolTest
         f.Assessments.DidNotReceive().CreateRunAnswer(Arg.Any<int>(), Arg.Any<AssessmentRunsAnswerDto>());
         f.Assessments.DidNotReceive().UpdateAssessmentRun(Arg.Any<AssessmentRunDto>());
         f.Entities.DidNotReceive().SaveEntityAsync(Arg.Any<EntityDto>());
+        // M79: the entity creations and deletions.
+        f.Entities.DidNotReceive().CreateEntityAsync(Arg.Any<EntityDto>());
+        f.Entities.DidNotReceive().DeleteAsync(Arg.Any<int>());
         f.Hosts.DidNotReceive().UpdateHostAsync(Arg.Any<Host>());
         f.Risks.DidNotReceive().CreateRisk(Arg.Any<Risk>());
         f.Risks.DidNotReceive().CreateRiskScoring(Arg.Any<RiskScoring>());
@@ -759,6 +762,9 @@ public partial class AgentEditToolTest
             case "add_response_plan_task": f.PlanOf(1).Notes = "Changed by someone else"; break;
             case "update_response_plan_task": f.TaskOf(12).Notes = "Changed by someone else"; break;
             case "start_response_plan_execution": f.Incident.Status = 3; break;
+            // M79: someone files the same process under Finance, or saves Billing, while the dialog is open.
+            case "create_entity" or "create_entities": f.AddEntity(60, "businessProcess", "Payroll closing", 4); break;
+            case "move_entity" or "delete_entity": f.Billing.Updated = new DateTime(2026, 12, 1); break;
             default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
         }
     }
@@ -829,6 +835,9 @@ public partial class AgentEditToolTest
 
     // ---- review M63 #9: no tool claims a marker it does not write -------------------------------------------------------
 
+    /// <summary>M79: the identifier arguments (an entity type, a batch item's ref and its parent's).</summary>
+    private static readonly string[] IdentifierArguments = { "definition", "ref", "parent_ref" };
+
     [Fact]
     public void TestNoEditToolClaimsItsTextIsMarkedAsWrittenByTheAgent()
     {
@@ -836,9 +845,10 @@ public partial class AgentEditToolTest
         {
             var schema = tool.InputSchema().ToJsonString() + tool.Description;
             Assert.DoesNotContain("marked as written", schema);
-            foreach (var (_, property) in tool.InputSchema()["properties"]!.AsObject())
+            foreach (var (name, property) in tool.InputSchema()["properties"]!.AsObject())
+                // M79: an entity type and a batch ref are identifiers, never stored as the user's text — exempt by name only.
                 if ((string?)property!["type"] == "string" && property["maxLength"] is not null &&
-                    !((string?)property["description"])!.Contains("version"))
+                    !IdentifierArguments.Contains(name) && !((string?)property["description"])!.Contains("version"))
                     Assert.EndsWith(AgentEditToolCatalog.StoredAsUserText, (string?)property["description"]);
         }
     }

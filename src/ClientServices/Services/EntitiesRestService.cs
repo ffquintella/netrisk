@@ -396,6 +396,67 @@ public class EntitiesRestService(
         }
     }
 
+    public async Task<Entity?> CreateEntityAsync(EntityDto entityDto)
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest("/Entities").AddJsonBody(entityDto);
+
+        try
+        {
+            var response = await client.PostAsync<Entity>(request);
+            if (response == null)
+            {
+                Logger.Error("Error creating an entity of definition {Definition}", entityDto.DefinitionName);
+                throw new RestComunicationException("Error creating entities");
+            }
+
+            // Only lists already loaded take it: a list that was never cached stays unloaded and is read whole next time.
+            ReplaceInCachedLists(response);
+            return response;
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Error creating an entity: {Message}", ex.Message);
+            throw new RestComunicationException("Error creating entities", ex);
+        }
+        catch (Exception ex) when (ex is TaskCanceledException or TimeoutException)
+        {
+            // A time-out is not a refusal: the server may have created it. Callers get the same exception type either way.
+            Logger.Error("Timed out creating an entity: {Message}", ex.Message);
+            throw new RestComunicationException("Error creating entities", ex);
+        }
+    }
+
+    public async Task DeleteAsync(int entityId)
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest($"/Entities/{entityId}");
+
+        try
+        {
+            await client.DeleteAsync(request);
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+            // No HTTP status (a dropped connection, an aborted or timed-out request): the delete may have landed.
+            if (ex.StatusCode is null) ClearCache();
+            Logger.Error("Error deleting entity {Id}: {Message}", entityId, ex.Message);
+            throw new RestComunicationException("Error deleting entities", ex);
+        }
+        catch (Exception ex) when (ex is TaskCanceledException or TimeoutException)
+        {
+            // A time-out is not a refusal: the server may have deleted it, so the caches are dropped as after a success.
+            ClearCache();
+            Logger.Error("Timed out deleting entity {Id}: {Message}", entityId, ex.Message);
+            throw new RestComunicationException("Error deleting entities", ex);
+        }
+
+        // The server's fk_parent cascade removed the descendants too: no cached list can be patched to match.
+        ClearCache();
+    }
+
     // --- risk context (S40 §6.7, §8.5; T264) ------------------------------------------------------------------------
     // Through the error-reporting client, never the reliable one: a refusal carries the stable code the screen translates,
     // and the batch is a write that must not be retried.

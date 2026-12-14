@@ -1511,6 +1511,25 @@ grants, shortens or refuses it. Design, trust model and threat table:
   - note: `update_response_plan_task_execution` was NOT built: the API has no working read of a task execution and refuses its `PUT` unless the plan execution is `Active`, which nothing sets (T502); `start_response_plan_execution` links the plan to the incident as the incident screen does instead of `POST /IncidentResponsePlans/{id}/Executions`, which names the plan's newest activating incident, not the one asked for, and whose client expects `201` where the server answers `200`
   - note: not observed running; `GUIClient.UiTests` were not run (UI tests not run, S54 §3)
 
+### [M79] Agent-assisted entity structure
+> outcome: With a read-and-edit lease an agent can create entities one at a time or as a whole tree in one approval, move
+> an entity under another parent and delete an entity or a listed subtree, each write shown in full and approved on screen
+> every time, through the Entities screen's own API calls with the signed-in user's permission and subtree scope.
+> spec: S55
+> depends-on: M63
+
+- [x] T506 Add the entity creation agent tools — `create_entity` and the batch `create_entities` (up to 200 items, a parent by id or by an earlier item's ref, every item checked before anything is written, one approval for the whole tree, an existing type+name+parent reported as `already_exists` so a re-run creates nothing twice, and a stop at the first refusal that reports each item by position) — with `IEntitiesService.CreateEntityAsync` (S55)
+  - note: implemented and tested on 2026-12-14, shipped in 2.69.0
+  - note: a batch is not atomic — the API has no transactional subtree create; a refusal midway leaves the earlier items and the answer says which (`created_partially`), nothing is undone; an empty required text stays empty where the screen writes the parent's id into it (S55 "Entity structure through an agent (M79)")
+  - note: not observed running; `GUIClient.UiTests` were not run (UI tests not run, S54 §3)
+- [x] T507 Add the `move_entity` agent tool — another parent the entity's type is allowed under, a cycle refused before the user is asked, the entity's version checked at prepare and at the write, every move always confirmed — leaving moves to the root and every other field to the user (S55)
+  - note: implemented and tested on 2026-12-14, shipped in 2.69.0
+  - note: a separate tool rather than a `parent_id` on `update_entity_fields`, so the move can be pinned as always confirmed without making every text edit confirm
+- [x] T508 Add the `delete_entity` agent tool — a physical delete through `IEntitiesService.DeleteAsync`, refused for an entity with descendants unless `cascade` is set, then every descendant listed (at most 49) and deleted deepest first, the risks filed under the subtree counted for a user who may read them, a person's record or a withheld entity never deleted, and every call confirmed with the permanence ticked (S55)
+  - note: implemented and tested on 2026-12-14, shipped in 2.69.0
+  - note: reverses S55's "never exposed: delete" for this one tool, on the owner's request; still to be confirmed by the product owner and the ESI (S55 "Entity structure through an agent (M79)")
+  - note: no `delete_entities` batch: one subtree per approval keeps the blast radius to what one dialog lists; a cascade that fails midway answers `written_partially` with the entities that remain
+
 ## Track 12 — Platform Currency
 
 Keeps the codebase on a supported .NET release. A platform upgrade touches every tier and the
@@ -1620,6 +1639,9 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
   - note: found while building M78 (T501); each blocks or misleads an agent tool over task executions, so none was built
 - [ ] T503 Enforce the plan permissions on every incident-response-plan write: `PUT /IncidentResponsePlans/{id}` adapts the whole body onto the plan with no `irp-approve`, `irp-review`, `irp-test` or `irp-exercise` check (so `incident-response-plans` alone can mark a plan approved), and `DELETE /{id}/Tasks/{taskId}` and `DELETE /{id}/Executions/{execId}` need no `irp-delete` while the plan and task-execution deletes do (S55)
   - note: found while building M78 (T501); the agent tools never send those flags nor reach a delete, so they are not exposed through it, but the human and API routes are
+- [ ] T509 Give an entity deletion an impact read and an atomic subtree delete on the server: a `GET /Entities/{id}/DeletionImpact` counting what `DELETE /Entities/{id}` removes or unlinks (descendants, risks, findings, hosts, incidents, assessment runs, response-plan tasks, scope grants), and a subtree delete in one transaction, so the Entities screen and `delete_entity` can show every count and never stop halfway (S55)
+  - note: found while building M79 (T508); today the client counts descendants and, for a user who may read them, risks, and states the rest from the schema's foreign keys; an incident naming the entity as reporting or impacted makes the server refuse the deletion with a 500
+  - note: also from the M79 review: the server should refuse `DELETE /Entities/{id}` while the entity has children (today `fk_parent` cascades, so a child created between `delete_entity`'s re-read and its request goes unapproved); a unique key or a server-side check on type, name and parent would close the race between two `create_entities` calls; and a creation matching a withheld entity answers `withheld`, an existence oracle the client cannot hide
 
 - [x] T500 Refuse `POST /Mitigations` for a closed risk and for a risk that already has a mitigation — call `RiskWorkflowService.EnsureTransitionAllowedAsync` (or refuse Closed outright) in `MitigationsService.Create`, refuse a second row, and make `mitigations.risk_id` unique — so `plan_mitigations` alone can neither reopen a risk nor add a second plan that drives its residual (S67)
   - note: found by the M77 review (S67 Residuals): `ServerServices/Services/MitigationsService.cs` `Create` (lines 88–100) sets `Mitigation Planned` on a closed risk and leaves its `CloseId` set; a second mitigation is accepted, `RiskCalculationService.CalculateResidualRiskAsync` (lines 184–187) computes the residual from the newest by `LastUpdate` while `GET /Risks/{id}/Mitigation` (`MitigationsService.GetByRiskId`, line 44) answers an unordered `FirstOrDefault`, so a second mitigation at 100% can drive the residual to about 0 unseen on the risk screen; the agent tools already refuse both cases; the fix needs a numbered schema upgrade for the unique index and a plan for existing duplicates

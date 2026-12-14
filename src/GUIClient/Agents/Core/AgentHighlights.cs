@@ -147,9 +147,17 @@ public static class AgentHighlightScreens
         ("comment", "Comment"), ("os", "Os")), Array.Empty<string>());
 
     /// <summary>The entity form (EntityForm): a field's control is the property field of the same key.</summary>
+    // M79 (T506–T508): the type, the parent, the values NetRisk sets on a new entity, a batch's tree and its items, and a
+    // deletion's entities and risk count are named in the notice; the form has no control that lights for them.
     public static AgentHighlightScreen EntityForm { get; } = new("entity_form", AgentItemKinds.Entity, Map(
         ("name", "name"), ("description", "description"), ("objective", "objective"), ("technology", "technology")),
-        Array.Empty<string>());
+        new[]
+        {
+            EditTools.AgentEntityTools.DefinitionField, EditTools.AgentEntityTools.ParentField,
+            EditTools.AgentEntityTools.DefaultsField, EditTools.AgentEntityTools.TreeField,
+            EditTools.AgentEntityTools.RisksFiledUnderField, McpDispatcher.BatchCreatedField
+        },
+        new[] { EditTools.AgentEntityTools.BatchItemFieldPrefix, EditTools.AgentEntityTools.DeletedEntityFieldPrefix });
 
     /// <summary>The assessment run dialog: comments only; it shows no analyst and no answers.</summary>
     public static AgentHighlightScreen AssessmentRunDialog { get; } = new("assessment_run_dialog", AgentItemKinds.AssessmentRun,

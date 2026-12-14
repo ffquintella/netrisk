@@ -104,6 +104,23 @@ public sealed class AgentEditPlan
         return plan;
     }
 
+    /// <summary>
+    /// T506: several new items of <paramref name="kind"/> approved as one. <paramref name="create"/> makes them and must
+    /// record the answer with <see cref="ReportResult"/>; it throws only while nothing has been written yet.
+    /// </summary>
+    public static AgentEditPlan NewItems(string kind, string itemLabel, IReadOnlyList<AgentFieldChange> changes,
+        Func<AgentEditPlan, CancellationToken, Task> create, string? sideEffectsKey = null)
+    {
+        AgentEditPlan? plan = null;
+        plan = new AgentEditPlan(new AgentItemRef(kind, 0), itemLabel,
+            changes.Select(c => c with { Before = null }).ToList(), "created", async ct =>
+            {
+                await create(plan!, ct).ConfigureAwait(false);
+                return null;
+            }) { CreatesItem = true, SideEffectsKey = sideEffectsKey };
+        return plan;
+    }
+
     /// <summary>True for a plan that creates a new item (<see cref="NewItem"/>): <see cref="Item"/> has id 0 until then.</summary>
     public bool CreatesItem { get; private init; }
 
@@ -139,6 +156,33 @@ public sealed class AgentEditPlan
 
     /// <summary>Records, from inside the apply, the fields that did not land (<see cref="NotWritten"/>).</summary>
     public void ReportNotWritten(IEnumerable<string> fields) => NotWritten = fields.Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>
+    /// T506: the answer of a tool whose result is not one <see cref="AgentEditResult"/> (a batch creation names every item
+    /// it made or skipped). Set by the tool before it hands the plan over (nothing to write) or from inside the apply; the
+    /// dispatcher checks it against the tool's declared <see cref="IAgentTool.ResultType"/> like any other result.
+    /// </summary>
+    public object? Result { get; private set; }
+
+    /// <summary>The items a batch wrote, for presence and the activity panel (T506); empty for a single-item plan.</summary>
+    public IReadOnlyList<AgentItemRef> Touched { get; private set; } = Array.Empty<AgentItemRef>();
+
+    /// <summary>T506: the audit line of a batch — counts and ids only, composed by the tool, never a value.</summary>
+    public string? AuditSummary { get; private set; }
+
+    /// <summary>Records a batch's answer, the items it wrote and its audit line (<see cref="Result"/>).</summary>
+    public void ReportResult(object result, IEnumerable<AgentItemRef>? touched = null, string? auditSummary = null)
+    {
+        Result = result;
+        Touched = touched?.ToList() ?? new List<AgentItemRef>();
+        AuditSummary = auditSummary;
+    }
+
+    /// <summary>
+    /// T508: a plan that deletes (<c>delete_entity</c>). Only a tool that always confirms may hand one over — the dispatcher
+    /// refuses any other mix — and its landing is audited as <see cref="AgentAuditKind.ToolDeleted"/>.
+    /// </summary>
+    public bool Deletes { get; init; }
 
     public AgentItemRef Item { get; }
 
@@ -411,6 +455,43 @@ public sealed class AgentEditArgs
         return ids;
     }
 
+    /// <summary>
+    /// T506: a required list of <paramref name="minItems"/> to <paramref name="maxItems"/> objects, each screened by the same
+    /// rules as a whole call against <paramref name="itemSchema"/> (no undeclared or credential-like name). A problem in
+    /// one item is refused with its position, never its text.
+    /// </summary>
+    public IReadOnlyList<AgentEditArgs> Objects(string name, int minItems, int maxItems, JsonObject itemSchema)
+    {
+        if (!Has(name)) throw Invalid(name, "is required");
+        if (_arguments[name] is not JsonArray array) throw Invalid(name, "must be an array of objects");
+        if (array.Count < minItems || array.Count > maxItems) throw Invalid(name, $"must hold {minItems} to {maxItems} items");
+        var items = new List<AgentEditArgs>(array.Count);
+        for (var i = 0; i < array.Count; i++)
+        {
+            if (array[i] is not JsonObject item) throw Invalid(name, $"item {i + 1} must be an object");
+            try
+            {
+                items.Add(new AgentEditArgs(item, itemSchema));
+            }
+            catch (AgentToolException ex)
+            {
+                throw new AgentToolException(ex.Status, $"Item {i + 1} of '{name}': {ex.Message}");
+            }
+        }
+        return items;
+    }
+
+    /// <summary>T506: a short identifier (letters, digits, '_', '-', '.'), or null when absent.</summary>
+    public string? Identifier(string name, int maxLength)
+    {
+        var text = String(name);
+        if (text is null) return null;
+        if (text.Length == 0 || text.Length > maxLength ||
+            !text.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
+            throw Invalid(name, $"must be 1 to {maxLength} letters, digits, '_', '-' or '.'");
+        return text;
+    }
+
     /// <summary>A boolean argument, or null when absent; any other JSON type is refused.</summary>
     public bool? Flag(string name)
     {
@@ -472,9 +553,13 @@ public sealed class AgentEditTool : IAgentEditTool
     private readonly JsonObject _schema;
     private readonly Func<AgentToolCall, AgentEditArgs, CancellationToken, Task<AgentEditPlan>> _prepare;
 
+    /// <param name="resultType">
+    /// T506: the result record when it is not <see cref="AgentEditResult"/> (a batch); the registry checks it is a clean
+    /// allowlist and the dispatcher checks every answer against it.
+    /// </param>
     public AgentEditTool(string name, string description, AgentToolPermission permission, JsonObject schema,
         Func<AgentToolCall, AgentEditArgs, CancellationToken, Task<AgentEditPlan>> prepare, bool createsItems = false,
-        bool alwaysConfirms = false)
+        bool alwaysConfirms = false, Type? resultType = null)
     {
         Name = name;
         Description = description;
@@ -484,6 +569,7 @@ public sealed class AgentEditTool : IAgentEditTool
         CreatesItems = createsItems;
         // A creating tool always confirms (T354), whatever the caller passed.
         AlwaysConfirms = alwaysConfirms || createsItems;
+        ResultType = resultType ?? typeof(AgentEditResult);
     }
 
     public string Name { get; }
@@ -496,7 +582,7 @@ public sealed class AgentEditTool : IAgentEditTool
     /// <inheritdoc />
     public bool AlwaysConfirms { get; }
     public AgentToolPermission Permission { get; }
-    public Type ResultType => typeof(AgentEditResult);
+    public Type ResultType { get; }
 
     public JsonObject InputSchema() => (JsonObject)_schema.DeepClone();
 

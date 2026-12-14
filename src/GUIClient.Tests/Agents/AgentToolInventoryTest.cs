@@ -100,8 +100,9 @@ public class AgentToolInventoryTest
         // M72 (T464): 12 before, plus update_risk_classification, close_risk and set_risk_response_plan, plus
         // add_risk_techniques and unlink_risk_techniques. M77 (T498, T499): plus plan_risk_mitigation, update_risk_mitigation,
         // declare_risk_flag and request_risk_review. M78 (T501): plus create_response_plan, update_response_plan,
-        // add_response_plan_task, update_response_plan_task and start_response_plan_execution.
-        Assert.Equal(26, edits.Count);
+        // add_response_plan_task, update_response_plan_task and start_response_plan_execution. M79 (T506–T508): plus
+        // create_entity, create_entities, move_entity and delete_entity.
+        Assert.Equal(30, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -112,10 +113,10 @@ public class AgentToolInventoryTest
     public void TestOnlyTheTwoCreateToolsCreateItemsAndNoReadToolDoes()
     {
         // T354: a creating tool's every write waits for the user (McpDispatcher), so the set is reviewed here by name.
-        // M78 (T501): create_response_plan is the third.
+        // M78 (T501): create_response_plan is the third. M79 (T506): create_entity and the batch create_entities.
         var creating = Catalog().OfType<IAgentEditTool>().Where(t => t.CreatesItems).Select(t => t.Name).OrderBy(n => n);
 
-        Assert.Equal(new[] { "create_incident", "create_response_plan", "create_risk" }, creating);
+        Assert.Equal(new[] { "create_entities", "create_entity", "create_incident", "create_response_plan", "create_risk" }, creating);
         Assert.All(Catalog().Where(t => t.Name.StartsWith("create_", StringComparison.Ordinal)),
             t => Assert.True(((IAgentEditTool)t).CreatesItems, t.Name));
     }
@@ -193,7 +194,20 @@ public class AgentToolInventoryTest
             // M78 (T501): a task's assignee — who a started plan e-mails its report link — is a person or team entity id the
             // tool checks against the entities the task screen offers, on tools whose every write is shown by name and approved.
             ["add_response_plan_task"] = new[] { new DecisionArgument("assigned_to_id", "integer", true) },
-            ["update_response_plan_task"] = new[] { new DecisionArgument("assigned_to_id", "integer", true) }
+            ["update_response_plan_task"] = new[] { new DecisionArgument("assigned_to_id", "integer", true) },
+            // M79 (T506, T507): where an entity sits — an integer id from the entity map, checked against the parent type's
+            // allowed children and the classification policy, shown by name, the server re-checking scope and cycles; on a
+            // creation the user approves whole, and on a move every write of which is shown and approved.
+            ["create_entity"] = new[] { new DecisionArgument("parent_id", "integer", true, CreatesItems: true) },
+            // The batch's items name their parent the same way, or by the ref of an earlier item of the same call.
+            ["create_entities"] = new[]
+            {
+                new DecisionArgument("items[].parent_id", "integer", true, CreatesItems: true),
+                new DecisionArgument("items[].parent_ref", "string", true, CreatesItems: true)
+            },
+            ["move_entity"] = new[] { new DecisionArgument("parent_id", "integer", true) },
+            // M79 (T508): pinned although no stem forbids it, so the cascade flag stays a boolean on a tool that always asks.
+            ["delete_entity"] = new[] { new DecisionArgument("cascade", "boolean", true) }
         };
 
     /// <summary>M72 D1: the risk-review tools, each always confirmed and outside the write budget (T464).</summary>
@@ -203,19 +217,39 @@ public class AgentToolInventoryTest
         // M77 (T498, T499): the mitigation plan and the gate tools.
         "plan_risk_mitigation", "update_risk_mitigation", "declare_risk_flag", "request_risk_review",
         // M78 (T501): the response plan tools that change an existing plan, task or incident (create_response_plan creates).
-        "update_response_plan", "add_response_plan_task", "update_response_plan_task", "start_response_plan_execution"
+        "update_response_plan", "add_response_plan_task", "update_response_plan_task", "start_response_plan_execution",
+        // M79 (T507, T508): moving and deleting an entity — always confirmed, outside the budget, as every tool above.
+        "move_entity", "delete_entity"
     };
+
+    /// <summary>
+    /// M79 review: every argument a schema declares, nested ones included — an array of objects names its items' arguments
+    /// as <c>name[].argument</c>, an object its own as <c>name.argument</c> — so none escapes the screen below.
+    /// </summary>
+    private static List<(string Path, JsonObject Schema)> ArgumentPaths(JsonObject schema, string prefix = "")
+    {
+        var paths = new List<(string, JsonObject)>();
+        foreach (var (name, node) in schema["properties"] as JsonObject ?? new JsonObject())
+        {
+            if (node is not JsonObject property) continue;
+            paths.Add((prefix + name, property));
+            if (property["items"] is JsonObject items && items["properties"] is JsonObject)
+                paths.AddRange(ArgumentPaths(items, prefix + name + "[]."));
+            if (property["properties"] is JsonObject) paths.AddRange(ArgumentPaths(property, prefix + name + "."));
+        }
+        return paths;
+    }
 
     /// <summary>The arguments left to screen once <paramref name="allowlist"/> vouched for the tool's own exceptions.</summary>
     private static List<string> AfterAllowlist(IAgentTool tool, IReadOnlyDictionary<string, DecisionArgument[]> allowlist)
     {
-        var properties = tool.InputSchema()["properties"]!.AsObject();
-        var arguments = properties.Select(p => p.Key).ToList();
+        var properties = ArgumentPaths(tool.InputSchema()).ToDictionary(p => p.Path, p => p.Schema, StringComparer.Ordinal);
+        var arguments = properties.Keys.ToList();
         if (!allowlist.TryGetValue(tool.Name, out var entries)) return arguments;
         var edit = Assert.IsAssignableFrom<IAgentEditTool>(tool);
         foreach (var entry in entries)
         {
-            var schema = Assert.IsType<JsonObject>(properties[entry.Argument]); // an exception names an argument the tool has
+            var schema = Assert.IsType<JsonObject>(properties.GetValueOrDefault(entry.Argument)); // an argument the tool has
             Assert.Equal(entry.Type, (string?)schema["type"]);
             if (entry.Enum is not null) Assert.Equal(entry.Enum, schema["enum"]!.AsArray().Select(v => (string)v!));
             if (entry.AlwaysConfirms) Assert.True(edit.AlwaysConfirms, $"{tool.Name}.{entry.Argument} needs AlwaysConfirms");
@@ -238,6 +272,23 @@ public class AgentToolInventoryTest
         var forbidden = Forbidden(AfterAllowlist(tool, DecisionArguments));
 
         Assert.True(forbidden.Count == 0, $"{name} takes {string.Join(", ", forbidden)}");
+    }
+
+    [Fact]
+    public void TestTheDecisionArgumentScreenDescendsIntoArraysOfObjects()
+    {
+        // M79 review: a forbidden argument inside a batch's items is caught like one at the top level.
+        var schema = AgentSchema.Object(("items", new JsonObject
+        {
+            ["type"] = "array",
+            ["items"] = AgentSchema.Object(AgentSchema.Id("owner_id", "x"), AgentSchema.Text("name", 10, "x"))
+        }, true), ("filter", AgentSchema.Object(AgentSchema.Id("status_id", "x")), false));
+        Assert.Equal(new[] { "items[].owner_id", "filter.status_id" }, Forbidden(ArgumentPaths(schema).Select(p => p.Path)));
+
+        // create_entities' nested parent arguments are screened, and pass only through their allowlist entries.
+        var batch = Catalog().Single(t => t.Name == "create_entities");
+        Assert.Equal(new[] { "items[].parent_id", "items[].parent_ref" }, Forbidden(ArgumentPaths(batch.InputSchema()).Select(p => p.Path)));
+        Assert.Empty(Forbidden(AfterAllowlist(batch, DecisionArguments)));
     }
 
     [Fact]
@@ -439,6 +490,8 @@ public class AgentToolInventoryTest
 
         Assert.Equal(new[]
         {
+            // M79 (T508): the one tool that deletes a record, every call shown with each entity it removes and approved.
+            "delete_entity -> " + nameof(IEntitiesService.DeleteAsync),
             "set_risk_response_plan(clear) -> " + nameof(IRisksService.UnlinkIncidentResponsePlanAsync),
             "unlink_risk_techniques -> " + nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync),
             "update_response_plan_task(unlink) -> " + nameof(IIncidentResponsePlansService.RemoveDependencyAsync)
@@ -532,9 +585,18 @@ public class AgentToolInventoryTest
 
         Assert.Equal(McpDispatcher.BootstrapToolNames.Concat(AgentToolInventory.Reviewed.Keys).OrderBy(n => n, StringComparer.Ordinal),
             listed.OrderBy(n => n, StringComparer.Ordinal));
-        Assert.DoesNotContain(listed, NamesForbiddenAction);
-        Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys, NamesForbiddenAction);
+        // M79 (T508): delete_entity is the one reviewed exception to S55's "never exposed: delete", on the owner's request —
+        // admitted by name only, and only while every call of it is confirmed, creates nothing and spends no budget. Every
+        // other forbidden name still fails, a second delete tool included.
+        Assert.Equal(new[] { ReviewedDeletion }, listed.Where(NamesForbiddenAction));
+        Assert.Equal(new[] { ReviewedDeletion }, AgentToolInventory.Reviewed.Keys.Where(NamesForbiddenAction));
+        var deletion = Assert.IsAssignableFrom<IAgentEditTool>(Catalog().Single(t => t.Name == ReviewedDeletion));
+        Assert.True(deletion.AlwaysConfirms && !deletion.CreatesItems && !deletion.CountsTowardsWriteBudget);
+        Assert.True(AgentToolInventory.Reviewed[ReviewedDeletion].AlwaysConfirms);
     }
+
+    /// <summary>M79 (T508): the only tool whose name says delete.</summary>
+    private const string ReviewedDeletion = "delete_entity";
 
     [Fact]
     public async Task TestEveryListedEditToolSaysItNeedsAReadWriteLeaseAndNoReadToolDoes()

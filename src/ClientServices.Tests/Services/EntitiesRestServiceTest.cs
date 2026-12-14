@@ -623,4 +623,107 @@ public class EntitiesRestServiceTest : BaseServiceTest
 
         Assert.Throws<RestComunicationException>(() => _service.Delete(5));
     }
+
+    // ---------------------------------------------------------------- CreateEntityAsync / DeleteAsync (T506, T508)
+
+    private IEntitiesService RefusingService(Method method, string path, HttpStatusCode status, FakeMemoryCache cache)
+    {
+        var refusing = new StubRestBackend { ThrowsOnErrorResponses = true };
+        refusing.OnStatus(method, path, status);
+        return ServiceRegistration.GetServiceProvider(s =>
+            {
+                s.AddSingleton<IRestService>(refusing);
+                s.AddSingleton<IMemoryCacheService>(cache);
+                s.AddSingleton(_authentication);
+            })
+            .GetRequiredService<IEntitiesService>();
+    }
+
+    [Fact]
+    public async Task TestCreateEntityAsyncReturnsTheServersEntityWithNoListCached()
+    {
+        // The synchronous CreateEntity throws here after the POST landed, because "All" was never loaded.
+        _backend.OnPost("/Entities", NamedEntity(9, "Theta"));
+
+        var created = await _service.CreateEntityAsync(NamedDto(0, "Theta"));
+
+        Assert.Equal(9, created!.Id);
+        Assert.Equal(("POST", "/Entities"), (_backend.LastRequest.Method, _backend.LastRequest.Path));
+        Assert.Contains("Theta", _backend.LastRequest.Body);
+        Assert.Null(_cache.Get<List<Entity>>("All"));      // a list never loaded stays unloaded
+        Assert.Null(_cache.Get<List<Entity>>("Server"));
+    }
+
+    [Fact]
+    public async Task TestCreateEntityAsyncAddsTheEntityToEveryListAlreadyCached()
+    {
+        _cache.Set<List<Entity>>("All", [NamedEntity(1, "Alpha")]);
+        _cache.Set<List<Entity>>("Server", [NamedEntity(1, "Alpha")]);
+        _backend.OnPost("/Entities", NamedEntity(9, "Theta"));
+
+        await _service.CreateEntityAsync(NamedDto(0, "Theta"));
+
+        Assert.Equal(new[] { 1, 9 }, _cache.Get<List<Entity>>("All")!.Select(e => e.Id));
+        Assert.Equal(new[] { 1, 9 }, _cache.Get<List<Entity>>("Server")!.Select(e => e.Id));
+    }
+
+    [Fact]
+    public async Task TestCreateEntityAsyncRefusedThrowsWithTheStatusAndCachesNothing()
+    {
+        var cache = new FakeMemoryCache();
+        cache.Set<List<Entity>>("All", [NamedEntity(1, "Alpha")]);
+        var service = RefusingService(Method.Post, "/Entities", HttpStatusCode.Forbidden, cache);
+
+        var thrown = await Assert.ThrowsAsync<RestComunicationException>(() => service.CreateEntityAsync(NamedDto(0, "Theta")));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (thrown.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
+        Assert.Equal(1, Assert.Single(cache.Get<List<Entity>>("All")!).Id);
+    }
+
+    [Fact]
+    public async Task TestDeleteAsyncSendsTheDeleteAndDropsEveryCachedList()
+    {
+        // The server's fk_parent cascade deletes the descendants too, so no cached list can be patched to match.
+        _cache.Set<List<Entity>>("All", [NamedEntity(5, "Epsilon"), NamedEntity(6, "Zeta")]);
+        _cache.Set<List<Entity>>("Server", [NamedEntity(5, "Epsilon")]);
+        _backend.OnDelete("/Entities/5", "");
+
+        await _service.DeleteAsync(5);
+
+        Assert.True(_backend.Sent(Method.Delete, "/Entities/5"));
+        Assert.Null(_cache.Get<List<Entity>>("All"));
+        Assert.Null(_cache.Get<List<Entity>>("Server"));
+    }
+
+    [Fact]
+    public async Task TestDeleteAsyncRefusedThrowsWithTheStatusAndKeepsTheCache()
+    {
+        var cache = new FakeMemoryCache();
+        cache.Set<List<Entity>>("All", [NamedEntity(5, "Epsilon")]);
+        var service = RefusingService(Method.Delete, "/Entities/5", HttpStatusCode.Forbidden, cache);
+
+        var thrown = await Assert.ThrowsAsync<RestComunicationException>(() => service.DeleteAsync(5));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (thrown.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
+        Assert.Equal(5, Assert.Single(cache.Get<List<Entity>>("All")!).Id);
+    }
+
+    [Fact]
+    public async Task TestCreateEntityAsyncWrapsATimeOut()
+    {
+        _backend.OnTransportFailure(Method.Post, "/Entities", new TaskCanceledException("The request timed out."));
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.CreateEntityAsync(NamedDto(0, "Theta")));
+    }
+
+    [Fact]
+    public async Task TestDeleteAsyncWrapsATimeOutAndDropsTheCachedListsAsTheDeleteMayHaveLanded()
+    {
+        _cache.Set<List<Entity>>("All", [NamedEntity(5, "Epsilon")]);
+        _backend.OnTransportFailure(Method.Delete, "/Entities/5", new TaskCanceledException("The request timed out."));
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.DeleteAsync(5));
+
+        Assert.Null(_cache.Get<List<Entity>>("All"));
+    }
 }

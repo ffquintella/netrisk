@@ -108,7 +108,7 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Vulnerabilities & findings | search, get, lifecycle | update status/assignment, add note |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
 | Assessments | runs, answers, evidence | answer/comment, attach reference |
-| Entities, hosts, CMDB | search, get, relationships | update descriptive fields |
+| Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79) |
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
 
@@ -120,6 +120,8 @@ are in [Risk review through an agent (M72)](#risk-review-through-an-agent-m72); 
 classification, closure, response-plan and technique tools to the Risks row above, each always confirmed. M78 removes
 *creating or editing response plans* from that list again and adds plan, task and start tools to the Incidents & IRPs row,
 each always confirmed ([Incident response plans through an agent (M78)](#incident-response-plans-through-an-agent-m78)).
+M79 removes *delete* from that list for exactly one tool, `delete_entity`, always confirmed with acknowledgement boxes;
+every other delete, and every bulk delete, stays never exposed ([Entity structure through an agent (M79)](#entity-structure-through-an-agent-m79)).
 Edits are single-item, validated by the same rules as the GUI, and use the item's concurrency token: a
 stale write fails and the agent must re-read.
 
@@ -1664,6 +1666,126 @@ Rules that bind every tool:
    recorded here.
 2. **DPO** — D11-b, as for D8: the agent chooses who is e-mailed a link that carries incident data.
 3. **ESI** — the new write surface, and T503 before production.
+
+## Entity structure through an agent (M79)
+
+Status: **implemented in code and tests on 2026-12-14 (T506, T507, T508); not committed, not seen running, human gates
+open.** `GUIClient.UiTests` were not run (S54 §3). Code: `GUIClient/Agents/Core/Tools/AgentEntityTools.cs`, two awaited
+REST calls in `ClientServices` (`IEntitiesService.CreateEntityAsync`, `DeleteAsync`); tests:
+`GUIClient.Tests/Agents/AgentEditToolTest.Entities.cs`, `ClientServices.Tests/Services/EntitiesRestServiceTest.cs` and the
+tests that enumerate every tool. No API or ServerServices change: every write is the Entities screen's own request.
+
+### Decisions (taken on the delivery brief and the owner's follow-up; the product owner has not yet confirmed them)
+
+- **D12-a — four tools, not more.** `create_entity`, `create_entities`, `move_entity`, `delete_entity`. Renaming stays in
+  `update_entity_fields` (`name`). *Rejected:* a `parent_id` on `update_entity_fields` — `AlwaysConfirms` is pinned per tool
+  by name (M72 D1), so a move inside it would either make every text edit confirm or need a per-plan rule the inventory
+  cannot pin.
+- **D12-b — the batch is validated whole, written in order, not atomic.** Every item is checked before anything is written
+  (type, parent, allowed child, texts, required properties, duplicates, refs, visibility). The API has no transactional
+  subtree create, so a refusal midway (scope, the server's own validation) stops the call: earlier items exist, the answer is
+  `created_partially` with each item by position (`created`, `already_exists`, `created_withheld`, `failed`, `not_attempted`)
+  and `failed_status`. Nothing is undone: an undo would be a deletion the user never approved. A first refusal is a clean
+  error with nothing written. *Rejected:* rolling back by deleting what was made.
+- **D12-c — idempotence by type, name and parent.** An item whose type, trimmed name (ordinal) and parent match one
+  existing entity is `already_exists`, with its id; its batch children attach to it. Two matches refuse the item (ask the
+  user). The check runs again at the write, so an entity created while the dialog was open is never duplicated (`stale`).
+- **D12-d — the Entities screen's rules, one deliberate difference.** A parent must be a type whose `allowedChildren` names
+  the item's type (the screen's parent picker); no parent only for an `isRoot` type (stricter than the screen; the server
+  also wants global scope). Required properties are filled as `EntitiesViewModel.ExecuteAddEntity` fills them: the default,
+  `"Parent"` kept as the server's sentinel, an empty `Definition(X)` reference set to the parent's id when the parent is an X.
+  *Difference:* the screen writes the parent's id into every empty required property, text included (a process's
+  description becomes `"4"`); here an empty required text stays empty, which the server accepts. A required value nobody
+  can fill (an Integer, Choice or Date with no default) refuses the item. Optional properties: `description`, `objective`,
+  `technology` only, where the type has them, within the type's `maxSize`. Risk context, people and links: never.
+- **D12-e — `delete_entity` reverses S55's "never exposed: delete" for this one tool**, on the owner's request. Bounded by:
+  always confirmed (outside the write budget), one to three acknowledgement boxes (permanent; descendants; risks), refused
+  with descendants unless `cascade` is true, at most 50 entities per call, never a person's record or a subtree holding one,
+  never an entity the classification policy withholds (nor named), and the subtree re-read at the write (a child added while
+  the dialog was open makes it `stale`). *Rejected:* `delete_entities` (a batch) — one subtree per approval keeps the blast
+  radius to what one dialog lists, and the cascade already covers a subtree.
+- **D12-f — deletion is physical and mirrors the screen.** `DELETE /Entities/{id}` removes the row
+  (`EntitiesService.DeleteEntity`, no soft delete), its properties and documents (T504); its descendants also cascade in the
+  database (`fk_parent ON DELETE CASCADE`). Like `EntitiesViewModel.DeleteSubtree`, the tool sends one `DELETE` per entity,
+  deepest first and the entity last, so each removal is scope-checked and audited on its own. A failure midway answers
+  `written_partially` naming the entities that remain. Records filed under a deleted entity follow the foreign
+  keys of the EF model snapshot: risks, findings, hosts, incidents, assessments and KRIs lose the link (`SET NULL`); assessment runs, impact analyses,
+  response-plan tasks assigned to it, scope grants (`user_entity_roles`), appetite and review-campaign rows go with it
+  (`CASCADE`); an incident naming it as reporting or impacted entity (`fk_inc_report_entity`, `fk_inc_impacted_entity`, no
+  `ON DELETE`) makes the server refuse with a 500. The dialog states this; only descendants and (for a user holding
+  `riskmanagement`) risks are counted — T509 asks for a server-side impact read.
+
+### Tools
+
+| Tool | Kind | Routes it calls | Rule | Confirmation |
+|---|---|---|---|---|
+| `create_entity` | edit, creates | `GET /Entities`, `GET /Entities/Configuration`, `POST /Entities` | `entities_manage` | a creation: always, and it counts against the 20-write budget |
+| `create_entities` | edit, creates | the same reads, one `POST /Entities` per new item | `entities_manage` | one dialog for the whole tree (a `tree` row, then one `item_<n>` row per new item); counts once |
+| `move_entity` | edit | the reads, `PUT /Entities/{id}` | `entities_manage` | always, outside the budget |
+| `delete_entity` | edit, deletes | the reads, `GET /Risks` (only for a user holding `riskmanagement`), one `DELETE /Entities/{id}` per entity | `entities_manage` | always, outside the budget, with acknowledgement boxes |
+
+Every rule also refuses the third line. The server checks, on every request, `entities_manage`, the parent's and the
+entity's subtree scope (T241/T292), a root's global scope, the parent cycle and the risk-context rule
+(`EntitiesService.AuthorizeEntityWrite`).
+
+### Audit and attribution
+
+Every request runs inside `AsAgent` (T358), so `X-NetRisk-Agent` is on each `POST`, `PUT` and `DELETE`:
+`AgentAttributionMiddleware` logs user and agent per request and `audit_logs.actor` names the agent for the audited types;
+the entity's `CreatedBy`/`UpdatedBy` is the signed-in user. Locally, `AgentAuditKind.ToolEdited` records a creation or
+move (a batch as counts and ids), and the new `AgentAuditKind.ToolDeleted` a deletion, by kind and id, never a value;
+`WriteConfirmed`/`WriteDeclined` record the user's answer.
+
+### Rule → test map
+
+| Rule | Test |
+|---|---|
+| Surface, rules and schemas pinned; the one delete exception | `AgentToolInventoryTest.TestNoListedToolNamesAForbiddenAction`, `TestOnlyTheTwoCreateToolsCreateItemsAndNoReadToolDoes`, `TestEveryRiskReviewToolAlwaysConfirmsAndIsOutsideTheBudget`, `TestNoEditToolTakesAnArgumentThatCarriesADecisionOrACredential`, `TestOnlyTheUnlinkToolsDeleteAnyRow`, `AgentEditToolTest.TestNoToolReopensOrDeletesARisk` |
+| No escalation; lacking `entities_manage` or being the third line refuses before the API | `AgentToolsNeverEscalateTest` (`ServerAdmits`, `ReviewToolWithoutOnePermission`, the per-edit-tool theories) |
+| Creation mirrors the screen and asks first; refusal writes nothing | `TestCreateEntityFilesTheTypeUnderItsParentWithTheScreensRequiredProperties`, `TestCreateEntityDeclinedWritesNothing`, `TestCreateEntityRefusesWhatTheEntitiesScreenWouldNotOfferWithoutADialog`, `TestCreateEntityRefusesANameLongerThanTheTypeAllows` |
+| Idempotence, at prepare and at the write | `TestCreateEntityReportsAnExistingEntityAsAlreadyExistsWithoutADialog`, `TestCreateEntitiesSentTwiceCreatesNothingTheSecondTime`, `TestCreateEntitiesSkipsAnExistingParentAndCreatesTheChildUnderIt`, `TestAChangeMadeWhileTheWriteWaitedForApprovalIsNeverOverwritten` |
+| Batch: validated whole, one approval, partial failure reported exactly | `TestCreateEntitiesCreatesTheTreeInOrderUnderOneApprovalAndLinksChildrenToTheirNewParent`, `TestCreateEntitiesChecksEveryItemBeforeWritingAnything`, `TestCreateEntitiesRefusesMoreItemsThanOneApprovalMayList`, `TestCreateEntitiesStopsAtTheFirstRefusalAndReportsExactlyWhatExists`, `TestCreateEntitiesWhoseFirstCreationIsRefusedIsACleanErrorWithNothingWritten`, `TestCreateEntitiesDeclinedWritesNothing` |
+| Move: parent only, cycle and type refused, stale refused | `TestMoveEntityKeepsEveryPropertyAndChangesOnlyTheParent`, `TestMoveEntityAsksEvenUnderALeaseThatDoesNotConfirmEachWrite`, `TestMoveEntityRefusesWithoutADialog` |
+| Delete: always asked, permanence ticked, cascade only on request, persons and limits | `TestDeleteEntityAsksEveryTimeWithItsPermanenceToAcknowledgeAndThenDeletes`, `TestDeleteEntityDeclinedDeletesNothing`, `TestDeleteEntityWithDescendantsIsRefusedWithoutCascade`, `TestDeleteEntityCascadeListsEveryDescendantAndDeletesThemDeepestFirst`, `TestDeleteEntityCascadeLeavesAPersonsRecordToTheUser`, `TestDeleteEntityRefusesAPersonsRecordAndAStaleVersion`, `TestDeleteEntityRefusesMoreEntitiesThanOneApprovalMayList` |
+| Delete: what the user saw is what is deleted; partial failure named | `TestDeleteEntityNeverDeletesAChildAddedWhileTheDialogWasOpen`, `TestDeleteEntityStopsAtAFailedDeletionAndNamesExactlyWhatRemains` |
+| Delete: risks counted only for a user who may read them | `TestDeleteEntityCountsTheRisksFiledUnderTheSubtreeAndAsksToAcknowledgeThem`, `TestDeleteEntityDoesNotReadRisksForAUserWhoCannotReadThem` |
+| Only an always-confirming tool may delete (dispatcher) | `TestADeletionFromAToolThatDoesNotAlwaysConfirmIsRefusedBeforeADialog` |
+| Agent attribution on every write | `TestEveryEntityCreationOfABatchCarriesTheAgentsId`, `TestDeleteEntityAsksEveryTime…` (`WriteScopes`), `AgentToolsNeverEscalateTest.TestAnEditTheApiRefusesComesBackAsACleanErrorAndWritesNothing` |
+| Classification (T362) | `AgentDataClassExclusionTest.TestNoEditToolTouchesAnExcludedItem`, `TestAnEditToolStillWritesAnIncludedItem` |
+| Every field named on the entity form's notice | `AgentScreenGuardTest.TestEveryFieldAnEditToolWritesIsShownOrNamedOnTheScreenOfItsKind` |
+| The awaited REST calls | `EntitiesRestServiceTest.TestCreateEntityAsync…`, `TestDeleteAsync…` |
+| What the user saw is what is written (review fixes) | `TestDeleteEntityRefusesADescendantRenamedWhileTheDialogWasOpen`, `TestMoveEntityRefusesAParentRenamedWhileTheDialogWasOpen`, `AgentDataClassExclusionTest.TestDeleteEntityRefusesASubtreeThatBecameWithheldWhileTheDialogWasOpen`, `TestMoveEntityRefusesAParentThatBecameWithheldWhileTheDialogWasOpen` |
+| A time-out after a write is partial, never "try again" | `TestDeleteEntityATimeOutMidwayIsReportedAsWrittenPartially`, `TestDeleteEntityATimeOutOnTheFirstDeletionIsACleanError`, `TestCreateEntitiesATimeOutMidwayIsReportedAsCreatedPartially`, `TestCreateEntitiesATimeOutOnTheFirstCreationIsACleanError`, `EntitiesRestServiceTest.TestDeleteAsyncWrapsATimeOut…` |
+| No value can forge a dialog line | `TestCreateEntitiesRefusesALineBreakInAnItemsText`, `TestAnExistingEntitysNameCannotForgeALineOfTheDialog` |
+| In-batch duplicates on the resolved parent; nested arguments screened | `TestCreateEntitiesComparesDuplicatesOnTheResolvedParent`, `AgentToolInventoryTest.TestTheDecisionArgumentScreenDescendsIntoArraysOfObjects` |
+
+Each security test above was checked to fail with its guard removed (2026-12-14): the dispatcher's deletion rule, the
+write-time re-reads of a creation, a move and a deletion (versions of every entity shown, and a fresh classification view),
+the count-based partial answers, the line rules, the resolved-parent duplicate key and the nested argument screen.
+
+At the write, `move_entity` re-reads the entity and the new parent (both versions, and still no cycle) and `delete_entity`
+every entity it showed (each version); both then ask a **new** `AgentClassificationScope` whether any became withheld while
+the dialog was open. Whether a batch or a cascade stopped is decided by what was written (`created.Count`, `deleted`), never
+by the exception's type, so a time-out after the first write answers `created_partially` / `written_partially`. In a batch,
+`description`, `objective` and `technology` must be one line (they share one dialog row); an existing entity's name is shown
+as one clean line (`AgentWriteDisplay.Line`).
+
+### Known residuals (recorded, not fixed here)
+
+- **Existence oracle for withheld entities.** An item whose type, name and parent match a withheld entity answers `withheld`
+  without a dialog, which tells the agent such an entity exists; a deletion now checks every descendant's visibility before
+  it counts or refuses, but the creation's match cannot be hidden without also creating a duplicate. Recorded under T509.
+- **The server deletes children.** `EntitiesService.DeleteEntity` does not refuse an entity with children and `fk_parent`
+  cascades, so a child created between the tool's re-read and its `DELETE` goes too, unapproved. The fix is server-side
+  (refuse a `DELETE` with children; T509); the tool deletes deepest first, so this window is one request wide.
+- **Two calls racing.** Idempotence is check-then-act with no unique key on type, name and parent: two calls at the same
+  moment can both create. Recorded under T509.
+
+### Human gates still open
+
+1. **Product owner** — D12-e (reversing "never exposed: delete" for `delete_entity`) and D12-b (a non-atomic batch).
+2. **ESI** — the new write and delete surface before production; T509 for an atomic subtree delete and an impact read.
+3. **DPO** — none new: a person's record is never created, moved or deleted by these tools.
 
 ## Out of scope (first release)
 

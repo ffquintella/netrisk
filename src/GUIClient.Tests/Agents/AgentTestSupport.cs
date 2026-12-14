@@ -197,6 +197,9 @@ internal sealed class StubEditTool : IAgentEditTool
     /// <summary>M72 D4: the acknowledgement keys the plan carries.</summary>
     public IReadOnlyList<string> Acknowledgements { get; set; } = Array.Empty<string>();
 
+    /// <summary>M79 (T508): the plan deletes.</summary>
+    public bool Deletes { get; set; }
+
     public System.Text.Json.Nodes.JsonObject InputSchema() => new()
     {
         ["type"] = "object",
@@ -215,7 +218,7 @@ internal sealed class StubEditTool : IAgentEditTool
                 OnApply?.Invoke();
                 Interlocked.Increment(ref Applied);
                 return Task.FromResult<string?>("rev-0000000000000002");
-            }, "rev-0000000000000001") { AcknowledgementKeys = Acknowledgements });
+            }, "rev-0000000000000001") { AcknowledgementKeys = Acknowledgements, Deletes = Deletes });
     }
 
     public Task<System.Text.Json.Nodes.JsonObject> InvokeAsync(AgentToolCall call, System.Text.Json.Nodes.JsonObject arguments,

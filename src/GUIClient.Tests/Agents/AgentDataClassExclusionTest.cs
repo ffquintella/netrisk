@@ -308,6 +308,49 @@ public class AgentDataClassExclusionTest
         world.AssertNothingWritten();
     }
 
+    /// <summary>M79 review: the portal's security level made sensitive while a dialog is open (no portal version moves).</summary>
+    private static ScriptedPrompter ReclassifyingThePortal(ClassifiedWorld world) => new()
+    {
+        OnWrite = (_, _) =>
+        {
+            world.Entities.First(e => e.Id == 12).EntitiesProperties.Single(p => p.Type == "sensitive").Value = "True";
+            return Task.FromResult(true);
+        }
+    };
+
+    [Fact]
+    public async Task TestDeleteEntityRefusesASubtreeThatBecameWithheldWhileTheDialogWasOpen()
+    {
+        var world = new ClassifiedWorld();
+        world.Entities.Add(Entity(23, "applicationModule", "Portal API", 22));
+        var prompter = ReclassifyingThePortal(world);
+        var arguments = new JsonObject
+        {
+            ["entity_id"] = 22, ["version"] = AgentVersions.Entity(world.Entities.First(e => e.Id == 22)), ["cascade"] = true
+        };
+
+        var answer = await world.Rig(prompter).CallAsync("delete_entity", arguments);
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.True(answer.IsError, answer.Body);
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        world.AssertNothingWritten();
+    }
+
+    [Fact]
+    public async Task TestMoveEntityRefusesAParentThatBecameWithheldWhileTheDialogWasOpen()
+    {
+        var world = new ClassifiedWorld();
+        var prompter = ReclassifyingThePortal(world);
+
+        var answer = await world.Rig(prompter).CallAsync("move_entity", world.EditArguments("move_entity", excluded: false));
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.True(answer.IsError, answer.Body);
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        world.AssertNothingWritten();
+    }
+
     [Fact]
     public async Task TestCloseRiskWritesWhenTheSuccessorStaysVisibleThroughTheDialog()
     {
@@ -908,6 +951,21 @@ internal sealed class ClassifiedWorld
 
         EntitiesService.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Entities.ToList()));
         EntitiesService.SaveEntityAsync(Arg.Any<EntityDto>()).Returns(c => Task.FromResult<Entity?>(Entities.First(e => e.Id == c.Arg<EntityDto>().Id)));
+        // M79: the types this world's entities have, the creation (filed where it was asked) and the deletion.
+        EntitiesService.GetEntitiesConfigurationAsync().Returns(_ => Task.FromResult(EntityConfiguration()));
+        EntitiesService.CreateEntityAsync(Arg.Any<EntityDto>()).Returns(c =>
+        {
+            var sent = c.Arg<EntityDto>();
+            var created = AgentDataClassExclusionTest.Entity(70 + Entities.Count, sent.DefinitionName,
+                sent.EntitiesProperties.First(p => p.Type == "name").Value, sent.Parent);
+            Entities.Add(created);
+            return Task.FromResult<Entity?>(created);
+        });
+        EntitiesService.DeleteAsync(Arg.Any<int>()).Returns(c =>
+        {
+            Entities.RemoveAll(e => e.Id == c.Arg<int>());
+            return Task.CompletedTask;
+        });
 
         HostsService.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<string?>())
             .Returns(c => (HostsFor(c.ArgAt<string?>(2)), Hosts.Count));
@@ -935,6 +993,26 @@ internal sealed class ClassifiedWorld
                 new() { RiskId = 3, Subject = Marker, Flags = new List<RiskFlagCode> { RiskFlagCode.SensitiveData } }
             });
         });
+    }
+
+    /// <summary>M79: every type of this world, the organisation and the applications taking the children the tools add.</summary>
+    private static EntitiesConfiguration EntityConfiguration()
+    {
+        EntityDefinition Type(params string[] children) => new()
+        {
+            AllowedChildren = children.ToList(),
+            Properties = new Dictionary<string, EntityType> { ["name"] = new() { Type = "String", Nullable = false, MaxSize = 250 } }
+        };
+        return new EntitiesConfiguration
+        {
+            Version = "1.0",
+            Definitions = new Dictionary<string, EntityDefinition>
+            {
+                ["organization"] = Type("application", "organizationData", "businessProcess", "securityClassificationLevel"),
+                ["securityClassificationLevel"] = Type(), ["application"] = Type("applicationModule", "organizationData"),
+                ["applicationModule"] = Type(), ["organizationData"] = Type(), ["businessProcess"] = Type(), ["person"] = Type()
+            }
+        };
     }
 
     private List<Host> HostsFor(string? filter)
@@ -1060,6 +1138,22 @@ internal sealed class ClassifiedWorld
             {
                 ["incident_id"] = incident.Id, ["version"] = AgentVersions.Incident(incident), ["plan_id"] = 2
             },
+            // M79: a module under the withheld clinic application or the visible portal; the portal moved under the clinic,
+            // or the public catalogue under the portal; and the clinic or the public catalogue deleted.
+            "create_entity" => new JsonObject { ["definition"] = "applicationModule", ["name"] = "New module", ["parent_id"] = excluded ? 20 : 22 },
+            "create_entities" => new JsonObject
+            {
+                ["items"] = new JsonArray(new JsonObject
+                {
+                    ["definition"] = "applicationModule", ["name"] = "New module", ["parent_id"] = excluded ? 20 : 22
+                })
+            },
+            "move_entity" => excluded
+                ? new JsonObject { ["entity_id"] = 22, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == 22)), ["parent_id"] = 20 }
+                : new JsonObject { ["entity_id"] = 31, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == 31)), ["parent_id"] = 22 },
+            "delete_entity" => excluded
+                ? new JsonObject { ["entity_id"] = 20, ["version"] = AgentVersions.Entity(entity), ["cascade"] = true }
+                : new JsonObject { ["entity_id"] = 31, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == 31)) },
             _ => throw new Xunit.Sdk.XunitException("No arguments for " + tool)
         };
     }
@@ -1102,7 +1196,8 @@ internal sealed class ClassifiedWorld
             or nameof(IIncidentsService.CreateAsync) or nameof(IIncidentsService.AddTimelineEntryAsync)) +
         AssessmentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAssessmentsService.CreateRunAnswer)
             or nameof(IAssessmentsService.UpdateAssessmentRun)) +
-        EntitiesService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.SaveEntityAsync)) +
+        EntitiesService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IEntitiesService.SaveEntityAsync)
+            or nameof(IEntitiesService.CreateEntityAsync) or nameof(IEntitiesService.DeleteAsync)) +
         HostsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IHostsService.UpdateHostAsync)) +
         Signals.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IExploitationSignalsService.AddRiskTechniqueAsync)
             or nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync)) +

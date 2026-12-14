@@ -63,6 +63,7 @@ public static class SecurityKeyPage
 
     public const string Css = """
         :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+        [hidden] { display: none !important; }
         body { margin: 0; display: flex; justify-content: center; }
         main { max-width: 32rem; padding: 2rem 1rem; }
         h1 { font-size: 1.4rem; }

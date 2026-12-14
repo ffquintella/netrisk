@@ -9814,4 +9814,22 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="EntityDocumentsLoadErrorMSG" xml:space="preserve">
         <value>The process documents could not be loaded.</value>
     </data>
+    <data name="AgentCreateEntitySideEffectsMSG" xml:space="preserve">
+        <value>NetRisk creates each entity as active, with the required properties of its type filled as the Entities screen fills them (listed under defaults). Who can see and change it follows its parent's branch. Nothing else happens on its own.</value>
+    </data>
+    <data name="AgentMoveEntitySideEffectsMSG" xml:space="preserve">
+        <value>The entity moves with everything under it. Who can see and change it follows the new parent: users scoped to the old branch lose it and users scoped to the new branch gain it, and the risk overview counts it under the new parent.</value>
+    </data>
+    <data name="AgentDeleteEntitySideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. The entity is removed with its properties and documents, and so is everything that exists only for it (assessment runs, impact analyses, response-plan tasks assigned to it, access granted on it). Risks, findings, hosts and incidents filed under it stay, without the entity. If an incident still names it as reporting or impacted entity, NetRisk refuses the deletion.</value>
+    </data>
+    <data name="AgentAckDeleteEntityPermanentMSG" xml:space="preserve">
+        <value>I understand this deletion is permanent and NetRisk cannot restore what it removes.</value>
+    </data>
+    <data name="AgentAckDeleteEntityDescendantsMSG" xml:space="preserve">
+        <value>Every entity listed under the one being deleted is deleted too.</value>
+    </data>
+    <data name="AgentAckDeleteEntityRisksMSG" xml:space="preserve">
+        <value>The risks filed under these entities stay, but lose their entity.</value>
+    </data>
 </root>

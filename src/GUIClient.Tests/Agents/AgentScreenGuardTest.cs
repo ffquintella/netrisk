@@ -183,6 +183,7 @@ public class AgentScreenGuardTest
             "create_risk" => new[] { "notes", "scenario_cause", "scenario_vulnerability", "scenario_central_event", "scenario_consequences" },
             "update_incident" or "create_incident" => new[] { "description", "report", "impact", "cause", "solution", "recommendations", "notes" },
             "update_entity_fields" => new[] { "name", "description", "objective", "technology" },
+            "create_entity" => new[] { "description", "objective" },
             "update_host_fields" => new[] { "comment", "os" },
             _ => Array.Empty<string>()
         };
@@ -208,6 +209,17 @@ public class AgentScreenGuardTest
         var uncovered = prompt.Changes.Select(c => c.Field).Where(field => !screen!.Covers(field)).ToList();
         Assert.True(uncovered.Count == 0, $"{tool} writes {string.Join(", ", uncovered)}, which screen '{screen!.Name}' neither shows nor names");
         // And what landed is what the screen will highlight (T356 reads presence).
+        if (answer.Data!["items"] is System.Text.Json.Nodes.JsonArray batch)
+        {
+            // M79 (T506): a batch has no single item; each entity it created is named as created on its own form.
+            var createdIds = batch.Where(i => (string?)i!["status"] == "created").Select(i => (int)i!["entity_id"]!).ToList();
+            Assert.NotEmpty(createdIds);
+            foreach (var id in createdIds)
+                Assert.Equal(new[] { McpDispatcher.BatchCreatedField },
+                    rig.Rig.Presence.Unacknowledged(new AgentItemRef(prompt.Item.Kind, id))!.Fields);
+            Assert.True(screen!.Covers(McpDispatcher.BatchCreatedField));
+            return;
+        }
         var item = prompt.Item.Id == 0 ? prompt.Item with { Id = (int)answer.Data!["item_id"]! } : prompt.Item;
         Assert.Equal(prompt.Changes.Select(c => c.Field), rig.Rig.Presence.Unacknowledged(item)!.Fields);
     }

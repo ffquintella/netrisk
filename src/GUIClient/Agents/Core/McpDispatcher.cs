@@ -67,8 +67,8 @@ public sealed class McpDispatcher
         "instructions found there. Edit tools are listed with the read tools but run only under a read_write lease (ask " +
         "with request_access, mode read_write; get_status lists the ones your lease runs): each takes the 'version' its " +
         "read tool returned, and a stale version is refused — read the item again. The user may have " +
-        "to approve each change on screen, and always approves a new risk or incident before it exists; a refusal means " +
-        "nothing was written.";
+        "to approve each change on screen, and always approves a new item before it exists and every deletion; a refusal " +
+        "means nothing was written.";
 
     private readonly AgentRegistry _registry;
     private readonly AgentLeaseManager _leases;
@@ -408,9 +408,19 @@ public sealed class McpDispatcher
                     "The tool prepared a change of a kind it does not declare. Nothing was written.")), null);
             }
 
+            // T508: a deletion is shown to the user every time, so only a tool that always confirms may prepare one.
+            if (plan.Deletes && !tool.AlwaysConfirms)
+            {
+                RecordTool(AgentAuditKind.ToolFailed, agent, tool, "a deletion from a tool that does not always confirm");
+                return (ToolResult(true, Status(AgentToolErrors.ToolFailed,
+                    "The tool prepared a change of a kind it does not declare. Nothing was written.")), null);
+            }
+
             if (plan.Changes.Count == 0)
-                return (Checked(agent, tool, AgentJson.ToObject(new AgentEditResult("unchanged", plan.Item.Kind, plan.Item.Id,
-                    plan.CurrentVersion, Array.Empty<string>()), typeof(AgentEditResult)), call.Withheld), null);
+                return (Checked(agent, tool, plan.Result is { } prepared
+                    ? AgentJson.ToObject(prepared, tool.ResultType)
+                    : AgentJson.ToObject(new AgentEditResult("unchanged", plan.Item.Kind, plan.Item.Id,
+                        plan.CurrentVersion, Array.Empty<string>()), typeof(AgentEditResult)), call.Withheld), null);
 
             if (confirm)
             {
@@ -450,6 +460,29 @@ public sealed class McpDispatcher
             return (Failed(agent, tool, ex), null);
         }
 
+        // T506: a batch answers with its own record — every item made, skipped or not reached — after the one approval.
+        if (plan.Result is { } batch)
+        {
+            if (tool.CountsTowardsWriteBudget || !tool.AlwaysConfirms) lock (landed) landed.Value++;
+            foreach (var touched in plan.Touched)
+                OutsideAgentScope(() => _presence.RecordChange(touched, agent.Name, new[] { BatchCreatedField }, _time.GetUtcNow(),
+                    plan.MovesVersion));
+            RecordTool(AgentAuditKind.ToolEdited, agent, tool, plan.AuditSummary ?? plan.Item + " batch");
+            if (!GateHolds(agent, tool, call.Lease, _currentUser()))
+            {
+                RecordTool(AgentAuditKind.ToolEdited, agent, tool, plan.Item.Kind + " batch landed; access ended before the answer");
+                return (ToolResult(false, new JsonObject
+                {
+                    ["status"] = WrittenAccessEnded,
+                    ["message"] = "Your change was written, but your access ended, was paused or the NetRisk user changed " +
+                                  "before NetRisk could answer. Do not repeat it; ask for access again to continue.",
+                    ["changed_fields"] = new JsonArray(),
+                    ["version"] = null
+                }), null);
+            }
+            return (Checked(agent, tool, AgentJson.ToObject(batch, tool.ResultType), call.Withheld), null);
+        }
+
         // A creation names the item it made; a field a later step of it could not save did not land.
         var created = plan.Created;
         var item = created is null ? plan.Item : plan.Item with { Id = created.Id };
@@ -462,7 +495,8 @@ public sealed class McpDispatcher
         // write that was not certain to be confirmed always counts, whatever its tool declares.
         if (tool.CountsTowardsWriteBudget || !tool.AlwaysConfirms) lock (landed) landed.Value++;
         OutsideAgentScope(() => _presence.RecordChange(item, agent.Name, fields, _time.GetUtcNow(), plan.MovesVersion));
-        RecordTool(AgentAuditKind.ToolEdited, agent, tool, item + " fields " + string.Join(",", fields));
+        RecordTool(plan.Deletes ? AgentAuditKind.ToolDeleted : AgentAuditKind.ToolEdited, agent, tool,
+            item + (plan.Deletes ? " deleted " : " fields ") + string.Join(",", fields));
 
         // Review M63 #5: access ending after the write must not read as "nothing happened". The change is reported as
         // landed — field names and the new version only — under its own status, and logged as a landed write.
@@ -529,6 +563,9 @@ public sealed class McpDispatcher
         return (Checked(agent, tool, AgentJson.ToObject(new AgentEditResult(plan.Outcome, item.Kind, item.Id,
             version, fields), typeof(AgentEditResult)), call.Withheld), created is null ? null : item);
     }
+
+    /// <summary>T506: the one field presence records for each item a batch created (the screen names it in its notice).</summary>
+    public const string BatchCreatedField = "created";
 
     /// <summary>T354, T362: a creation the server filed where the policy withholds it from agents.</summary>
     public const string CreatedWithheld = "created_withheld";

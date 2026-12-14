@@ -356,6 +356,98 @@ internal sealed class AgentEditFixtures
     public IUsersService Users { get; } = Substitute.For<IUsersService>();
     public IRiskFlagsService RiskFlags { get; } = Substitute.For<IRiskFlagsService>();
 
+    // ---- M79 (T506–T508): the entity structure tools -----------------------------------------------------------------
+
+    /// <summary>An organization unit the new processes and applications go under.</summary>
+    public Entity Finance { get; } = new()
+    {
+        Id = 4, DefinitionName = "organizationUnit", Status = "active", Updated = new DateTime(2026, 5, 2),
+        EntitiesProperties = new List<EntitiesProperty> { new() { Id = 40, Type = "name", Name = "name-4", Value = "Finance" } }
+    };
+
+    /// <summary>The entity map GET /Entities answers: every entity above, plus what a test adds or a tool creates.</summary>
+    public List<Entity> EntityMap { get; } = new();
+
+    /// <summary>A subset of the real EntitiesConfiguration.yaml: the types, their allowed children and required properties.</summary>
+    public EntitiesConfiguration Configuration { get; } = new()
+    {
+        Version = "1.0",
+        Definitions = new Dictionary<string, EntityDefinition>
+        {
+            ["organizationUnit"] = new()
+            {
+                AllowedChildren = new List<string> { "businessProcess", "application" },
+                Properties = new Dictionary<string, EntityType> { ["name"] = Text(false) }
+            },
+            ["businessProcess"] = new()
+            {
+                IsRoot = true, AllowedChildren = new List<string> { "activity" },
+                Properties = new Dictionary<string, EntityType>
+                {
+                    ["name"] = Text(false), ["description"] = Text(false), ["objective"] = Text(false),
+                    ["isActive"] = new() { Type = "Boolean", Nullable = false, DefaultValue = "True", MaxSize = -1 },
+                    ["organizationUnit"] = new() { Type = "Definition(organizationUnit)", Nullable = false, DefaultValue = "", MaxSize = -1 },
+                    ["criticality"] = new() { Type = "Integer", Nullable = true, DefaultValue = "", MaxSize = -1 }
+                }
+            },
+            ["activity"] = new()
+            {
+                Properties = new Dictionary<string, EntityType>
+                {
+                    ["name"] = Text(false), ["description"] = Text(true),
+                    ["isActive"] = new() { Type = "Boolean", Nullable = false, DefaultValue = "True", MaxSize = -1 }
+                }
+            },
+            ["application"] = new()
+            {
+                AllowedChildren = new List<string> { "applicationModule" },
+                Properties = new Dictionary<string, EntityType>
+                {
+                    ["name"] = Text(false), ["description"] = Text(true), ["technology"] = Text(true),
+                    ["criticality"] = new() { Type = "Integer", Nullable = true, DefaultValue = "", MaxSize = -1 }
+                }
+            },
+            ["applicationModule"] = new()
+            {
+                Properties = new Dictionary<string, EntityType>
+                {
+                    ["name"] = Text(false), ["technology"] = Text(true),
+                    ["parentApplication"] = new() { Type = "Definition(application)", Nullable = true, DefaultValue = "Parent", MaxSize = 250 }
+                }
+            },
+            ["person"] = new() { IsRoot = true, Properties = new Dictionary<string, EntityType> { ["name"] = Text(false) } }
+        }
+    };
+
+    private static EntityType Text(bool nullable) => new() { Type = "String", Nullable = nullable, DefaultValue = "", MaxSize = 250 };
+
+    /// <summary>Every POST /Entities body and DELETE /Entities/{id} id, in order.</summary>
+    public List<EntityDto> CreatedEntities { get; } = new();
+    public List<int> DeletedEntities { get; } = new();
+
+    /// <summary>Entity names whose creation the server refuses (500), and entity ids whose deletion it refuses.</summary>
+    public HashSet<string> FailingCreations { get; } = new(StringComparer.Ordinal);
+    public HashSet<int> FailingEntityDeletes { get; } = new();
+
+    /// <summary>M79 review: creations and deletions that time out — a raw TaskCanceledException, as HttpClient throws it.</summary>
+    public HashSet<string> TimingOutCreations { get; } = new(StringComparer.Ordinal);
+    public HashSet<int> TimingOutEntityDeletes { get; } = new();
+    private int _nextEntity = 100;
+
+    /// <summary>A fresh entity of the map at <paramref name="id"/>'s current state, as the server would answer it.</summary>
+    public Entity EntityOf(int id) => EntityMap.Single(e => e.Id == id);
+
+    public Entity AddEntity(int id, string definition, string name, int? parent)
+    {
+        var entity = new Entity
+        {
+            Id = id, DefinitionName = definition, Status = "active", Parent = parent, Updated = new DateTime(2026, 5, 3),
+            EntitiesProperties = new List<EntitiesProperty> { new() { Id = id * 10, Type = "name", Name = "name-" + id, Value = name } }
+        };
+        EntityMap.Add(entity);
+        return entity;
+    }
+
     public AgentEditFixtures()
     {
         Risks.GetAllRisksAsync(Arg.Any<bool>()).Returns(_ =>
@@ -597,7 +689,45 @@ internal sealed class AgentEditFixtures
         Assessments.When(a => a.UpdateAssessmentRun(Arg.Any<AssessmentRunDto>()))
             .Do(call => Run.Comments = call.Arg<AssessmentRunDto>().Comments);
 
-        Entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(new List<Entity> { Entity, Billing, Person }));
+        EntityMap.AddRange(new[] { Entity, Billing, Person, Finance });
+        Entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(EntityMap.ToList()));
+        Entities.GetEntitiesConfigurationAsync().Returns(_ => Task.FromResult(Configuration));
+        // M79: POST /Entities files the entity as the server does (its id, the parent, the properties sent).
+        Entities.CreateEntityAsync(Arg.Any<EntityDto>()).Returns(c =>
+        {
+            var sent = c.Arg<EntityDto>();
+            CreatedEntities.Add(sent);
+            WriteScopes.Add((nameof(IEntitiesService.CreateEntityAsync), ClientServices.Http.AgentCallContext.Current));
+            var name = sent.EntitiesProperties.First(p => p.Type == "name").Value;
+            if (TimingOutCreations.Contains(name)) throw new TaskCanceledException("The request timed out.");
+            if (FailingCreations.Contains(name))
+                throw new RestComunicationException("Error creating entities",
+                    new System.Net.Http.HttpRequestException("refused", null, System.Net.HttpStatusCode.Forbidden));
+            var id = _nextEntity++;
+            var created = new Entity
+            {
+                Id = id, DefinitionName = sent.DefinitionName, Status = sent.Status, Parent = sent.Parent,
+                Updated = new DateTime(2026, 11, 17),
+                EntitiesProperties = sent.EntitiesProperties.Select((p, i) => new EntitiesProperty
+                {
+                    Id = id * 10 + i, Type = p.Type, Name = p.Name, Value = p.Value, Entity = id
+                }).ToList()
+            };
+            EntityMap.Add(created);
+            return Task.FromResult<Entity?>(created);
+        });
+        Entities.DeleteAsync(Arg.Any<int>()).Returns(c =>
+        {
+            var id = c.Arg<int>();
+            DeletedEntities.Add(id);
+            WriteScopes.Add((nameof(IEntitiesService.DeleteAsync), ClientServices.Http.AgentCallContext.Current));
+            if (TimingOutEntityDeletes.Contains(id)) throw new TaskCanceledException("The request timed out.");
+            if (FailingEntityDeletes.Contains(id))
+                throw new RestComunicationException("Error deleting entities",
+                    new System.Net.Http.HttpRequestException("refused", null, System.Net.HttpStatusCode.InternalServerError));
+            EntityMap.RemoveAll(e => e.Id == id);
+            return Task.CompletedTask;
+        });
         Entities.SaveEntityAsync(Arg.Any<EntityDto>()).Returns(_ => Task.FromResult<Entity?>(Entity));
 
         Hosts.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<string?>())
@@ -758,6 +888,21 @@ internal sealed class AgentEditFixtures
         {
             ["incident_id"] = 1, ["version"] = AgentVersions.Incident(Incident), ["plan_id"] = 1
         },
+        // M79: a process under the Finance unit; a process and its activity in one call; Billing moved under Finance; and
+        // Billing (no children) deleted.
+        "create_entity" => new JsonObject
+        {
+            ["definition"] = "businessProcess", ["name"] = "Payroll closing", ["parent_id"] = 4,
+            ["description"] = "Closes the monthly payroll"
+        },
+        "create_entities" => new JsonObject
+        {
+            ["items"] = new JsonArray(
+                new JsonObject { ["ref"] = "bp", ["definition"] = "businessProcess", ["name"] = "Payroll closing", ["parent_id"] = 4 },
+                new JsonObject { ["definition"] = "activity", ["name"] = "Reconcile accounts", ["parent_ref"] = "bp" })
+        },
+        "move_entity" => new JsonObject { ["entity_id"] = 2, ["version"] = AgentVersions.Entity(Billing), ["parent_id"] = 4 },
+        "delete_entity" => new JsonObject { ["entity_id"] = 2, ["version"] = AgentVersions.Entity(Billing) },
         _ => throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };
 

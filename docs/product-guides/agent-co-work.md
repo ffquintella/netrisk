@@ -125,6 +125,14 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   approval** — whatever you chose for confirmations — in a dialog that lists everything the new item will get and what
   NetRisk then does by itself: it notifies the subscribers of new risks or incidents, and a new incident may start the
   response plans whose automation matches it.
+- **Entity structure** (with **Read and edit**, if you hold `entities_manage`): the agent can create entities — one, or a
+  whole tree of up to 200 (a unit, its processes, their activities) in **one** approval that lists every item — move an
+  entity under another parent its type allows, and delete an entity. Each of these **always** asks you, whatever you chose
+  for confirmations. A tree is checked whole before anything is written; an entity that already exists with the same type,
+  name and parent is skipped, so sending the same tree again creates nothing twice; if NetRisk refuses one item midway, the
+  ones before it stay and the agent is told exactly which. A **deletion is permanent** (NetRisk keeps no copy): the dialog
+  lists the entity and every entity under it, asks you to tick that you understand, and an entity with children is only
+  deleted if the agent asked for the whole subtree. A person's record is never created, moved or deleted by an agent.
 
 The agent sees the edit tools you are allowed to use even before you grant anything, because AI clients read the tool
 list once when they connect and do not ask again. Seeing them gives it nothing: under a read grant, or with no grant, an
@@ -167,7 +175,7 @@ names every changed field, until you click **Mark as seen** or edit and save the
 ## What an agent can never do
 
 - Anything **you** cannot do: every call goes through your own session and the server decides.
-- Delete anything, approve, sign off, accept a risk, vote, decide a gate, change roles, permissions, settings, plugins,
+- Delete anything but an entity you approve deleting (above), approve, sign off, accept a risk, vote, decide a gate, change roles, permissions, settings, plugins,
   integrations or backups — the agent can prepare, you decide.
 - Read a stored credential: credential fields, vault references and keys are not part of any tool's answer.
 - Use your session token **through NetRisk**: it holds its own key, which is useless without access you granted.

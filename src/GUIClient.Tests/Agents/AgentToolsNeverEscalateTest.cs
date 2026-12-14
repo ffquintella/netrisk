@@ -201,7 +201,15 @@ public class AgentToolsNeverEscalateTest
         ["add_response_plan_task"] = u => (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u),
         ["update_response_plan_task"] = u => (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u),
         ["start_response_plan_execution"] = u => (AdminClaim(u) || Holds(u, "incident_management"))
-                                                 && (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u)
+                                                 && (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u),
+
+        // M79 (T506–T508): GET /Entities and /Entities/Configuration (RequireValidUser), POST, PUT and DELETE
+        // /Entities[/{id}] ([PermissionAuthorize(entities_manage)], ThirdLineReadOnlyRequirement). delete_entity reads
+        // GET /Risks (RequireRiskmanagement) only for a user who holds it, to count; it never needs it to run.
+        ["create_entity"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        ["create_entities"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        ["move_entity"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        ["delete_entity"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u)
     };
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
@@ -586,7 +594,12 @@ public class AgentToolsNeverEscalateTest
         { "add_response_plan_task", "incident-response-plans" }, { "add_response_plan_task", "third-line" },
         { "update_response_plan_task", "incident-response-plans" }, { "update_response_plan_task", "third-line" },
         { "start_response_plan_execution", "incident_management" },
-        { "start_response_plan_execution", "incident-response-plans" }, { "start_response_plan_execution", "third-line" }
+        { "start_response_plan_execution", "incident-response-plans" }, { "start_response_plan_execution", "third-line" },
+        // M79 (T506–T508): entities_manage and the third line, for each entity structure tool.
+        { "create_entity", "entities_manage" }, { "create_entity", "third-line" },
+        { "create_entities", "entities_manage" }, { "create_entities", "third-line" },
+        { "move_entity", "entities_manage" }, { "move_entity", "third-line" },
+        { "delete_entity", "entities_manage" }, { "delete_entity", "third-line" }
     };
 
     [Fact]

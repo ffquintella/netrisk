@@ -40,7 +40,10 @@ public enum AgentAuditKind
     WriteConfirmed,
 
     /// <summary>The user declined one write, or it was not confirmed in time (T357).</summary>
-    WriteDeclined
+    WriteDeclined,
+
+    /// <summary>T508: a deletion the user approved landed — the items deleted by kind and id, never a value.</summary>
+    ToolDeleted
 }
 
 /// <summary>

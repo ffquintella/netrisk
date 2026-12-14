@@ -81,7 +81,20 @@ public interface IEntitiesService
     /// </summary>
     /// <param name="entityId"></param>
     public void Delete(int entityId);
-    
+
+    /// <summary>
+    /// T506: <c>POST /Entities</c>, awaited. Unlike <see cref="CreateEntity"/>, it does not need the "All" list to be
+    /// cached: the server's copy goes into whichever entity lists are already cached and nothing else, so a creation that
+    /// landed is never reported as failed because a cache was never loaded.
+    /// </summary>
+    public Task<Entity?> CreateEntityAsync(EntityDto entityDto);
+
+    /// <summary>
+    /// T508: <c>DELETE /Entities/{id}</c>, awaited. The server deletes physically, and its <c>fk_parent</c> cascade takes the
+    /// entity's descendants with it, so every cached entity list is dropped rather than patched. Throws when refused.
+    /// </summary>
+    public Task DeleteAsync(int entityId);
+
     /// <summary>
     /// Gets the mandatory properties for a definition
     /// </summary>
