@@ -9845,4 +9845,52 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentAckDeleteEntityRisksMSG" xml:space="preserve">
         <value>Os riscos registrados nestas entidades permanecem, mas perdem a entidade.</value>
     </data>
+    <data name="EntityHistoryTip" xml:space="preserve">
+        <value>Histórico de alterações da entidade selecionada</value>
+    </data>
+    <data name="EntityHistoryTitleFMT" xml:space="preserve">
+        <value>Histórico — {0}</value>
+    </data>
+    <data name="EntityHistoryChangeSet" xml:space="preserve">
+        <value>Conjunto de alterações</value>
+    </data>
+    <data name="EntityHistoryProperty" xml:space="preserve">
+        <value>Propriedade</value>
+    </data>
+    <data name="EntityHistoryEmpty" xml:space="preserve">
+        <value>Nenhuma alteração desta entidade foi registrada ainda.</value>
+    </data>
+    <data name="EntityHistoryNoMatch" xml:space="preserve">
+        <value>Nenhuma alteração corresponde aos filtros.</value>
+    </data>
+    <data name="EntityHistoryPersonalDataNotice" xml:space="preserve">
+        <value>Este histórico contém dados pessoais (nome, e-mail, telefone). Use-o apenas para a finalidade com que foi registrado e não o copie para outro lugar.</value>
+    </data>
+    <data name="EntityHistoryAllProperties" xml:space="preserve">
+        <value>Todas as propriedades</value>
+    </data>
+    <data name="EntityHistoryAllActors" xml:space="preserve">
+        <value>Todos os autores</value>
+    </data>
+    <data name="EntityHistoryRecord" xml:space="preserve">
+        <value>Registro</value>
+    </data>
+    <data name="EntityHistoryDefinitionVersion" xml:space="preserve">
+        <value>Versão da definição</value>
+    </data>
+    <data name="EntityHistoryRedacted" xml:space="preserve">
+        <value>(valor não registrado)</value>
+    </data>
+    <data name="EntityHistoryTruncatedFMT" xml:space="preserve">
+        <value>(truncado, {0} caracteres)</value>
+    </data>
+    <data name="EntityHistoryForbiddenMSG" xml:space="preserve">
+        <value>Ler o histórico de uma entidade exige a permissão de contexto de risco ou de gestão de entidades.</value>
+    </data>
+    <data name="EntityHistoryNotFoundMSG" xml:space="preserve">
+        <value>Esta entidade não existe mais ou está fora do seu escopo de entidades.</value>
+    </data>
+    <data name="EntityHistoryLoadErrorMSG" xml:space="preserve">
+        <value>Não foi possível carregar o histórico. Tente novamente.</value>
+    </data>
 </root>

@@ -1,0 +1,69 @@
+<dialogs:DialogWindowBase x:TypeArguments="results:DialogResultBase"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        xmlns:dialogs="clr-namespace:GUIClient.ViewModels.Dialogs"
+        xmlns:results="clr-namespace:GUIClient.ViewModels.Dialogs.Results"
+        xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
+        mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="640"
+        x:DataType="dialogs:EntityHistoryDialogViewModel"
+        x:Class="GUIClient.Views.Dialogs.EntityHistoryDialog"
+        Title="{Binding StrTitle}"
+        Width="1000" Height="640" MinWidth="760" MinHeight="420" CanResize="True"
+        WindowStartupLocation="CenterOwner">
+
+    <!-- S68 (T514): read-only. Every recorded change of one entity, filtered by property and actor; one change set per
+         save. The server decides who may read it (entity_risk_context or entities_manage, inside the caller's scope). -->
+    <Panel>
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="10">
+            <TextBlock Grid.Row="0" Classes="header" Text="{Binding StrTitle}"/>
+            <TextBlock Grid.Row="1" Classes="warning" TextWrapping="Wrap" Text="{Binding ErrorMessage}"
+                       IsVisible="{Binding HasError}"/>
+            <TextBlock Grid.Row="2" Classes="hint" TextWrapping="Wrap" Text="{Binding StrPersonalData}"
+                       IsVisible="{Binding IsPerson}"/>
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" Margin="0 8 0 8">
+                <TextBlock Classes="form_label" VerticalAlignment="Center" Text="{Binding StrProperty}"/>
+                <ComboBox MinWidth="200" ItemsSource="{Binding PropertyOptions}" SelectedItem="{Binding SelectedProperty}"/>
+                <TextBlock Classes="form_label" VerticalAlignment="Center" Text="{Binding StrActor}"/>
+                <ComboBox MinWidth="200" ItemsSource="{Binding ActorOptions}" SelectedItem="{Binding SelectedActor}"/>
+                <Button Classes="type2" Command="{Binding BtReloadClicked}" ToolTip.Tip="{Binding StrReload}">
+                    <material:MaterialIcon Kind="Reload"/>
+                </Button>
+            </StackPanel>
+
+            <Panel Grid.Row="4">
+                <DataGrid IsReadOnly="True" CanUserSortColumns="True" ItemsSource="{Binding Rows}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="{Binding StrChangeSet, Mode=OneTime}" Binding="{Binding ChangeSet}" Width="Auto"/>
+                        <DataGridTextColumn Header="{Binding StrDate, Mode=OneTime}" Binding="{Binding When}" Width="Auto"/>
+                        <DataGridTextColumn Header="{Binding StrActor, Mode=OneTime}" Binding="{Binding Actor}" Width="Auto"/>
+                        <DataGridTextColumn Header="{Binding StrAction, Mode=OneTime}" Binding="{Binding Action}" Width="Auto"/>
+                        <DataGridTextColumn Header="{Binding StrProperty, Mode=OneTime}" Binding="{Binding Property}" Width="Auto"/>
+                        <DataGridTextColumn Header="{Binding StrOldValue, Mode=OneTime}" Binding="{Binding OldValue}" Width="*"/>
+                        <DataGridTextColumn Header="{Binding StrNewValue, Mode=OneTime}" Binding="{Binding NewValue}" Width="*"/>
+                        <DataGridTextColumn Header="{Binding StrJustification, Mode=OneTime}" Binding="{Binding Reason}" Width="Auto"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Classes="hint" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding StrEmpty}"
+                           IsVisible="{Binding IsEmpty}"/>
+                <TextBlock Classes="hint" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding StrNoMatch}"
+                           IsVisible="{Binding IsFilteredEmpty}"/>
+            </Panel>
+
+            <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0 10 0 0">
+                <Button Classes="dialog2" Command="{Binding BtCloseClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Close" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrClose}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <progRing:ProgressRing Classes="busy" Width="100" Height="100" ZIndex="1000"
+                               IsActive="{Binding IsBusy}" IsVisible="{Binding IsBusy}"/>
+    </Panel>
+</dialogs:DialogWindowBase>

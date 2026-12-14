@@ -1111,6 +1111,8 @@ namespace DAL.Migrations
 
                     b.HasIndex(new[] { "EntityType", "EntityId" }, "idx_audit_logs_entity_type_entity_id");
 
+                    b.HasIndex(new[] { "EntityType", "Field" }, "idx_audit_logs_entity_type_field");
+
                     b.HasIndex(new[] { "OccurredAt" }, "idx_audit_logs_occurred_at");
 
                     b.ToTable("audit_logs", (string)null);

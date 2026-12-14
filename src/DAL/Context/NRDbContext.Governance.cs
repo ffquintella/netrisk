@@ -284,6 +284,8 @@ public partial class NRDbContext
             entity.Property(e => e.CorrelationId).HasColumnName("correlation_id").HasMaxLength(64);
 
             entity.HasIndex(e => new { e.EntityType, e.EntityId }, "idx_audit_logs_entity_type_entity_id");
+            // S68 (T519): an entity's history finds its properties' create/delete rows by their owner field.
+            entity.HasIndex(e => new { e.EntityType, e.Field }, "idx_audit_logs_entity_type_field");
             entity.HasIndex(e => e.OccurredAt, "idx_audit_logs_occurred_at");
             entity.HasIndex(e => e.CorrelationId, "idx_audit_logs_correlation_id");
 

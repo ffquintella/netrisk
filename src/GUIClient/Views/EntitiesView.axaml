@@ -113,7 +113,7 @@
                     <material:MaterialIcon Kind="Magnify"/>
                 </Button>
             </Grid>
-            <Grid Grid.Row="5" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto">
+            <Grid Grid.Row="5" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto">
                 <Button Grid.Column="0" Name="BtAddEntity" Classes="subButton" Command="{Binding BtAddEntClicked}" IsEnabled="{Binding CanManageEntities}" ToolTip.Tip="{Binding StrAdd}">
                     <material:MaterialIcon Kind="Add" />
                 </Button>
@@ -129,11 +129,16 @@
                 <Button Grid.Column="4" Name="BtToggleSort" Classes="subButton type2" Command="{Binding BtToggleSortClicked}" ToolTip.Tip="{Binding StrSortTip}">
                     <material:MaterialIcon Kind="{Binding SortIcon}" />
                 </Button>
+                <!-- S68 (T514): the selected entity's change history; a query, so type3 (ui-standard §4.1). -->
+                <Button Grid.Column="5" Name="BtEntityHistory" Classes="subButton type3" Command="{Binding BtHistoryClicked}"
+                        IsEnabled="{Binding CanOpenHistory}" ToolTip.Tip="{Binding StrHistoryTip}">
+                    <material:MaterialIcon Kind="History" />
+                </Button>
 
-                <Button Grid.Column="6" Name="BtReloade" Classes="subButton type2" Command="{Binding BtReloadClicked}" ToolTip.Tip="{Binding StrReload}">
+                <Button Grid.Column="7" Name="BtReloade" Classes="subButton type2" Command="{Binding BtReloadClicked}" ToolTip.Tip="{Binding StrReload}">
                     <material:MaterialIcon Kind="Reload" />
                 </Button>
-                <Button Grid.Column="7" Name="BtDeleteEntity" Classes="subButton type3" Command="{Binding BtDeleteEntClicked}" IsEnabled="{Binding CanManageEntities}" ToolTip.Tip="{Binding StrDelete}">
+                <Button Grid.Column="8" Name="BtDeleteEntity" Classes="subButton type3" Command="{Binding BtDeleteEntClicked}" IsEnabled="{Binding CanManageEntities}" ToolTip.Tip="{Binding StrDelete}">
                     <material:MaterialIcon Kind="Delete" />
                 </Button>
             </Grid>

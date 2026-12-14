@@ -183,33 +183,43 @@ public class EntityAuditTrailTest : InMemoryServiceTestBase
     }
 
     /// <summary>
-    /// The review's LGPD finding: auditing every <see cref="EntitiesProperty"/> copied a person's email and phone into
-    /// <c>audit_logs</c> — on creation, on every change and on deletion — where nobody may delete them. A person's
-    /// property rows are never recorded now; the person's own entity row, which holds no personal value, still is.
+    /// S68 (T510) replaces the T241/T242 review's exclusion: the product owner decided that a person's contact details are
+    /// traceable like any other property (pending DPO and ESI approval, docs/features/entity-history.md). The same save
+    /// that the exclusion test drove now writes the email change, old and new, and the phone's deletion with its value,
+    /// each attributed — and nothing twice, through the row's OldValue or Name bookkeeping.
     /// </summary>
     [Fact]
-    public void TestAPersonsContactDetailsNeverReachTheTrail()
+    public void TestAPersonsContactDetailsAreRecordedWithTheirActor()
     {
         SeedPersonAndUnitDetails();
 
         _dal.ActAs(new Claim("scope", "global"));
         using (var db = _dal.GetContext())
         {
-            var email = db.EntitiesProperties.Single(p => p.Id == PersonEmail);
-            email.OldValue = email.Value;
-            email.Value = "ana@new.test";
+            var stored = db.EntitiesProperties.Single(p => p.Id == PersonEmail);
+            stored.OldValue = stored.Value;
+            stored.Value = "ana@new.test";
             db.EntitiesProperties.Remove(db.EntitiesProperties.Single(p => p.Id == PersonPhone));
             db.SaveChanges();
         }
 
-        var rows = AllRows();
-        Assert.Empty(PropertyRows(PersonEmail));
-        Assert.Empty(PropertyRows(PersonPhone));
-        Assert.DoesNotContain(rows, r => (r.OldValue ?? "").Contains("ana@") || (r.NewValue ?? "").Contains("ana@"));
-        Assert.DoesNotContain(rows, r => (r.OldValue ?? "").Contains("5555-0101") || (r.NewValue ?? "").Contains("5555-0101"));
+        var email = Assert.Single(PropertyRows(PersonEmail), r => r.Action == AuditLogAction.Update);
+        Assert.Equal((nameof(EntitiesProperty.Value), "ana@old.test", "ana@new.test", "scoped"),
+            (email.Field, email.OldValue, email.NewValue, email.Actor));
 
-        // The person's entity row itself is still attributed: its creation names no personal value.
+        var phone = Assert.Single(PropertyRows(PersonPhone), r => r.Action == AuditLogAction.Delete);
+        Assert.Equal($"Entity={Person}; Id={PersonPhone}; Type=phoneNumber; Value=+55 21 5555-0101", phone.OldValue);
+        Assert.Equal($"entity:{Person}", phone.Field);
+
+        // The seed's creations are recorded too, and the person's own entity row still is.
+        Assert.Contains(PropertyRows(PersonEmail), r => r.Action == AuditLogAction.Create && r.NewValue!.EndsWith("Value=ana@old.test"));
+        var rows = AllRows();
         Assert.Contains(rows, r => r.EntityType == nameof(Entity) && r.EntityId == Person && r.Action == AuditLogAction.Create);
+
+        // Never a second copy of a value through the row's own bookkeeping columns.
+        Assert.DoesNotContain(rows, r => r.EntityType == nameof(EntitiesProperty) &&
+                                         r.Field is nameof(EntitiesProperty.OldValue) or nameof(EntitiesProperty.Name));
+        Assert.Single(rows, r => (r.OldValue ?? "").Contains("ana@old.test") && r.Action == AuditLogAction.Update);
     }
 
     /// <summary>...while a criticality change on the same save path is still recorded with both values.</summary>
@@ -228,11 +238,11 @@ public class EntityAuditTrailTest : InMemoryServiceTestBase
     }
 
     /// <summary>
-    /// Only the risk-context inputs and the name are recorded (S39 D-17, S40 §7.5): a free-text property of a unit is out,
-    /// its name is in.
+    /// S68 (T510) replaces "only the risk-context inputs and the name": a free-text property of a unit is recorded as its
+    /// name is, each with both values.
     /// </summary>
     [Fact]
-    public void TestOnlyRiskContextAndNamePropertiesAreRecorded()
+    public void TestEveryPropertyIsRecorded()
     {
         SeedPersonAndUnitDetails();
 
@@ -244,16 +254,220 @@ public class EntityAuditTrailTest : InMemoryServiceTestBase
             db.SaveChanges();
         }
 
-        Assert.Empty(PropertyRows(UnitDescription));
+        var description = Assert.Single(PropertyRows(UnitDescription), r => r.Field == nameof(EntitiesProperty.Value));
+        Assert.Equal(("first", "second"), (description.OldValue, description.NewValue));
         var name = Assert.Single(PropertyRows(UnitName), r => r.Field == nameof(EntitiesProperty.Value));
         Assert.Equal(("Unit X", "Unit X (renamed)"), (name.OldValue, name.NewValue));
     }
 
-    /// <summary>DAL cannot reference <see cref="RiskContextProperties"/>, so its copy of the names is pinned here.</summary>
+    /// <summary>
+    /// The DAL/Model drift guard, restated for S68: DAL still cannot reference <see cref="RiskContextProperties"/>, and
+    /// what must not drift now is the redaction rule — it may never swallow a risk-context input, the name, or a key of the
+    /// shipped configuration (which has no secret-like key today), or the trail would lose a value the spec requires.
+    /// </summary>
     [Fact]
-    public void TestTheAuditedPropertyKeysCoverEveryRiskContextProperty()
+    public async Task TestEveryRiskContextAndConfiguredKeyIsRecordedWithItsValue()
     {
-        Assert.Subset(GovernanceAuditInterceptor.AuditedEntityPropertyKeys.ToHashSet(), RiskContextProperties.Names.ToHashSet());
+        var configuration = await GetService<IEntitiesService>().GetEntitiesConfigurationAsync();
+        var configured = configuration.Definitions.Values.SelectMany(d => d.Properties.Keys).ToHashSet();
+
+        Assert.Contains("email", configuration.Definitions["person"].Properties.Keys);
+        Assert.Contains("phoneNumber", configuration.Definitions["person"].Properties.Keys);
+        Assert.Subset(configured, RiskContextProperties.Names.ToHashSet());
+
+        foreach (var key in configured.Append("name"))
+        {
+            Assert.False(EntityPropertyTrail.IsRedactedKey(key), $"'{key}' would be recorded without its value");
+            Assert.Equal("v", EntityPropertyTrail.Recordable(key, "v"));
+        }
+    }
+
+    /// <summary>
+    /// S68 (T519): a property's create and delete rows name their owning entity in <c>field</c>, which the history seeks
+    /// through <c>idx_audit_logs_entity_type_field</c>; an update row keeps the changed column there. The owner field has a
+    /// colon, which no CLR property name of an audited type can, so it is never mistaken for a column.
+    /// </summary>
+    [Fact]
+    public void TestAPropertysCreateAndDeleteRowsNameTheirEntityInTheOwnerField()
+    {
+        _dal.ActAs(new Claim("scope", "global"));
+        using (var db = _dal.GetContext())
+        {
+            db.EntitiesProperties.Add(new EntitiesProperty
+            {
+                Id = 702, Entity = UnitY, Type = "description", Name = "description-20", Value = "one", OldValue = ""
+            });
+            db.SaveChanges();
+        }
+
+        using (var db = _dal.GetContext())
+        {
+            db.EntitiesProperties.Single(p => p.Id == 702).Value = "two";
+            db.SaveChanges();
+        }
+
+        using (var db = _dal.GetContext())
+        {
+            db.EntitiesProperties.Remove(db.EntitiesProperties.Single(p => p.Id == 702));
+            db.SaveChanges();
+        }
+
+        var rows = PropertyRows(702).OrderBy(r => r.Id).ToList();
+        Assert.Equal(new[] { ($"entity:{UnitY}", AuditLogAction.Create), (nameof(EntitiesProperty.Value), AuditLogAction.Update),
+            ($"entity:{UnitY}", AuditLogAction.Delete) }, rows.Select(r => (r.Field, r.Action)));
+        Assert.Equal($"entity:{UnitY}", EntityPropertyTrail.OwnerField(UnitY));
+
+        var columns = GovernanceAuditInterceptor.AuditedTypes
+            .Select(name => typeof(Entity).Assembly.GetType("DAL.Entities." + name))
+            .OfType<Type>()
+            .SelectMany(t => t.GetProperties().Select(p => p.Name));
+        Assert.DoesNotContain(columns, c => c.StartsWith(EntityPropertyTrail.OwnerFieldPrefix, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("password", true)]
+    [InlineData("adminPassword", true)]
+    [InlineData("apiKey", true)]
+    [InlineData("api_key", true)]
+    [InlineData("secretKey", true)]
+    [InlineData("accessToken", true)]
+    [InlineData("privateKey", true)]
+    [InlineData("credential", true)]
+    [InlineData("pin", true)]
+    [InlineData("passphrase", true)]
+    [InlineData("pinned", false)]
+    [InlineData("email", false)]
+    [InlineData("phoneNumber", false)]
+    [InlineData("technicalOwner", false)]
+    [InlineData("description", false)]
+    [InlineData(null, false)]
+    public void TestWhichKeysAreRedacted(string? key, bool redacted)
+    {
+        Assert.Equal(redacted, EntityPropertyTrail.IsRedactedKey(key));
+    }
+
+    /// <summary>A secret-like key is recorded as set, changed and cleared, never with its value (S68, T510).</summary>
+    [Fact]
+    public void TestASecretLikePropertyIsRecordedWithoutItsValue()
+    {
+        _dal.ActAs(new Claim("scope", "global"));
+        using (var db = _dal.GetContext())
+        {
+            db.EntitiesProperties.Add(new EntitiesProperty
+            {
+                Id = 700, Entity = UnitX, Type = "apiToken", Name = "apiToken-10", Value = "s3cr3t-one", OldValue = ""
+            });
+            db.SaveChanges();
+        }
+
+        using (var db = _dal.GetContext())
+        {
+            db.EntitiesProperties.Single(p => p.Id == 700).Value = "s3cr3t-two";
+            db.SaveChanges();
+        }
+
+        using (var db = _dal.GetContext())
+        {
+            db.EntitiesProperties.Remove(db.EntitiesProperties.Single(p => p.Id == 700));
+            db.SaveChanges();
+        }
+
+        var rows = PropertyRows(700);
+        Assert.Equal(new[] { AuditLogAction.Create, AuditLogAction.Update, AuditLogAction.Delete },
+            rows.OrderBy(r => r.Id).Select(r => r.Action));
+        var update = Assert.Single(rows, r => r.Action == AuditLogAction.Update);
+        Assert.Equal((EntityPropertyTrail.RedactedValue, EntityPropertyTrail.RedactedValue), (update.OldValue, update.NewValue));
+        Assert.DoesNotContain(AllRows(), r => (r.OldValue ?? "").Contains("s3cr3t") || (r.NewValue ?? "").Contains("s3cr3t"));
+    }
+
+    /// <summary>A free-text value is cut at the cap and marked with its length, on a change and in a create dump.</summary>
+    [Fact]
+    public void TestALongValueIsCappedAndMarked()
+    {
+        var first = new string('a', EntityPropertyTrail.MaxValueLength + 976);
+        var second = new string('b', 5000);
+
+        _dal.ActAs(new Claim("scope", "global"));
+        using (var db = _dal.GetContext())
+        {
+            db.EntitiesProperties.Add(new EntitiesProperty
+            {
+                Id = 701, Entity = UnitX, Type = "description", Name = "description-10", Value = first, OldValue = ""
+            });
+            db.SaveChanges();
+        }
+
+        using (var db = _dal.GetContext())
+        {
+            db.EntitiesProperties.Single(p => p.Id == 701).Value = second;
+            db.SaveChanges();
+        }
+
+        var rows = PropertyRows(701);
+        var update = Assert.Single(rows, r => r.Action == AuditLogAction.Update);
+        Assert.True(EntityPropertyTrail.TryReadTruncation(update.NewValue, out var kept, out var length));
+        Assert.Equal((new string('b', EntityPropertyTrail.MaxValueLength), 5000), (kept, length));
+        Assert.True(EntityPropertyTrail.TryReadTruncation(update.OldValue, out _, out var oldLength));
+        Assert.Equal(first.Length, oldLength);
+
+        var create = Assert.Single(rows, r => r.Action == AuditLogAction.Create);
+        Assert.True(create.NewValue!.Length < first.Length);
+        Assert.EndsWith($"[truncated: {first.Length} characters]", create.NewValue);
+    }
+
+    [Theory]
+    [InlineData("short", false, "short", 0)]
+    [InlineData("", false, "", 0)]
+    [InlineData("abc… [truncated: 9000 characters]", true, "abc", 9000)]
+    [InlineData("abc… [truncated: lots characters]", false, "abc… [truncated: lots characters]", 0)]
+    public void TestATruncationMarkerReadsBack(string stored, bool truncated, string kept, int length)
+    {
+        Assert.Equal((truncated, kept, length),
+            (EntityPropertyTrail.TryReadTruncation(stored, out var k, out var l), k, l));
+    }
+
+    /// <summary>
+    /// S68 (T512): an ambient change set makes every save on every context one correlation id — an /Entities request
+    /// saves the entity and each property through separate contexts. Without it each save has its own; a context's own
+    /// id (the risk-context batch) still wins over it.
+    /// </summary>
+    [Fact]
+    public void TestSavesInsideAChangeSetShareOneCorrelationId()
+    {
+        _dal.ActAs(new Claim("scope", "global"));
+        void ChangeCriticalityTo(string value, string? own = null)
+        {
+            using var db = _dal.GetContext();
+            if (own is not null) db.AuditCorrelationId = own;
+            db.EntitiesProperties.Single(p => p.Id == 500).Value = value;
+            db.SaveChanges();
+        }
+
+        string? scopeId;
+        using (AuditCorrelation.Begin())
+        {
+            scopeId = AuditCorrelation.CurrentId;
+            ChangeCriticalityTo("4");
+            using (var db = _dal.GetContext())
+            {
+                db.Entities.Single(e => e.Id == Process).Status = "inactive";
+                db.SaveChanges();
+            }
+
+            ChangeCriticalityTo("2", own: "batch-1");
+        }
+
+        Assert.Null(AuditCorrelation.CurrentId);
+        ChangeCriticalityTo("1");
+        ChangeCriticalityTo("5");
+
+        var rows = AllRows().Where(r => r.Field is nameof(EntitiesProperty.Value) or nameof(Entity.Status))
+            .OrderBy(r => r.Id).ToList();
+        Assert.Equal(5, rows.Count);
+        Assert.NotNull(scopeId);
+        Assert.Equal(new[] { scopeId, scopeId, "batch-1" }, rows.Take(3).Select(r => r.CorrelationId));
+        Assert.NotEqual(rows[3].CorrelationId, rows[4].CorrelationId);
+        Assert.DoesNotContain(rows.Skip(3), r => r.CorrelationId == scopeId);
     }
 
     [Fact]

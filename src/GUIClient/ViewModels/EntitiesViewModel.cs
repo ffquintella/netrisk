@@ -47,6 +47,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
     public string StrFilterByType => Localizer["EntitiesFilterByType"];
     public string StrShowInactive => Localizer["EntitiesShowInactive"];
     public string StrClearFilter => Localizer["EntitiesClearFilter"];
+    public string StrHistoryTip => Localizer["EntityHistoryTip"];
 
     /// <summary>The type filter button's caption: every type, or how many are chosen.</summary>
     public string StrTypeFilter
@@ -114,6 +115,9 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
     /// <c>EntitiesController</c>, which refuses the write either way.
     /// </summary>
     public bool CanManageEntities => EntityAccess.CanManage(AuthenticationService.AuthenticatedUserInfo);
+
+    /// <summary>S68 (T514): History needs a selected entity and either entity permission; the server applies the scope.</summary>
+    public bool CanOpenHistory => SelectedNode is not null && EntityAccess.CanReadHistory(AuthenticationService.AuthenticatedUserInfo);
     public string StrTrack9Workspace => Localizer["Track9Workspace"];
 
     /// <summary>Stage 9.3 (S43 §7): continuity for processes and IT services.</summary>
@@ -195,6 +199,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
     public ReactiveCommand<RxVoid, RxVoid> BtShowFilterClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtClearFilterClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtToggleSortClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtHistoryClicked { get; }
 
     #endregion
 
@@ -306,6 +311,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
         BtShowFilterClicked = ReactiveCommand.Create(() => { IsFilterVisible = !IsFilterVisible; });
         BtClearFilterClicked = ReactiveCommand.Create(ClearFilter);
         BtToggleSortClicked = ReactiveCommand.Create(ToggleSort);
+        BtHistoryClicked = ReactiveCommand.CreateFromTask(ExecuteShowHistory);
 
         // Debounced so a fast typist does not trigger a tree walk per keystroke, and marshalled back onto the UI thread.
         this.WhenAnyValue(x => x.SearchText)
@@ -325,6 +331,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
         _autenticationService.AuthenticationSucceeded += (_, _) =>
         {
             this.RaisePropertyChanged(nameof(CanManageEntities));
+            this.RaisePropertyChanged(nameof(CanOpenHistory));
             _firstLoad = InitializeAsync();
         };
 
@@ -493,6 +500,26 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
         // The selection and every expansion survive the reload; a move under another parent is revealed there.
         _entitiesService.ClearCache();
         await LoadDataAsync();
+    }
+
+    /// <summary>S68 (T514): the selected entity's change history, in a read-only dialog.</summary>
+    private async Task ExecuteShowHistory()
+    {
+        if (SelectedNode is not { } node) return;
+        var entity = Entities.FirstOrDefault(e => e.Id == node.EntityId);
+        if (entity is null) return;
+
+        var parameter = new EntityHistoryDialogParameter
+        {
+            EntityId = entity.Id,
+            EntityName = entity.DisplayName,
+            DefinitionName = entity.DefinitionName,
+            Definition = _entitiesConfiguration?.Definitions.GetValueOrDefault(entity.DefinitionName),
+            Entities = Entities.ToList()
+        };
+
+        await _dialogService.ShowDialogAsync<DialogResultBase, EntityHistoryDialogParameter>(
+            nameof(EntityHistoryDialogViewModel), parameter);
     }
 
     private async Task ExecuteDeleteEntity()
@@ -715,6 +742,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
         if (node != null) ShowEntityForm(node.EntityId);
         else ClearEntityForm();
         this.RaiseAndSetIfChanged(ref _selectedNode, node, nameof(SelectedNode));
+        this.RaisePropertyChanged(nameof(CanOpenHistory));
     }
 
     private void ClearEntityForm()

@@ -333,8 +333,15 @@ public partial class EntitiesService
         var scope = DalService.GetCurrentEntityScope();
         await using var db = DalService.GetContext(withIdentity: false, bypassEntityScope: true);
 
-        // Access before the trail (like HostsController.GetHistory): out of scope reads exactly like missing (T292).
-        if (!scope.Allows(entityId) || !await db.Entities.AsNoTracking().AnyAsync(e => e.Id == entityId, ct))
+        // Access before the trail (like HostsController.GetHistory): out of scope reads exactly like missing (T292). A
+        // deleted entity's history, with its deletion, is read only with global scope (S68, T513): no subtree can be
+        // proved for an entity that is gone, so a scoped caller gets the same 404 as for one that never existed.
+        var exists = await db.Entities.AsNoTracking().AnyAsync(e => e.Id == entityId, ct);
+        var visible = exists
+            ? scope.Allows(entityId)
+            : scope.IsUnrestricted && await db.AuditLogs.AsNoTracking().AnyAsync(a =>
+                a.EntityType == EntityAuditType && a.EntityId == entityId && a.Action == AuditLogAction.Delete, ct);
+        if (!visible)
             throw new EntityRequestRefusedException(EntityRiskContextErrors.EntityNotFound,
                 $"Entity {entityId} does not exist.", 404, entityId);
 
@@ -346,16 +353,30 @@ public partial class EntitiesService
                 a.CorrelationId))
             .ToListAsync(ct);
 
-        // Sets and clears: the row's create/delete dump names its entity (a cleared row no longer exists to look up).
+        // Sets and clears (a cleared row no longer exists to look up). Since T519 the create/delete row names its owning
+        // entity in `field`, sought through idx_audit_logs_entity_type_field. A row written before has an empty field and
+        // is matched by its dump's text: that set no longer grows, and the read of it is capped like the others.
+        var owner = DAL.Auditing.EntityPropertyTrail.OwnerField(entityId);
         var marker = EntityPropertyAuditDump.EntityMarker(entityId);
-        var lifecycle = (await db.AuditLogs.AsNoTracking()
-                .Where(a => a.EntityType == PropertyAuditType &&
-                            (a.Action == AuditLogAction.Create || a.Action == AuditLogAction.Delete) &&
-                            ((a.NewValue != null && a.NewValue.Contains(marker)) ||
-                             (a.OldValue != null && a.OldValue.Contains(marker))))
-                .Select(a => new AuditRow(a.Id, a.EntityId, a.Action, a.Field, a.OldValue, a.NewValue, a.Actor,
-                    a.OccurredAt, a.CorrelationId))
-                .ToListAsync(ct))
+        var owned = await db.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == PropertyAuditType && a.Field == owner &&
+                        (a.Action == AuditLogAction.Create || a.Action == AuditLogAction.Delete))
+            .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id)
+            .Take(limit)
+            .Select(a => new AuditRow(a.Id, a.EntityId, a.Action, a.Field, a.OldValue, a.NewValue, a.Actor,
+                a.OccurredAt, a.CorrelationId))
+            .ToListAsync(ct);
+        var legacy = await db.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == PropertyAuditType && a.Field == string.Empty &&
+                        (a.Action == AuditLogAction.Create || a.Action == AuditLogAction.Delete) &&
+                        ((a.NewValue != null && a.NewValue.Contains(marker)) ||
+                         (a.OldValue != null && a.OldValue.Contains(marker))))
+            .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id)
+            .Take(limit)
+            .Select(a => new AuditRow(a.Id, a.EntityId, a.Action, a.Field, a.OldValue, a.NewValue, a.Actor,
+                a.OccurredAt, a.CorrelationId))
+            .ToListAsync(ct);
+        var lifecycle = owned.Concat(legacy)
             .Select(r => (Row: r, Dump: EntityPropertyAuditDump.Parse(r.Action == AuditLogAction.Create ? r.NewValue : r.OldValue)))
             .Where(x => x.Dump is { } d && d.EntityId == entityId)
             .Select(x => (x.Row, Dump: x.Dump!.Value))
@@ -420,14 +441,18 @@ public partial class EntitiesService
 }
 
 /// <summary>
-/// Reads an <c>entities_properties</c> row back from the create/delete dump <c>GovernanceAuditInterceptor</c> writes
-/// (<c>Entity=12; Id=500; Name=…; OldValue=…; Type=criticality; Value=3</c>, EF's property order): which entity, which
-/// row, which key, which value. The dump is the only record of a cleared row. Context values carry no <c>;</c>, so their
-/// tail is anchored at the end; a name is free text, read after the first <c>; Type=name; Value=</c>.
+/// Reads an <c>entities_properties</c> row back from the create/delete dump <c>GovernanceAuditInterceptor</c> writes:
+/// which entity, which row, which key, which value. The dump is the only record of a cleared row. Since S68 (T510) it is
+/// <c>Entity=12; Id=500; Type=email; Value=…</c> (<c>DAL.Auditing.EntityPropertyTrail.Dump</c>), read whole. Older rows
+/// are EF's property order (<c>Entity=…; Id=…; Name=…; OldValue=…; Type=…; Value=…</c>): context values carry no
+/// <c>;</c>, so their tail is anchored at the end; any other value is free text, read after the first <c>; Type=…; Value=</c>.
 /// </summary>
 internal static class EntityPropertyAuditDump
 {
     internal readonly record struct Fields(int EntityId, int PropertyId, string Key, string Value);
+
+    private static readonly Regex Current = new(@"^Entity=(-?\d+); Id=(-?\d+); Type=([^;\s]+); Value=(.*)$",
+        RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
     private static readonly Regex EntityField = new(@"(?:^|; )Entity=(-?\d+)(?=;|$)", RegexOptions.CultureInvariant);
     private static readonly Regex IdField = new(@"(?:^|; )Id=(-?\d+)(?=;|$)", RegexOptions.CultureInvariant);
@@ -435,7 +460,7 @@ internal static class EntityPropertyAuditDump
     private static readonly Regex ContextTail = new(@"; Type=(criticality|internetFacing|securityClassification); Value=([^;]*)$",
         RegexOptions.CultureInvariant);
 
-    private static readonly Regex NameTail = new(@"; Type=(name); Value=(.*)$",
+    private static readonly Regex FreeTextTail = new(@"; Type=([A-Za-z_][A-Za-z0-9_]*); Value=(.*)$",
         RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
     /// <summary>What a dump of entity <paramref name="entityId"/>'s row contains (the SQL pre-filter; <see cref="Parse"/> decides).</summary>
@@ -448,6 +473,12 @@ internal static class EntityPropertyAuditDump
     {
         if (string.IsNullOrEmpty(dump)) return null;
 
+        var current = Current.Match(dump);
+        if (current.Success &&
+            int.TryParse(current.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var owner) &&
+            int.TryParse(current.Groups[2].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var row))
+            return new Fields(owner, row, current.Groups[3].Value, current.Groups[4].Value);
+
         var entity = EntityField.Match(dump);
         if (!entity.Success ||
             !int.TryParse(entity.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var entityId))
@@ -458,7 +489,7 @@ internal static class EntityPropertyAuditDump
             out var parsed) ? parsed : 0;
 
         var tail = ContextTail.Match(dump);
-        if (!tail.Success) tail = NameTail.Match(dump);
+        if (!tail.Success) tail = FreeTextTail.Match(dump);
         if (!tail.Success) return null;
 
         return new Fields(entityId, propertyId, tail.Groups[1].Value, tail.Groups[2].Value);

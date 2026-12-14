@@ -223,6 +223,9 @@ public class EntitiesController: ApiBaseController
             _entitiesService.AuthorizeEntityWrite(EntityWriteKind.Delete, id, null, HoldsRiskContextPermission());
 
             Logger.Information("User:{User} delete entity: {Id}", user.Value, id);
+
+            // S68 (T512): every save of this request is one change set in the entity's history.
+            using var changeSet = DAL.Auditing.AuditCorrelation.Begin();
             _entitiesService.DeleteEntity(id);
 
             return Ok();
@@ -328,6 +331,9 @@ public class EntitiesController: ApiBaseController
         {
             Logger.Information("User:{User} updated entity id:{Id}", user.Value, id);
 
+            // S68 (T512): the property reconcile and the entity's own save are one change set in its history.
+            using var changeSet = DAL.Auditing.AuditCorrelation.Begin();
+
             entity.Updated = DateTime.Now;
             entity.UpdatedBy = user.Value;
             entity.Status = entityDto.Status;
@@ -374,6 +380,9 @@ public class EntitiesController: ApiBaseController
             _entitiesService.AuthorizeEntityWrite(EntityWriteKind.Create, null, entity, HoldsRiskContextPermission());
             
             Logger.Information("User:{User} created entity of definition {Type}", user.Value, entity.DefinitionName);
+
+            // S68 (T512): the entity and each of its properties are saved separately; one change set in its history.
+            using var changeSet = DAL.Auditing.AuditCorrelation.Begin();
             Entity newObj;
             if(entity.Parent != null) newObj = _entitiesService.CreateInstance(user.Value, entity.DefinitionName, entity.Parent.Value);
             else newObj = _entitiesService.CreateInstance(user.Value, entity.DefinitionName);

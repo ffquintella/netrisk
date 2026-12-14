@@ -49,6 +49,9 @@ public class AuditTrailController(
     /// is a 404, as every other out-of-scope read is (<c>AuditTrailService.RecordScopes</c>; pinned by
     /// <c>AuditTrailScopeInMemoryTest</c> and, through this action, by <c>AuditTrailScopeTest</c>).
     /// </summary>
+    /// <summary>Where a property's trail is read: its entity's history, whose id the caller has to supply (S68, T513).</summary>
+    private const string EntityHistoryRouteTemplate = "/Entities/{entityId}/History";
+
     [HttpGet]
     [Route("{entityType}/{entityId}")]
     [Authorize(Policy = "RequireRiskmanagement")]
@@ -127,6 +130,20 @@ public class AuditTrailController(
                 error = "use_incident_history",
                 message = $"'{entityType}' history is served by /Incidents/{{id}}/History.",
                 route = $"/Incidents/{entityId}/History"
+            });
+
+        // And for the entity map (S68, T513): its trail holds every property value, a person's email and phone included,
+        // and is read under entity_risk_context or entities_manage with the entity's scope, which this reader's
+        // riskmanagement policy is not. A property's trail is part of its entity's history.
+        if (entityType is nameof(DAL.Entities.Entity) or nameof(DAL.Entities.EntitiesProperty))
+            return BadRequest(new
+            {
+                error = "use_entity_history",
+                message = $"'{entityType}' history is served by /Entities/{{entityId}}/History.",
+                // A property's id is not its entity's, so for a property the route is the template, not a resolved path.
+                route = entityType == nameof(DAL.Entities.Entity)
+                    ? $"/Entities/{entityId}/History"
+                    : EntityHistoryRouteTemplate
             });
 
         try

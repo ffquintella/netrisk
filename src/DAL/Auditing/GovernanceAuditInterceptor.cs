@@ -31,9 +31,8 @@ namespace DAL.Auditing;
 /// Recording them would bury the edits a person cares about under one row per host per scan; the
 /// risk score itself is still recorded when it moves.
 ///
-/// The entity map is in for the risk-context inputs and the hierarchy (T241), not for its contents: only the property
-/// rows in <see cref="AuditedEntityPropertyKeys"/> are recorded, and no row of a <see cref="PersonDefinition"/> at all —
-/// a person's email or phone in an append-only table would be personal data kept with no purpose (LGPD art. 6, III).
+/// The entity map is in whole since S68 (T510): the hierarchy, the status and every property value, a person's included,
+/// capped and with secret-like keys redacted by <see cref="EntityPropertyTrail"/>.
 /// </summary>
 public class GovernanceAuditInterceptor : SaveChangesInterceptor
 {
@@ -165,11 +164,10 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
         nameof(AiModelOverride),
         nameof(AiModelRisk),
 
-        // T241 (S39 D-17, S40 §7.5): the entity map. A change of parent moves access (T292) and the inputs of the risk
-        // index, and criticality, internet exposure and classification move its weights — a Goodhart vector the spec
-        // requires to be attributable. The properties are EAV rows, so each one is its own record here: a value change
-        // is an Update row naming the old and new value, a value set or cleared a Create or Delete row. Only the rows
-        // named in AuditedEntityPropertyKeys, and never a person's (T241/T242 review, LGPD): see IsAuditedEntityProperty.
+        // T241 (S39 D-17, S40 §7.5): the entity map. A change of parent moves access (T292) and the risk index's inputs.
+        // The properties are EAV rows, so each is its own record: a value change is an Update row naming old and new, a
+        // value set or cleared a Create or Delete row. S68 (T510): every property, a person's included, through
+        // EntityPropertyTrail (capped, secret-like keys redacted); see EntityPropertyRowsFor.
         nameof(Entity),
         nameof(EntitiesProperty),
 
@@ -210,26 +208,21 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
     };
 
     /// <summary>
-    /// The <c>entities_properties</c> rows the trail records, by property key: the three risk-context inputs S39 D-17 and
-    /// S40 §7.5 require attributed (<c>Model.Entities.RiskContextProperties</c>, which DAL cannot reference —
-    /// <c>EntityAuditTrailTest</c> fails if the two lists drift) and the entity's name. Every other property is out.
-    /// The map holds people (<see cref="PersonDefinition"/>) whose email and phone number are personal data, and
-    /// copying them into <c>audit_logs</c> — which nobody may delete — is a retention the spec never asked for.
+    /// The <c>entities_properties</c> columns an Update row never names (S68, T510): <c>OldValue</c> is the row's own copy
+    /// of the previous value and <c>Name</c> a label the client builds from the entity's name, so a row for either would
+    /// store the same value, a person's included, a second time. The Value row already names old and new.
     /// </summary>
-    public static readonly IReadOnlySet<string> AuditedEntityPropertyKeys = new HashSet<string>(StringComparer.Ordinal)
+    private static readonly HashSet<string> EntityPropertyBookkeeping = new(StringComparer.Ordinal)
     {
-        "criticality",
-        "internetFacing",
-        "securityClassification",
-        "name"
+        nameof(EntitiesProperty.OldValue),
+        nameof(EntitiesProperty.Name)
     };
 
     /// <summary>
-    /// The entity definition whose property rows are never recorded, whatever their key: a person's name, email and
-    /// phone are personal data (LGPD art. 5, I), and the trail needs none of them. Its <see cref="Entity"/> row — id,
-    /// definition, status, parent — carries no personal value and is still recorded.
+    /// The rows written with a provider temporary key in one save, per context, re-keyed once the save has the real id
+    /// (S68, T511): see <see cref="BackFillTemporaryKeysAsync"/>. Weak, so a context that never saves again holds nothing.
     /// </summary>
-    public const string PersonDefinition = "person";
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DbContext, List<(AuditLog Row, EntityEntry Entry)>> TemporaryKeyed = new();
 
     /// <summary>
     /// The <c>settings</c> rows audited, by key (S43 §4.4, D18). <see cref="Setting"/> is deliberately
@@ -329,9 +322,38 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
         return base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
+    public override int SavedChanges(SaveChangesCompletedEventData eventData, int result)
+    {
+        BackFillTemporaryKeysAsync(eventData.Context, sync: true, CancellationToken.None).GetAwaiter().GetResult();
+        return base.SavedChanges(eventData, result);
+    }
+
+    public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+        CancellationToken cancellationToken = default)
+    {
+        await BackFillTemporaryKeysAsync(eventData.Context, sync: false, cancellationToken);
+        return await base.SavedChangesAsync(eventData, result, cancellationToken);
+    }
+
+    public override void SaveChangesFailed(DbContextErrorEventData eventData)
+    {
+        if (eventData.Context is { } context) TemporaryKeyed.Remove(context);
+        base.SaveChangesFailed(eventData);
+    }
+
+    public override Task SaveChangesFailedAsync(DbContextErrorEventData eventData,
+        CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context is { } context) TemporaryKeyed.Remove(context);
+        return base.SaveChangesFailedAsync(eventData, cancellationToken);
+    }
+
     private static void Collect(DbContext? context)
     {
         if (context is null) return;
+
+        // A save that failed or was abandoned left nothing to re-key.
+        TemporaryKeyed.Remove(context);
 
         try
         {
@@ -344,16 +366,19 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
                 : (int?)null;
             var actor = context is AuditableContext ac ? ac.AuditActor : AuditableContext.SystemActor;
 
-            // A caller that records the save elsewhere supplies the id (T264: the risk-context batch's batch_id).
+            // A caller that records the save elsewhere supplies the id (T264: the risk-context batch's batch_id); else the
+            // ambient scope of the request (S68, T512); else one per save.
             var correlationId = context is AuditableContext { AuditCorrelationId: { Length: > 0 } supplied }
                 ? Truncate(supplied, 64)!
-                : Guid.NewGuid().ToString("N")[..32];
+                : AuditCorrelation.CurrentId is { Length: > 0 } ambient
+                    ? Truncate(ambient, 64)!
+                    : Guid.NewGuid().ToString("N")[..32];
             var occurredAt = DateTime.UtcNow;
 
             var rows = new List<AuditLog>();
+            var temporaryKeyed = new List<(AuditLog Row, EntityEntry Entry)>();
 
             var entries = context.ChangeTracker.Entries().ToList();
-            var definitions = new Dictionary<int, string?>();
 
             foreach (var entry in entries)
             {
@@ -370,16 +395,21 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
 
                 if (!AuditedTypes.Contains(entry.Entity.GetType().Name)) continue;
 
-                if (entry.Entity is EntitiesProperty property &&
-                    !IsAuditedEntityProperty(context, entries, definitions, entry, property))
-                    continue;
+                var written = entry.Entity is EntitiesProperty
+                    ? EntityPropertyRowsFor(entry, userId, actor, correlationId, occurredAt).ToList()
+                    : RowsFor(entry, userId, actor, correlationId, occurredAt).ToList();
+                rows.AddRange(written);
 
-                rows.AddRange(RowsFor(entry, userId, actor, correlationId, occurredAt));
+                // S68 (T511): the entity map's create rows are re-keyed after the save when the provider allocates the id.
+                if (entry.State == EntityState.Added && entry.Entity is Entity or EntitiesProperty && HasTemporaryKey(entry))
+                    temporaryKeyed.AddRange(written.Select(row => (row, entry)));
             }
 
             // Added after the loop: adding to a DbSet mutates the change tracker, and mutating it
             // while enumerating is how this kind of interceptor usually breaks.
             foreach (var row in rows) context.Add(row);
+
+            if (temporaryKeyed.Count > 0) TemporaryKeyed.AddOrUpdate(context, temporaryKeyed);
         }
         catch (Exception ex)
         {
@@ -388,48 +418,121 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
     }
 
     /// <summary>
-    /// Whether an <c>entities_properties</c> row is recorded: its key — before or after the save — is one of
-    /// <see cref="AuditedEntityPropertyKeys"/>, and its entity is known and not a <see cref="PersonDefinition"/>. An entity
-    /// whose definition cannot be resolved counts as a person: for personal data the trail fails closed.
+    /// One <c>entities_properties</c> row's trail (S68, T510): a create or delete row whose value is
+    /// <see cref="EntityPropertyTrail.Dump"/>, or one Update row per changed column other than the
+    /// <see cref="EntityPropertyBookkeeping"/> ones. Values go through <see cref="EntityPropertyTrail.Recordable"/>, keyed
+    /// by the current or the original key, whichever is secret-like, so renaming a key cannot expose a redacted value.
     /// </summary>
-    private static bool IsAuditedEntityProperty(DbContext context, IReadOnlyList<EntityEntry> entries,
-        Dictionary<int, string?> definitions, EntityEntry entry, EntitiesProperty property)
+    private static IEnumerable<AuditLog> EntityPropertyRowsFor(EntityEntry entry, int? userId, string actor,
+        string correlationId, DateTime occurredAt)
     {
-        var originalKey = entry.State == EntityState.Added
-            ? null
-            : entry.Property(nameof(EntitiesProperty.Type)).OriginalValue as string;
+        var key = KeyOf(entry);
+        string? Original(string name) => entry.Property(name).OriginalValue?.ToString();
+        string? Current(string name) => entry.Property(name).CurrentValue?.ToString();
+        int EntityOf(bool original) => (original ? entry.Property(nameof(EntitiesProperty.Entity)).OriginalValue
+            : entry.Property(nameof(EntitiesProperty.Entity)).CurrentValue) as int? ?? 0;
 
-        if (!AuditedEntityPropertyKeys.Contains(property.Type) &&
-            (originalKey is null || !AuditedEntityPropertyKeys.Contains(originalKey)))
-            return false;
+        switch (entry.State)
+        {
+            // The field names the owning entity (T519), so the entity's history reads these rows through an index.
+            case EntityState.Added:
+                yield return New(nameof(EntitiesProperty), key, EntityPropertyTrail.OwnerField(EntityOf(false)), null,
+                    EntityPropertyTrail.Dump(EntityOf(false), key, Current(nameof(EntitiesProperty.Type)),
+                        Current(nameof(EntitiesProperty.Value))),
+                    AuditLogAction.Create, userId, actor, correlationId, occurredAt);
+                break;
 
-        var definition = DefinitionOf(context, entries, definitions, property);
-        return definition is not null && !string.Equals(definition, PersonDefinition, StringComparison.Ordinal);
+            case EntityState.Deleted:
+                yield return New(nameof(EntitiesProperty), key, EntityPropertyTrail.OwnerField(EntityOf(true)),
+                    EntityPropertyTrail.Dump(EntityOf(true), key, Original(nameof(EntitiesProperty.Type)),
+                        Original(nameof(EntitiesProperty.Value))),
+                    null, AuditLogAction.Delete, userId, actor, correlationId, occurredAt);
+                break;
+
+            case EntityState.Modified:
+                var originalKey = Original(nameof(EntitiesProperty.Type));
+                var currentKey = Current(nameof(EntitiesProperty.Type));
+                var valueKey = EntityPropertyTrail.IsRedactedKey(originalKey) ? originalKey : currentKey;
+
+                foreach (var property in entry.Properties)
+                {
+                    if (!property.IsModified || property.Metadata.IsPrimaryKey()) continue;
+                    var name = property.Metadata.Name;
+                    if (EntityPropertyBookkeeping.Contains(name)) continue;
+
+                    var oldValue = Stringify(property.OriginalValue);
+                    var newValue = Stringify(property.CurrentValue);
+                    if (oldValue == newValue) continue;
+
+                    if (name == nameof(EntitiesProperty.Value))
+                    {
+                        oldValue = EntityPropertyTrail.Recordable(valueKey, oldValue);
+                        newValue = EntityPropertyTrail.Recordable(valueKey, newValue);
+                    }
+
+                    yield return New(nameof(EntitiesProperty), key, name, oldValue, newValue, AuditLogAction.Update,
+                        userId, actor, correlationId, occurredAt);
+                }
+
+                break;
+        }
     }
 
     /// <summary>
-    /// The definition of the entity a property row belongs to: from its loaded navigation, else from an entity this save
-    /// tracks, else one narrow query — memoised per save, and only ever reached for a risk-context or name row.
+    /// Whether the provider has not allocated the row's key yet (an identity insert, on a relational provider) — or, for a
+    /// property row, its owning entity's: a property saved with its new entity names a placeholder owner until then.
     /// </summary>
-    private static string? DefinitionOf(DbContext context, IReadOnlyList<EntityEntry> entries,
-        Dictionary<int, string?> definitions, EntitiesProperty property)
+    private static bool HasTemporaryKey(EntityEntry entry) =>
+        entry.Properties.FirstOrDefault(p => p.Metadata.IsPrimaryKey()) is { IsTemporary: true } ||
+        entry.Entity is EntitiesProperty && entry.Property(nameof(EntitiesProperty.Entity)).IsTemporary;
+
+    /// <summary>
+    /// Re-keys the create rows the save just wrote with a temporary key (S68, T511, T519): MariaDB allocates an entity's id
+    /// on insert, so its create row named a negative placeholder (and a property's owner field a placeholder owner), and
+    /// the entity's history could never find its creation.
+    /// One UPDATE per row after the commit, straight to SQL so neither this interceptor nor the context's JSON audit sees
+    /// it; best-effort like the rest of the trail — a failure logs and leaves the placeholder, as before.
+    /// </summary>
+    private static async Task BackFillTemporaryKeysAsync(DbContext? context, bool sync, CancellationToken ct)
     {
-        // Declared non-null, but null whenever the row was loaded without its entity.
-        if (property.EntityNavigation is { } loaded) return loaded.DefinitionName;
+        if (context is null || !TemporaryKeyed.TryGetValue(context, out var pending)) return;
+        TemporaryKeyed.Remove(context);
+        if (!context.Database.IsRelational()) return;
 
-        if (definitions.TryGetValue(property.Entity, out var known)) return known;
+        foreach (var (row, entry) in pending)
+        {
+            try
+            {
+                var id = KeyOf(entry);
+                if (id <= 0 || row.Id <= 0) continue;
 
-        var tracked = entries.Select(e => e.Entity).OfType<Entity>().FirstOrDefault(e => e.Id == property.Entity);
+                var property = entry.Entity as EntitiesProperty;
+                if (property is not null && property.Entity <= 0) continue;
+                var dump = property is not null
+                    ? EntityPropertyTrail.Dump(property.Entity, id, property.Type, property.Value)
+                    : Describe(entry);
+                var field = property is not null ? EntityPropertyTrail.OwnerField(property.Entity) : row.Field;
 
-        var definition = tracked?.DefinitionName ?? context.Set<Entity>()
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(e => e.Id == property.Entity)
-            .Select(e => e.DefinitionName)
-            .FirstOrDefault();
+                var target = context.Set<AuditLog>().Where(a => a.Id == row.Id);
+                if (sync)
+                    target.ExecuteUpdate(s => s.SetProperty(a => a.EntityId, id).SetProperty(a => a.Field, field)
+                        .SetProperty(a => a.NewValue, dump));
+                else
+                    await target.ExecuteUpdateAsync(s => s.SetProperty(a => a.EntityId, id).SetProperty(a => a.Field, field)
+                        .SetProperty(a => a.NewValue, dump), ct);
 
-        definitions[property.Entity] = definition;
-        return definition;
+                // The tracked copy follows without being marked modified, so a later save does not write it again.
+                var tracked = context.Entry(row);
+                if (tracked.State != EntityState.Detached) tracked.State = EntityState.Detached;
+                row.EntityId = id;
+                row.Field = field;
+                row.NewValue = dump;
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Error(ex, "Error re-keying the audit row {Row} of a new {Type}", row.Id, row.EntityType);
+            }
+        }
     }
 
     private static IEnumerable<AuditLog> RowsFor(EntityEntry entry, int? userId, string actor,

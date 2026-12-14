@@ -9782,4 +9782,52 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentAckDeleteEntityRisksMSG" xml:space="preserve">
         <value>The risks filed under these entities stay, but lose their entity.</value>
     </data>
+    <data name="EntityHistoryTip" xml:space="preserve">
+        <value>Change history of the selected entity</value>
+    </data>
+    <data name="EntityHistoryTitleFMT" xml:space="preserve">
+        <value>History — {0}</value>
+    </data>
+    <data name="EntityHistoryChangeSet" xml:space="preserve">
+        <value>Change set</value>
+    </data>
+    <data name="EntityHistoryProperty" xml:space="preserve">
+        <value>Property</value>
+    </data>
+    <data name="EntityHistoryEmpty" xml:space="preserve">
+        <value>No change to this entity has been recorded yet.</value>
+    </data>
+    <data name="EntityHistoryNoMatch" xml:space="preserve">
+        <value>No change matches the filters.</value>
+    </data>
+    <data name="EntityHistoryPersonalDataNotice" xml:space="preserve">
+        <value>This history holds personal data (name, email, phone). Use it only for the purpose it was recorded for and do not copy it elsewhere.</value>
+    </data>
+    <data name="EntityHistoryAllProperties" xml:space="preserve">
+        <value>All properties</value>
+    </data>
+    <data name="EntityHistoryAllActors" xml:space="preserve">
+        <value>All authors</value>
+    </data>
+    <data name="EntityHistoryRecord" xml:space="preserve">
+        <value>Record</value>
+    </data>
+    <data name="EntityHistoryDefinitionVersion" xml:space="preserve">
+        <value>Definition version</value>
+    </data>
+    <data name="EntityHistoryRedacted" xml:space="preserve">
+        <value>(value not recorded)</value>
+    </data>
+    <data name="EntityHistoryTruncatedFMT" xml:space="preserve">
+        <value>(truncated, {0} characters)</value>
+    </data>
+    <data name="EntityHistoryForbiddenMSG" xml:space="preserve">
+        <value>Reading an entity's history requires the entity risk-context or the entity management permission.</value>
+    </data>
+    <data name="EntityHistoryNotFoundMSG" xml:space="preserve">
+        <value>This entity no longer exists or is outside your entity scope.</value>
+    </data>
+    <data name="EntityHistoryLoadErrorMSG" xml:space="preserve">
+        <value>The history could not be loaded. Try again.</value>
+    </data>
 </root>

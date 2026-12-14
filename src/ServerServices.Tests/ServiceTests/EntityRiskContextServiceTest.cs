@@ -516,18 +516,188 @@ public class EntityRiskContextServiceTest : InMemoryServiceTestBase
     [InlineData("Entity=7; Id=9; Name=n; OldValue=; Type=name; Value=a; Type=criticality; b", 7, 9, "name", "a; Type=criticality; b")]
     [InlineData("Entity=7; Id=-2147482647; Name=x; OldValue=; Type=internetFacing; Value=true", 7, -2147482647, "internetFacing", "true")]
     [InlineData("Entity=17; Id=3; Name=x; OldValue=; Type=securityClassification; Value=", 17, 3, "securityClassification", "")]
+    // S68 (T510): the dump the interceptor writes now, any key, a value that looks like more fields read whole.
+    [InlineData("Entity=7; Id=3; Type=description; Value=2", 7, 3, "description", "2")]
+    [InlineData("Entity=30; Id=601; Type=email; Value=a; Type=name; Value=b", 30, 601, "email", "a; Type=name; Value=b")]
+    [InlineData("Entity=30; Id=602; Type=phoneNumber; Value=", 30, 602, "phoneNumber", "")]
+    // A pre-S68 dump of any key (the trail recorded every property before the T241/T242 review).
+    [InlineData("Entity=30; Id=5; Name=email-30; OldValue=; Type=email; Value=ana@example.invalid", 30, 5, "email", "ana@example.invalid")]
     public void TestTheDumpReaderParsesEachShape(string dump, int entity, int id, string key, string value)
     {
         Assert.Equal(new EntityPropertyAuditDump.Fields(entity, id, key, value), EntityPropertyAuditDump.Parse(dump));
     }
 
+    /// <summary>
+    /// S68 replaced the description case, which every property is now: a dump without its entity, its key or its value
+    /// marker is still not read.
+    /// </summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("Id=3; Type=criticality; Value=2")]
-    [InlineData("Entity=7; Id=3; Type=description; Value=2")]
-    public void TestADumpThatIsNotAnAuditedPropertyRowIsNotRead(string? dump)
+    [InlineData("Entity=7; Id=3; Type=; Value=2")]
+    [InlineData("Entity=7; Id=3; Value=2")]
+    [InlineData("Created=2026-01-01; DefinitionName=person; Id=30; Parent=; Status=active")]
+    public void TestADumpThatIsNotAPropertyRowIsNotRead(string? dump)
     {
         Assert.Null(EntityPropertyAuditDump.Parse(dump));
+    }
+
+    /// <summary>The dump reader reads what <see cref="DAL.Auditing.EntityPropertyTrail.Dump"/> writes, a capped value included.</summary>
+    [Fact]
+    public void TestTheDumpReaderReadsTheTrailsOwnDump()
+    {
+        var value = new string('x', DAL.Auditing.EntityPropertyTrail.MaxValueLength + 10);
+
+        var parsed = EntityPropertyAuditDump.Parse(DAL.Auditing.EntityPropertyTrail.Dump(30, 601, "email", value));
+
+        Assert.Equal((30, 601, "email"), (parsed!.Value.EntityId, parsed.Value.PropertyId, parsed.Value.Key));
+        Assert.Equal(DAL.Auditing.EntityPropertyTrail.Recordable("email", value), parsed.Value.Value);
+    }
+
+    // --- S68 (T519): property rows found by their owner field ----------------------------------------------------------
+
+    private void AddTrailRow(string field, int propertyId, string dump)
+    {
+        using var db = _dal.GetContext(bypassEntityScope: true);
+        db.AuditLogs.Add(new AuditLog
+        {
+            EntityType = nameof(EntitiesProperty), EntityId = propertyId, Field = field, NewValue = dump,
+            Action = AuditLogAction.Create, Actor = "seed", OccurredAt = DateTime.UtcNow, CorrelationId = "c" + propertyId
+        });
+        db.SaveChanges();
+    }
+
+    /// <summary>
+    /// The history selects an entity's property rows by the owner field, not by the dump's text: a row owned by another
+    /// entity is not read even when its text names this one, and that entity's rows never reach this history. A row
+    /// written before T519, with an empty field, is still found by its dump, so nothing recorded disappears.
+    /// </summary>
+    [Fact]
+    public async Task TestTheHistoryReadsPropertyRowsByTheirOwnerField()
+    {
+        AddTrailRow($"entity:{App}", 900, $"Entity={App}; Id=900; Type=description; Value=owned");
+        AddTrailRow($"entity:{Process}", 901, $"Entity={App}; Id=901; Type=description; Value=text names App");
+        AddTrailRow("", 902, $"Entity={App}; Id=902; Name=description-{App}; OldValue=; Type=description; Value=legacy");
+        for (var i = 0; i < 20; i++)
+            AddTrailRow($"entity:{Process}", 910 + i, $"Entity={Process}; Id={910 + i}; Type=description; Value=p{i}");
+
+        var app = (await History(App)).Where(h => h.Property == "description").Select(h => h.NewValue).ToList();
+        Assert.Equal(new[] { "legacy", "owned" }, app.Order());
+
+        var process = await History(Process);
+        Assert.Equal(20, process.Count(h => h.Property == "description"));
+        Assert.DoesNotContain(process, h => h.NewValue is "owned" or "legacy" or "text names App");
+    }
+
+    // --- S68: the whole entity in its history --------------------------------------------------------------------------
+
+    private const int NewPerson = 70;
+
+    /// <summary>A person created, edited, moved, deactivated and its phone cleared, each through its own save.</summary>
+    private void LiveAPersonsLifecycle()
+    {
+        _dal.ActAs(new Claim("scope", "global"));
+        using (var db = _dal.GetContext())
+        {
+            db.Entities.Add(NewEntity(NewPerson, "person", UnitX));
+            db.EntitiesProperties.AddRange(Property(NewPerson, "name", "Ana Lima", 700),
+                Property(NewPerson, "email", "ana@old.example.invalid", 701),
+                Property(NewPerson, "phoneNumber", "+55 21 5555-0101", 702));
+            db.SaveChanges();
+        }
+
+        using (var db = _dal.GetContext())
+        {
+            var email = db.EntitiesProperties.Single(p => p.Id == 701);
+            email.OldValue = email.Value;
+            email.Value = "ana@new.example.invalid";
+            db.EntitiesProperties.Remove(db.EntitiesProperties.Single(p => p.Id == 702));
+            db.SaveChanges();
+        }
+
+        using (var db = _dal.GetContext())
+        {
+            var person = db.Entities.Single(e => e.Id == NewPerson);
+            person.Parent = UnitY;
+            person.Status = "inactive";
+            db.SaveChanges();
+        }
+    }
+
+    /// <summary>
+    /// S68 (T510, T511): the history of a person names its creation, every property set, changed and cleared — its email
+    /// and phone included — its move and its status, each with its actor and a UTC instant; one save is one correlation id.
+    /// </summary>
+    [Fact]
+    public async Task TestTheHistoryShowsTheWholeLifecycleOfAPerson()
+    {
+        LiveAPersonsLifecycle();
+
+        var history = await History(NewPerson);
+
+        Assert.All(history, h => Assert.Equal(("scoped", DateTimeKind.Utc), (h.Actor, h.OccurredAtUtc.Kind)));
+
+        var created = Assert.Single(history, h => h.Action == "Create" && h.Property == "");
+        Assert.Contains("DefinitionName=person", created.NewValue);
+        Assert.Contains(history, h => h is { Action: "Create", Property: "name", NewValue: "Ana Lima" });
+        Assert.Contains(history, h => h is { Action: "Create", Property: "email", NewValue: "ana@old.example.invalid" });
+
+        var email = Assert.Single(history, h => h is { Action: "Update", Property: "email" });
+        Assert.Equal(("ana@old.example.invalid", "ana@new.example.invalid"), (email.OldValue, email.NewValue));
+        var phone = Assert.Single(history, h => h is { Action: "Delete", Property: "phoneNumber" });
+        Assert.Equal(("+55 21 5555-0101", (string?)null), (phone.OldValue, phone.NewValue));
+        Assert.Equal(email.CorrelationId, phone.CorrelationId);
+
+        var moved = Assert.Single(history, h => h.Property == nameof(Entity.Parent));
+        Assert.Equal((UnitX.ToString(), UnitY.ToString()), (moved.OldValue, moved.NewValue));
+        var status = Assert.Single(history, h => h.Property == nameof(Entity.Status));
+        Assert.Equal(("active", "inactive", moved.CorrelationId), (status.OldValue, status.NewValue, status.CorrelationId));
+        Assert.NotEqual(email.CorrelationId, moved.CorrelationId);
+    }
+
+    /// <summary>The person's values are behind the same gate as any entity's: neither permission is a 403...</summary>
+    [Fact]
+    public async Task TestAPersonsHistoryNeedsTheEntityPermission()
+    {
+        LiveAPersonsLifecycle();
+
+        var ex = await Assert.ThrowsAsync<EntityRequestRefusedException>(() => History(NewPerson, permissions: ["riskmanagement"]));
+
+        Assert.Equal((EntityRiskContextErrors.HistoryRequiresPermission, 403), (ex.Error, ex.StatusCode));
+    }
+
+    /// <summary>...and outside the reader's subtree a 404, like a missing entity (the person was moved under Unit Y).</summary>
+    [Fact]
+    public async Task TestAPersonsHistoryOutsideTheReadersSubtreeIsNotFound()
+    {
+        LiveAPersonsLifecycle();
+
+        _dal.ActAs(new Claim("entity_id", UnitY.ToString()));
+        Assert.NotEmpty(await History(NewPerson));
+
+        _dal.ActAs(new Claim("entity_id", UnitX.ToString()));
+        var ex = await Assert.ThrowsAsync<EntityRequestRefusedException>(() => History(NewPerson));
+        Assert.Equal((EntityRiskContextErrors.EntityNotFound, 404), (ex.Error, ex.StatusCode));
+    }
+
+    /// <summary>
+    /// S68 (T513): a deleted entity's history, its deletion last, is read with global scope; a scoped reader — even of
+    /// the subtree it was in — gets the 404 of an entity that never existed, since no subtree can be proved for it.
+    /// </summary>
+    [Fact]
+    public async Task TestADeletedEntitysHistoryIsReadWithGlobalScopeOnly()
+    {
+        LiveAPersonsLifecycle();
+        _service.DeleteEntity(NewPerson);
+
+        var history = await History(NewPerson);
+        var deleted = Assert.Single(history, h => h.Action == "Delete" && h.Property == "");
+        Assert.Contains("DefinitionName=person", deleted.OldValue);
+        Assert.Equal(deleted, history.First());
+
+        _dal.ActAs(new Claim("entity_id", UnitY.ToString()));
+        var ex = await Assert.ThrowsAsync<EntityRequestRefusedException>(() => History(NewPerson));
+        Assert.Equal((EntityRiskContextErrors.EntityNotFound, 404), (ex.Error, ex.StatusCode));
     }
 }

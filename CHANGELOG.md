@@ -12,6 +12,24 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.71.0] - 2026-12-14
+
+### Added
+
+- Add a History button to the desktop Entities screen that lists every recorded change of the selected entity — change set, local date, author, action, property, old and new value and justification — with property and author filters (T514, S68).
+- Record an entity's creation under its real id, so its history starts with it, instead of the provider's temporary placeholder (T511, S68).
+
+### Changed
+
+- Record every entity property in the audit trail with its old and new value, a person's name, email and phone included, values capped at 1024 characters and secret-like keys recorded without their value — a retention decision pending DPO and ESI approval (T510, T515, S68).
+- Group the saves of one `POST`, `PUT` or `DELETE /Entities` request under one correlation id, so the history shows one change set per save (T512, S68).
+- Read a deleted entity's history with global scope only (T513, S68).
+- Find an entity's property changes through an owner field and a new `audit_logs` index (database version 131) instead of matching the text of every recorded property, older rows still read (T519, S68).
+
+### Security
+
+- Refuse `Entity` and `EntitiesProperty` on the generic `/AuditTrail` reader with `use_entity_history`, so a person's recorded values are read only under the entity history's permission and scope (T513, S68).
+
 ## [2.70.0] - 2026-12-14
 
 ### Added

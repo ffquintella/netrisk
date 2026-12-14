@@ -35,6 +35,21 @@ public class EntityAccessTest
         Assert.True(EntityAccess.CanEditRiskContext(admin));
     }
 
+    /// <summary>S68 (T514): the History button mirrors the history's rule — either entity permission, or Admin.</summary>
+    [Fact]
+    public void TestReadingTheHistoryNeedsEitherEntityPermission()
+    {
+        Assert.False(EntityAccess.CanReadHistory(null));
+        Assert.False(EntityAccess.CanReadHistory(User()));
+        Assert.False(EntityAccess.CanReadHistory(User("riskmanagement")));
+        Assert.True(EntityAccess.CanReadHistory(User(EntityPermissions.Manage)));
+        Assert.True(EntityAccess.CanReadHistory(User(EntityPermissions.RiskContext)));
+
+        var admin = User();
+        admin.IsAdmin = true;
+        Assert.True(EntityAccess.CanReadHistory(admin));
+    }
+
     [Fact]
     public void TestWithoutEntitiesManageEveryFieldIsReadOnlyWithNoPerFieldReason()
     {

@@ -91,7 +91,7 @@ public class EntityRiskContextIntegrationTests(MariaDbContainerFixture fixture)
         Assert.Equal(((int?)4, (bool?)true, (int?)Restricted, "system"),
             (app.Criticality, app.InternetFacing, app.SecurityClassificationId, app.LastChangedBy));
 
-        // The criticality row was created in the save, so its audit row was keyed by a temporary id: only the dump links it.
+        // The criticality row was created in the save with a provider temporary id; S68 (T511) re-keys its audit row after it.
         var history = await service.GetHistoryAsync(App, 200, isAdmin: true, []);
         var set = Assert.Single(history, h => h.Property == RiskContextProperties.Criticality);
         Assert.Equal(("Create", "4", result.BatchId, Reason), (set.Action, set.NewValue, set.CorrelationId, set.Justification));

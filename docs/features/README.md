@@ -28,6 +28,7 @@ These are placeholder stubs — contributions welcome.
 - [Incident Management](incident-management.md)
 - [Incident Response Plans](incident-response-plans.md)
 - [Entity Management](entity-management.md)
+  - [Entity change history: every change recorded, a person's included, and the History button](entity-history.md)
 - [Computer Management](computer-management.md)
 - [Assessments](assessments.md)
   - [Comment and evidence per answer in an assessment run](assessment-answer-evidence.md)

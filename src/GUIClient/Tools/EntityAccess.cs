@@ -21,6 +21,12 @@ public static class EntityAccess
         PermissionGate.Allows(user, EntityPermissions.RiskContext);
 
     /// <summary>
+    /// Open an entity's change history (S68): <c>entity_risk_context</c>, <c>entities_manage</c> or the Admin role — the
+    /// mirror of <c>EntitiesService.GetHistoryAsync</c>'s rule, which also applies the caller's scope.
+    /// </summary>
+    public static bool CanReadHistory(AuthenticatedUserInfo? user) => CanManage(user) || CanEditRiskContext(user);
+
+    /// <summary>
     /// Whether the form field for <paramref name="propertyKey"/> is read-only for <paramref name="user"/>: every
     /// field without <c>entities_manage</c>, and a <see cref="RiskContextProperties">risk-context field</see>
     /// without <c>entity_risk_context</c>.
