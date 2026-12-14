@@ -12,9 +12,16 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.68.0] - 2026-12-14
+
 ### Added
 
 - Add the change document the FGV norm requires for the security-key sign-in release (2.58.0 to 2.64.0), with the S60 FGV table as seven numbered items for the ESI (T445, S60).
+- Attach, list, download and remove documentation files on a business process from the Entities screen, through `/Entities/{id}/Documents`, which allows business processes only, reads by entity scope, writes with `entities_manage` and scope, caps a file at 20 MiB and a process at 50 files, refuses these files on the generic `/Files` write routes, and deletes them with the process (db_version 129) (T504).
+
+### Fixed
+
+- Store an attachment saved without a risk with no risk instead of risk 0, by dropping the legacy `DEFAULT 0` of `nr_files.risk_id` and clearing the zeros already stored (db_version 130), so incident, response-plan, assessment-evidence and process-document files are read with their own parent's permission instead of `riskmanagement` (T505).
 
 ## [2.67.0] - 2026-12-11
 

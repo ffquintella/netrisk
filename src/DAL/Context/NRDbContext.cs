@@ -1724,8 +1724,9 @@ public partial class NRDbContext : DbContext
             entity.Property(e => e.Name)
                 .HasMaxLength(100)
                 .HasColumnName("name");
+            // T505: no default. The legacy '0' made EF omit a null RiskId from the INSERT, so the database stored risk 0
+            // and every attachment without a risk read as attached to a risk (FileParents, FileAccessAuthorizer).
             entity.Property(e => e.RiskId)
-                .HasDefaultValueSql("'0'")
                 .HasColumnType("int(11)")
                 .HasColumnName("risk_id");
             entity.Property(e => e.Size)

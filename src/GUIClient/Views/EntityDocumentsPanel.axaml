@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:viewModels="clr-namespace:GUIClient.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="700" d:DesignHeight="260"
+             x:DataType="viewModels:EntityDocumentsPanelViewModel"
+             x:Class="GUIClient.Views.EntityDocumentsPanel">
+    <Design.DataContext>
+        <viewModels:EntityDocumentsPanelViewModel/>
+    </Design.DataContext>
+
+    <!-- T504: the documentation of a business process. The buttons follow entities_manage; the server decides every
+         call, the caller's entity scope included. -->
+    <StackPanel Margin="5" Spacing="5">
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Classes="header2" Text="{Binding StrDocuments}" HorizontalAlignment="Stretch"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5">
+                <Button Name="BtAddDocument" Classes="operation" Command="{Binding BtAddClicked}"
+                        IsEnabled="{Binding CanManage}" ToolTip.Tip="{Binding StrAddDocument}">
+                    <material:MaterialIcon Kind="Add"/>
+                </Button>
+                <Button Name="BtDownloadDocument" Classes="operation" Command="{Binding BtDownloadClicked}"
+                        IsEnabled="{Binding IsDownloadEnabled}" ToolTip.Tip="{Binding StrDownloadDocument}">
+                    <material:MaterialIcon Kind="Download"/>
+                </Button>
+                <Button Name="BtDeleteDocument" Classes="operation" Command="{Binding BtDeleteClicked}"
+                        IsEnabled="{Binding IsDeleteEnabled}" ToolTip.Tip="{Binding StrDeleteDocument}">
+                    <material:MaterialIcon Kind="Delete"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+        <TextBlock Classes="hint" Text="{Binding StrNoDocuments}" IsVisible="{Binding HasNoDocuments}"/>
+        <DataGrid Name="DocumentsGrid" MinHeight="90" MaxHeight="200"
+                  ItemsSource="{Binding Documents}"
+                  SelectedItem="{Binding SelectedDocument, Mode=TwoWay}"
+                  IsVisible="{Binding !HasNoDocuments}"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"
+                  GridLinesVisibility="Horizontal"
+                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="{Binding StrName, Mode=OneTime}"
+                                    Binding="{Binding Name}" Width="2*" MinWidth="200"/>
+                <DataGridTextColumn Header="{Binding StrType, Mode=OneTime}"
+                                    Binding="{Binding TypeText}" Width="*" MinWidth="120" MaxWidth="260"/>
+                <DataGridTextColumn Header="{Binding StrDate, Mode=OneTime}"
+                                    Binding="{Binding DateText}" Width="*" MinWidth="120" MaxWidth="200"/>
+                <DataGridTextColumn Header="{Binding StrSize, Mode=OneTime}"
+                                    Binding="{Binding SizeText}" Width="90" MinWidth="70" MaxWidth="120"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </StackPanel>
+</UserControl>

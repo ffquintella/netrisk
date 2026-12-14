@@ -60,6 +60,24 @@ public class FilesController: ApiBaseController
         });
     }
 
+    /// <summary>
+    /// T504: a business process's documents are created and deleted only through
+    /// <see cref="EntityDocumentsController"/>, which knows the entity's type and scope, <c>entities_manage</c>, the
+    /// size cap and the per-entity limit. These generic routes know none of that, so they refuse such a file.
+    /// </summary>
+    public const string EntityDocumentRouteError = "entity_document_route";
+
+    private ActionResult EntityDocumentRefused(User user, string operation)
+    {
+        Logger.Warning("User:{User} tried to {Operation} a business process document through the generic files route",
+            user.Value, operation);
+        return BadRequest(new
+        {
+            error = EntityDocumentRouteError,
+            Message = "A business process's documents are managed through /Entities/{id}/Documents."
+        });
+    }
+
     [HttpGet]
     [Authorize(Policy = "RequireAdminOnly")]
     [Route("")]
@@ -131,6 +149,7 @@ public class FilesController: ApiBaseController
         var user = GetUser();
 
         if (file.AssessmentRunAnswerId is not null) return AssessmentEvidenceRefused(user, "create");
+        if (file.DocumentedEntityId is not null) return EntityDocumentRefused(user, "create");
 
         try
         {
@@ -218,6 +237,7 @@ public class FilesController: ApiBaseController
         var user = GetUser();
 
         if (file.AssessmentRunAnswerId is not null) return AssessmentEvidenceRefused(user, "upload");
+        if (file.DocumentedEntityId is not null) return EntityDocumentRefused(user, "upload");
 
         try
         {
@@ -268,6 +288,7 @@ public class FilesController: ApiBaseController
         // Moving a file onto an answer here would skip every evidence check; the service also refuses
         // to rewrite a file that already is evidence (InvalidOperationException, answered 400 below).
         if (file.AssessmentRunAnswerId is not null) return AssessmentEvidenceRefused(user, "update");
+        if (file.DocumentedEntityId is not null) return EntityDocumentRefused(user, "update");
 
         // The route names the file being updated; a body describing a different one is a malformed
         // request, not a second way to address a file.
@@ -336,6 +357,9 @@ public class FilesController: ApiBaseController
 
             // Deleting evidence here would bypass the submitted-run rule (S44 D6).
             if (file.AssessmentRunAnswerId is not null) return AssessmentEvidenceRefused(user, "delete");
+
+            // Deleting a process's document here would follow the uploader rule, not the entity's write rule (T504).
+            if (file.DocumentedEntityId is not null) return EntityDocumentRefused(user, "delete");
 
             // The committee's minutes are the evidence of a profile's approval (S40 §6.4): deleting them would leave an
             // approved profile without the record the approval required.

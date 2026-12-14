@@ -49,6 +49,45 @@ public class SchemaConsistencyTests
     }
 
     /// <summary>
+    /// T505: <c>nr_files.risk_id</c> is nullable with no default. With the legacy <c>'0'</c> EF left a null risk out of
+    /// the INSERT, the database stored 0, and every attachment without a risk read as attached to one.
+    /// </summary>
+    [Fact]
+    public void NrFileRiskIdIsNullableWithNoDefault()
+    {
+        var options = new DbContextOptionsBuilder<NRDbContext>()
+            .UseMySql("server=unused;database=netrisk;user=x;password=y", ServerVersion.Parse("10.11.0-mariadb"))
+            .Options;
+        using var ctx = new NRDbContext(options);
+
+        var riskId = ctx.Model.FindEntityType(typeof(Entities.NrFile))!.FindProperty(nameof(Entities.NrFile.RiskId))!;
+
+        Assert.True(riskId.IsNullable);
+        Assert.Null(riskId.GetDefaultValueSql());
+        Assert.Null(riskId.GetDefaultValue());
+        Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never, riskId.ValueGenerated);
+    }
+
+    /// <summary>T504: a process's documents hang off the entity by their own FK, which cascades with the entity.</summary>
+    [Fact]
+    public void EntityDocumentsCascadeWithTheirEntity()
+    {
+        var options = new DbContextOptionsBuilder<NRDbContext>()
+            .UseMySql("server=unused;database=netrisk;user=x;password=y", ServerVersion.Parse("10.11.0-mariadb"))
+            .Options;
+        using var ctx = new NRDbContext(options);
+
+        var file = ctx.Model.FindEntityType(typeof(Entities.NrFile))!;
+        var fk = file.GetForeignKeys().Single(k => k.Properties.Select(p => p.Name)
+            .SequenceEqual([nameof(Entities.NrFile.DocumentedEntityId)]));
+
+        Assert.Equal(typeof(Entities.Entity), fk.PrincipalEntityType.ClrType);
+        Assert.Equal(DeleteBehavior.Cascade, fk.DeleteBehavior);
+        Assert.Equal("fk_nr_files_documented_entity_id", fk.GetConstraintName());
+        Assert.Contains(file.GetIndexes(), i => i.GetDatabaseName() == "idx_nr_files_documented_entity_id");
+    }
+
+    /// <summary>
     /// The model must match the snapshot of the latest migration. Before the <c>AddUserEntityRoles</c>
     /// fix this returned <c>true</c> (entities like <c>UserEntityRole</c> were in the model but not the
     /// snapshot), which is exactly what let the <c>user_entity_roles</c> table ship without schema.

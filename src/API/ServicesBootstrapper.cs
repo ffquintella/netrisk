@@ -157,6 +157,8 @@ public static class ServicesBootstrapper
         services.AddTransient<IFaceIDService, FaceIDService>();
         services.AddTransient<IFixRequestsService, FixRequestsService>();
         services.AddTransient<IEntitiesService, EntitiesService>();
+        // T504 — documentation files of a business process.
+        services.AddTransient<IEntityDocumentsService, EntityDocumentsService>();
         services.AddTransient<IReportsService, ReportsService>();
         services.AddTransient<IExportService, ExportService>();
         services.AddTransient<IQuestPdfRenderingService, QuestPdfRenderingService>();

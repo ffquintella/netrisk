@@ -48,7 +48,8 @@ public class FileCleanup: BaseJob, IJob
                 IncidentResponsePlanTaskId = f.IncidentResponsePlanTaskId,
                 IncidentResponsePlanTaskExecutionId = f.IncidentResponsePlanTaskExecutionId,
                 AssessmentRunAnswerId = f.AssessmentRunAnswerId,
-                RiskIndexProfileId = f.RiskIndexProfileId
+                RiskIndexProfileId = f.RiskIndexProfileId,
+                DocumentedEntityId = f.DocumentedEntityId
             })
             .ToList();
 

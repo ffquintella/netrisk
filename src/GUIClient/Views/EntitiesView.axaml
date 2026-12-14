@@ -142,7 +142,7 @@
         <GridSplitter Grid.Column="1" Classes="horizontalSplitter"/>
         
         <!-- RIGHT SIDE AREA -->
-        <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto,Auto" ColumnDefinitions="*">
+        <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto,Auto,Auto" ColumnDefinitions="*">
             <TextBlock Grid.Row="0" Classes="header2" Text="{Binding StrEntity}" HorizontalAlignment="Stretch"/>
             <!-- Entity Data -->
             <Panel Grid.Row="1" Name="EntityPanel" Margin="5"/>
@@ -163,6 +163,11 @@
             <!-- Stage 9.3 (S43 §7): the continuity block, for processes and IT services only. -->
             <Panel Grid.Row="2" IsVisible="{Binding ContinuityPanelViewModel.IsVisible}">
                 <views:ContinuityPanel DataContext="{Binding ContinuityPanelViewModel}"/>
+            </Panel>
+
+            <!-- T504: a business process's documentation, for business processes only. -->
+            <Panel Grid.Row="4" IsVisible="{Binding EntityDocumentsPanelViewModel.IsVisible}">
+                <views:EntityDocumentsPanel DataContext="{Binding EntityDocumentsPanelViewModel}"/>
             </Panel>
         </Grid>
 

@@ -119,6 +119,9 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
     /// <summary>Stage 9.3 (S43 §7): continuity for processes and IT services.</summary>
     public ContinuityPanelViewModel ContinuityPanelViewModel { get; } = new();
 
+    /// <summary>T504: the documentation of a business process.</summary>
+    public EntityDocumentsPanelViewModel EntityDocumentsPanelViewModel { get; } = new();
+
     private bool _isSearchVisible;
 
     public bool IsSearchVisible
@@ -722,6 +725,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
         this.RaisePropertyChanged(nameof(ShowTrack9DataCatalogue));
         _ = Track9ThirdParties.LoadEntityAsync(null);
         _ = Track9DataCatalogue.LoadEntityAsync(null);
+        _ = EntityDocumentsPanelViewModel.LoadAsync(null, null);
     }
 
     private void ShowEntityForm(int entityId)
@@ -751,6 +755,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
         _ = Track9DataCatalogue.LoadEntityAsync(CanReadTrack9Catalogue && entity.DefinitionName == "organizationData" ? entity.Id : null);
         _ = ContinuityPanelViewModel.LoadAsync(entity.Id, entity.DefinitionName,
             entity.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")?.Value ?? "#" + entity.Id);
+        _ = EntityDocumentsPanelViewModel.LoadAsync(entity.Id, entity.DefinitionName);
     }
 
     /// <summary>

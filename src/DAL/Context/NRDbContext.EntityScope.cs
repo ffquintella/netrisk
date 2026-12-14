@@ -104,6 +104,10 @@ public partial class NRDbContext
         // files carry their own entity_id and the answers inherit the run's scope, so no new filter.
         ConfigureAssessmentEvidence(modelBuilder);
 
+        // T504 — documentation files of a business process. The files carry their own entity_id (the process), so
+        // the existing nr_files filter scopes them; no new filter.
+        ConfigureEntityDocuments(modelBuilder);
+
         // Track 9 Stage 9.4 — exploitation signals (S45). The EPSS columns are on vulnerabilities, so
         // the vulnerability filter covers them; the catalogue tables are public per-CVE data; the two
         // ATT&CK association tables get their filters below, through their parent.

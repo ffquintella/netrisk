@@ -1867,7 +1867,7 @@
         <value>Seus serviços, vulnerabilidades e execuções de avaliação também serão excluídos.</value>
     </data>
     <data name="DeleteEntityCascadeMSG" xml:space="preserve">
-        <value>Todas as entidades filhas abaixo dela, e os riscos, ativos e avaliações vinculados a elas, também serão excluídos.</value>
+        <value>Todas as entidades filhas abaixo dela, e os riscos, ativos, avaliações e documentos vinculados a elas, também serão excluídos.</value>
     </data>
     <data name="WelcomeToNetRiskMSG" xml:space="preserve">
         <value>Bem-vindo ao NetRisk</value>
@@ -9787,5 +9787,38 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     </data>
     <data name="EntityPersonLeftBadge" xml:space="preserve">
         <value>saiu</value>
+    </data>
+    <data name="ProcessDocuments" xml:space="preserve">
+        <value>Documentação do processo</value>
+    </data>
+    <data name="AddDocument" xml:space="preserve">
+        <value>Anexar documento</value>
+    </data>
+    <data name="DownloadDocument" xml:space="preserve">
+        <value>Baixar o documento selecionado</value>
+    </data>
+    <data name="DeleteDocument" xml:space="preserve">
+        <value>Remover o documento selecionado</value>
+    </data>
+    <data name="FileSize" xml:space="preserve">
+        <value>Tamanho</value>
+    </data>
+    <data name="EntityDocumentsEmptyMSG" xml:space="preserve">
+        <value>Nenhum documento anexado a este processo ainda.</value>
+    </data>
+    <data name="EntityDocumentDeleteConfirm" xml:space="preserve">
+        <value>O documento é removido do processo para todos que podem vê-lo.</value>
+    </data>
+    <data name="EntityDocumentEmptyMSG" xml:space="preserve">
+        <value>O arquivo está vazio.</value>
+    </data>
+    <data name="EntityDocumentTooLargeMSG" xml:space="preserve">
+        <value>O arquivo tem mais de 20 MB, o limite para um documento de processo.</value>
+    </data>
+    <data name="EntityDocumentLimitReachedMSG" xml:space="preserve">
+        <value>Este processo já tem 50 documentos, o máximo permitido.</value>
+    </data>
+    <data name="EntityDocumentsLoadErrorMSG" xml:space="preserve">
+        <value>Não foi possível carregar os documentos do processo.</value>
     </data>
 </root>

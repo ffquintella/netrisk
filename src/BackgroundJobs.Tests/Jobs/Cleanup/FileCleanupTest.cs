@@ -62,6 +62,7 @@ public class FileCleanupTest
         { "incident response plan task execution", f => f.IncidentResponsePlanTaskExecutionId = 1 },
         { "assessment run answer", f => f.AssessmentRunAnswerId = 1 },
         { "risk index profile (the committee's minutes, S40 §7.3)", f => f.RiskIndexProfileId = 1 },
+        { "business process (its documentation, T504)", f => f.DocumentedEntityId = 1 },
     };
 
     [Theory]

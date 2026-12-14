@@ -33,7 +33,7 @@ public sealed partial class RiskIndexProfilesService
         if (file.User != caller.UserId)
             throw RiskIndexException.Forbidden(RiskIndexErrors.FileNotOwned, "Only a file you uploaded is attached.");
 
-        // nr_files.risk_id defaults to 0 in the schema, so an upload with no parent is stored with risk 0, not null: no risk.
+        // Before db_version 130 (T505) nr_files.risk_id defaulted to 0, so an upload with no parent read as risk 0: no risk.
         if (file.RiskId == 0) file.RiskId = null;
 
         var parents = FileParents.Declared(file);

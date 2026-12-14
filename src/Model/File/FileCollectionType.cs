@@ -19,4 +19,12 @@ public enum FileCollectionType
     /// <c>POST /RiskIndex/Profiles/{id}/Attachments</c>, the only route that may set the profile link.
     /// </summary>
     RiskIndexProfileEvidence,
+
+    /// <summary>
+    /// Documentation of a business process (T504): stored as <c>view_type</c> 7 with
+    /// <c>nr_files.documented_entity_id</c> naming the entity. Created, listed and deleted only through
+    /// <c>/Entities/{id}/Documents</c>, which knows the entity's type, scope and write permission; the generic
+    /// <c>/Files</c> write routes refuse it.
+    /// </summary>
+    EntityDocumentFile,
 }

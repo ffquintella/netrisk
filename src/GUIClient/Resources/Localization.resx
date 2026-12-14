@@ -1860,7 +1860,7 @@
         <value>Its services, vulnerabilities and assessment runs will be deleted as well.</value>
     </data>
     <data name="DeleteEntityCascadeMSG" xml:space="preserve">
-        <value>Every child entity beneath it, and the risks, assets and assessments attached to them, will be deleted as well.</value>
+        <value>Every child entity beneath it, and the risks, assets, assessments and documents attached to them, will be deleted as well.</value>
     </data>
     <data name="WelcomeToNetRiskMSG" xml:space="preserve">
         <value>Welcome to NetRisk</value>
@@ -9780,5 +9780,38 @@ The override is recorded in the audit trail with your name and justification, an
     </data>
     <data name="EntityPersonLeftBadge" xml:space="preserve">
         <value>left</value>
+    </data>
+    <data name="ProcessDocuments" xml:space="preserve">
+        <value>Process documentation</value>
+    </data>
+    <data name="AddDocument" xml:space="preserve">
+        <value>Attach a document</value>
+    </data>
+    <data name="DownloadDocument" xml:space="preserve">
+        <value>Download the selected document</value>
+    </data>
+    <data name="DeleteDocument" xml:space="preserve">
+        <value>Remove the selected document</value>
+    </data>
+    <data name="FileSize" xml:space="preserve">
+        <value>Size</value>
+    </data>
+    <data name="EntityDocumentsEmptyMSG" xml:space="preserve">
+        <value>No document is attached to this process yet.</value>
+    </data>
+    <data name="EntityDocumentDeleteConfirm" xml:space="preserve">
+        <value>The document is removed from the process for everyone who can see it.</value>
+    </data>
+    <data name="EntityDocumentEmptyMSG" xml:space="preserve">
+        <value>The file is empty.</value>
+    </data>
+    <data name="EntityDocumentTooLargeMSG" xml:space="preserve">
+        <value>The file is larger than 20 MB, the limit for a process document.</value>
+    </data>
+    <data name="EntityDocumentLimitReachedMSG" xml:space="preserve">
+        <value>This process already has 50 documents, the most it may carry.</value>
+    </data>
+    <data name="EntityDocumentsLoadErrorMSG" xml:space="preserve">
+        <value>The process documents could not be loaded.</value>
     </data>
 </root>

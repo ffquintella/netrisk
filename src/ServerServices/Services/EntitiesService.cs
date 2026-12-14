@@ -623,8 +623,18 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
         
         if(entity == null ) throw new DataNotFoundException("entities", id.ToString(), new Exception("Entity not found"));
 
+        // T504: a process's documents go with it, in this audited save rather than only by the database's CASCADE.
+        // Stubs carry the FK so EF deletes them before the entity; the caller already passed the scope check.
+        var documentIds = dbContext.NrFiles.IgnoreQueryFilters()
+            .Where(f => f.DocumentedEntityId == id).Select(f => f.Id).ToList();
+        foreach (var fileId in documentIds)
+            dbContext.NrFiles.Remove(new NrFile
+            {
+                Id = fileId, Name = string.Empty, UniqueName = string.Empty, Content = [], DocumentedEntityId = id
+            });
+
         dbContext.Entities.Remove(entity);
-        
+
         dbContext.SaveChanges();
 
         return entity; 

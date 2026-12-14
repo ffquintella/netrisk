@@ -26,7 +26,10 @@ public static class FileParents
         AssessmentRunAnswer,
 
         /// <summary>The committee's minutes on an index profile (S40 §7.3): linked only by its own route, never here.</summary>
-        RiskIndexProfile
+        RiskIndexProfile,
+
+        /// <summary>A business process's documentation (T504): attached only by <c>/Entities/{id}/Documents</c>, never here.</summary>
+        EntityDocument
     }
 
     public readonly record struct Parent(Kind Kind, int Id);
@@ -50,6 +53,7 @@ public static class FileParents
             parents.Add(new Parent(Kind.IncidentResponsePlanTaskExecution, taskExecution));
         if (file.AssessmentRunAnswerId is { } answer) parents.Add(new Parent(Kind.AssessmentRunAnswer, answer));
         if (file.RiskIndexProfileId is { } profile) parents.Add(new Parent(Kind.RiskIndexProfile, profile));
+        if (file.DocumentedEntityId is { } documented) parents.Add(new Parent(Kind.EntityDocument, documented));
 
         return parents;
     }

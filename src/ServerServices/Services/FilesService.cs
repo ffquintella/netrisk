@@ -343,7 +343,9 @@ public class FilesService: ServiceBase, IFilesService
             IncidentResponsePlanExecutionId = file.IncidentResponsePlanExecutionId,
             IncidentResponsePlanTaskId = file.IncidentResponsePlanTaskId,
             IncidentResponsePlanTaskExecutionId = file.IncidentResponsePlanTaskExecutionId,
-            AssessmentRunAnswerId = file.AssessmentRunAnswerId
+            AssessmentRunAnswerId = file.AssessmentRunAnswerId,
+            // T504: set only by EntityDocumentsService — the generic routes refuse a body naming it before this runs.
+            DocumentedEntityId = file.DocumentedEntityId
         };
 
         // Track 8 / finding NR-2026-017: stamp the attachment with the business entity of whatever
@@ -419,6 +421,11 @@ public class FilesService: ServiceBase, IFilesService
         if (dbFile.AssessmentRunAnswerId is not null || file.AssessmentRunAnswerId is not null)
             throw new InvalidOperationException("Assessment evidence cannot be changed through the files service");
 
+        // T504: a business process's documents follow the process's write rule (entities_manage and its scope), which
+        // the owner-or-administrator rule above is not.
+        if (dbFile.DocumentedEntityId is not null || file.DocumentedEntityId is not null)
+            throw new InvalidOperationException("A business process's documents cannot be changed through the files service");
+
         dbFile.Name = NormalizeName(file.Name);
         dbContext.SaveChanges();
     }
@@ -449,6 +456,11 @@ public class FilesService: ServiceBase, IFilesService
         if (file.RiskAcceptanceId is not null)
             return context.RiskAcceptances.Where(a => a.Id == file.RiskAcceptanceId.Value)
                 .Select(a => a.EntityId).FirstOrDefault();
+
+        // T504: a document belongs to the entity it documents, so the nr_files filter scopes it like the entity's own
+        // records. The entity map has no scope filter, so the id is taken as given; the caller checked it.
+        if (file.DocumentedEntityId is not null)
+            return file.DocumentedEntityId;
 
         // GitHub #80 (S44 D7): evidence on an assessment answer belongs to the assessment's entity — the
         // scope the run and answer filters already follow — not to the entity the run assessed.

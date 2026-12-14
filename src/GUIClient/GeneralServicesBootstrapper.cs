@@ -90,6 +90,11 @@ public class GeneralServicesBootstrapper
             sp.GetRequiredService<IRestService>(),
             sp.GetRequiredService<IFilesService>()));
 
+        // T504 — the documentation files of a business process.
+        services.AddSingleton<IEntityDocumentsService>(sp => new EntityDocumentsRestService(
+            sp.GetRequiredService<IRestService>(),
+            sp.GetRequiredService<IFilesService>()));
+
         services.AddSingleton<IRestService>(sp => new RestService(
             sp.GetRequiredService<ILoggerFactory>(),
             sp.GetRequiredService<ServerConfiguration>(),

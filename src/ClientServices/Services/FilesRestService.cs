@@ -193,6 +193,11 @@ public class FilesRestService: RestServiceBase, IFilesService
             throw new ArgumentException("Assessment evidence is uploaded through IAssessmentEvidenceService",
                 nameof(type));
 
+        // T504: likewise a business process's documents, which the generic routes refuse.
+        if (type == FileCollectionType.EntityDocumentFile)
+            throw new ArgumentException("Business process documents are uploaded through IEntityDocumentsService",
+                nameof(type));
+
         var content = await File.ReadAllBytesAsync(filePath.LocalPath);
 
         var typeObj = await ResolveUploadTypeAsync(filePath.AbsolutePath);

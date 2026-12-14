@@ -6862,6 +6862,10 @@ namespace DAL.Migrations
                         .HasColumnType("longblob")
                         .HasColumnName("content");
 
+                    b.Property<int?>("DocumentedEntityId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("documented_entity_id");
+
                     b.Property<int?>("EntityId")
                         .HasColumnType("int(11)")
                         .HasColumnName("entity_id");
@@ -6896,10 +6900,8 @@ namespace DAL.Migrations
                         .HasColumnName("risk_acceptance_id");
 
                     b.Property<int?>("RiskId")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("int(11)")
-                        .HasColumnName("risk_id")
-                        .HasDefaultValueSql("'0'");
+                        .HasColumnName("risk_id");
 
                     b.Property<int?>("RiskIndexProfileId")
                         .HasColumnType("int(11)")
@@ -6957,6 +6959,8 @@ namespace DAL.Migrations
                     b.HasIndex(new[] { "MitigationId" }, "idx_mitigation_id");
 
                     b.HasIndex(new[] { "AssessmentRunAnswerId" }, "idx_nr_files_assessment_run_answer_id");
+
+                    b.HasIndex(new[] { "DocumentedEntityId" }, "idx_nr_files_documented_entity_id");
 
                     b.HasIndex(new[] { "EntityId" }, "idx_nr_files_entity_id");
 
@@ -16012,6 +16016,12 @@ namespace DAL.Migrations
                         .HasForeignKey("AssessmentRunAnswerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .HasConstraintName("fk_nr_files_assessment_run_answer_id");
+
+                    b.HasOne("DAL.Entities.Entity", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentedEntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_nr_files_documented_entity_id");
 
                     b.HasOne("DAL.Entities.Entity", "Entity")
                         .WithMany()

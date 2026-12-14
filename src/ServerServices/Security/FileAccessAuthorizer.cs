@@ -72,6 +72,15 @@ public class FileAccessAuthorizer(ILogger logger, IDalService dalService, IPermi
 
         await using var db = DalService.GetContext();
 
+        // T504: a business process's documents are read by whoever may see the process — any signed-in user whose
+        // entity scope holds it. The entity map has no read permission of its own (GET /Entities is open to every
+        // valid user), so the scope is the whole rule; the nr_files filter already applied it to the row itself.
+        if (file.DocumentedEntityId is { } documentedEntityId)
+        {
+            await EnsureCanReadEntityDocumentAsync(db, file, documentedEntityId, user);
+            return;
+        }
+
         var required = await RequiredPermissionAsync(db, file);
 
         if (required is null)
@@ -95,6 +104,20 @@ public class FileAccessAuthorizer(ILogger logger, IDalService dalService, IPermi
             required);
 
         throw new UserNotAuthorizedException(user.Name, user.Value, required);
+    }
+
+    /// <summary>
+    /// The read rule of a business process's document (T504): the process exists and the caller's entity scope holds
+    /// it. Missing and out of scope are refused identically, so the route does not say which processes exist elsewhere.
+    /// </summary>
+    private async Task EnsureCanReadEntityDocumentAsync(AuditableContext db, NrFile file, int entityId, User user)
+    {
+        if (DalService.GetCurrentEntityScope().Allows(entityId) && await db.Entities.AnyAsync(e => e.Id == entityId))
+            return;
+
+        Logger.Warning("Refused file {File} to user {User}: the entity {Entity} it documents is outside the caller's scope",
+            file.Id, user.Value, entityId);
+        throw new UserNotAuthorizedException(user.Name, user.Value, "entities");
     }
 
     /// <summary>
@@ -157,6 +180,12 @@ public class FileAccessAuthorizer(ILogger logger, IDalService dalService, IPermi
         if (parents.Any(p => p.Kind == FileParents.Kind.RiskIndexProfile))
             throw new InvalidParameterException("file",
                 "A profile's evidence is linked through /RiskIndex/Profiles/{id}/Attachments.");
+
+        // T504: a process's documents are attached by POST /Entities/{id}/Documents, which knows the entity's type, its
+        // scope, entities_manage, the size cap and the per-entity limit. The generic routes know none of that.
+        if (parents.Any(p => p.Kind == FileParents.Kind.EntityDocument))
+            throw new InvalidParameterException("file",
+                "A business process's documents are attached through /Entities/{id}/Documents.");
 
         if (parents.Count > 1)
             throw new InvalidParameterException("file", "An attachment belongs to exactly one parent record.");
