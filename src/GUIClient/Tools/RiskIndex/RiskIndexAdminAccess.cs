@@ -84,6 +84,10 @@ public static class RiskIndexAdminAccess
         };
     }
 
+    /// <summary>The Risk context tab's "New activity" goes under a selected process or sub-process (T517): the types whose
+    /// <c>allowedChildren</c> list <c>activity</c>.</summary>
+    public static bool TakesNewActivity(string? definitionName) => definitionName is "businessProcess" or "subProcess";
+
     /// <summary>The tab the pane opens on: the first one the user may open, in tab order.</summary>
     public static RiskIndexAdminTab FirstOpen(RiskIndexAdminRights rights) =>
         Enum.GetValues<RiskIndexAdminTab>().FirstOrDefault(t => For(t, rights).Enabled, RiskIndexAdminTab.RiskContext);

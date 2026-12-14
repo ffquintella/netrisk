@@ -179,12 +179,47 @@ public class RiskChainGraphTest
         Assert.Null(RiskChainGraph.PickVia([], below));
     }
 
+    /// <summary>
+    /// T517 — a sub-process serves its process through <c>entities.Parent</c>, and an activity serves the sub-process
+    /// it sits under, so both reach the process (and its objective) while an activity directly under the process keeps
+    /// its own edge. A sub-process under anything but a process, or an activity under a unit, connects nowhere.
+    /// </summary>
+    [Fact]
+    public void TestASubProcessAndItsActivitiesServeTheProcessAbove()
+    {
+        var graph = new RiskChainGraph(
+        [
+            Node(1, "strategicObjective"),
+            Node(10, "businessProcess", null, P("strategicObjectives", "1")),
+            Node(12, "subProcess", 10),
+            Node(13, "activity", 12),
+            Node(14, "activity", 10),
+            Node(15, "subProcess", 14),
+            Node(16, "activity", 70),
+            Node(70, "organizationUnit")
+        ]);
+
+        static (int, int)[] Depths(IReadOnlyDictionary<int, int> below) =>
+            below.OrderBy(kv => kv.Key).Select(kv => (kv.Key, kv.Value)).ToArray();
+
+        Assert.Equal(10, Assert.Single(graph.DirectlyAbove(12)));
+        Assert.Equal(12, Assert.Single(graph.DirectlyAbove(13)));
+        Assert.Equal(new[] { (12, 1), (13, 2), (14, 1) }, Depths(graph.Below(10)));
+        Assert.Equal(new[] { (13, 1) }, Depths(graph.Below(12)));
+        Assert.Equal(3, graph.Below(1)[13]);
+
+        Assert.Empty(graph.DirectlyAbove(15));
+        Assert.Empty(graph.DirectlyAbove(16));
+    }
+
     [Fact]
     public void TestTheLevelOfEachChainTypeAndOfANonChainType()
     {
         Assert.Equal(DAL.Enums.RiskChainLevel.Objective, RiskChainSchema.LevelOf("strategicObjective"));
         Assert.Equal(DAL.Enums.RiskChainLevel.Process, RiskChainSchema.LevelOf("businessProcess"));
         Assert.Equal(DAL.Enums.RiskChainLevel.Process, RiskChainSchema.LevelOf("activity"));
+        Assert.Equal(DAL.Enums.RiskChainLevel.Process, RiskChainSchema.LevelOf("subProcess"));
+        Assert.Equal(DAL.Enums.RiskChainLevel.Process, RiskChainSchema.LevelOf(RiskChainSchema.SubProcessDefinition));
         Assert.Equal(DAL.Enums.RiskChainLevel.ItService, RiskChainSchema.LevelOf("itService"));
         Assert.Equal(DAL.Enums.RiskChainLevel.Data, RiskChainSchema.LevelOf("organizationData"));
         Assert.Equal(DAL.Enums.RiskChainLevel.Data, RiskChainSchema.LevelOf("organizationDataGroup"));

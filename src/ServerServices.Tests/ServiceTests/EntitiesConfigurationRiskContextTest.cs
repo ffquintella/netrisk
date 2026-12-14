@@ -28,17 +28,20 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
     private static EntitiesPropertyDto Dto(string type, string value) => new() { Type = type, Value = value, Name = type };
 
     [Fact]
-    public async Task TestTheConfigurationParsesAtVersion28()
+    public async Task TestTheConfigurationParsesAtVersion29()
     {
         var config = await Config();
 
-        // 2.8 (T497) added the person's link properties on top of 2.7; the 2.7 definitions asserted here are unchanged.
-        Assert.Equal("2.8", config.Version);
+        // 2.8 (T497) added the person's link properties and 2.9 (T517) the subProcess type on top of 2.7; the 2.7
+        // definitions asserted here are unchanged.
+        Assert.Equal("2.9", config.Version);
         Assert.Contains("activity", config.Definitions.Keys);
+        Assert.Contains("subProcess", config.Definitions.Keys);
     }
 
     [Theory]
     [InlineData("businessProcess")]
+    [InlineData("subProcess")]
     [InlineData("application")]
     [InlineData("organizationUnit")]
     [InlineData("subOrganizationUnit")]
@@ -70,7 +73,7 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
     }
 
     [Fact]
-    public async Task TestCriticalityIsOnlyOnTheFourTypesTheSpecificationNames()
+    public async Task TestCriticalityIsOnlyOnTheTypesTheSpecificationsName()
     {
         var config = await Config();
 
@@ -80,7 +83,8 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
             .OrderBy(k => k, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(["application", "businessProcess", "organizationUnit", "subOrganizationUnit"], carriers);
+        // The four of S39 §5.2, plus the sub-process of T517.
+        Assert.Equal(["application", "businessProcess", "organizationUnit", "subOrganizationUnit", "subProcess"], carriers);
     }
 
     [Theory]
@@ -115,6 +119,9 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
     [InlineData("organization", "team")]
     [InlineData("organizationUnit", "itService")]
     [InlineData("subOrganizationUnit", "itService")]
+    [InlineData("businessProcess", "subProcess")]
+    [InlineData("businessProcess", "activity")]
+    [InlineData("subProcess", "activity")]
     public async Task TestTheParentAcceptsTheChild(string parent, string child)
     {
         var config = await Config();
@@ -134,18 +141,71 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
     }
 
     [Fact]
-    public async Task TestActivityIsAllowedOnlyUnderBusinessProcess()
+    public async Task TestActivityIsAllowedOnlyUnderABusinessProcessOrASubProcess()
     {
         var config = await Config();
 
         var parents = config.Definitions
             .Where(d => d.Value.AllowedChildren?.Contains("activity") == true)
             .Select(d => d.Key)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(["businessProcess", "subProcess"], parents);
+        Assert.False(config.Definitions["activity"].IsRoot);
+        Assert.Empty(config.Definitions["activity"].AllowedChildren ?? []);
+    }
+
+    /// <summary>T517: a sub-process is never a root, sits only under a process and holds only activities.</summary>
+    [Fact]
+    public async Task TestSubProcessIsAllowedOnlyUnderBusinessProcessAndHoldsOnlyActivities()
+    {
+        var config = await Config();
+
+        var parents = config.Definitions
+            .Where(d => d.Value.AllowedChildren?.Contains("subProcess") == true)
+            .Select(d => d.Key)
             .ToList();
 
         Assert.Equal(["businessProcess"], parents);
-        Assert.False(config.Definitions["activity"].IsRoot);
-        Assert.Empty(config.Definitions["activity"].AllowedChildren ?? []);
+        Assert.False(config.Definitions["subProcess"].IsRoot);
+        Assert.Equal(["activity"], config.Definitions["subProcess"].AllowedChildren ?? []);
+        // The process keeps its activities directly: the sub-process is a level that may be used, not one that must.
+        Assert.Equal(["subProcess", "activity"], config.Definitions["businessProcess"].AllowedChildren ?? []);
+        Assert.Equal("Sitemap", config.Definitions["subProcess"].IconKind);
+    }
+
+    [Fact]
+    public async Task TestSubProcessCarriesTheActivityPropertiesAndAnOptionalCriticality()
+    {
+        var properties = (await Config()).Definitions["subProcess"].Properties;
+
+        Assert.Equal(["name", "description", "isActive", "criticality"], properties.Keys);
+        Assert.Equal(("String", 250, false), (properties["name"].Type, properties["name"].MaxSize, properties["name"].Nullable));
+        Assert.Equal(("String", 250, true),
+            (properties["description"].Type, properties["description"].MaxSize, properties["description"].Nullable));
+        Assert.Equal(("Boolean", false, "True"),
+            (properties["isActive"].Type, properties["isActive"].Nullable, properties["isActive"].DefaultValue));
+        // Same shape as the criticality of application and organizationUnit.
+        var criticality = properties[RiskContextProperties.Criticality];
+        var application = (await Config()).Definitions["application"].Properties[RiskContextProperties.Criticality];
+        Assert.Equal((application.Type, application.Label, application.Multiple, application.MaxSize, application.Nullable,
+            application.DefaultValue), (criticality.Type, criticality.Label, criticality.Multiple, criticality.MaxSize,
+            criticality.Nullable, criticality.DefaultValue));
+    }
+
+    [Fact]
+    public void TestASubProcessRequiresANameAndTakesAnIntegerCriticality()
+    {
+        _svc.ValidatePropertyList("subProcess", [Dto("name", "Month-end close"), Dto("isActive", "true")]);
+        _svc.ValidatePropertyList("subProcess",
+            [Dto("name", "Month-end close"), Dto("isActive", "true"), Dto(RiskContextProperties.Criticality, "4")]);
+
+        Assert.Throws<Exception>(() => _svc.ValidatePropertyList("subProcess", [Dto("isActive", "true")]));
+        Assert.Throws<Exception>(() => _svc.ValidatePropertyList("subProcess",
+            [Dto("name", "Month-end close"), Dto("isActive", "true"), Dto(RiskContextProperties.Criticality, "high")]));
+        Assert.ThrowsAny<Exception>(() => _svc.ValidatePropertyList("subProcess",
+            [Dto("name", "Month-end close"), Dto("isActive", "true"), Dto(RiskContextProperties.InternetFacing, "true")]));
     }
 
     [Fact]

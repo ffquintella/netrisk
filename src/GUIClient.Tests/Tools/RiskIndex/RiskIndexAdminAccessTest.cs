@@ -125,4 +125,31 @@ public class RiskIndexAdminAccessTest
             RiskIndexAdminAccess.For(RiskIndexAdminTab.Approval, Rights("risk_index_exceptional_publish")));
         Assert.False(Rights("risk_index_view").MayAskExceptionalRegime);
     }
+
+    /// <summary>T517: the Risk context tab's "New activity" goes under a process or a sub-process, nothing else.</summary>
+    [Theory]
+    [InlineData("businessProcess", true)]
+    [InlineData("subProcess", true)]
+    [InlineData("activity", false)]
+    [InlineData("organizationUnit", false)]
+    [InlineData("application", false)]
+    [InlineData(null, false)]
+    public void TestNewActivityGoesUnderAProcessOrASubProcess(string? definition, bool takes)
+    {
+        Assert.Equal(takes, RiskIndexAdminAccess.TakesNewActivity(definition));
+    }
+
+    /// <summary>The rule is the configuration's: exactly the types whose <c>allowedChildren</c> list <c>activity</c>.</summary>
+    [Fact]
+    public void TestNewActivityFollowsTheTypesTheConfigurationLetsHoldAnActivity()
+    {
+        var schemaHelper = System.IO.Path.Combine(
+            new System.IO.FileInfo(ThisFile()).Directory!.Parent!.Parent!.FullName, "Resources", "EntityConfigurationSchema.cs");
+        var definitions = GUIClient.Tests.Resources.EntityConfigurationSchema.Load(schemaHelper).Definitions;
+
+        Assert.All(definitions, d => Assert.Equal(d.Value.AllowedChildren?.Contains("activity") == true,
+            RiskIndexAdminAccess.TakesNewActivity(d.Key)));
+    }
+
+    private static string ThisFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
 }

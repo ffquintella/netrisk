@@ -6,7 +6,7 @@
 # default active) and `leftAt` (a Date accepted only while linkStatus is left, never after today). All three are
 # nullable, so every person saved under 2.7 stays valid and reads active. `Choice` takes `options` (value + label
 # resource key), `Date` is stored as yyyy-MM-dd and takes `allowFuture`, and any property may take `onlyWhen`.
-version: 2.8
+version: 2.9
 definitions:
   organization:
     isRoot: True
@@ -445,6 +445,7 @@ definitions:
     isRoot: True
     iconKind: HumanMaleBoardPoll
     allowedChildren:
+      - subProcess
       - activity
     properties:
       name:
@@ -496,6 +497,40 @@ definitions:
         maxSize: -1
         nullable: True
         defaultValue: ""
+      criticality:
+        type: Integer
+        label: Criticality
+        multiple: False
+        maxSize: -1
+        nullable: True
+        defaultValue: ""
+  subProcess:
+    isRoot: False
+    iconKind: Sitemap
+    allowedChildren:
+      - activity
+    properties:
+      name:
+        type: String
+        label: Name
+        multiple: False
+        maxSize: 250
+        nullable: False
+        defaultValue: ""
+      description:
+        type: String
+        label: Description
+        multiple: False
+        maxSize: 250
+        nullable: True
+        defaultValue: ""
+      isActive:
+        type: Boolean
+        label: Is Active
+        multiple: False
+        maxSize: -1
+        nullable: False
+        defaultValue: "True"
       criticality:
         type: Integer
         label: Criticality

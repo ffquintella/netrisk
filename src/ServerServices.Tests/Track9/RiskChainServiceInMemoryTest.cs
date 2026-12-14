@@ -701,6 +701,11 @@ public class RiskChainServiceInMemoryTest : RiskChainTestBase
             Assert.Equal(edge.Multiple, property.Multiple);
         }
 
+        // A parent edge only connects what the configuration lets a user build: the owner is an allowed child (T517).
+        foreach (var edge in RiskChainSchema.Edges.Where(e => e.IsParentEdge))
+            Assert.True(definitions[edge.ReferencedDefinition].AllowedChildren?.Contains(edge.OwnerDefinition) == true,
+                $"'{edge.OwnerDefinition}' is not an allowed child of '{edge.ReferencedDefinition}'.");
+
         var criticality = definitions[RiskChainSchema.ProcessDefinition].Properties[RiskChainSchema.CriticalityProperty];
         Assert.Equal("Integer", criticality.Type);
         Assert.True(criticality.Nullable);
@@ -717,10 +722,10 @@ public class RiskChainServiceInMemoryTest : RiskChainTestBase
         Assert.Equal("Definition(person)", owner.Type);
         Assert.False(owner.Nullable);
 
-        // 2.8 since T497 added the person's link properties; 2.7 was T242's criticality, internetFacing and the
-        // activity type (S39); 2.6 was Stage 9.5's securityClassificationLevel.sensitive (S46 §4.4). The 9.1 types are
+        // 2.9 since T517 added the subProcess type; 2.8 was T497's person link, 2.7 T242's criticality, internetFacing
+        // and activity (S39), 2.6 Stage 9.5's securityClassificationLevel.sensitive (S46 §4.4). The 9.1 types are
         // unchanged.
-        Assert.Equal("2.8", configuration.Version);
+        Assert.Equal("2.9", configuration.Version);
     }
 
     /// <summary>A1 — declaring and deleting a link each write the field-level trail.</summary>

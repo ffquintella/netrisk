@@ -507,6 +507,9 @@
     <data name="businessProcess" xml:space="preserve">
         <value>business process</value>
     </data>
+    <data name="subProcess" xml:space="preserve">
+        <value>sub-process</value>
+    </data>
     <data name="activity" xml:space="preserve">
         <value>activity</value>
     </data>
@@ -5908,6 +5911,9 @@ Save anyway?</value>
     </data>
     <data name="RiskNodeType_activity" xml:space="preserve">
         <value>Activity</value>
+    </data>
+    <data name="RiskNodeType_subProcess" xml:space="preserve">
+        <value>Sub-process</value>
     </data>
     <data name="RiskNodeType_application" xml:space="preserve">
         <value>Application</value>

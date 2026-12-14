@@ -300,7 +300,7 @@ public class EntityRiskContextViewModel : RiskAdminViewModelBase
     public string StrRefreshReason => IsRefreshEnabled ? "" : RiskAdminText.Text("RiskContextSaveOrDiscardFirst");
 
     private Gate NewActivityGate => !_rights.EntitiesManage ? Gate.Closed("RiskContextRequiresEntitiesManage")
-        : SelectedRow?.Row.DefinitionName != "businessProcess" ? Gate.Closed("RiskContextSelectProcess")
+        : !RiskIndexAdminAccess.TakesNewActivity(SelectedRow?.Row.DefinitionName) ? Gate.Closed("RiskContextSelectProcess")
         : string.IsNullOrWhiteSpace(NewActivityName) ? Gate.Closed("RiskAdminNameRequired")
         : Gate.Open;
 
@@ -343,7 +343,7 @@ public class EntityRiskContextViewModel : RiskAdminViewModelBase
 
     public Task BtRefreshContextClicked() => IsRefreshEnabled ? LoadAsync() : Task.CompletedTask;
 
-    /// <summary>Creates an activity under the selected process (S40 §6.7 "Nova atividade"), as the Entities screen creates one.</summary>
+    /// <summary>Creates an activity under the selected process or sub-process (S40 §6.7 "Nova atividade"; T517), as the Entities screen creates one.</summary>
     public async Task BtNewActivityClicked()
     {
         if (!NewActivityGate.Enabled || SelectedRow is not { } process) return;

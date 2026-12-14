@@ -73,7 +73,7 @@ public static class AgentEntityTools
     {
         yield return new AgentEditTool("create_entity",
             "Create one entity of a type from NetRisk's entity configuration (e.g. organizationUnit, businessProcess, " +
-            "activity, application) under an existing parent the type is allowed under, with a name and, where the type " +
+            "subProcess, activity, application) under an existing parent the type is allowed under, with a name and, where the type " +
             "has them, a description, objective or technology. NetRisk fills the type's required properties as the " +
             "Entities screen does. A person's record, risk context (criticality, exposure, classification), people and " +
             "links stay with the user. An entity with the same type, name and parent that already exists is not created " +

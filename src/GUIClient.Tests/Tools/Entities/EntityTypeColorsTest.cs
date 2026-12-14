@@ -61,6 +61,8 @@ public class EntityTypeColorsTest
     {
         Assert.Equal(EntityTypeColors.FamilyOf("organization"), EntityTypeColors.FamilyOf("subOrganizationUnit"));
         Assert.Equal(EntityTypeColors.FamilyOf("person"), EntityTypeColors.FamilyOf("team"));
+        Assert.Equal(EntityColorFamily.Process, EntityTypeColors.FamilyOf("subProcess"));        // T517
+        Assert.Equal(EntityTypeColors.FamilyOf("businessProcess"), EntityTypeColors.FamilyOf("activity"));
         Assert.Equal(EntityTypeColors.FamilyOf("organizationData"),
             EntityTypeColors.FamilyOf("securityClassificationLevel"));
         Assert.NotEqual(EntityTypeColors.FamilyOf("application"), EntityTypeColors.FamilyOf("itService"));

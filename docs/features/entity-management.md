@@ -44,6 +44,17 @@ Schema-driven model for organizational "entities" (business units, departments, 
 - Hierarchical parent/child relationships
 - Used as scoping dimension across Risks and IRP task assignments
 - Documentation files on business processes (T504, below)
+- Sub-processes between a business process and its activities (T517, below)
+
+## Sub-processes (T517)
+
+Entity configuration 2.9 adds `subProcess`: never a root, allowed only under a `businessProcess`, and holding
+only `activity` children. An activity may still sit directly under the process. A sub-process carries `name`,
+`description`, `isActive` and an optional `criticality`, which needs `entity_risk_context` like every
+risk-context property. In the linkage chain it is a process-level node: a risk on it, or on one of its
+activities, counts for the process above and covers it if that process is critical. The risk index reads an
+empty sub-process criticality as its process's. The API does not check entity types against `allowedChildren`;
+the Entities screen and the agent tools do (T518).
 
 ## Business process documentation (T504)
 

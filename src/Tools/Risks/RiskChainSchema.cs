@@ -19,6 +19,9 @@ public static class RiskChainSchema
     /// <summary>T242 (M52) introduces it; mapped already so it is a chain node the day it exists.</summary>
     public const string ActivityDefinition = "activity";
 
+    /// <summary>T517: a part of a process, under it in the tree, that groups activities; a process-level node.</summary>
+    public const string SubProcessDefinition = "subProcess";
+
     public const string ItServiceDefinition = "itService";
     public const string DataDefinition = "organizationData";
     public const string DataGroupDefinition = "organizationDataGroup";
@@ -43,6 +46,7 @@ public static class RiskChainSchema
         [ObjectiveDefinition] = RiskChainLevel.Objective,
         [ProcessDefinition] = RiskChainLevel.Process,
         [ActivityDefinition] = RiskChainLevel.Process,
+        [SubProcessDefinition] = RiskChainLevel.Process,
         [ItServiceDefinition] = RiskChainLevel.ItService,
         [DataDefinition] = RiskChainLevel.Data,
         [DataGroupDefinition] = RiskChainLevel.Data,
@@ -79,7 +83,10 @@ public static class RiskChainSchema
         new(ApplicationModuleDefinition, "parentApplication", ApplicationDefinition, OwnerIsLower: true,
             Multiple: false),
         // activity → process, through entities.Parent (T242)
-        new(ActivityDefinition, null, ProcessDefinition, OwnerIsLower: true, Multiple: false)
+        new(ActivityDefinition, null, ProcessDefinition, OwnerIsLower: true, Multiple: false),
+        // sub-process → process, and activity → sub-process, through entities.Parent (T517)
+        new(SubProcessDefinition, null, ProcessDefinition, OwnerIsLower: true, Multiple: false),
+        new(ActivityDefinition, null, SubProcessDefinition, OwnerIsLower: true, Multiple: false)
     ];
 
     /// <summary>The entity properties the chain reads, for loading only those rows.</summary>

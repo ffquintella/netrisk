@@ -31,6 +31,7 @@ public static class EntityTypeColors
         ["person"] = EntityColorFamily.People,
         ["team"] = EntityColorFamily.People,
         ["businessProcess"] = EntityColorFamily.Process,
+        ["subProcess"] = EntityColorFamily.Process,
         ["activity"] = EntityColorFamily.Process,
         ["itService"] = EntityColorFamily.ItService,
         ["application"] = EntityColorFamily.Application,

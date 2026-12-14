@@ -318,10 +318,12 @@ public sealed class RiskIndexDayCalculator(IDalService dalService,
         var definition = node.Node;
         var type = definition.EntityType;
         var interimProcess = mode == RiskIndexMode.Interim && type == RiskIndexEntityTypes.BusinessProcess;
-        var interimActivity = mode == RiskIndexMode.Interim && type == RiskIndexEntityTypes.Activity;
+        // T517: a sub-process, like an activity, lists no applications and has no typed asset link.
+        var activityLike = type is RiskIndexEntityTypes.Activity or RiskIndexEntityTypes.SubProcess;
+        var interimActivity = mode == RiskIndexMode.Interim && activityLike;
         // Full mode (T284): a process holds its services' and applications' assets through the chain; M39 has no typed
         // activity–asset link, so an activity's EXP stays unavailable, now for that reason rather than "requires M39".
-        var fullActivity = mode == RiskIndexMode.Full && type == RiskIndexEntityTypes.Activity;
+        var fullActivity = mode == RiskIndexMode.Full && activityLike;
         var dimension = assetsOnly || definition.AssetClass is not null || definition.Source is not null;
 
         bool Keep(RiskIndexObjectRow r)

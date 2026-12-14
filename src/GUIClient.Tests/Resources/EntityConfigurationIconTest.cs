@@ -34,6 +34,7 @@ public class EntityConfigurationIconTest
     [InlineData("strategicObjective", MaterialIconKind.BullseyeArrow)]
     [InlineData("itService", MaterialIconKind.ServerNetwork)]
     [InlineData("activity", MaterialIconKind.FormatListChecks)]
+    [InlineData("subProcess", MaterialIconKind.Sitemap)]
     public void TestTheStage91TypesCarryTheirSpecifiedIcons(string definition, MaterialIconKind expected)
     {
         var configuration = EntityConfigurationSchema.Load();

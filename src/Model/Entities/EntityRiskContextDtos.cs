@@ -42,7 +42,7 @@ public static class EntityRiskContextRules
     /// <summary>The entity types the Risk context tab lists by default.</summary>
     public static readonly IReadOnlyList<string> DefaultTypes =
     [
-        "organization", "organizationUnit", "subOrganizationUnit", "businessProcess", "activity", "application",
+        "organization", "organizationUnit", "subOrganizationUnit", "businessProcess", "subProcess", "activity", "application",
         "organizationData", "organizationDataGroup"
     ];
 }

@@ -287,6 +287,57 @@ public class EntityHierarchyEndToEndTest : APITests.BaseControllerTest
         return db.Entities.Count();
     }
 
+    // --- T517: a sub-process through the controller ------------------------------------------------------------
+
+    private static EntityDto NewChild(string definition, int parent, string name, string? criticality = null)
+    {
+        var properties = new List<EntitiesPropertyDto>
+        {
+            new() { Type = "name", Name = "name-new", Value = name },
+            new() { Type = "isActive", Name = "isActive-new", Value = "True" }
+        };
+        if (criticality is not null)
+            properties.Add(new EntitiesPropertyDto { Type = RiskContextProperties.Criticality, Name = "criticality-new", Value = criticality });
+        return new EntityDto { DefinitionName = definition, Status = "active", Parent = parent, EntitiesProperties = properties };
+    }
+
+    private int Created(ActionResult<Entity> result) =>
+        Assert.IsType<Entity>(Assert.IsType<OkObjectResult>(result.Result).Value).Id;
+
+    [Fact]
+    public void TestASubProcessIsCreatedUnderAProcessAndItsCriticalityNeedsTheRiskContextPermission()
+    {
+        ActAs(new Claim("scope", "global"), Permission(EntityPermissions.Manage));
+        var before = CountEntities();
+
+        AssertRefused(Controller<EntitiesController>().Create(NewChild("subProcess", ProcessUnderSubX, "Admissions", "4")).Result,
+            StatusCodes.Status403Forbidden, "risk_context_requires_permission");
+        Assert.Equal(before, CountEntities());
+
+        var plain = Stored(Created(Controller<EntitiesController>().Create(NewChild("subProcess", ProcessUnderSubX, "Admissions"))));
+        Assert.Equal(("subProcess", (int?)ProcessUnderSubX), (plain.DefinitionName, plain.Parent));
+        Assert.Null(ValueOf(plain, RiskContextProperties.Criticality));
+
+        ActAs(new Claim("scope", "global"), Permission(EntityPermissions.Manage), Permission(EntityPermissions.RiskContext));
+        var critical = Stored(Created(Controller<EntitiesController>().Create(NewChild("subProcess", ProcessUnderSubX, "Exams", "4"))));
+        Assert.Equal("4", ValueOf(critical, RiskContextProperties.Criticality));
+    }
+
+    [Fact]
+    public void TestAnActivityMovesBetweenItsProcessAndASubProcessThroughTheApi()
+    {
+        ActAs(new Claim("scope", "global"), Permission(EntityPermissions.Manage));
+        var controller = Controller<EntitiesController>();
+        var sub = Created(controller.Create(NewChild("subProcess", ProcessUnderSubX, "Admissions")));
+        var activity = Created(controller.Create(NewChild("activity", ProcessUnderSubX, "Check documents")));
+
+        Assert.IsType<OkObjectResult>(controller.Update(activity, Body(activity, b => b.Parent = sub)).Result);
+        Assert.Equal(sub, Stored(activity).Parent);
+
+        Assert.IsType<OkObjectResult>(controller.Update(activity, Body(activity, b => b.Parent = ProcessUnderSubX)).Result);
+        Assert.Equal(ProcessUnderSubX, Stored(activity).Parent);
+    }
+
     // --- T292 on the entity map itself: the parent link is an access grant -------------------------------------
 
     [Fact]

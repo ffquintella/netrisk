@@ -161,6 +161,33 @@ public class CriticalProcessCoverageCalculatorTest
         }
     }
 
+    /// <summary>
+    /// T517 — a risk on a sub-process, or on an activity under one, covers the critical process above it; the
+    /// sub-process is part of its process, not a process of its own, so its criticality adds no row.
+    /// </summary>
+    [Fact]
+    public void TestASubProcessAndItsActivitiesCoverTheProcessAboveAndAddNoRowOfTheirOwn()
+    {
+        var result = Compute(
+        [
+            Process(10, "5"), Node(20, "subProcess", 10, P("criticality", "5"), P("isActive", "True")),
+            Process(11, "4"), Node(21, "subProcess", 11), Node(31, "activity", 21),
+            Process(12, "4"), Node(22, "subProcess", 12)
+        ],
+        [(1, 20), (2, 31)]);
+
+        Assert.Equal(new[] { 10, 11, 12 }, result.Rows.Select(r => r.ProcessId).ToArray());
+        Assert.Equal(0, result.ProcessesWithoutCriticality);
+        foreach (var id in new[] { 10, 11 })
+        {
+            var row = result.Rows.Single(r => r.ProcessId == id);
+            Assert.True(row.Covered);
+            Assert.Equal((0, 1), (row.DirectOpenRiskCount, row.InferredOpenRiskCount));
+        }
+
+        Assert.False(result.Rows.Single(r => r.ProcessId == 12).Covered);
+    }
+
     /// <summary>K6 — a risk linked to the process and to the service serving it counts once, as direct.</summary>
     [Fact]
     public void TestARiskLinkedBothWaysCountsOnceAsDirect()

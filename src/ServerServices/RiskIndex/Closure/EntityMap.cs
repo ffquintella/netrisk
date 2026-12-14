@@ -12,6 +12,10 @@ public static class RiskIndexEntityTypes
     public const string SubOrganizationUnit = "subOrganizationUnit";
     public const string BusinessProcess = "businessProcess";
     public const string Activity = "activity";
+
+    /// <summary>T517 (v2.9): a part of a process under it in the tree; its closure is its activities.</summary>
+    public const string SubProcess = "subProcess";
+
     public const string Application = "application";
 
     /// <summary>The M39 chain nodes the full mode drills into (S39 §2.2; M59, T284).</summary>
@@ -39,7 +43,7 @@ public static class RiskIndexEntityTypes
     /// <summary>The types that are targets of incidents and assessments in AME's inventory (S39 §2.1).</summary>
     public static readonly IReadOnlySet<string> TargetTypes = new HashSet<string>(StringComparer.Ordinal)
     {
-        Organization, OrganizationUnit, SubOrganizationUnit, BusinessProcess, Activity, Application
+        Organization, OrganizationUnit, SubOrganizationUnit, BusinessProcess, SubProcess, Activity, Application
     };
 }
 
@@ -249,7 +253,14 @@ public sealed class EntityMap
     {
         if (FullMode && DefinitionOf(id) == RiskIndexEntityTypes.BusinessProcess && _chain.MtpdMinutes.TryGetValue(id, out var mtpd))
             return (Tools.Continuity.ProcessCriticality.FromMtpd(mtpd), CriticalitySourceBia);
-        return _criticality.TryGetValue(id, out var c) ? (c, CriticalitySourceEntity) : (null, null);
+        if (_criticality.TryGetValue(id, out var c)) return (c, CriticalitySourceEntity);
+
+        // T517: a sub-process with no valid criticality of its own reads its parent process's, BIA included, with that
+        // value's source. An activity does not inherit (it carries no criticality at all).
+        return DefinitionOf(id) == RiskIndexEntityTypes.SubProcess && Tree.ParentOf(id) is { } parent &&
+               DefinitionOf(parent) == RiskIndexEntityTypes.BusinessProcess
+            ? CriticalityWithSource(parent)
+            : (null, null);
     }
 
     public const string CriticalitySourceBia = "bia";

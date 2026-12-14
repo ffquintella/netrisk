@@ -178,7 +178,8 @@ public static class NodeKeyDisplay
             .Concat(new[]
             {
                 "RiskNodeType_organization", "RiskNodeType_organizationUnit", "RiskNodeType_subOrganizationUnit",
-                "RiskNodeType_businessProcess", "RiskNodeType_activity", "RiskNodeType_application", "RiskNodeType_itService",
+                "RiskNodeType_businessProcess", "RiskNodeType_subProcess", "RiskNodeType_activity", "RiskNodeType_application",
+                "RiskNodeType_itService",
                 "RiskNodeType_organizationData", "RiskNodeType_unassigned",
                 "RiskNodeType_entity", "RiskEnvironment_prod", "RiskEnvironment_none", "RiskEnvironmentFMT",
                 "RiskExploreCriticalityFMT", "RiskExploreSealTermFMT"
