@@ -717,6 +717,9 @@ exercised end to end against a real MariaDB and API.
 - [x] T131 Add a SaveChanges-interceptor field-level audit log over the governance aggregate
   - note: deliberately not global — a trail over vulnerability imports would write millions of unread rows; retention defaults to 1,825 days
 - [x] T132 Build the auditor evidence export (CSV + PDF) via the reporting engine
+- [x] T520 Recognise the background principal in the field-level trail by its own identity instead of its user id 1, so a person whose id is 1 is attributed again and a job is still recorded as no user under its actor name
+  - note: fixes a regression of 2.66.0, which nulled `audit_logs.user_id` for every save of user 1; the mark is a private sealed identity type only `BackgroundServiceHttpContextAccessor` builds (`IsBackgroundPrincipal`), not a claim, so no token can carry it (`BackgroundAuditAttributionInMemoryTest`, `BackgroundServiceHttpContextAccessorTest`, `AuthenticationHandlerPrincipalCacheTest`)
+  - note: the legacy `audit` JSON and `permission_grant_events.actor_id` still record a job as 1 (no foreign key there), unchanged; a job that names human user 1 explicitly is still recorded as no user, because the background principal's Sid is 1
 
 ### [M36] Review Cadence Automation & Intake Repair
 > outcome: Push, don't pull — overdue reviews and expiring acceptances notify; POA&M-style tasks exist.

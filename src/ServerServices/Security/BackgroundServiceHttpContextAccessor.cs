@@ -13,8 +13,8 @@ public sealed class BackgroundServiceHttpContextAccessor : IHttpContextAccessor
 {
     /// <summary>
     /// User id the background principal acts as. It matched the seeded admin row of the legacy schema, which an install
-    /// need not have; the audit trail therefore never points <c>audit_logs.user_id</c> at it
-    /// (<see cref="DAL.Context.AuditableContext.BackgroundServiceUserId"/>).
+    /// need not have, and which a person may hold: the audit trail recognises this principal by
+    /// <see cref="IsBackgroundPrincipal"/>, never by this number (T520).
     /// </summary>
     public const string ServiceAccountSid = "1";
 
@@ -60,9 +60,22 @@ public sealed class BackgroundServiceHttpContextAccessor : IHttpContextAccessor
 
         HttpContext = new DefaultHttpContext
         {
-            User = new ClaimsPrincipal(new ClaimsIdentity(claims, AuthenticationType)),
+            User = new ClaimsPrincipal(new BackgroundServiceIdentity(claims)),
         };
     }
+
+    /// <summary>
+    /// The identity of the background principal. Private and sealed, so nothing outside this class can construct or derive
+    /// it: an authentication handler builds a plain <see cref="ClaimsIdentity"/>, whatever claims it carries.
+    /// </summary>
+    private sealed class BackgroundServiceIdentity(IEnumerable<Claim> claims)
+        : ClaimsIdentity(claims, BackgroundServiceHttpContextAccessor.AuthenticationType);
+
+    /// <summary>
+    /// Whether <paramref name="principal"/> is one this class built (T520). The mark is the identity's type, not a claim, a
+    /// name or the Sid, so no token, cookie or header can present it, and a principal copying every claim is not it.
+    /// </summary>
+    public static bool IsBackgroundPrincipal(ClaimsPrincipal? principal) => principal?.Identity is BackgroundServiceIdentity;
 
     /// <summary>
     /// The Hangfire job host's principal: the background identity plus the global entity-scope claim

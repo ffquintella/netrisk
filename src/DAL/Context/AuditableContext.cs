@@ -12,12 +12,18 @@ public class AuditableContext(DbContextOptions<NRDbContext> options) : NRDbConte
     public int UserId { get; set; } = 0;
 
     /// <summary>
-    /// The id the background principal (the Hangfire job host, the console client) carries as its <c>Sid</c>. It was the
-    /// seeded administrator of the legacy schema and is not a row in a database whose users start higher, so the
-    /// field-level trail records it as "no user" — <c>audit_logs.user_id</c> is a foreign key to <c>user</c> — and names
-    /// the actor in <c>audit_logs.actor</c> instead.
+    /// The user id the background principal (the Hangfire job host, the console client) carries, set by the DAL service
+    /// only when this context was opened under that principal — recognised by its identity, never by the number. Null
+    /// under any other principal, so a person whose id is the same number stays attributed (T520).
     /// </summary>
-    public const int BackgroundServiceUserId = 1;
+    public int? BackgroundPrincipalUserId { get; set; }
+
+    /// <summary>
+    /// The <c>audit_logs.user_id</c> of this context's saves: <see cref="UserId"/>, or null for no user and for the
+    /// background principal's own id, which need not be a user row (<c>fk_audit_logs_user_id</c>); its
+    /// <see cref="AuditActor"/> names it instead. A user a service names explicitly stays attributed.
+    /// </summary>
+    public int? AuditUserId => UserId > 0 && UserId != BackgroundPrincipalUserId ? UserId : null;
 
     /// <summary>The name recorded in the Track 8 field-level trail when there is no user row to
     /// point at — a background job, the console client, a migration.</summary>

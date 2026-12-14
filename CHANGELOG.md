@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Attribute the audited saves of a user whose id is 1 to that user again, by recognising the job host's and the console's principal from an identity only they carry instead of from its user id 1, so a job is still recorded as no user under its actor name (T520).
+
 ## [2.71.0] - 2026-12-14
 
 ### Added

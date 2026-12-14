@@ -105,10 +105,11 @@ public class AuthenticationHandlerPrincipalCacheTest
     };
 
     /// <summary>The production DalService on the in-memory store, wired to <paramref name="cache"/> as in the API.</summary>
-    private sealed class HookedDalService(string database, IPrincipalCache cache) : DalService(
+    private sealed class HookedDalService(string database, IPrincipalCache cache, IHttpContextAccessor? accessor = null)
+        : DalService(
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             { ["Database:ConnectionString"] = "server=localhost" }).Build(),
-        new HttpContextAccessor(), null, cache)
+        accessor ?? new HttpContextAccessor(), null, cache)
     {
         protected override DbContextOptionsBuilder<NRDbContext> GetDbContextOptionsBuilder() =>
             // The options InMemoryDalService uses: the in-memory store is per options configuration.
@@ -506,5 +507,43 @@ public class AuthenticationHandlerPrincipalCacheTest
 
         Assert.Contains(host.Permissions.GetAllPermissions(),
             p => p.Id == GlobalScopeId && p.Key == GlobalScopePermission.PermissionKey);
+    }
+
+    /// <summary>
+    /// T520: the user whose id is the background principal's Sid (the legacy seeded administrator, with
+    /// <c>scope=global</c>), signed in through the real JWT and Basic handlers, is not the background principal, so the
+    /// trail of a save made under that principal keeps <c>audit_logs.user_id</c> = 1.
+    /// </summary>
+    [Fact]
+    public async Task TestUserOneSignedInIsNotTheBackgroundPrincipalAndStaysAttributed()
+    {
+        var host = NewHost();
+        var hostId = 70;
+
+        foreach (var result in new[] { await JwtAsync(host, "root"), await BasicAsync(host, "root") })
+        {
+            Assert.True(result.Succeeded, result.Failure?.Message);
+            Assert.Equal(BackgroundServiceHttpContextAccessor.ServiceAccountSid, result.Principal!.FindFirst(ClaimTypes.Sid)?.Value);
+            Assert.False(BackgroundServiceHttpContextAccessor.IsBackgroundPrincipal(result.Principal));
+
+            var accessor = Substitute.For<IHttpContextAccessor>();
+            accessor.HttpContext.Returns(new DefaultHttpContext { User = result.Principal });
+            var id = ++hostId;
+            await using (var db = new HookedDalService(_database, host.Cache, accessor).GetContext())
+            {
+                Assert.Null(db.BackgroundPrincipalUserId);
+                db.Hosts.Add(new DAL.Entities.Host
+                {
+                    Id = id, HostName = $"host-{id}", Ip = "10.0.0.1", Status = 1, Source = "manual",
+                    RegistrationDate = DateTime.UtcNow
+                });
+                await db.SaveChangesAsync();
+            }
+
+            await using var read = _sideDoor.GetContext();
+            var row = await read.AuditLogs.SingleAsync(a => a.EntityType == nameof(DAL.Entities.Host) && a.EntityId == id);
+            Assert.Equal(AdminId, row.UserId);
+            Assert.Equal("root", row.Actor);
+        }
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
 using DAL.Context;
 using Microsoft.AspNetCore.Http;
@@ -156,5 +157,50 @@ public class BackgroundServiceHttpContextAccessorTest
         };
 
         Assert.Same(EntityScope.DenyAll, DalOver(impostor).GetCurrentEntityScope());
+    }
+
+    // --- T520: the audit trail recognises the background principal by its identity, never by a claim or its Sid ------
+
+    [Fact]
+    public void Every_background_principal_is_recognised()
+    {
+        Assert.True(BackgroundServiceHttpContextAccessor.IsBackgroundPrincipal(
+            new BackgroundServiceHttpContextAccessor().HttpContext!.User));
+        Assert.True(BackgroundServiceHttpContextAccessor.IsBackgroundPrincipal(
+            BackgroundServiceHttpContextAccessor.WithUnrestrictedEntityScope().HttpContext!.User));
+        Assert.True(BackgroundServiceHttpContextAccessor.IsBackgroundPrincipal(
+            BackgroundServiceHttpContextAccessor.ForStaleFindingCleanupCommand().HttpContext!.User));
+    }
+
+    /// <summary>
+    /// A principal carrying the background principal's exact claims and authentication type — copied from a real one — is
+    /// not it, nor is no principal or an anonymous one: nothing a request can carry presents the mark.
+    /// </summary>
+    [Fact]
+    public void A_principal_copying_every_claim_is_not_recognised()
+    {
+        var real = BackgroundServiceHttpContextAccessor.WithUnrestrictedEntityScope().HttpContext!.User;
+        var copy = new ClaimsPrincipal(new ClaimsIdentity(real.Claims.Select(c => new Claim(c.Type, c.Value)),
+            real.Identity!.AuthenticationType));
+
+        Assert.Equal(real.Claims.Select(c => (c.Type, c.Value)), copy.Claims.Select(c => (c.Type, c.Value)));
+        Assert.False(BackgroundServiceHttpContextAccessor.IsBackgroundPrincipal(copy));
+        Assert.False(BackgroundServiceHttpContextAccessor.IsBackgroundPrincipal(null));
+        Assert.False(BackgroundServiceHttpContextAccessor.IsBackgroundPrincipal(new ClaimsPrincipal(new ClaimsIdentity())));
+    }
+
+    /// <summary>
+    /// What makes the mark unforgeable: the identity type is private to the accessor and sealed, so no other code — an
+    /// authentication handler included — can construct it or derive from it.
+    /// </summary>
+    [Fact]
+    public void The_mark_cannot_be_constructed_outside_the_accessor()
+    {
+        var identityType = new BackgroundServiceHttpContextAccessor().HttpContext!.User.Identity!.GetType();
+
+        Assert.NotEqual(typeof(ClaimsIdentity), identityType);
+        Assert.Equal(typeof(BackgroundServiceHttpContextAccessor), identityType.DeclaringType);
+        Assert.True(identityType.IsNestedPrivate);
+        Assert.True(identityType.IsSealed);
     }
 }

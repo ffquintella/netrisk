@@ -188,6 +188,13 @@ public class DalService : IDalService
         var dbContext = new AuditableContext(optionsBuilder.Options);
         
         dbContext.UserId = withIdentity ? GetUserId() : 0;
+
+        // T520: the job host's and the console's principal, by its identity type (never a claim or its number). Its Sid
+        // need not be a user row, so the trail records a save under it as no user; a person with that id stays attributed.
+        dbContext.BackgroundPrincipalUserId =
+            BackgroundServiceHttpContextAccessor.IsBackgroundPrincipal(_httpContextAccessor.HttpContext?.User)
+                ? GetUserId()
+                : null;
         dbContext.EntityScope = bypassEntityScope ? EntityScope.Unrestricted : GetCurrentEntityScope();
 
         // T292: a save that creates, deletes or re-parents an entity changes what every claim grants, so the
