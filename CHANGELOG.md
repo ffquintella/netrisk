@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.76.0] - 2026-12-15
+
+### Changed
+
+- Filter the vulnerability editor's risk picker by part of the subject or the risk id, show each risk as `#id · subject`, wrap long entries with a tooltip and align the form labels with their boxes (T532)
+
 ## [2.75.0] - 2026-12-15
 
 ### Added

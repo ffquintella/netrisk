@@ -246,6 +246,13 @@ the previously logged 162 (a doubled log count). 102 were fixed and 4 waived wit
 - [x] T531 Add an extra-system option to the fix-request dialog that records the request without sending an e-mail, and pin the dialog's buttons to its footer
   - note: delivered 2026-12-15; the rule lives in `FixRequestPlan` (`FixRequestPlanTest`); the record is the same one an e-mailed request creates, so the server cannot tell the two apart; UI tests not run (S54 §3)
 
+### [M84] Risk picker of the vulnerability editor
+> outcome: In the vulnerability editor a user finds the risks to link by typing part of the subject or the risk id, the
+> list shows each risk's id, and long entries wrap instead of being cut.
+
+- [x] T532 Filter the editor's risk picker by subject or id, show `#id · subject` in both lists, wrap long entries and align the form labels with their boxes
+  - note: delivered 2026-12-15; the rule is `RiskPickerFilter` (`RiskPickerFilterTest`); UI tests not run (S54 §3)
+
 ## Track 2 — GRC Core & Reporting Engine
 
 GRC core features, incident workflows, and data output templates. Detailed specifications:

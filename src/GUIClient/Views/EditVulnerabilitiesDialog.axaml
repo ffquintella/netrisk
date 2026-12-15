@@ -29,6 +29,21 @@
                 <viewModels:EditVulnerabilitiesDialogViewModel/>
         </Design.DataContext>
 
+        <Window.Styles>
+                <!-- Labels sit on the vertical centre of the control they name, so a one-line
+                     label lines up with its box instead of riding above it. Multi-line boxes opt
+                     out with an explicit VerticalAlignment="Top". -->
+                <Style Selector="Grid.aligned > TextBlock.form_label">
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                        <Setter Property="Margin" Value="3 0 0 0"/>
+                        <Setter Property="TextWrapping" Value="Wrap"/>
+                </Style>
+                <Style Selector="Grid.aligned > TextBlock.form_label.top">
+                        <Setter Property="VerticalAlignment" Value="Top"/>
+                        <Setter Property="Margin" Value="3 7 0 0"/>
+                </Style>
+        </Window.Styles>
+
         <Window.Resources>
                 <converters:EntityPropertyListToNameStringConverter x:Key="EntityPropertyListToNameStringConverter"/>
         </Window.Resources>
@@ -47,7 +62,7 @@
                         <ScrollViewer Grid.Column="0"
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
-                                <Grid ColumnDefinitions="Auto,*"
+                                <Grid Classes="aligned" ColumnDefinitions="Auto,*"
                                       RowDefinitions="Auto,Auto,Auto,*,*,*,Auto,Auto"
                                       RowSpacing="5" ColumnSpacing="10" Margin="0 0 10 0">
 
@@ -69,22 +84,19 @@
                                                        FormatString="0.00"
                                                        MinWidth="150" HorizontalAlignment="Left"/>
 
-                                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="form_label"
-                                                   VerticalAlignment="Top" Text="{Binding StrDescription}"/>
+                                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="form_label top" Text="{Binding StrDescription}"/>
                                         <TextBox TabIndex="3" Grid.Row="3" Grid.Column="1"
                                                  MinHeight="70" TextWrapping="Wrap" AcceptsReturn="True"
                                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                                  Text="{Binding Description}"/>
 
-                                        <TextBlock Grid.Row="4" Grid.Column="0" Classes="form_label"
-                                                   VerticalAlignment="Top" Text="{Binding StrSolution}"/>
+                                        <TextBlock Grid.Row="4" Grid.Column="0" Classes="form_label top" Text="{Binding StrSolution}"/>
                                         <TextBox TabIndex="4" Grid.Row="4" Grid.Column="1"
                                                  MinHeight="70" TextWrapping="Wrap" AcceptsReturn="True"
                                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                                  Text="{Binding Solution}"/>
 
-                                        <TextBlock Grid.Row="5" Grid.Column="0" Classes="form_label"
-                                                   VerticalAlignment="Top" Text="{Binding StrComments}"/>
+                                        <TextBlock Grid.Row="5" Grid.Column="0" Classes="form_label top" Text="{Binding StrComments}"/>
                                         <TextBox TabIndex="5" Grid.Row="5" Grid.Column="1"
                                                  MinHeight="70" TextWrapping="Wrap" AcceptsReturn="True"
                                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -94,7 +106,7 @@
                                                    Classes="header2" Margin="0 5 0 0"
                                                    Text="{Binding StrClassification}"/>
 
-                                        <Grid Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
+                                        <Grid Classes="aligned" Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
                                               ColumnDefinitions="Auto,*,Auto,*,Auto"
                                               RowDefinitions="Auto,Auto,Auto,Auto"
                                               RowSpacing="5" ColumnSpacing="10">
@@ -199,7 +211,7 @@
                         <!-- RIGHT — risk association. ShowFilter is off because the dialog's own
                              (case-insensitive) Risk Filter already drives the available list. -->
                         <Grid Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="5">
-                                <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Grid Classes="aligned" Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="10">
                                         <TextBlock Grid.Column="0" Classes="form_label"
                                                    Text="{Binding StrRiskFilter}"/>
                                         <TextBox TabIndex="14" Grid.Column="1" Text="{Binding RiskFilter}"/>

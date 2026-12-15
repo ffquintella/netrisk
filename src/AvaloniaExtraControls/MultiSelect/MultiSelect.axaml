@@ -57,10 +57,11 @@
                                      Margin="2" Background="Transparent"
                                      ItemsSource="{Binding ListedAvailableItems, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                      SelectedItems="{Binding SelectedAvailableItems, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                                     SelectionMode="Multiple">
+                                     SelectionMode="Multiple"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate DataType="models:SelectEntity">
-                                        <TextBlock Text="{Binding Label}"/>
+                                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" ToolTip.Tip="{Binding Label}"/>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
@@ -111,10 +112,11 @@
                                      Margin="2" Background="Transparent"
                                      ItemsSource="{Binding ListedSelectedItems, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                      SelectedItems="{Binding SelectedSelectedItems, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                                     SelectionMode="Multiple">
+                                     SelectionMode="Multiple"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate DataType="models:SelectEntity">
-                                        <TextBlock Text="{Binding Label}"/>
+                                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" ToolTip.Tip="{Binding Label}"/>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>

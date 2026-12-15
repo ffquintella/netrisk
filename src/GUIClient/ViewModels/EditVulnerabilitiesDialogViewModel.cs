@@ -239,25 +239,21 @@ public class EditVulnerabilitiesDialogViewModel: ParameterizedDialogViewModelBas
         get => _riskFilter;
         set
         {
-            if (value != null)
-            {
-                AvailableRisks = new ObservableCollection<SelectEntity>(
-                    Risks!
-                        .Where(r=> !SelectedRisks.Select(sr => sr.Key).Contains(r.Id.ToString()) )
-                        
-                        .Where(r => r.Subject.ToLower().Contains(value.ToLower())).Select(r => new SelectEntity(r.Id.ToString(), r.Subject)));
-            }
-            else
-            {
-                AvailableRisks = new ObservableCollection<SelectEntity>(
-                    Risks!
-                        .Where(r=> !SelectedRisks.Select(sr => sr.Key).Contains(r.Id.ToString()) )    
-                        .Select(r => new SelectEntity(r.Id.ToString(), r.Subject)));
-            }
+            AvailableRisks = new ObservableCollection<SelectEntity>(
+                Risks!
+                    .Where(r => !SelectedRisks.Select(sr => sr.Key).Contains(r.Id.ToString()))
+                    .Where(r => RiskMatchesFilter(r, value))
+                    .Select(ToRiskEntity));
             this.RaiseAndSetIfChanged(ref _riskFilter, value);
         }
     }
-    
+
+    private static bool RiskMatchesFilter(Risk risk, string? filter) =>
+        RiskPickerFilter.Matches(risk.Id, risk.Subject, filter);
+
+    private static SelectEntity ToRiskEntity(Risk risk) =>
+        new(risk.Id.ToString(), RiskPickerFilter.Label(risk.Id, risk.Subject));
+
     private bool _saveEnabled;
     public bool SaveEnabled
     {
@@ -465,7 +461,7 @@ public class EditVulnerabilitiesDialogViewModel: ParameterizedDialogViewModelBas
                 await LoadProperties();
             }
             
-            SelectedRisks = new ObservableCollection<SelectEntity>(Risks!.Where(r => Vulnerability?.Risks.Any(vr => vr.Id == r.Id) ?? false).Select(r => new SelectEntity(r.Id.ToString(), r.Subject)));
+            SelectedRisks = new ObservableCollection<SelectEntity>(Risks!.Where(r => Vulnerability?.Risks.Any(vr => vr.Id == r.Id) ?? false).Select(ToRiskEntity));
 
     }
 
@@ -495,12 +491,12 @@ public class EditVulnerabilitiesDialogViewModel: ParameterizedDialogViewModelBas
             SelectedUser = Users.FirstOrDefault(u => u.Id == Vulnerability?.AnalystId);
             SelectedRisks = new ObservableCollection<SelectEntity>(
                 Risks!.Where(r => 
-                    Vulnerability?.Risks.Any(vr => vr.Id == r.Id) ?? false).Select(r => new SelectEntity(r.Id.ToString(), r.Subject)));
+                    Vulnerability?.Risks.Any(vr => vr.Id == r.Id) ?? false).Select(ToRiskEntity));
         
         
             AvailableRisks = new ObservableCollection<SelectEntity>(
                 Risks!.Where(r => 
-                    !Vulnerability?.Risks.Any(vr => vr.Id == r.Id) ?? false).Select(r => new SelectEntity(r.Id.ToString(), r.Subject)));
+                    !Vulnerability?.Risks.Any(vr => vr.Id == r.Id) ?? false).Select(ToRiskEntity));
         });
         
     }
@@ -508,7 +504,7 @@ public class EditVulnerabilitiesDialogViewModel: ParameterizedDialogViewModelBas
     private async Task LoadRisks()
     {
         Risks = await RisksService.GetAllRisksAsync();
-        AvailableRisks = new ObservableCollection<SelectEntity>(Risks.Select(r => new SelectEntity(r.Id.ToString(), r.Subject)));
+        AvailableRisks = new ObservableCollection<SelectEntity>(Risks.Select(ToRiskEntity));
     }
 
     private async void ExecuteAddHost()
