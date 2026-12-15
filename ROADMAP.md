@@ -239,6 +239,13 @@ the previously logged 162 (a doubled log count). 102 were fixed and 4 waived wit
   - note: the key is `plugin` (rule id), `cve` (exact token of the stored list) or `title`, optionally narrowed by `source`; open findings only unless `includeClosed`; an unknown vulnerability is an empty page, never 404, so the answer does not reveal what other entities hold (`FindingAffectedHostsServiceInMemoryTest`)
   - note: no schema change — `rule_id` and `Cves` have no index, so each lookup scans the caller's findings; the grouped query is verified against the EF in-memory provider only, not against MariaDB; UI tests not run (S54 §3)
 
+### [M83] Fix request made outside the system
+> outcome: A user can record on the desktop Findings screen that a fix was requested outside NetRisk (phone, chat,
+> meeting) without any e-mail going out, and the dialog always shows its Send and Cancel buttons.
+
+- [x] T531 Add an extra-system option to the fix-request dialog that records the request without sending an e-mail, and pin the dialog's buttons to its footer
+  - note: delivered 2026-12-15; the rule lives in `FixRequestPlan` (`FixRequestPlanTest`); the record is the same one an e-mailed request creates, so the server cannot tell the two apart; UI tests not run (S54 §3)
+
 ## Track 2 — GRC Core & Reporting Engine
 
 GRC core features, incident workflows, and data output templates. Detailed specifications:

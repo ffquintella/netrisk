@@ -1379,9 +1379,9 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
         
         //Creating the fix request
 
-        var destination = "";
+        var plan = FixRequestPlan.Resolve(dialogFix.IsExternal, dialogFix.SendToAll, dialogFix.SendTo);
 
-        if (dialogFix.SendToAll == false && string.IsNullOrEmpty(dialogFix.SendTo))
+        if (!plan.IsValid)
         {
             
             var msgError = MessageBoxManager
@@ -1397,9 +1397,8 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
             return;
         }
         
-        if (dialogFix is { SendToAll: false, SendTo: not null }) destination = dialogFix.SendTo;
-
-        var automatic = dialogFix.SendToAll == true;
+        var destination = plan.Destination;
+        var automatic = plan.SendToTeam;
         
         dialogFix.Comments ??= "";
         
@@ -1439,9 +1438,11 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
         
         SelectedVulnerability.FixRequests.Add(fixRequestCreated);
         
-        var sendToGroup = dialogFix.SendToAll == true;
+        var sendToGroup = plan.SendToTeam;
         
-        await EmailsService.SendVulnerabilityFixRequestMailAsync(fixRequest, sendToGroup);
+        // An external request was made outside the system: the record above is all that is wanted, no e-mail.
+        if (plan.SendEmail)
+            await EmailsService.SendVulnerabilityFixRequestMailAsync(fixRequest, sendToGroup);
         
         VulnerabilitiesService.UpdateStatus(SelectedVulnerability!.Id, (ushort) IntStatus.AwaitingFix);
 #pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed

@@ -1065,6 +1065,12 @@
     <data name="Manual" xml:space="preserve">
         <value>Manual</value>
     </data>
+    <data name="External" xml:space="preserve">
+        <value>Extra-sistema</value>
+    </data>
+    <data name="ExternalFixRequestHint" xml:space="preserve">
+        <value>Solicitação feita fora do sistema: apenas o registro é criado, nenhum e-mail é enviado.</value>
+    </data>
     <data name="Destination" xml:space="preserve">
         <value>Destino</value>
     </data>

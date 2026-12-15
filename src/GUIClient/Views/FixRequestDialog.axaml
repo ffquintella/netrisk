@@ -7,7 +7,7 @@
         xmlns:entities="clr-namespace:DAL.Entities;assembly=DAL"
         xmlns:avalonia="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         mc:Ignorable="d" d:DesignWidth="500" d:DesignHeight="500"
-        Width="500" Height="600"
+        Width="500" Height="720" MinHeight="520"
         CanResize="True"
         xmlns:dvm="clr-namespace:GUIClient.ViewModels" x:DataType="dvm:FixRequestDialogViewModel" x:Class="GUIClient.Views.FixRequestDialog"
         Classes="dark"
@@ -21,9 +21,9 @@
         <converters:RiskValueToColourConverter x:Key="RiskValueToColourConverter"/>
     </Window.Resources>
     
-    <Grid RowDefinitions="Auto,*,Auto,*,Auto">
+    <Grid RowDefinitions="Auto,*,Auto">
         <TextBlock Grid.Row="0" Text="{Binding StrVulnerabilitiesFixRequest, Mode=OneTime}" Classes="header" Padding="5" />
-        <StackPanel Grid.Row="1" Margin="20" Orientation="Vertical">
+        <ScrollViewer Grid.Row="1"><StackPanel Margin="20" Orientation="Vertical">
             <TextBlock Text="{Binding StrVulnerability, Mode=OneTime}" Classes="header2"/>
             <TextBlock Text="{Binding StrTitle, Mode=OneWay}" Classes="header_detail" Margin="0 5 0 5"/>
             <TextBlock Text="{Binding Vulnerability}"/>
@@ -32,10 +32,7 @@
             <TextBlock Text="{Binding StrSolution, Mode=OneWay}" Classes="header_detail" Margin="0 5 0 5"/>
             <TextBlock Text="{Binding Solution}" TextWrapping="Wrap"/>
 
-        </StackPanel>
-        
-        <Separator Grid.Row="2" Margin="0,10" Height="1"/>
-        <StackPanel Grid.Row="3" Margin="20" Orientation="Vertical">
+        <Separator Margin="0,15" Height="1"/>
             <TextBlock Text="{Binding StrCommunicationType, Mode=OneTime}"/>
             <RadioButton GroupName="ctype"
                          Content="{Binding StrAutomatic, Mode=OneTime}"
@@ -43,6 +40,11 @@
             <RadioButton GroupName="ctype"
                          Content="{Binding StrManual, Mode=OneTime}"
                          IsChecked="{Binding IsManual}"/>
+            <RadioButton GroupName="ctype"
+                         Content="{Binding StrExternal, Mode=OneTime}"
+                         IsChecked="{Binding IsExternal}"/>
+            <TextBlock Text="{Binding StrExternalHint, Mode=OneTime}" TextWrapping="Wrap"
+                       Classes="header_detail" Margin="20 2 0 0" IsVisible="{Binding IsExternal}"/>
             <TextBlock Text="{Binding StrDestination, Mode=OneWay}" Classes="header_detail" Margin="0 5 0 5"/>
             <TextBox TabIndex="1" Text="{Binding Destination}" MinWidth="450" IsEnabled="{Binding IsManual}"/>
             <TextBlock Text="{Binding StrComments, Mode=OneWay}" Classes="header_detail" Margin="0 5 0 5"/>
@@ -60,9 +62,10 @@
                 </ComboBox>
             </StackPanel>
 
-            <!-- IX-3: the primary action belongs in the dialog's action row, centred at the
-                 bottom. Send and Cancel used to sit mid-form, inline beside this combo box. -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="10 10 0 0">
+        </StackPanel></ScrollViewer>
+
+        <!-- Action row pinned to the bottom so Send and Cancel stay visible however tall the content grows. -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Grid.Row="2" Margin="10">
                 <Button TabIndex="4" Classes="dialog1" IsDefault="True"
                         Command="{Binding Send}">
                     <StackPanel Orientation="Horizontal">
@@ -76,6 +79,5 @@
                     </StackPanel>
                 </Button>
             </StackPanel>
-        </StackPanel>
     </Grid>
 </Window>

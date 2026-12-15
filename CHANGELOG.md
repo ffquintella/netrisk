@@ -12,6 +12,16 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.75.0] - 2026-12-15
+
+### Added
+
+- Add an extra-system option to the vulnerability fix-request dialog that records a request made outside NetRisk without sending any e-mail (T531)
+
+### Fixed
+
+- Keep the fix-request dialog's Send and Cancel buttons visible by pinning them to the footer and scrolling the form (T531)
+
 ## [2.74.0] - 2026-12-15
 
 ### Added

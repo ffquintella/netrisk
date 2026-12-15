@@ -141,6 +141,8 @@
     <!-- Which option a ComboBox shows for a stored value: what keeps the issue-tracker Provider
          field from going blank after a save refills the provider list. -->
     <Compile Include="..\GUIClient\Tools\ComboSelection.cs" LinkBase="Tools" />
+    <!-- What a fix-request dialog answer means: record only (external), team mail or one destination. -->
+    <Compile Include="..\GUIClient\Tools\FixRequestPlan.cs" LinkBase="Tools" />
     <!-- Safe, deterministic materialization for the five view-models that previously mutated shared
          lists and observable collections from Parallel.ForEach workers. -->
     <Compile Include="..\GUIClient\Tools\ViewModelCollection.cs" LinkBase="Tools" />

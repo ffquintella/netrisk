@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ClientServices.Interfaces;
 using DAL.Entities;
+using GUIClient.Tools;
 using GUIClient.ViewModels.Dialogs;
 using GUIClient.ViewModels.Dialogs.Parameters;
 using GUIClient.ViewModels.Dialogs.Results;
@@ -24,6 +25,8 @@ public class FixRequestDialogViewModel: ParameterizedDialogViewModelBaseAsync<Fi
     public string StrCommunicationType { get;  } = Localizer["Communication Type"];
     public string StrAutomatic { get;  } = Localizer["Automatic"];
     public string StrManual { get;  } = Localizer["Manual"];
+    public string StrExternal { get;  } = Localizer["External"];
+    public string StrExternalHint { get;  } = Localizer["ExternalFixRequestHint"];
     public string StrVulnerability { get;  } = Localizer["Vulnerability"];
     public string StrTitle { get;  } = Localizer["Title"];
     public string StrScore { get;  } = Localizer["Score"];
@@ -48,6 +51,13 @@ public class FixRequestDialogViewModel: ParameterizedDialogViewModelBaseAsync<Fi
     {
         get => _isManual;
         set => this.RaiseAndSetIfChanged(ref _isManual, value);
+    }
+    private bool _isExternal;
+    /// <summary>The fix was requested outside the system: record it, send nothing.</summary>
+    public bool IsExternal
+    {
+        get => _isExternal;
+        set => this.RaiseAndSetIfChanged(ref _isExternal, value);
     }
     private string _vulnerability = String.Empty;
     public string Vulnerability
@@ -106,35 +116,15 @@ public class FixRequestDialogViewModel: ParameterizedDialogViewModelBaseAsync<Fi
 
     public FixRequestDialogViewModel()
     {
-        this.ValidationRule(
-            viewModel => viewModel.Destination, 
-            email =>
-            {
-                if(IsAutomatic)
-                    return true;
-                return !string.IsNullOrWhiteSpace(email);
-            },
-            Localizer["PleaseEnterAValueMSG"]);
-        
-        IObservable<bool> emailValid =
+        IObservable<bool> destinationAcceptable =
             this.WhenAnyValue(
                 x => x.Destination,
-                (email) =>
-                {
-                    if(IsAutomatic)
-                        return true;
-                    Regex regex = new Regex(@"^([\w\.\-]+)@([\w\-]+)((\.(\w){2,3})+)$");
-                    Match match = regex.Match(email);
-                    if (match.Success)
-                        return true;
-                    else
-                        return false;
+                x => x.IsManual,
+                (destination, manual) => FixRequestPlan.IsDestinationAcceptable(manual, destination));
 
-                });
-        
         this.ValidationRule(
             viewModel => viewModel.Destination,
-            emailValid,
+            destinationAcceptable,
             Localizer["EnterAValidEmailMSG"]);
     }
     
@@ -168,15 +158,10 @@ public class FixRequestDialogViewModel: ParameterizedDialogViewModelBaseAsync<Fi
             Action = ResultActions.Send,
             Comments = Comments,
             FixTeamId = SelectedTeam?.Value,
+            IsExternal = IsExternal,
+            SendToAll = !IsExternal && !IsManual,
+            SendTo = IsManual && !IsExternal ? Destination : null,
         };
-        
-        if(IsAutomatic)
-            result.SendToAll = true;
-        else
-        {
-            result.SendToAll = false;
-            result.SendTo = Destination;
-        }
         
         Close(result);
     }
