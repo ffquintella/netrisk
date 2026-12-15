@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -13,23 +14,33 @@ using Tools.Security;
 
 namespace GUIClient.Agents;
 
-/// <summary>One file read from the intake folder: its name, the exact bytes read and their SHA-256 (lower-case hex).</summary>
-public sealed record AgentIntakeFile(string Name, byte[] Content, string Sha256);
+/// <summary>
+/// One file read for an agent: its name (the last segment), its real path (shown to the user, never sent to the agent),
+/// the exact bytes read and their SHA-256 (lower-case hex).
+/// </summary>
+/// <param name="AskedPath">The path as the agent wrote it, when it differs from the real one (case, links, firmlinks).</param>
+public sealed record AgentIntakeFile(string Name, string RealPath, byte[] Content, string Sha256, string? AskedPath = null);
 
 /// <summary>
-/// T521: the one folder an agent may name a file in. The user sets it outside any conversation, in the environment
-/// variable <see cref="EnvironmentVariable"/>, read once when the GUI composes its tools; no tool can set or change it.
-/// The agent passes a file name only, never a path. This is the only code an agent tool reaches that reads the disk.
+/// T521: where an agent may name a PDF. Since the owner's decision of 2026-12-14 it is any absolute path of the local
+/// disk (<see cref="AgentLocalPath"/>); a bare file name still resolves inside the optional intake folder
+/// (<see cref="EnvironmentVariable"/>). <see cref="DisabledVariable"/> turns the tool off. Both are read once, when the GUI
+/// composes its tools. This is the only code an agent tool reaches that reads the disk.
 /// </summary>
 public sealed class AgentIntakeFolder
 {
     public const string EnvironmentVariable = "NETRISK_AGENT_INTAKE_DIR";
+    public const string DisabledVariable = "NETRISK_AGENT_INTAKE_DISABLED";
 
     /// <summary>The largest file an agent may attach: 10 MiB, under the server's 20 MiB document bound.</summary>
     public const long MaxFileBytes = 10L * 1024 * 1024;
 
-    /// <summary>The status of every refusal that comes from the folder not being set or usable.</summary>
+    /// <summary>The status when the tool is switched off or misconfigured.</summary>
     public const string NotConfiguredStatus = "not_configured";
+
+    /// <summary>The one answer to the agent for every file refused before the dialog: no reason, no path (no disk oracle).</summary>
+    public const string CannotAttachStatus = "cannot_attach";
+    public const string CannotAttachMessage = "NetRisk cannot attach that file. Nothing was written.";
 
     /// <summary>How long opening the file may take before it is refused (a FIFO swapped in would block forever).</summary>
     public static readonly TimeSpan DefaultOpenTimeout = TimeSpan.FromSeconds(5);
@@ -37,104 +48,226 @@ public sealed class AgentIntakeFolder
     private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "CONIN$", "CONOUT$",
+        "COM\u00b9", "COM\u00b2", "COM\u00b3", "LPT\u00b9", "LPT\u00b2", "LPT\u00b3"
     };
 
-    private AgentIntakeFolder(string? folderPath, string problem)
+    private AgentIntakeFolder(string? folderPath, bool enabled, string problem)
     {
         FolderPath = folderPath;
+        IsConfigured = enabled;
         Problem = problem;
     }
 
-    /// <summary>The folder's full path; null when not configured. Never sent to the agent.</summary>
+    /// <summary>The optional intake folder's full path, for bare file names. Never sent to the agent.</summary>
     public string? FolderPath { get; }
 
-    /// <summary>Why it is not usable (no path in it), for the not_configured answer.</summary>
+    /// <summary>Why the tool is off (no path in it), for the not_configured answer.</summary>
     public string Problem { get; }
 
-    public bool IsConfigured => FolderPath is not null;
+    /// <summary>False when switched off (<see cref="DisabledVariable"/>) or the intake folder is set but unusable.</summary>
+    public bool IsConfigured { get; }
 
-    /// <summary>Tests only: run between the checks on the path and the open, and right after the open.</summary>
+    /// <summary>Tests only: hooks around the open, the open's time-out, a network detector and where refusal reasons go.</summary>
     internal Action<string>? BeforeOpen { get; private init; }
     internal Action<string>? AfterOpen { get; private init; }
     internal TimeSpan OpenTimeout { get; private init; } = DefaultOpenTimeout;
+    internal IAgentVolumes Volumes { get; private init; } = SystemAgentVolumes.Instance;
 
-    internal AgentIntakeFolder WithHooks(Action<string>? beforeOpen, Action<string>? afterOpen, TimeSpan? openTimeout = null) =>
-        new(FolderPath, Problem) { BeforeOpen = beforeOpen, AfterOpen = afterOpen, OpenTimeout = openTimeout ?? OpenTimeout };
+    /// <summary>Tests only: runs inside the timed look at the file, as a slow or hung volume would.</summary>
+    internal Action<string>? DuringStat { get; private init; }
 
-    public static AgentIntakeFolder NotConfigured { get; } = new(null, "no intake folder is set");
+    /// <summary>Tests only: every folder listed and every path looked at by the walk, just before it is.</summary>
+    internal Action<string>? DuringLook { get; private init; }
 
-    /// <summary>The folder <see cref="EnvironmentVariable"/> names, as the GUI process started with it.</summary>
-    public static AgentIntakeFolder FromEnvironment() => From(Environment.GetEnvironmentVariable(EnvironmentVariable));
+    /// <summary>Tests only: runs inside the timed read of the opened file.</summary>
+    internal Action<string>? DuringRead { get; private init; }
+    internal Action<string> RefusalLog { get; private init; } = reason =>
+        Serilog.Log.Warning("attach_entity_document refused a file: {Reason}", reason);
+
+    internal AgentIntakeFolder WithHooks(Action<string>? beforeOpen = null, Action<string>? afterOpen = null,
+        TimeSpan? openTimeout = null, IAgentVolumes? volumes = null, Action<string>? refusalLog = null,
+        Action<string>? duringStat = null, Action<string>? duringLook = null, Action<string>? duringRead = null) =>
+        new(FolderPath, IsConfigured, Problem)
+        {
+            BeforeOpen = beforeOpen ?? BeforeOpen, AfterOpen = afterOpen ?? AfterOpen, OpenTimeout = openTimeout ?? OpenTimeout,
+            Volumes = volumes ?? Volumes, RefusalLog = refusalLog ?? RefusalLog, DuringStat = duringStat ?? DuringStat,
+            DuringLook = duringLook ?? DuringLook, DuringRead = duringRead ?? DuringRead
+        };
+
+    /// <summary>Switched off: every call answers not_configured.</summary>
+    public static AgentIntakeFolder Disabled { get; } = new(null, false, $"the tool is switched off ({DisabledVariable})");
+
+    /// <summary>On, with no intake folder: absolute local paths only.</summary>
+    public static AgentIntakeFolder NoFolder { get; } = new(null, true, "");
+
+    /// <summary>What the GUI process started with: <see cref="DisabledVariable"/> = 1 turns it off.</summary>
+    public static AgentIntakeFolder FromEnvironment() =>
+        FromValues(Environment.GetEnvironmentVariable(DisabledVariable), Environment.GetEnvironmentVariable(EnvironmentVariable));
 
     /// <summary>
-    /// A usable folder: an absolute path to an existing directory that is neither a drive root nor the user's home
-    /// folder itself (the folder must be dedicated: an agent may send any PDF in it).
+    /// The switch and the optional folder, as the environment gives them. Any value of the switch other than empty, 0,
+    /// false, no or off turns the tool off: a value nobody meant as "on" never leaves it on.
+    /// </summary>
+    public static AgentIntakeFolder FromValues(string? disabled, string? folder) =>
+        string.IsNullOrWhiteSpace(disabled) || disabled.Trim().ToLowerInvariant() is "0" or "false" or "no" or "off"
+            ? From(folder)
+            : Disabled;
+
+    /// <summary>
+    /// No folder: absolute paths only. A folder set must be an absolute path to an existing directory that is neither a drive
+    /// root nor the home folder itself; a folder set wrongly switches the tool off (fail closed) rather than being ignored.
     /// </summary>
     public static AgentIntakeFolder From(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return NotConfigured;
-        if (!Path.IsPathFullyQualified(value)) return new(null, "the intake folder is not an absolute path");
+        if (string.IsNullOrWhiteSpace(value)) return NoFolder;
+        if (!Path.IsPathFullyQualified(value)) return new(null, false, "the intake folder is not an absolute path");
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(value));
-        if (!Directory.Exists(full)) return new(null, "the intake folder does not exist");
+        if (!Directory.Exists(full)) return new(null, false, "the intake folder does not exist");
         if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetPathRoot(full) ?? ""), full, StringComparison.Ordinal))
-            return new(null, "the intake folder is a drive root");
+            return new(null, false, "the intake folder is a drive root");
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length > 0 && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(home)), full, StringComparison.Ordinal))
-            return new(null, "the intake folder is the home folder itself");
-        return new(full, "");
+            return new(null, false, "the intake folder is the home folder itself");
+        return new(full, true, "");
     }
 
     /// <summary>
-    /// One PDF file directly inside the folder, by name (<see cref="IsAcceptedName"/>), contained by
-    /// <see cref="SafePathTool.FileWithin"/>, not a link, 1 byte to <see cref="MaxFileBytes"/>. Opened once, with a time-out;
-    /// the opened handle must have the size and modification time just checked; read whole through that handle.
+    /// One PDF by absolute local path (<see cref="AgentLocalPath.Problem"/>) or bare name in the intake folder, at its real
+    /// path; not a link, not on a network volume, a regular file of 1 byte to <see cref="MaxFileBytes"/>. Opened once with a
+    /// time-out; the handle must be seekable with the size and time just checked. Every refusal is the one
+    /// <see cref="CannotAttachStatus"/> answer; its reason goes to the local log only.
     /// </summary>
-    public AgentIntakeFile Read(string fileName)
+    public AgentIntakeFile Read(string argument)
     {
-        var root = FolderPath;
-        if (root is null || !Directory.Exists(root)) throw NotConfiguredError(this);
-        if (!IsAcceptedName(fileName))
-            throw new AgentToolException(AgentToolErrors.Invalid,
-                "Argument 'file_name' must be the name of one PDF file in the intake folder — letters, digits, '-', " +
-                "'_' and '.', ending in .pdf — never a path. Nothing was written.");
-
-        string path;
+        if (!IsConfigured) throw NotConfiguredError(this);
         try
         {
-            path = SafePathTool.FileWithin(root, fileName);
+            return ReadChecked(argument);
         }
-        catch (ArgumentException)
+        catch (AgentToolException)
         {
-            throw new AgentToolException(AgentToolErrors.Invalid,
-                "Argument 'file_name' does not name a file directly inside the intake folder. Nothing was written.");
+            throw;
         }
+        catch (Exception ex)
+        {
+            // Anything unforeseen (a link loop, a vanished folder) is the same refusal: its kind is not the agent's to know.
+            throw Refuse("unexpected " + ex.GetType().Name);
+        }
+    }
 
-        var info = new FileInfo(path);
-        if (info.LinkTarget is not null || (info.Exists && info.Attributes.HasFlag(FileAttributes.ReparsePoint)))
-            throw Refused("is a link");
-        if (!info.Exists)
-            throw new AgentToolException(AgentToolErrors.NotFound, "The intake folder has no file with that name. Nothing was written.");
-        if (info.Attributes.HasFlag(FileAttributes.Directory)) throw Refused("is not a regular file");
-        // A FIFO or a device reports a length of 0 here, so it is refused before it is opened.
-        if (info.Length == 0) throw TooSmall();
-        if (info.Length > MaxFileBytes) throw TooLarge();
-        var (length, modified) = (info.Length, info.LastWriteTimeUtc);
+    private AgentIntakeFile ReadChecked(string argument)
+    {
+        var path = Locate(argument);
+        var fileName = Path.GetFileName(path);
+
+        // Every look at the file is bounded in time: a hung volume is refused, never waited on.
+        var (link, exists, attributes, length, modified) = Timed(() =>
+        {
+            DuringStat?.Invoke(path);
+            var info = new FileInfo(path);
+            return (info.LinkTarget, info.Exists, info.Exists ? info.Attributes : 0, info.Exists ? info.Length : 0,
+                info.Exists ? info.LastWriteTimeUtc : default);
+        }, "looking at the file");
+        if (link is not null || attributes.HasFlag(FileAttributes.ReparsePoint)) throw Refuse("the file is a link");
+        if (!exists) throw Refuse("no such file");
+        if (attributes.HasFlag(FileAttributes.Directory)) throw Refuse("not a regular file");
+        // A FIFO, a socket or a device reports a length of 0 here, so it is refused before it is opened.
+        if (length == 0) throw Refuse("empty, or not a regular file");
+        if (length > MaxFileBytes) throw Refuse("larger than the limit");
 
         BeforeOpen?.Invoke(path);
         byte[] content;
         using (var handle = OpenWithTimeout(path))
+        using (var opened = new FileStream(handle, FileAccess.Read, 1))
         {
             AfterOpen?.Invoke(path);
+            if (!opened.CanSeek) throw Refuse("the opened file is not a regular file");
+            // The file system of the file actually opened, from the handle: the decisive check, whatever the path said.
+            if (Volumes.OfHandle(handle) is not { } volume) throw Refuse("the opened file's file system cannot be told");
+            if (!AgentVolumeRules.IsAccepted(volume)) throw Refuse($"the opened file is on {volume.FileSystem}, not taken as local");
             // The file opened must be the one just checked. .NET opens without O_NOFOLLOW and gives no final path on
             // every platform, so this narrows a swap between the check and the open: it does not rule out one that keeps
             // both the size and the modification time.
             if (RandomAccess.GetLength(handle) != length || File.GetLastWriteTimeUtc(handle) != modified)
-                throw Refused("changed while it was being opened");
-            content = ReadAll(handle, length);
+                throw Refuse("the file changed while it was being opened");
+            // Bounded too: a file kept in the cloud is only fetched when it is read (T522 review 5).
+            content = Timed(() =>
+            {
+                DuringRead?.Invoke(path);
+                return ReadAll(handle, length);
+            }, "reading the file");
         }
-        if (new FileInfo(path).LinkTarget is not null) throw Refused("is a link");
-        return new AgentIntakeFile(fileName, content, Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant());
+        if (Timed(() => new FileInfo(path).LinkTarget, "looking at the file again") is not null) throw Refuse("the file is a link");
+        // The walk spelled every name as its folder lists it: the path shown is the one opened.
+        var asked = argument.IndexOfAny(new[] { '/', '\\' }) >= 0 && !string.Equals(argument, path, StringComparison.Ordinal)
+            ? argument
+            : null;
+        return new AgentIntakeFile(fileName, path, content, Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant(), asked);
+    }
+
+    /// <summary>
+    /// The real path the argument names: an absolute local path, or a bare name inside the intake folder. The mount table
+    /// is consulted before anything is looked at on disk, and again for the real path once the folder links are followed.
+    /// </summary>
+    private string Locate(string argument)
+    {
+        string full;
+        if (argument.IndexOfAny(new[] { '/', '\\' }) < 0)
+        {
+            // A bare name: only inside the intake folder, by its stricter name rule (compatibility with the first design).
+            if (FolderPath is null) throw Refuse("a bare name with no intake folder");
+            if (!IsAcceptedName(argument)) throw Refuse("a bare name the intake rule refuses");
+            try
+            {
+                full = SafePathTool.FileWithin(FolderPath, argument);
+            }
+            catch (ArgumentException)
+            {
+                throw Refuse("a bare name outside the intake folder");
+            }
+        }
+        else
+        {
+            if (AgentLocalPath.Problem(argument) is { } problem) throw Refuse("path rule: " + problem);
+            full = Path.GetFullPath(argument);
+        }
+
+        if (AgentVolumeRules.Problem(full, Volumes) is { } before) throw Refuse("mount rule: " + before);
+        // Each name as its folder lists it, each prefix against the mount table before it is looked at (T522 review 2).
+        var walk = Timed(stop => AgentLocalPath.Walk(full, p => AgentVolumeRules.Problem(p, Volumes), DuringLook, stop),
+            "following the folder links");
+        var real = walk.Path ?? throw Refuse("walk: " + walk.Problem);
+        // The real path is checked again: a folder link may lead somewhere the rules refuse (a device tree, a remote mount).
+        if (AgentLocalPath.Problem(real) is { } after) throw Refuse("real path rule: " + after);
+        if (AgentVolumeRules.Problem(real, Volumes) is { } mount) throw Refuse("real path mount rule: " + mount);
+        return real;
+    }
+
+    /// <summary>Runs a look at the disk within <see cref="OpenTimeout"/>; refused (and abandoned) when it does not answer.</summary>
+    private T Timed<T>(Func<T> look, string what) => Timed(_ => look(), what);
+
+    /// <summary>
+    /// The same, and the look is told to stop when it does not answer in time: a look that checks the token (the walk) stops
+    /// at its next step; a stat, an open or a read blocked in the kernel cannot be stopped and stays until the volume answers.
+    /// </summary>
+    private T Timed<T>(Func<CancellationToken, T> look, string what)
+    {
+        var stop = new CancellationTokenSource();
+        var task = Task.Run(() => look(stop.Token));
+        try
+        {
+            if (!task.Wait(OpenTimeout, CancellationToken.None) && !task.IsCompleted)
+            {
+                stop.Cancel();
+                throw Refuse(what + ": no answer in time");
+            }
+        }
+        catch (AggregateException)
+        {
+            // It failed in time: rethrown below as itself, not wrapped, so a refusal keeps its reason.
+        }
+        return task.GetAwaiter().GetResult();
     }
 
     /// <summary>Letters, digits, '-', '_', '.', ending in <c>.pdf</c>; no leading dot, no separator, no <c>..</c>, no device name.</summary>
@@ -144,9 +277,19 @@ public sealed class AgentIntakeFolder
                                               && fileName.Length > 4
                                               && !ReservedNames.Contains(fileName[..fileName.IndexOf('.')]);
 
+    internal static bool IsReservedDeviceName(string segment) =>
+        ReservedNames.Contains(segment.Split('.')[0].TrimEnd(' '));
+
     public static AgentToolException NotConfiguredError(AgentIntakeFolder folder) => new(NotConfiguredStatus,
-        $"NetRisk cannot read documents for agents: {folder.Problem}. The user sets the folder with the {EnvironmentVariable} " +
-        "environment variable and restarts NetRisk. Nothing was written.");
+        $"NetRisk cannot read documents for agents: {folder.Problem}. The user changes it outside NetRisk " +
+        $"({DisabledVariable}, {EnvironmentVariable}) and restarts NetRisk. Nothing was written.");
+
+    /// <summary>The uniform refusal; the reason goes to the local log only.</summary>
+    internal AgentToolException Refuse(string reason)
+    {
+        RefusalLog(reason);
+        return new AgentToolException(CannotAttachStatus, CannotAttachMessage);
+    }
 
     private SafeFileHandle OpenWithTimeout(string path)
     {
@@ -157,36 +300,198 @@ public sealed class AgentIntakeFolder
         }
         catch (AggregateException ex) when (ex.InnerException is IOException or UnauthorizedAccessException)
         {
-            throw Refused("could not be opened");
+            throw Refuse("could not be opened");
         }
         // Still blocked (a FIFO with no writer): refused now, and the handle closed if the open ever completes.
         open.ContinueWith(t => t.Result.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
-        throw Refused("could not be opened in time");
+        throw Refuse("could not be opened in time");
     }
 
-    private static byte[] ReadAll(SafeFileHandle handle, long length)
+    private byte[] ReadAll(SafeFileHandle handle, long length)
     {
         var content = new byte[length];
         var read = 0;
         while (read < content.Length)
         {
             var n = RandomAccess.Read(handle, content.AsSpan(read), read);
-            if (n == 0) throw Refused("changed while it was being read");
+            if (n == 0) throw Refuse("the file changed while it was being read");
             read += n;
         }
         // One byte more means it grew after it was measured.
-        if (RandomAccess.Read(handle, new byte[1], read) != 0) throw Refused("changed while it was being read");
+        if (RandomAccess.Read(handle, new byte[1], read) != 0) throw Refuse("the file changed while it was being read");
         return content;
     }
-
-    private static AgentToolException Refused(string what) =>
-        new(AgentToolErrors.Refused, $"That file {what}; NetRisk reads only regular files of the intake folder. Nothing was written.");
-
-    private static AgentToolException TooSmall() => new(AgentToolErrors.Invalid, "That file is empty. Nothing was written.");
-
-    private static AgentToolException TooLarge() => new(AgentToolErrors.Invalid,
-        $"That file is larger than {MaxFileBytes / (1024 * 1024)} MiB, the most an agent may attach. Nothing was written.");
 }
+
+/// <summary>
+/// T521: the rules for an absolute local path an agent names, each refusing on its own (<see cref="Problem"/> names the
+/// rule), and the real path it leads to. <see cref="SafePathTool"/>'s containment does not apply — there is no base folder
+/// any more — so these rules are the whole check before the file is opened.
+/// </summary>
+public static class AgentLocalPath
+{
+    /// <summary>The longest path the platform opens without a long-path prefix.</summary>
+    public static int MaxLength(bool windows) => windows ? 259 : OperatingSystem.IsMacOS() ? 1023 : 4095;
+
+    /// <summary>The rule <paramref name="raw"/> breaks, or null. <paramref name="windows"/> selects the Windows rules (tests).</summary>
+    public static string? Problem(string? raw, bool? windows = null)
+    {
+        var win = windows ?? OperatingSystem.IsWindows();
+        if (string.IsNullOrEmpty(raw)) return "empty";
+        if (raw.Length > MaxLength(win)) return "too_long";
+        if (raw.Any(c => char.IsControl(c) || CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.PrivateUse
+                or UnicodeCategory.OtherNotAssigned or UnicodeCategory.Surrogate))
+            return "control_or_format_character";
+        if (Regex.IsMatch(raw, "^[A-Za-z][A-Za-z0-9+.-]+:")) return "url_scheme";
+        if (raw[0] == '~') return "unexpanded_home";
+        if (raw.StartsWith(@"\\", StringComparison.Ordinal) || raw.StartsWith("//", StringComparison.Ordinal)
+            || raw.StartsWith(@"\/", StringComparison.Ordinal) || raw.StartsWith(@"/\", StringComparison.Ordinal))
+            return "unc_or_device_prefix";
+        var absolute = win ? Regex.IsMatch(raw, @"^[A-Za-z]:[\\/]") : raw[0] == '/';
+        if (!absolute) return "not_absolute";
+        if (raw.IndexOf(':', win ? 2 : 0) >= 0) return "alternate_stream_or_colon";
+        if (raw.IndexOfAny(new[] { '*', '?', '"', '<', '>', '|' }) >= 0) return "wildcard_or_reserved_character";
+        var segments = raw[(win ? 3 : 1)..].Split(win ? new[] { '\\', '/' } : new[] { '/' });
+        if (segments.Any(s => s is ".." or ".")) return "dot_segment";
+        if (segments.Any(s => s.Length == 0)) return "empty_segment";
+        if (segments.Any(AgentIntakeFolder.IsReservedDeviceName)) return "device_name";
+        if (!win && Regex.IsMatch(raw, "^/(dev|proc|sys)(/|$)", RegexOptions.IgnoreCase)) return "device_tree";
+        var last = segments[^1];
+        if (last.Length <= 4 || !last.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return "not_pdf";
+        return null;
+    }
+
+    /// <summary>The real path, or null when <see cref="Walk"/> refuses it (no mount rule: tests and display only).</summary>
+    public static string? RealPath(string fullPath) => Walk(fullPath).Path;
+
+    /// <summary>
+    /// T522: the real path, one name at a time from the root. Each name is taken as its parent folder lists it
+    /// (<see cref="AgentDirectory.Names"/>): the exact name, else the one name equal under <see cref="AgentNameFold.Key"/>
+    /// (none, or two, refuses). <paramref name="mountRule"/> runs on every path built that way before it is looked at, and a
+    /// folder link is followed one hop at a time, its target walked the same way; the last name is not followed. At most
+    /// <see cref="MaxSteps"/> names and <see cref="MaxHops"/> links per call; <paramref name="stop"/> ends it at its next step.
+    /// </summary>
+    public static AgentWalk Walk(string fullPath, Func<string, string?>? mountRule = null, Action<string>? look = null,
+        CancellationToken stop = default)
+    {
+        try
+        {
+            return WalkUntil(fullPath, mountRule, look, stop);
+        }
+        catch (OperationCanceledException)
+        {
+            return new(null, StoppedProblem);
+        }
+    }
+
+    /// <summary>Names one walk may take, each <c>.</c>, <c>..</c> and link target name included (T522, third review).</summary>
+    public const int MaxSteps = 256;
+
+    /// <summary>Folder links one walk may follow.</summary>
+    public const int MaxHops = 40;
+
+    public const string StoppedProblem = "stopped: no answer in time";
+    public const string TooManyStepsProblem = "too many names to walk";
+    public const string LinkLoopProblem = "a link loop, or links too deep to follow";
+
+    private static AgentWalk WalkUntil(string fullPath, Func<string, string?>? mountRule, Action<string>? look, CancellationToken stop)
+    {
+        var root = Path.GetPathRoot(fullPath) ?? "";
+        if (root.Length == 0) return new(null, "not rooted");
+        if (mountRule?.Invoke(root) is { } atStart) return new(null, "on the way: " + atStart);
+        var pending = new LinkedList<string>(Names(fullPath[root.Length..]));
+        var current = root;
+        var (hops, steps) = (MaxHops, 0);
+        while (pending.First is { } next)
+        {
+            stop.ThrowIfCancellationRequested();
+            if (++steps > MaxSteps) return new(null, TooManyStepsProblem);
+            pending.RemoveFirst();
+            if (next.Value == ".") continue;
+            if (next.Value == "..")
+            {
+                current = Path.GetDirectoryName(current) ?? current; // the parent of a real folder, already checked
+                continue;
+            }
+            look?.Invoke(current);
+            var listed = AgentDirectory.Names(current, stop);
+            var name = listed.Contains(next.Value) ? next.Value : Single(listed, next.Value, stop);
+            if (name is null) return new(null, "no name in its folder is taken for it, or more than one is");
+            var candidate = Path.Combine(current, name);
+            if (mountRule?.Invoke(candidate) is { } problem) return new(null, "on the way: " + problem);
+            if (pending.Count == 0) return new(candidate, null);
+            stop.ThrowIfCancellationRequested();
+            look?.Invoke(candidate);
+            if (new FileInfo(candidate).LinkTarget is not { } target)
+            {
+                current = candidate;
+                continue;
+            }
+            if (--hops < 0) return new(null, LinkLoopProblem);
+            var targetRoot = Path.GetPathRoot(target) ?? "";
+            if (targetRoot.Length > 0) current = targetRoot;
+            if (mountRule?.Invoke(current) is { } atRoot) return new(null, "on the way: " + atRoot);
+            foreach (var part in Names(target[targetRoot.Length..]).Reverse()) pending.AddFirst(part);
+        }
+        return new(null, "no file name");
+    }
+
+    private static IEnumerable<string> Names(string relative) =>
+        relative.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+
+    private static string? Single(IReadOnlyList<string> listed, string asked, CancellationToken stop)
+    {
+        var key = AgentNameFold.Key(asked);
+        var matches = listed.Where(n =>
+        {
+            stop.ThrowIfCancellationRequested();
+            return AgentNameFold.Key(n) == key;
+        }).Take(2).ToList();
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    /// <summary>The longest path the dialog shows whole; a longer one says how much of its middle is not shown.</summary>
+    public const int ShownLength = 1000;
+
+    /// <summary>
+    /// The path as the dialog shows it, as data: repeated spaces as ␣; any other space, any invisible character, and the
+    /// characters this notation uses itself ('[', '␣', '…') as [U+XXXX]. Up to <see cref="ShownLength"/> two different paths
+    /// never give the same characters, yet may look alike: look-alike letters (Cyrillic а, Latin a) and an accented letter
+    /// composed or decomposed (NFC, NFD: two names on ext4) are shown as they are. Past it the middle is cut, and the cut
+    /// says how many characters and folder separators it hides, not which.
+    /// </summary>
+    public static string Shown(string path)
+    {
+        if (path.Length <= ShownLength) return Visible(path);
+        var head = path[..200];
+        var tail = path[^(ShownLength - 300)..];
+        var hidden = path[200..^(ShownLength - 300)];
+        var separators = hidden.Count(c => c is '/' or '\\');
+        return Visible(head) + $" … [{hidden.Length} characters hidden, {separators} folder separators among them] … " + Visible(tail);
+    }
+
+    private static string Visible(string text)
+    {
+        var shown = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            var category = CharUnicodeInfo.GetUnicodeCategory(c);
+            if (c == ' ')
+                shown.Append((i > 0 && text[i - 1] == ' ') || (i + 1 < text.Length && text[i + 1] == ' ') ? '␣' : ' ');
+            else if (c is '[' or '␣' or '…' || char.IsWhiteSpace(c) || char.IsControl(c) || char.IsSurrogate(c) || category is UnicodeCategory.Format
+                         or UnicodeCategory.SpaceSeparator or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+                         or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned)
+                shown.Append($"[U+{(int)c:X4}]");
+            else shown.Append(c);
+        }
+        return shown.ToString();
+    }
+}
+
+/// <summary>Where <see cref="AgentLocalPath.Walk"/> arrived, or why it stopped (for the local log only).</summary>
+public readonly record struct AgentWalk(string? Path, string? Problem);
 
 /// <summary>What <see cref="AgentPdfInspector"/> found in a file it accepts. <see cref="Pages"/> is an estimate.</summary>
 public sealed record AgentPdfReport(int Pages);
@@ -246,10 +551,12 @@ public static class AgentPdfInspector
         if (tail.IndexOf(EndMarker) < 0) throw Invalid("is not a complete PDF (no %%EOF at its end)");
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(budget);
+        if (budget <= TimeSpan.Zero) deadline.Cancel();
+        else deadline.CancelAfter(budget);
         var ct = deadline.Token;
         try
         {
+            ct.ThrowIfCancellationRequested();
             var objects = IndexObjects(content, ct);
             var pages = 0;
             var inflated = 0;

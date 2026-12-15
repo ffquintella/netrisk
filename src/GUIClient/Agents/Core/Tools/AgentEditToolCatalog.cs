@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using ClientServices.Interfaces;
 using DAL.Entities;
@@ -38,8 +39,11 @@ public sealed record AgentEditServices(
     /// <summary>T521: the documents of a business process (<c>attach_entity_document</c>); absent, the tool answers unavailable.</summary>
     public IAgentEntityDocumentStore? Documents { get; init; }
 
-    /// <summary>T521: the user's intake folder, the only place an agent may name a file in; not configured unless set.</summary>
-    public AgentIntakeFolder Intake { get; init; } = AgentIntakeFolder.NotConfigured;
+    /// <summary>T521: where an agent may name a PDF (any local path, or a name in the intake folder); off unless composed.</summary>
+    public AgentIntakeFolder Intake { get; init; } = AgentIntakeFolder.Disabled;
+
+    /// <summary>T521: the PDF check; replaced by tests only, to make it fail in a way the inspector does not foresee.</summary>
+    internal Func<byte[], CancellationToken, AgentPdfReport> InspectPdf { get; init; } = AgentPdfInspector.Inspect;
 }
 
 /// <summary>How lifecycle states are named to an agent, and the only ones it may set (T354).</summary>

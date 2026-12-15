@@ -67,6 +67,12 @@ public sealed record AgentToolCall(AgentRegistration Agent, AgentLease Lease, Au
     /// </summary>
     public AgentClassificationOptions ClassificationOptions { get; init; } = AgentClassificationOptions.Unconfigured;
 
+    /// <summary>
+    /// T521: spends one write of the lease's budget; false when it is used up. Set by the dispatcher; absent, nothing may be
+    /// spent (a tool that needs it refuses).
+    /// </summary>
+    public Func<bool>? TrySpendWrite { get; init; }
+
     /// <summary>This call's classification view: loaded lazily, once, and counting into <see cref="Withheld"/>.</summary>
     public AgentClassificationScope Classification =>
         LazyInitializer.EnsureInitialized(ref _classification, () => new AgentClassificationScope(ClassificationOptions, Withheld));

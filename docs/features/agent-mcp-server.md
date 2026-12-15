@@ -122,9 +122,10 @@ classification, closure, response-plan and technique tools to the Risks row abov
 each always confirmed ([Incident response plans through an agent (M78)](#incident-response-plans-through-an-agent-m78)).
 M79 removes *delete* from that list for exactly one tool, `delete_entity`, always confirmed with acknowledgement boxes;
 every other delete, and every bulk delete, stays never exposed ([Entity structure through an agent (M79)](#entity-structure-through-an-agent-m79)).
-T521 adds the first tool that makes NetRisk **read a file from the user's disk**: one PDF of the intake folder the user
-set, by name only ([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)).
-Reading any other file, a path, or a document's content back stays never exposed.
+T521 added the first tool that makes NetRisk **read a file from the user's disk**; since the owner's decision of 2026-12-14
+(T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
+([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)). Reading any other kind
+of file, a network share, a URL, a device, or a document's content back stays never exposed.
 Edits are single-item, validated by the same rules as the GUI, and use the item's concurrency token: a
 stale write fails and the agent must re-read.
 
@@ -1792,23 +1793,56 @@ as one clean line (`AgentWriteDisplay.Line`).
 
 ## Process documents through an agent (M79, T521)
 
-Status: **implemented in code and tests on 2026-12-14 (T521); not committed, not seen running, human gates open.**
+Status: **T521 (an intake folder, bare names) shipped in 2.72.0; T522 (any local path) shipped in 2.73.0, not seen running, human gates open.**
 `GUIClient.UiTests` were not run (S54 §3). Code: `GUIClient/Agents/Core/AgentIntake.cs` (the intake folder and the PDF
 inspector), `GUIClient/Agents/Core/Tools/AgentEntityDocumentTools.cs`; `IEntityDocumentsService` gained a bytes overload
 of `UploadDocumentAsync` (the file overload now calls it) and `GetDocumentContentAsync` (in memory). No API or
 ServerServices change: the same chunk staging and `POST /Entities/{id}/Documents` as the documents panel (T504).
 
-### Decisions (the owner decided to build it with hard limits; the S55 change still needs the owner and the ESI)
+### Decisions (the owner decided; the S55 change still needs the owner and the ESI)
 
-- **D13-a — the intake folder is an environment variable, `NETRISK_AGENT_INTAKE_DIR`, read once when the GUI composes its
-  tools.** No UI, no setting an agent could reach through NetRisk; changing it means restarting NetRisk. It must be an
-  absolute path to an existing directory that is not a drive root or the home folder itself; otherwise the tool answers
-  `not_configured`. *Rejected:* a GUI setting (new UI and a settings write path for little gain) and `appsettings.json`
-  (shipped with the app, shared by every user of the machine).
-- **D13-b — a name, never a path, checked in three layers.** The tool's argument is an identifier (letters, digits, `-`,
-  `_`, `.`: `AgentEditArgs.Identifier`); `AgentIntakeFolder.IsAcceptedName` then requires `.pdf`, no leading dot, no `..`,
-  no separator, no drive letter, no device name (`CON.pdf`); `SafePathTool.FileWithin` proves the path is directly inside
-  the folder. A symbolic link or reparse point is refused when the path is checked.
+The first design (an intake folder, a bare file name only; T521, shipped in 2.72.0) was **reversed by the owner on
+2026-12-14 (T522)**: the agent now names
+the **absolute path of any PDF of the local disk**. The owner knows it widens the surface; the defences that hold are the
+per-file approval that shows the real path, the PDF and 10 MiB limits, the inspector (a defence in depth, below), the
+lease's write budget, the switch and the user's own permission.
+
+- **D13-a — two settings, read once when the GUI composes its tools, outside any conversation.** `NETRISK_AGENT_INTAKE_DISABLED`
+  (`1`, `true`, `yes` or `on`) switches the tool off: every call answers `not_configured`. `NETRISK_AGENT_INTAKE_DIR` is
+  optional: when set, a bare file name still resolves inside it (compatibility); set wrongly (relative, missing, a drive
+  root, the home folder) it switches the tool off rather than being ignored. Unset, the tool takes absolute paths only.
+- **D13-b — an absolute local path, each rule refusing on its own** (`AgentLocalPath.Problem`): absolute only (`/…`, or
+  `X:\…` on Windows); no UNC (`\\host`, `//host`) or `\\?\`/`\\.\` prefix; no URL scheme (`file:`, `http:`, `smb:`); no
+  unexpanded `~`; no `.` or `..` segment, no empty segment; no control, format (bidi), line or paragraph separator, private
+  or unassigned character; no `:` after the drive (alternate data streams); no `* ? " < > |`; no device name (`CON`,
+  `NUL`, `COM1`…) in any segment; nothing under `/dev`, `/proc` or `/sys`; the last segment ends in `.pdf`; at most the
+  platform's path length (259 on Windows, 1023 on macOS, 4095 on Linux). `SafePathTool.FileWithin` still contains a bare
+  name in the intake folder; an absolute path has no base folder to be contained in, so these rules are the whole check.
+- **D13-b2 — the mount table, then each name as its folder lists it, then the handle.** Before anything on disk is looked
+  at, the path as written is compared with the kernel's mount table read from memory (macOS `getfsstat` with
+  `MNT_NOWAIT`, Linux `/proc/self/mountinfo`, Windows drive types): **every** mount it could be on must be local and of a
+  known local type, or the file is refused; an unreadable or empty table refuses (`AgentVolumeRules.Problem`). Names are
+  compared there by a key meant to be wider than any file system's own folding (`AgentNameFold.Key`: compatibility
+  decomposition — the Kelvin sign, the long s, NFD against NFC —, case both ways, ß as ss) and, on macOS, also through the
+  Data volume's firmlinks. The path is then walked from the root one name at a time (`AgentLocalPath.Walk`): each name is
+  taken **as its parent folder lists it** — the exact name, or else the one listed name with the same key; none, or two,
+  refuses — and the path built that way is put to the mount table **before** it is looked at. Folders are listed with
+  `readdir` (`AgentDirectory.Names`), which looks at no entry; .NET's own listing would follow a neighbouring link to tell
+  whether it is a folder. A folder link is followed one hop at a time and its target walked the same way, so a link to a
+  remote mount is refused before its target is touched; the last name is not followed, and a link there is refused. The
+  path rules are applied again to the real path (defence in depth: the device tree is refused earlier, by the mount
+  table, so no test reaches that rule now). After the open, the **file system of the opened handle** (`fstatfs` on macOS
+  and Linux, the handle's final path and drive type on Windows) must be local and known. Each look at the disk — the walk,
+  the file's attributes, the read — must answer within the same 5 seconds as the open, or the file is refused: that bounds
+  the **answer**. The walk's **work** is bounded too: at most 256 names (`.` and `..` and link targets included) and 40
+  link hops per call, and it is told to stop when the 5 seconds pass, which it does at its next name, before its next
+  listing, and at every name a listing reads or compares (`AgentLocalPath.Walk`, `AgentDirectory.Names`; the tests stop
+  it before a listing, the checks inside a listing rest on the code). A stat, the
+  open or a read blocked in the kernel cannot be stopped and stays blocked until the volume answers.
+  The dialog shows the path as the walk spelled it and, when the agent wrote it otherwise, that spelling too. The tests ran
+  on macOS, with fake tables and with the machine's own table for two automounted folders. That the listing follows no
+  neighbouring link is not observable in a test and rests on the code. The Linux and Windows branches are written but not
+  exercised here (Windows lists folders with .NET's enumeration).
 - **D13-c — one open, checked against what was checked.** The file is opened once (`File.OpenHandle`, with a 5-second
   time-out) and read through that handle; the handle must report the size and modification time the path showed a moment
   before, and must not hold more bytes than that. .NET opens without `O_NOFOLLOW` and gives no final path of a handle on
@@ -1816,8 +1850,8 @@ ServerServices change: the same chunk staging and `POST /Entities/{id}/Documents
   size and the modification time. Those bytes are what is inspected, hashed, shown and sent. At the write the file is read
   again the same way and its SHA-256 compared: changed or removed means `stale` and nothing is sent; what is sent is still
   the first read.
-- **D13-d — a PDF the inspector can read, at most 10 MiB** (under the server's 20 MiB). `AgentPdfInspector` is structural
-  and fails closed, not a full parser:
+- **D13-d — a PDF the inspector can read, at most 10 MiB** (under the server's 20 MiB). `AgentPdfInspector` is a
+  structural check that fails closed, not a full parser and not a malware scanner (see *What the PDF check establishes*):
   - `%PDF-` at the start and `%%EOF` in the last KiB; at least one page object;
   - every stream is cut by its `/Length` (direct, or an indirect object holding an integer), which must end at `endstream`;
     with no readable length it is cut at the first `endstream`, and must then inflate completely;
@@ -1829,70 +1863,148 @@ ServerServices change: the same chunk staging and `POST /Entities/{id}/Documents
   - names (with `#hh` escapes decoded) are read in the file's syntax, in every object stream and in every other stream
     not declared binary (an image, a cross-reference stream, a font program, an ICC profile); encryption, `/JavaScript`,
     `/JS`, `/Launch`, `/EmbeddedFile(s)`, `/RichMedia`, `/XFA`, `/AA`, `/SubmitForm`, `/ImportData`, `/GoToE` and an
-    `/OpenAction` other than an inline destination array are refused.
-- **D13-e — always confirmed, and a creation.** One dialog per attachment (kind *Process document*): the file name, size,
-  SHA-256 (first 16 hex digits), the page count labelled *estimated*, and the process and its parent as one clean line
-  each. It spends the lease's write budget like every creation.
+    `/OpenAction` other than an inline destination array are refused;
+  - budgets, each refusing the file when exceeded: 100,000 objects, 20,000 streams, 4 references behind one `/Length` (a
+    cycle refused), 64 MiB inflated and 10 seconds of inspection. Indirect lengths are read from an object index built once
+    per file. The read and the inspection run on the thread pool (`Task.Run` in `AgentEntityDocumentTools`; the MCP server
+    already serves each connection there, `McpLoopbackServer.cs`), never on the UI thread — established by the code, not by
+    a test.
+- **D13-e — always confirmed, and a creation.** One dialog per attachment (kind *Process document*): the file name, the
+  **real path** (one line, whole up to 1,000 characters; repeated spaces shown as ␣; any other space, any invisible
+  character, and the notation's own characters `[`, `␣` and `…` as `[U+XXXX]`, so two different paths up to that length
+  never give the same characters — but they may still look the same: letters that only resemble each other (a Cyrillic а
+  and a Latin a) and combining marks are shown as they are, so the same accented letter composed and decomposed (NFC and
+  NFD, which ext4 keeps as two different names) reads alike; a longer path says how many characters and folder separators
+  its cut hides, not which), the agent's own
+  spelling when it differs, whether the same file is already attached, size, SHA-256
+  (first 16 hex digits), the page count labelled *estimated*, and the process and its parent as one clean line each.
+- **D13-h — the answer before the dialog says nothing about the file.** The process is checked before the disk is touched.
+  The refusals the tests exercise — a path rule, missing, a name its folder does not list or lists twice under one key,
+  not a PDF, refused by the inspector, a link, a link loop, a remote or unknown mount (as written, folded, or behind a
+  folder link), an unknown handle file system, a hung look at the disk or a hung read, a different file under an attached
+  name — all reach the agent as `cannot_attach` with one fixed message, no reason and no path. Any exception the reader
+  did not foresee, and any failure of the PDF check other than its own refusals, becomes the same refusal; the reason goes
+  to the client's local log only. **An identical file already attached
+  is shown to the user too** ("approving sends nothing"): the agent learns `already_exists` only after the user approves.
+  **Every attempt that reaches the file spends one write of the lease's budget** (twenty per lease, shared with the other
+  edit tools); once spent, the tool answers `budget_spent`. A landed attachment spends nothing more.
 - **D13-f — never overwrite, never delete; a narrow store.** The tool holds `IAgentEntityDocumentStore` (list, read one
   document's content in memory, upload bytes), never `IEntityDocumentsService`, whose path upload reads the disk and whose
   delete removes a document. The same name with the same bytes answers `already_exists`; the same name with other bytes
   is refused; the 50-document limit is checked first. The answer carries the process id, the document's unique name, the
-  agent's own file name, the size and the hash — never the content, never a path.
+  file's name (the last segment), the size and the hash — never the content, never a path.
 - **D13-g — no answer is not "nothing changed".** A failure without an HTTP status (time-out, dropped connection) re-lists
   the documents: if the file is there, the answer is `created`; if not, `write_unconfirmed`, which says a call again is safe
   (`already_exists` if it landed). Staged chunks are not a document until the completing request succeeds
   (`EntityDocumentsService.AttachDocumentAsync` → `CompleteChunkedUpload`).
 
+### What the PDF check establishes, and what it does not
+
+The inspector refuses the keys and filters listed in D13-d **in the structures it can read** — the file's syntax, object
+streams, and the streams it does not take for binary — and refuses whatever it cannot read; each statement names its test
+below. It is a **defence in depth, not a malware scanner**. After its rewrite **no second independent adversarial review
+took place** (that review was interrupted before it tested any bypass), so its resistance to hostile PDFs is **not
+verified**. What actually holds is the user's approval of each file, shown by its real path; the PDF and 10 MiB limits; the
+lease's write budget, which bounds the attempts; the switch; and the user's own permission (`entities_manage`, the subtree
+scope) decided by the server.
+
 ### Known residuals (recorded, not fixed here)
 
-- **The folder must be dedicated.** An agent may attach any PDF in it that passes the checks; a user who points it at a
-  folder of unrelated documents exposes all of them. An agent that can write files (not sandboxed) can put any PDF there.
-- **A swap that keeps size and modification time** between the check and the open is not detected (D13-c); hard links
-  into the folder are not detected either.
-- **FIFOs and devices** report a length of 0 and are refused as empty before they are opened. One swapped in between the
-  check and the open makes the open block: it is refused after the 5-second time-out, the approval slot is released, and
-  the blocked open's thread stays until something writes to the FIFO.
+- **The new risk: any local PDF can be asked for.** An agent with a read-write lease may ask the user to approve any PDF of
+  the local disk the user's account can read. A user who approves without reading the path exposes that file to everyone
+  who can see the process. The dialog shows the real path; nothing else stands between the request and the upload.
+- **An agent that can write files** (not sandboxed) can make any PDF it likes and ask for it.
+- **A timing oracle.** The answer is the same, its timing is not: a path that does not exist is refused faster than a file
+  that is read and inspected, and a large file (up to 10 MiB) takes longer than a small one — about one bit per attempt
+  about existence and size, at most twenty attempts per lease.
+- **A swap between the walk and the open** of the file or of a folder on its path is narrowed, not closed: the
+  handle's size, modification time and file system are checked, the path is not (D13-c). **Hard links** to a file are
+  accepted with no warning.
+- **"Local" is what the kernel says.** Removable disks, iCloud Drive and other File Provider folders, and a disk image
+  stored on an SMB share and mounted locally, are local mounts: reading them may still cause network traffic (a file not
+  yet downloaded is fetched by the read, which is refused after 5 seconds), and they are accepted.
+- **The key is wider than the file system on purpose.** When the agent's spelling is not exact and two listed names share
+  its key (`1.pdf` and `①.pdf`, asked as `１.pdf`), the file is refused; the exact name passes.
+- **Work after the answer.** Every folder on the way is listed in full. A path built to make the walk list a huge folder
+  again and again keeps one thread of the pool busy until the walk stops: at its 256th name, or at the 5-second time-out
+  (it then stops at its next name; measured in a test only for a walk held up before a listing). That is a few seconds of
+  work per attempt, twenty attempts per lease; not more than that, but not nothing.
+- **The write budget is shared** with the other edit tools of the lease: attempts to attach spend what ordinary edits
+  could have used, and the reverse.
+- **FIFOs and devices** report a length of 0 and are refused before they are opened. One swapped in between the check and
+  the open makes the open block: it is refused after the 5-second time-out, the approval slot is released, and the blocked
+  open's thread stays until something writes to the FIFO. A file whose handle is not seekable is refused.
+- **A look at a hung volume that passed the mount table** (a local mount that stops answering, or a cloud file that does
+  not arrive) is refused after 5 seconds; the thread doing it stays blocked until the volume answers.
 - **The page count is an estimate.** It counts `/Type /Page` wherever it appears, strings and comments included: the dialog
   labels it *estimated*, and a file can make it read any number.
-- **`already_exists` is a content oracle** for an agent that can guess a document's exact bytes: it confirms, without a
-  dialog, that a process holds a document with that name and exactly that content. Guessing requires the whole file.
+- **`already_exists` still tells, after the user approves it,** that a process holds a document with exactly the file's
+  content; the dialog says so before the user decides.
 - **Not detected:** names in a stream declared binary that a reader would still parse as an object stream; exploits in
   fonts, images or the parser of whoever opens the file.
-- **File names** with spaces or accents are refused (the identifier allowlist): the user renames the file in the folder.
+- **Benign files refused (accepted, it fails closed).** Names are read wherever a `/` starts one, strings and comments
+  included, so a file is refused when, for example, a link reads `/URI (https://host/AA/x)`, a title holds `/JS/`, an ICC
+  profile lacks `/Alternate` or a thumbnail stream lacks `/Subtype`. Skipping string contents was not done: it would make
+  the inspector's idea of where a string ends differ from a reader's, a gap an attacker could use, and no adversarial
+  review is available to check it (`AgentPdfInspectorTest.TestANameInsideAStringIsStillReadSoSomeBenignFilesAreRefused`).
+- **Bare names in the intake folder** keep the first design's allowlist (letters, digits, `-`, `_`, `.`); an absolute path
+  may hold spaces and accents.
 - **Two calls racing** can attach the same name twice (check-then-act; the server has no unique key on name per process).
 
 ### Rule → test map
 
+Every test below is in `src/GUIClient.Tests/Agents/AgentEditToolTest.EntityDocuments.cs`, in the class named, unless
+another file is given.
+
 | Rule | Test |
 |---|---|
 | Happy path: the bytes shown are the bytes sent; no content or path in the answer; audit and agent header | `AgentEditToolTest.TestAttachEntityDocumentSendsExactlyTheBytesTheUserWasShown` |
-| No folder, no read | `TestAttachEntityDocumentWithoutAnIntakeFolderIsRefusedBeforeAnything` |
-| Layer 1, the tool's identifier | `TestAttachEntityDocumentTakesAFileNameNeverAPath` |
-| Layer 2, the folder's name rule, reached directly | `TestTheIntakeAcceptsOnlyAPlainPdfName` |
-| Layer 3, containment | `Tools.Tests` `SafePathToolTest.FileWithinRefusesToLeaveTheBaseOrDescendIntoIt` |
-| Links and files outside; a swap at the open | `TestAttachEntityDocumentRefusesALinkAndAFileOutsideTheFolder`, `TestAFileSwappedForALinkBetweenTheCheckAndTheOpenIsRefused` |
-| A FIFO swapped in does not block | `TestAFifoSwappedInIsRefusedInTimeInsteadOfBlocking` |
-| Content, size and active content | `TestAttachEntityDocumentRefusesAFileThatIsNotAnAcceptablePdf`, `AgentPdfInspectorTest.TestAScriptAnActionOrAnEmbeddedFileIsRefused`, `TestWhatHidesInACompressedObjectStreamIsSeenAndItsPagesCounted`, `TestAFileThatIsNotACompleteInspectablePdfIsInvalid` |
-| The review's three bypasses (an 8K zlib window, spaces after `stream`, `endstream` inside stored data) | `TestAScriptInAnObjectStreamIsFoundWhateverItsZlibWindow`, `TestAScriptInAnObjectStreamIsFoundWhateverFollowsTheStreamKeyword`, `TestAnEndstreamInsideTheDataDoesNotHideWhatFollowsIt` |
-| Fail closed on streams | `TestAStreamKeywordNotFollowedByAnEndOfLineIsRefused`, `TestAFilterOtherThanFlateOrAnImageCodecIsRefusedByDesign`, `TestChainedOrDisguisedFiltersAreRefused`, `TestATruncatedOrMismeasuredStreamIsRefused`, `TestAnUnfilteredStreamWhoseLengthMissesEndstreamIsRefused` |
-| Legitimate files still pass | `TestAWordShapedPdfIsAcceptedAndItsBinaryDataIsNotReadForNames` (built in the test: no Word export was available), `TestTheRepositorysOwnPdfIsAccepted` (pdf-lib, in `docs/methodology`), `TestEveryPdfOfAManualSampleFolderIsAccepted` (manual, `NETRISK_PDF_SAMPLES_DIR`: 32 real documents accepted on 2026-12-14) |
-| A file changed after approval is never sent | `TestAttachEntityDocumentNeverSendsAFileChangedAfterTheUserApprovedIt` |
-| Only a business process; the user declines | `TestAttachEntityDocumentRefusesAnEntityThatIsNotABusinessProcess`, `TestAttachEntityDocumentDeclinedSendsNothing` |
-| Idempotent, never overwrites; the narrow store | `TestAttachEntityDocumentReportsTheSameFileAsAlreadyAttachedAndRefusesAnotherUnderItsName`, `TestTheToolsDocumentStoreUploadsBytesAndNeverAPath` |
-| Time-outs | `TestAttachEntityDocumentATimeOutAfterTheDocumentLandedIsReportedCreated`, `TestAttachEntityDocumentATimeOutWithNothingListedIsUnconfirmedNeverNothingChanged` |
-| Only the intake folder reads the disk | `TestNoAgentToolReadsTheDiskExceptThroughTheIntakeFolder`, `TestTheDiskRuleCatchesEachWayIntoTheDisk` |
-| Permission, third line, escalation, classification, inventory | `AgentToolsNeverEscalateTest` (`ServerAdmits`, `ReviewToolWithoutOnePermission`), `AgentDataClassExclusionTest`, `AgentToolInventoryTest` |
-| The client calls | `EntityDocumentsRestServiceTest.TestUploadingBytes…`, `TestUploadingEmptyOrOversizedBytesSendsNothing`, `TestTheContentOfADocumentIsReadInMemoryOnlyForItsOwnEntity` |
+| The switch, and the optional folder | `AgentEditToolTest.TestAttachEntityDocumentSwitchedOffIsRefusedBeforeAnything`, `AgentLocalPathTest.TestTheSwitchAndTheFolderAreReadAsTheUserSetThem`, `AgentEditToolTest.TestWithoutAnIntakeFolderAnAbsolutePathIsAttachedAndABareNameIsNot` |
+| Each path rule on its own (relative, `..`, UNC, `\\?\`, URL, `~`, ADS, wildcard, device name and tree, not `.pdf`, control and bidi characters, length) | `AgentLocalPathTest.TestEachPathRuleRefusesOnItsOwn`, `TestAPathLongerThanThePlatformOpensIsRefused`, `TestAPlainAbsoluteLocalPdfPathPasses` (`src/GUIClient.Tests/Agents/AgentLocalPathTest.cs`) |
+| The real path: a folder link followed and shown, a file link refused | `AgentLocalPathTest.TestAFolderLinkOnTheWayIsFollowedAndTheFileLinkIsRefused`, `AgentEditToolTest.TestAFolderLinkOnTheWayIsShownToTheUserAsTheRealPath` (both in `AgentLocalPathTest.cs`) |
+| The mount table: case, firmlink, nested mount, unknown type, autofs, NFD, Kelvin sign, long s, SS for ß, unreadable table (a fake table); the name key | `AgentVolumeRulesTest.TestAPathThatCouldBeOnARemoteOrUnknownMountIsRefused`, `TestALocalPathPassesAndAnUnreadableTableRefuses`, `TestTheNameKeyTakesAsOneWhatAFileSystemTakesAsOne` (`AgentVolumeRulesTest.cs`) |
+| Each name as its folder lists it; a folded spelling of a remote folder refused before anything in it is looked at; a name not listed, or two under one key; the raw listing | `AgentVolumeRulesTest.TestAFoldedSpellingIsWalkedAsTheFolderListsIt`, `TestAFoldedSpellingOfARemoteFolderIsRefusedBeforeAnythingInItIsLookedAt`, `TestANameItsFolderDoesNotListIsRefusedBeforeTheFileIsLookedAt`, `TestTwoNamesTheKeyTakesAsOneAreRefusedUnlessTheAskedNameIsExact`, `TestAFolderIsListedByTheNamesItStores` |
+| A folder link to a remote mount is refused before its target is looked at | `AgentVolumeRulesTest.TestAFolderLinkToARemoteMountIsRefusedBeforeItsTargetIsLookedAt` |
+| Refused by the mount table before anything is looked at; the opened handle's file system decides | `AgentLocalPathTest.TestAFileOnANetworkVolumeIsRefusedBeforeItIsLookedAt`, `TestTheFileSystemOfTheOpenedHandleDecides` |
+| The real logic against the real table of the machine running the tests, the second review's two automounted spellings included | `AgentVolumeRulesTest.TestTheSystemsOwnTableTakesATemporaryFileAsLocal`, `TestTheSystemsOwnTableRefusesAFoldedSpellingOfAnAutomountedFolder` |
+| The walk's work: stopped at the time-out, at most 256 names, at most 40 link hops; a listing told to stop reads nothing | `AgentVolumeRulesTest.TestAWalkPastItsTimeStopsInsteadOfWorkingOnInTheBackground`, `TestAWalkOfMoreNamesThanItsBudgetIsRefused`, `TestALinkLoopIsStoppedByTheHopLimit`, `TestAListingToldToStopReadsNothing` |
+| A link loop, a folder link into `/dev` (refused before `/dev` is listed), a non-seekable handle, an unforeseen exception | `AgentLocalPathTest.TestALinkLoopIsTheSameRefusal`, `TestAFolderLinkIntoTheDeviceTreeIsRefusedBeforeTheTreeIsListed`, `TestAnOpenedFileThatIsNotSeekableIsRefused`, `AgentVolumeRulesTest.TestAnUnforeseenFailureIsTheSameRefusal` |
+| Any failure of the PDF check is the answer a missing file gets | `AgentEditToolTest.TestAnUnforeseenFailureOfThePdfCheckIsTheSameAnswerAsAMissingFile` (`AgentLocalPathTest.Review.cs`) |
+| A hung volume, or a hung read, is refused in time and the next call is not blocked | `AgentEditToolTest.TestAHungVolumeIsRefusedInTimeAndTheNextCallIsNotBlocked`, `TestAHungReadIsRefusedInTimeAndTheNextCallIsNotBlocked` (`AgentLocalPathTest.Review.cs`) |
+| The real path moved while the dialog was open; no way to spend the budget | `AgentEditToolTest.TestAFileWhoseRealPathMovedWhileTheDialogWasOpenIsNeverSent`, `TestAToolCallWithNoWayToSpendTheBudgetIsRefused` |
+| An identical file goes before the user | `AgentEditToolTest.TestAttachEntityDocumentReportsTheSameFileAsAlreadyAttachedAndRefusesAnotherUnderItsName`, `TestAnIdenticalFileDeclinedTellsTheAgentNothing` |
+| Any value of the switch but an explicit "on" turns it off | `AgentLocalPathTest.TestTheSwitchAndTheFolderAreReadAsTheUserSetThem` |
+| Two different paths up to 1,000 characters never give the same text, the notation's own characters included; a long path says how much it hides | `AgentLocalPathTest.TestTwoDifferentPathsNeverLookAlikeInTheDialog`, `TestThePathNotationCannotBeImitatedByAPathThatSpellsItOut`, `TestAPathCannotSpellOutTheMarkOfALongPathCut`, `TestALongPathSaysHowMuchOfItIsNotShown` |
+| The dialog's path is one line, whole up to 1,000 characters, invisible characters named | `AgentLocalPathTest.TestTheShownPathIsOneLineAndKeepsTheFileName` |
+| No disk oracle: one answer for every refusal; each attempt spends a write | `AgentEditToolTest.TestEveryRefusalBeforeTheDialogIsTheSameAnswerWhateverTheFile`, `AgentEditToolTest.TestAttachEntityDocumentRefusesEveryBadNameOrPathWithTheSameAnswer`, `AgentEditToolTest.TestEachAttemptThatReachesTheFileSpendsOneWriteOfTheLease` |
+| Bare names in the intake folder: the name rule, reached directly | `AgentEditToolTest.TestTheIntakeAcceptsOnlyAPlainPdfName` |
+| Bare names: containment | `SafePathToolTest.FileWithinRefusesToLeaveTheBaseOrDescendIntoIt` (`src/Tools.Tests/Security/SafePathToolTest.cs`) |
+| Links and files outside; a swap at the open | `AgentEditToolTest.TestAttachEntityDocumentRefusesALinkAndAFileOutsideTheFolder`, `AgentEditToolTest.TestAFileSwappedForALinkBetweenTheCheckAndTheOpenIsRefused` |
+| A FIFO is refused, and one swapped in does not block | `AgentLocalPathTest.TestAFifoIsRefusedBeforeItIsOpened`, `AgentEditToolTest.TestAFifoSwappedInIsRefusedInTimeInsteadOfBlocking` |
+| Content and size | `AgentEditToolTest.TestAttachEntityDocumentRefusesAFileThatIsNotAnAcceptablePdf`, `AgentPdfInspectorTest.TestAFileThatIsNotACompleteInspectablePdfIsInvalid` |
+| Listed keys refused where read | `AgentPdfInspectorTest.TestAScriptAnActionOrAnEmbeddedFileIsRefused`, `AgentPdfInspectorTest.TestWhatHidesInACompressedObjectStreamIsSeenAndItsPagesCounted`, `AgentPdfInspectorTest.TestAPlainPdfWithADestinationAsItsOpeningViewIsAccepted` |
+| The first review's three bypasses (an 8K zlib window, spaces after `stream`, `endstream` inside stored data) | `AgentPdfInspectorTest.TestAScriptInAnObjectStreamIsFoundWhateverItsZlibWindow`, `AgentPdfInspectorTest.TestAScriptInAnObjectStreamIsFoundWhateverFollowsTheStreamKeyword`, `AgentPdfInspectorTest.TestAnEndstreamInsideTheDataDoesNotHideWhatFollowsIt` |
+| Fail closed on streams | `AgentPdfInspectorTest.TestAStreamKeywordNotFollowedByAnEndOfLineIsRefused`, `AgentPdfInspectorTest.TestAFilterOtherThanFlateOrAnImageCodecIsRefusedByDesign`, `AgentPdfInspectorTest.TestChainedOrDisguisedFiltersAreRefused`, `AgentPdfInspectorTest.TestATruncatedOrMismeasuredStreamIsRefused`, `AgentPdfInspectorTest.TestAnUnfilteredStreamWhoseLengthMissesEndstreamIsRefused` |
+| Budgets and the object index | `AgentPdfInspectorTest.TestManySmallStreamsWithIndirectLengthsAreInspectedQuickly`, `AgentPdfInspectorTest.TestMoreStreamsOrObjectsThanTheBudgetAreRefused`, `AgentPdfInspectorTest.TestAnInspectionPastItsTimeBudgetIsRefused`, `AgentPdfInspectorTest.TestALengthReferenceCycleOrChainIsRefused` |
+| Legitimate files still pass | `AgentPdfInspectorTest.TestAWordShapedPdfIsAcceptedAndItsBinaryDataIsNotReadForNames` (built in the test: no Word export was available), `AgentPdfInspectorTest.TestTheRepositorysOwnPdfIsAccepted` (pdf-lib, `docs/methodology`), `AgentPdfInspectorTest.TestEveryPdfOfAManualSampleFolderIsAccepted` (manual, `NETRISK_PDF_SAMPLES_DIR`: 32 real documents, 8 MB, accepted in 375 ms, the slowest in 29 ms, on 2026-12-14) |
+| Benign files refused by design | `AgentPdfInspectorTest.TestANameInsideAStringIsStillReadSoSomeBenignFilesAreRefused` |
+| A file changed after approval is never sent | `AgentEditToolTest.TestAttachEntityDocumentNeverSendsAFileChangedAfterTheUserApprovedIt` |
+| Only a business process; the user declines | `AgentEditToolTest.TestAttachEntityDocumentRefusesAnEntityThatIsNotABusinessProcess`, `AgentEditToolTest.TestAttachEntityDocumentDeclinedSendsNothing` |
+| Idempotent, never overwrites; the narrow store | `AgentEditToolTest.TestAttachEntityDocumentReportsTheSameFileAsAlreadyAttachedAndRefusesAnotherUnderItsName`, `AgentEditToolTest.TestTheToolsDocumentStoreUploadsBytesAndNeverAPath` |
+| Time-outs of the upload | `AgentEditToolTest.TestAttachEntityDocumentATimeOutAfterTheDocumentLandedIsReportedCreated`, `AgentEditToolTest.TestAttachEntityDocumentATimeOutWithNothingListedIsUnconfirmedNeverNothingChanged` |
+| Only the intake folder reads the disk | `AgentEditToolTest.TestNoAgentToolReadsTheDiskExceptThroughTheIntakeFolder`, `AgentEditToolTest.TestTheDiskRuleCatchesEachWayIntoTheDisk` |
+| Permission, third line, escalation, classification, inventory | `AgentToolsNeverEscalateTest` (`ServerAdmits`, `ReviewToolWithoutOnePermission`), `AgentDataClassExclusionTest`, `AgentToolInventoryTest` (their own files) |
+| The client calls | `EntityDocumentsRestServiceTest.TestUploadingBytesSendsExactlyThoseBytesUnderTheGivenName`, `TestUploadingEmptyOrOversizedBytesSendsNothing`, `TestTheContentOfADocumentIsReadInMemoryOnlyForItsOwnEntity` (`src/ClientServices.Tests/Services/EntityDocumentsRestServiceTest.cs`) |
 
 Each guard was checked on 2026-12-14 by disabling it alone and seeing its test fail (the containment layer is
-`SafePathTool`'s own, tested in `Tools.Tests`).
+`SafePathTool`'s own). That is not an adversarial review: see the section above.
 
 ### Setting it up
 
-macOS (an app started from Finder does not see shell variables): `launchctl setenv NETRISK_AGENT_INTAKE_DIR
-/Users/<you>/NetRiskIntake`, then quit and reopen NetRisk; or start NetRisk from a terminal with the variable exported.
-Windows: a user environment variable, then restart NetRisk. Linux: export it in the session that starts NetRisk. Use an
-empty folder used for nothing else, and put only the PDFs to attach in it.
+Nothing to set: the agent passes the PDF's absolute local path in `file`, and the user approves each file on screen. To
+switch the tool off, start NetRisk with `NETRISK_AGENT_INTAKE_DISABLED=1` (macOS: `launchctl setenv
+NETRISK_AGENT_INTAKE_DISABLED 1`, then quit and reopen NetRisk; Windows: a user environment variable; Linux: export it in
+the session). To keep the first design's bare names, also set `NETRISK_AGENT_INTAKE_DIR` to a folder used for nothing else.
 
 ### Human gates still open
 

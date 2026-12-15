@@ -1176,7 +1176,7 @@ internal sealed class ClassifiedWorld
         return new JsonObject
         {
             ["entity_id"] = processId, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == processId)),
-            ["file_name"] = AgentTestIntake.FileName
+            ["file"] = AgentTestIntake.FileName
         };
     }
 

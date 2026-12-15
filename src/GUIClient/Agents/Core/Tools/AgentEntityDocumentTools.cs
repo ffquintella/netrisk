@@ -29,7 +29,19 @@ public sealed record AgentEntityDocumentResult(string Outcome, string ItemType, 
 /// </summary>
 public static class AgentEntityDocumentTools
 {
+    public const string FileArgument = "file";
+    public const int MaxFileArgumentLength = 4096;
+
+    /// <summary>The answer once the lease's write budget is used up (each attempt that reaches a file spends one).</summary>
+    public const string BudgetSpent = "budget_spent";
+
     public const string FileField = "file";
+    public const string PathField = "path";
+    public const string AskedPathField = "path_as_asked";
+    public const string AlreadyAttachedField = "already_attached";
+
+    /// <summary>Dialog line (three <c>Localization*.resx</c>) when the same file is already attached: approving sends nothing.</summary>
+    public const string AlreadyAttachedSideEffectsKey = "AgentAttachDocumentAlreadyAttachedMSG";
     public const string SizeField = "size";
     public const string HashField = "sha256";
     public const string PagesField = "pages_estimated";
@@ -37,7 +49,8 @@ public static class AgentEntityDocumentTools
     public const string EntityParentField = "entity_parent";
 
     /// <summary>Every field the dialog names, in order (the documents panel lights none of them).</summary>
-    public static readonly IReadOnlyList<string> Fields = new[] { FileField, SizeField, HashField, PagesField, EntityField, EntityParentField };
+    public static readonly IReadOnlyList<string> Fields =
+        new[] { FileField, PathField, AskedPathField, AlreadyAttachedField, SizeField, HashField, PagesField, EntityField, EntityParentField };
 
     /// <summary>Dialog line (three <c>Localization*.resx</c>): what NetRisk does with the file once attached.</summary>
     public const string SideEffectsKey = "AgentAttachDocumentSideEffectsMSG";
@@ -51,13 +64,14 @@ public static class AgentEntityDocumentTools
     public static IEnumerable<IAgentTool> Edits(AgentEditServices s)
     {
         yield return new AgentEditTool("attach_entity_document",
-            "Attach one PDF from the user's document intake folder to a business process as documentation, as the " +
-            "Entities screen's documents panel does. Name the file only (file_name), never a path: NetRisk reads it from " +
-            $"the folder the user set ({AgentIntakeFolder.EnvironmentVariable}), checks it is a PDF of at most " +
-            $"{AgentIntakeFolder.MaxFileBytes / (1024 * 1024)} MiB that its structural check accepts (it refuses files " +
-            "naming scripts, actions or embedded files where it can read them, and any it cannot read), and shows " +
-            "the user its name, size, SHA-256 and the process before anything is sent. The same file already attached is " +
-            "reported as already_exists; a different file under an attached name is refused. Nothing is overwritten or deleted.",
+            "Attach one PDF of this computer's local disk to a business process as documentation, as the Entities screen's " +
+            "documents panel does. Give its absolute local path in 'file' (no network share, URL or device), or only a file " +
+            $"name when the user set an intake folder ({AgentIntakeFolder.EnvironmentVariable}). NetRisk reads it once, " +
+            $"accepts a PDF of at most {AgentIntakeFolder.MaxFileBytes / (1024 * 1024)} MiB that its structural check " +
+            "accepts, and shows the user its real path, size, SHA-256 and the process before anything is sent; the user " +
+            "approves every file. Any file NetRisk cannot attach is answered cannot_attach, with no reason; every attempt " +
+            "that reaches the file spends one write of your access. The same file already attached is reported as " +
+            "already_exists. Nothing is overwritten or deleted.",
             AgentWritePermissions.AttachEntityDocument,
             AgentSchema.Object(AgentSchema.Id("entity_id", "The business process."),
                 (AgentEditArgs.VersionArgument, new System.Text.Json.Nodes.JsonObject
@@ -65,30 +79,23 @@ public static class AgentEntityDocumentTools
                     ["type"] = "string", ["maxLength"] = AgentEditLimits.VersionLength,
                     ["description"] = "The process's 'version' from get_entity. A stale version is refused: read again."
                 }, true),
-                ("file_name", new System.Text.Json.Nodes.JsonObject
+                (FileArgument, new System.Text.Json.Nodes.JsonObject
                 {
-                    ["type"] = "string", ["maxLength"] = 128, ["pattern"] = "^[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.[Pp][Dd][Ff]$",
-                    ["description"] = "The name of one PDF file directly in the intake folder. " + AgentEditToolCatalog.StoredAsUserText
+                    ["type"] = "string", ["maxLength"] = MaxFileArgumentLength,
+                    ["description"] = "The PDF's absolute local path, or its name in the intake folder. Its file name is " +
+                                      "stored as the document's name. " + AgentEditToolCatalog.StoredAsUserText
                 }, true)),
             async (call, args, ct) =>
             {
                 var id = args.Id("entity_id");
                 var version = args.Version();
-                var fileName = args.Identifier("file_name", 128)
-                               ?? throw new AgentToolException(AgentToolErrors.Invalid, "Argument 'file_name' is required. Nothing was written.");
+                var argument = args.Raw(FileArgument, MaxFileArgumentLength)
+                               ?? throw new AgentToolException(AgentToolErrors.Invalid, "Argument 'file' is required. Nothing was written.");
                 var documents = s.Documents ?? throw new AgentToolException("unavailable",
                     "This NetRisk client cannot attach documents. Nothing was written.");
                 if (!s.Intake.IsConfigured) throw AgentIntakeFolder.NotConfiguredError(s.Intake);
 
-                // The file first, all of it local: read once; these bytes are what is inspected, hashed, shown and sent.
-                // Off the UI thread whatever called it (the MCP server already serves on the thread pool), within the
-                // inspector's own time budget.
-                var (file, pdf) = await Task.Run(() =>
-                {
-                    var read = s.Intake.Read(fileName);
-                    return (read, AgentPdfInspector.Inspect(read.Content, ct));
-                }, ct);
-
+                // The process first, before the disk is touched: an answer about the process never depends on the file.
                 var all = await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
                 var entity = all.FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(id), edit: true, ct);
@@ -98,49 +105,81 @@ public static class AgentEntityDocumentTools
                         "Only a business process carries documents. Nothing was written.");
                 var parentVersion = entity.Parent is { } pid && all.FirstOrDefault(e => e.Id == pid) is { } parent
                     ? AgentVersions.Entity(parent) : null;
-
-                // Idempotence: the same name with the same bytes is already there; the same name with other bytes is refused.
                 var listed = await documents.ListAsync(id);
-                foreach (var same in listed.Where(d => d.Name == fileName && d.Size == file.Content.LongLength))
-                    if (Sha256(await documents.ContentAsync(id, same.UniqueName)) == file.Sha256)
-                    {
-                        var existing = AgentEditPlan.NewItems(AgentItemKinds.EntityDocument, fileName, Array.Empty<AgentFieldChange>(),
-                            (_, _) => throw new InvalidOperationException("Nothing to attach."), itemId: id);
-                        existing.ReportResult(new AgentEntityDocumentResult("already_exists", AgentItemKinds.EntityDocument, id,
-                            same.UniqueName, fileName, file.Content.LongLength, file.Sha256));
-                        return existing;
-                    }
-                if (listed.Any(d => d.Name == fileName))
-                    throw new AgentToolException(AgentToolErrors.RefusedByRule,
-                        "This process already has a document with that name and other content. Nothing was written; NetRisk " +
-                        "never replaces a document — give the new file another name, or ask the user.");
                 if (listed.Count >= EntityDocumentPolicy.MaxDocumentsPerEntity)
                     throw new AgentToolException(AgentToolErrors.RefusedByRule,
                         $"This process already carries {EntityDocumentPolicy.MaxDocumentsPerEntity} documents, the most it may. Nothing was written.");
 
+                // Every attempt that reaches the file spends a write of the lease, so the disk cannot be probed freely.
+                if (call.TrySpendWrite?.Invoke() != true)
+                    throw new AgentToolException(BudgetSpent,
+                        "This access has used its write budget. Nothing was written; ask the user for access again.");
+
+                // Read once, off the UI thread, within the inspector's time budget; every refusal is the same answer.
+                var (file, pdf) = await Task.Run(() =>
+                {
+                    var read = s.Intake.Read(argument);
+                    try
+                    {
+                        return (read, s.InspectPdf(read.Content, ct));
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // Any failure of the check, foreseen or not, is the same answer: its kind would describe the file.
+                        throw s.Intake.Refuse("PDF check: " + (ex is AgentToolException ? ex.Message : "unexpected " + ex.GetType().Name));
+                    }
+                }, ct);
+
+                // Idempotence: the same name with the same bytes is already there; the same name with other bytes is refused.
+                // An identical file still goes before the user: nothing about it reaches the agent without the dialog.
+                string? alreadyAttached = null;
+                foreach (var same in listed.Where(d => d.Name == file.Name && d.Size == file.Content.LongLength))
+                    if (Sha256(await documents.ContentAsync(id, same.UniqueName)) == file.Sha256)
+                        alreadyAttached = same.UniqueName;
+                if (alreadyAttached is null && listed.Any(d => d.Name == file.Name))
+                    throw s.Intake.Refuse("a document with that name and other content is attached (never replaced)");
+
                 var changes = new List<AgentFieldChange>
                 {
-                    new(FileField, null, AgentWriteDisplay.Line(fileName)),
+                    new(FileField, null, AgentLocalPath.Shown(file.Name)),
+                    new(PathField, null, AgentLocalPath.Shown(file.RealPath))
+                };
+                if (file.AskedPath is { } asked) changes.Add(new AgentFieldChange(AskedPathField, null, AgentLocalPath.Shown(asked)));
+                if (alreadyAttached is { } attachedAs)
+                    changes.Add(new AgentFieldChange(AlreadyAttachedField, null,
+                        "yes, as document " + AgentWriteDisplay.Line(attachedAs) + ": approving sends nothing"));
+                changes.AddRange(new List<AgentFieldChange>
+                {
                     new(SizeField, null, file.Content.LongLength.ToString("N0", CultureInfo.InvariantCulture) + " bytes"),
                     new(HashField, null, file.Sha256[..ShownHashLength] + "…"),
                     new(PagesField, null, pdf.Pages.ToString(CultureInfo.InvariantCulture) + " (estimated)"),
                     new(EntityField, null, AgentEntityTools.Describe(all, id)),
                     new(EntityParentField, null, entity.Parent is { } p ? AgentEntityTools.Describe(all, p) : "no parent (root)")
-                };
+                });
 
-                return AgentEditPlan.NewItems(AgentItemKinds.EntityDocument, fileName, changes, async (plan, cancellation) =>
+                return AgentEditPlan.NewItems(AgentItemKinds.EntityDocument, file.Name, changes, async (plan, cancellation) =>
                 {
-                    // The file on disk must still be the one the user approved; what is sent is the bytes read before asking.
+                    // The file on disk must still be the one the user approved, at the same real path; what is sent is the
+                    // bytes read before asking.
                     AgentIntakeFile again;
                     try
                     {
-                        again = await Task.Run(() => s.Intake.Read(fileName), cancellation);
+                        again = await Task.Run(() => s.Intake.Read(argument), cancellation);
                     }
                     catch (AgentToolException)
                     {
                         throw FileChanged();
                     }
-                    if (again.Sha256 != file.Sha256) throw FileChanged();
+                    if (again.Sha256 != file.Sha256 || again.RealPath != file.RealPath) throw FileChanged();
+
+                    // Already attached: the user saw it, approving sends nothing; only now is the agent told.
+                    if (alreadyAttached is { } existing)
+                    {
+                        plan.ReportResult(new AgentEntityDocumentResult("already_exists", AgentItemKinds.EntityDocument, id,
+                            existing, file.Name, file.Content.LongLength, file.Sha256), Array.Empty<AgentItemRef>(),
+                            $"entity {id} document {existing}: already attached, nothing sent");
+                        return;
+                    }
 
                     // The process as the user saw it (name, parent), still visible and still without that document name.
                     var now = await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
@@ -151,7 +190,7 @@ public static class AgentEntityDocumentTools
                         throw AgentEditArgs.ChangedSincePrepared("get_entity");
                     var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
                     await classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(id), edit: true, cancellation);
-                    if ((await documents.ListAsync(id)).Any(d => d.Name == fileName))
+                    if ((await documents.ListAsync(id)).Any(d => d.Name == file.Name))
                         throw new AgentToolException(AgentToolErrors.Stale,
                             "A document with that name was attached after your change was prepared. Nothing was written; call " +
                             "again to have it compared.");
@@ -159,12 +198,12 @@ public static class AgentEntityDocumentTools
                     EntityDocument created;
                     try
                     {
-                        created = await documents.UploadAsync(id, fileName, file.Content);
+                        created = await documents.UploadAsync(id, file.Name, file.Content);
                     }
                     catch (Exception ex) when (IsUnconfirmed(ex))
                     {
                         // No answer is not "nothing happened": the completing request may have landed. Look before answering.
-                        created = await LandedAsync(documents, id, fileName, file.Content.LongLength)
+                        created = await LandedAsync(documents, id, file.Name, file.Content.LongLength)
                                   ?? throw new AgentToolException(WriteUnconfirmed,
                                       "The upload did not answer and the document is not listed now, so NetRisk cannot tell " +
                                       "whether it was attached. Do not assume nothing changed: call again — if it landed, it " +
@@ -172,10 +211,10 @@ public static class AgentEntityDocumentTools
                     }
 
                     plan.ReportResult(new AgentEntityDocumentResult("created", AgentItemKinds.EntityDocument, id,
-                            created.UniqueName, fileName, file.Content.LongLength, file.Sha256), new[] { plan.Item },
+                            created.UniqueName, file.Name, file.Content.LongLength, file.Sha256), new[] { plan.Item },
                         $"entity {id} document {created.UniqueName}: {file.Content.LongLength} bytes, sha256 {file.Sha256[..ShownHashLength]}",
                         changes.Select(c => c.Field).ToList());
-                }, SideEffectsKey, itemId: id);
+                }, alreadyAttached is null ? SideEffectsKey : AlreadyAttachedSideEffectsKey, itemId: id, writeBudgetSpent: true);
             }, createsItems: true, resultType: typeof(AgentEntityDocumentResult));
     }
 

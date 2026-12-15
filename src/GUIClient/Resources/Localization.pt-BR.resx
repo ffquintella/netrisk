@@ -9899,4 +9899,7 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentAttachDocumentSideEffectsMSG" xml:space="preserve">
         <value>O NetRisk guarda este arquivo como documento do processo, exatamente como mostrado (mesmo tamanho e SHA-256). Quem pode ver o processo pode baixá-lo. Nada é substituído: para removê-lo, exclua-o na tela de Entidades.</value>
     </data>
+    <data name="AgentAttachDocumentAlreadyAttachedMSG" xml:space="preserve">
+        <value>Este mesmo arquivo já está anexado ao processo. Aprovar não envia nada: o NetRisk só informa ao agente que ele já está lá. Recuse se não quiser que o agente saiba disso.</value>
+    </data>
 </root>

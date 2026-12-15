@@ -112,7 +112,8 @@ public sealed class AgentEditPlan
     /// record the answer with <see cref="ReportResult"/>; it throws only while nothing has been written yet.
     /// </summary>
     public static AgentEditPlan NewItems(string kind, string itemLabel, IReadOnlyList<AgentFieldChange> changes,
-        Func<AgentEditPlan, CancellationToken, Task> create, string? sideEffectsKey = null, int itemId = 0)
+        Func<AgentEditPlan, CancellationToken, Task> create, string? sideEffectsKey = null, int itemId = 0,
+        bool writeBudgetSpent = false)
     {
         AgentEditPlan? plan = null;
         plan = new AgentEditPlan(new AgentItemRef(kind, itemId), itemLabel,
@@ -120,9 +121,12 @@ public sealed class AgentEditPlan
             {
                 await create(plan!, ct).ConfigureAwait(false);
                 return null;
-            }) { CreatesItem = true, SideEffectsKey = sideEffectsKey };
+            }) { CreatesItem = true, SideEffectsKey = sideEffectsKey, WriteBudgetSpent = writeBudgetSpent };
         return plan;
     }
+
+    /// <summary>T521: the tool already spent this write from the lease's budget (when it read the file), so landing spends none.</summary>
+    public bool WriteBudgetSpent { get; private init; }
 
     /// <summary>True for a plan that creates a new item (<see cref="NewItem"/>): <see cref="Item"/> has id 0 until then.</summary>
     public bool CreatesItem { get; private init; }
@@ -487,6 +491,14 @@ public sealed class AgentEditArgs
             }
         }
         return items;
+    }
+
+    /// <summary>T521: a string as sent, at most <paramref name="maxLength"/> long, unscreened (its own rules check it).</summary>
+    public string? Raw(string name, int maxLength)
+    {
+        var text = String(name);
+        if (text is not null && text.Length > maxLength) throw Invalid(name, $"must be at most {maxLength} characters");
+        return text;
     }
 
     /// <summary>T506: a short identifier (letters, digits, '_', '-', '.'), or null when absent.</summary>

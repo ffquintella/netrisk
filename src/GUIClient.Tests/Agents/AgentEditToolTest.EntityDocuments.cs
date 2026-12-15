@@ -31,10 +31,12 @@ public partial class AgentEditToolTest
         return (AgentReadRig.OverAllFixtures(edits: f, prompter: prompter), f, prompter);
     }
 
-    private static JsonObject Attach(AgentEditFixtures f, string fileName, int entityId = 5) => new()
+    private static JsonObject Attach(AgentEditFixtures f, string file, int entityId = 5) => new()
     {
-        ["entity_id"] = entityId, ["version"] = AgentVersions.Entity(f.EntityOf(entityId)), ["file_name"] = fileName
+        ["entity_id"] = entityId, ["version"] = AgentVersions.Entity(f.EntityOf(entityId)), ["file"] = file
     };
+
+    private const string CannotAttach = AgentIntakeFolder.CannotAttachStatus;
 
     private static string Hash(byte[] content) => Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
 
@@ -53,32 +55,57 @@ public partial class AgentEditToolTest
         var prompt = Assert.Single(prompter.WritePrompts);
         Assert.True(prompt.NewItem);
         Assert.Equal(AgentEntityDocumentTools.SideEffectsKey, prompt.SideEffectsKey);
-        Assert.Equal(AgentEntityDocumentTools.Fields, prompt.Changes.Select(c => c.Field));
+        Assert.Equal(new[] { "file", "path", "size", "sha256", "pages_estimated", "entity", "entity_parent" },
+            prompt.Changes.Select(c => c.Field));
+        Assert.All(prompt.Changes, c => Assert.Contains(c.Field, AgentEntityDocumentTools.Fields));
+        // The real path, as one line, with the file name at its end (the shared folder's own path may run through a link).
+        var shown = prompt.Changes.Single(c => c.Field == "path").After!;
+        Assert.EndsWith(Path.DirectorySeparatorChar + AgentTestIntake.FileName, shown);
+        Assert.DoesNotContain('\n', shown);
         Assert.Equal(Hash(pdf)[..16] + "…", prompt.Changes.Single(c => c.Field == "sha256").After);
         Assert.Equal("businessProcess “Month-end close” (#5)", prompt.Changes.Single(c => c.Field == "entity").After);
         Assert.Equal("organizationUnit “Finance” (#4)", prompt.Changes.Single(c => c.Field == "entity_parent").After);
         Assert.Equal("1 (estimated)", prompt.Changes.Single(c => c.Field == "pages_estimated").After);
         Assert.Equal(("created", "doc-1", pdf.Length, Hash(pdf)), ((string?)answer.Data!["outcome"], (string?)answer.Data["unique_name"],
             (int)answer.Data["size"]!, (string?)answer.Data["sha256"]));
-        // Never the content, never the folder's path.
+        // Never the content, never a path: only the file's name.
         Assert.DoesNotContain(f.Intake.FolderPath!, answer.Body);
+        Assert.DoesNotContain(shown, answer.Body);
+        Assert.Equal(AgentTestIntake.FileName, (string?)answer.Data["file_name"]);
         Assert.DoesNotContain("%PDF", answer.Body);
         Assert.Contains(rig.Rig.Audit.Events, e => e.Kind == AgentAuditKind.ToolEdited && e.Detail.Contains("document doc-1"));
         Assert.Equal(new[] { (nameof(IAgentEntityDocumentStore.UploadAsync), (string?)rig.Agent.Id) }, f.WriteScopes);
     }
 
     [Fact]
-    public async Task TestAttachEntityDocumentWithoutAnIntakeFolderIsRefusedBeforeAnything()
+    public async Task TestAttachEntityDocumentSwitchedOffIsRefusedBeforeAnything()
     {
-        var (rig, f, prompter) = DocumentRig(intake: AgentIntakeFolder.NotConfigured);
+        // NETRISK_AGENT_INTAKE_DISABLED: off whatever the path, before the process or the disk is read.
+        var (rig, f, prompter) = DocumentRig(intake: AgentIntakeFolder.Disabled);
 
         var answer = await rig.CallAsync("attach_entity_document");
 
         Assert.Equal(AgentIntakeFolder.NotConfiguredStatus, answer.Status);
-        Assert.Contains(AgentIntakeFolder.EnvironmentVariable, (string?)answer.Structured["message"]);
+        Assert.Contains(AgentIntakeFolder.DisabledVariable, (string?)answer.Structured["message"]);
         Assert.Empty(prompter.WritePrompts);
         await f.Entities.DidNotReceive().GetAllFromServerAsync(Arg.Any<bool>());
         AssertNothingWritten(f);
+    }
+
+    [Fact]
+    public async Task TestWithoutAnIntakeFolderAnAbsolutePathIsAttachedAndABareNameIsNot()
+    {
+        using var temp = AgentTestIntake.Fresh(("Relatório de processos.pdf", AgentTestPdf.Simple()));
+        var (rig, f, prompter) = DocumentRig(intake: AgentIntakeFolder.NoFolder);
+
+        var bare = await rig.CallAsync("attach_entity_document", Attach(f, "Relatório de processos.pdf"));
+        var absolute = await rig.CallAsync("attach_entity_document", Attach(f, Path.Combine(temp.Path, "Relatório de processos.pdf")));
+
+        Assert.Equal(CannotAttach, bare.Status);
+        Assert.False(absolute.IsError, absolute.Body);
+        Assert.Equal(("created", "Relatório de processos.pdf"), ((string?)absolute.Data!["outcome"], (string?)absolute.Data["file_name"]));
+        Assert.Single(prompter.WritePrompts);
+        Assert.Equal("Relatório de processos.pdf", Assert.Single(f.Uploads).Name);
     }
 
     [Theory]
@@ -91,13 +118,16 @@ public partial class AgentEditToolTest
     [InlineData("process-manual.txt")]
     [InlineData("CON.pdf")]
     [InlineData("C:process-manual.pdf")]
-    public async Task TestAttachEntityDocumentTakesAFileNameNeverAPath(string fileName)
+    public async Task TestAttachEntityDocumentRefusesEveryBadNameOrPathWithTheSameAnswer(string file)
     {
+        // Was "a file name, never a path": paths are now allowed, so each of these is refused by a path or name rule —
+        // with the one answer that says nothing about the disk.
         var (rig, f, prompter) = DocumentRig();
 
-        var answer = await rig.CallAsync("attach_entity_document", Attach(f, fileName));
+        var answer = await rig.CallAsync("attach_entity_document", Attach(f, file));
 
-        Assert.Equal(AgentToolErrors.Invalid, answer.Status);
+        Assert.Equal(CannotAttach, answer.Status);
+        Assert.Equal(AgentIntakeFolder.CannotAttachMessage, (string?)answer.Structured["message"]);
         Assert.Empty(prompter.WritePrompts);
         AssertNothingWritten(f);
     }
@@ -115,19 +145,19 @@ public partial class AgentEditToolTest
         var link = await rig.CallAsync("attach_entity_document", Attach(f, "linked.pdf"));
         var elsewhere = await rig.CallAsync("attach_entity_document", Attach(f, "secret.pdf"));
 
-        Assert.Equal(AgentToolErrors.Refused, link.Status);
-        Assert.Equal(AgentToolErrors.NotFound, elsewhere.Status);
+        Assert.Equal(CannotAttach, link.Status);
+        Assert.Equal(CannotAttach, elsewhere.Status);
         Assert.Empty(prompter.WritePrompts);
         AssertNothingWritten(f);
         Assert.True(outside.IsConfigured);
     }
 
     [Theory]
-    [InlineData("not-a-pdf", AgentToolErrors.Invalid)]
-    [InlineData("too-large", AgentToolErrors.Invalid)]
-    [InlineData("empty", AgentToolErrors.Invalid)]
-    [InlineData("javascript", AgentToolErrors.Refused)]
-    public async Task TestAttachEntityDocumentRefusesAFileThatIsNotAnAcceptablePdf(string kind, string status)
+    [InlineData("not-a-pdf")]
+    [InlineData("too-large")]
+    [InlineData("empty")]
+    [InlineData("javascript")]
+    public async Task TestAttachEntityDocumentRefusesAFileThatIsNotAnAcceptablePdf(string kind)
     {
         var content = kind switch
         {
@@ -143,7 +173,7 @@ public partial class AgentEditToolTest
 
         var answer = await rig.CallAsync("attach_entity_document", Attach(f, "file.pdf"));
 
-        Assert.Equal(status, answer.Status);
+        Assert.Equal(CannotAttach, answer.Status);
         Assert.Empty(prompter.WritePrompts);
         AssertNothingWritten(f);
     }
@@ -193,7 +223,8 @@ public partial class AgentEditToolTest
     [Fact]
     public async Task TestAttachEntityDocumentReportsTheSameFileAsAlreadyAttachedAndRefusesAnotherUnderItsName()
     {
-        var (rig, f, prompter) = DocumentRig();
+        var reasons = new List<string>();
+        var (rig, f, prompter) = DocumentRig(intake: AgentTestIntake.Shared.WithHooks(refusalLog: reasons.Add));
         var pdf = AgentTestPdf.Simple();
         f.AttachedDocuments.Add(new EntityDocument { Name = AgentTestIntake.FileName, UniqueName = "doc-9", Size = pdf.Length, EntityId = 5 });
         f.DocumentContents["doc-9"] = pdf;
@@ -202,11 +233,17 @@ public partial class AgentEditToolTest
         f.DocumentContents["doc-9"] = AgentTestPdf.Simple("/Lang (en)").Take(pdf.Length).ToArray(); // same size, other bytes
         var other = await rig.CallAsync("attach_entity_document");
 
+        // T522 review: an identical file is no longer confirmed without the dialog — the user sees it ("approving sends
+        // nothing") and only an approval tells the agent it is already there. Nothing is sent either way.
         Assert.False(same.IsError, same.Body);
         Assert.Equal(("already_exists", "doc-9"), ((string?)same.Data!["outcome"], (string?)same.Data["unique_name"]));
-        Assert.Equal(AgentToolErrors.RefusedByRule, other.Status);
-        Assert.Contains("never replaces", (string?)other.Structured["message"]);
-        Assert.Empty(prompter.WritePrompts);
+        var prompt = Assert.Single(prompter.WritePrompts);
+        Assert.Equal(AgentEntityDocumentTools.AlreadyAttachedSideEffectsKey, prompt.SideEffectsKey);
+        Assert.Contains(prompt.Changes, c => c.Field == "already_attached" && c.After!.Contains("approving sends nothing"));
+        // A different file under an attached name: refused with the one answer; the reason stays in the local log.
+        Assert.Equal(CannotAttach, other.Status);
+        Assert.Contains(reasons, r => r.Contains("other content", StringComparison.Ordinal));
+        Assert.Single(prompter.WritePrompts);
         AssertNothingWritten(f);
     }
 
@@ -300,9 +337,9 @@ public partial class AgentEditToolTest
     [InlineData(".pdf")]
     public void TestTheIntakeAcceptsOnlyAPlainPdfName(string fileName)
     {
-        // Straight to the folder, past the tool's own identifier check: this layer refuses each on its own.
+        // The bare-name rule on its own; and the folder's answer to each is the one uniform refusal.
         Assert.False(AgentIntakeFolder.IsAcceptedName(fileName));
-        Assert.Equal(AgentToolErrors.Invalid, Assert.Throws<AgentToolException>(() => AgentTestIntake.Shared.Read(fileName)).Status);
+        Assert.Equal(CannotAttach, Assert.Throws<AgentToolException>(() => AgentTestIntake.Shared.Read(fileName)).Status);
         Assert.True(AgentIntakeFolder.IsAcceptedName("process-manual.pdf"));
     }
 
@@ -318,11 +355,13 @@ public partial class AgentEditToolTest
         File.SetLastWriteTimeUtc(Path.Combine(outside.Path, "secret.pdf"), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         var file = Path.Combine(temp.Path, "manual.pdf");
         var original = File.ReadAllBytes(file);
+        var reasons = new List<string>();
         var folder = temp.Folder.WithHooks(
             _ => { File.Delete(file); File.CreateSymbolicLink(file, Path.Combine(outside.Path, "secret.pdf")); },
-            _ => { File.Delete(file); File.WriteAllBytes(file, original); });
+            _ => { File.Delete(file); File.WriteAllBytes(file, original); }, refusalLog: reasons.Add);
 
-        Assert.Equal(AgentToolErrors.Refused, Assert.Throws<AgentToolException>(() => folder.Read("manual.pdf")).Status);
+        Assert.Equal(CannotAttach, Assert.Throws<AgentToolException>(() => folder.Read("manual.pdf")).Status);
+        Assert.Contains(reasons, r => r.Contains("changed while it was being opened", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -331,17 +370,19 @@ public partial class AgentEditToolTest
         Assert.SkipWhen(OperatingSystem.IsWindows(), "FIFOs are a POSIX file type.");
         using var temp = AgentTestIntake.Fresh(("manual.pdf", AgentTestPdf.Simple()));
         var file = Path.Combine(temp.Path, "manual.pdf");
+        var reasons = new List<string>();
         var folder = temp.Folder.WithHooks(_ =>
         {
             File.Delete(file);
             using var mkfifo = System.Diagnostics.Process.Start("mkfifo", file);
             mkfifo.WaitForExit();
-        }, null, TimeSpan.FromMilliseconds(500));
+        }, null, TimeSpan.FromMilliseconds(500), refusalLog: reasons.Add);
         try
         {
             var read = Task.Run(() => folder.Read("manual.pdf"));
             var refusal = await Assert.ThrowsAsync<AgentToolException>(() => read.WaitAsync(TimeSpan.FromSeconds(10)));
-            Assert.Equal(AgentToolErrors.Refused, refusal.Status);
+            Assert.Equal(CannotAttach, refusal.Status);
+            Assert.Contains(reasons, r => r.Contains("in time", StringComparison.Ordinal));
         }
         finally
         {
@@ -583,5 +624,15 @@ public class AgentPdfInspectorTest
         Assert.Contains("refers back", Refusal(cycle).Message);
         Assert.Contains("references", Refusal(chain).Message);
         Assert.Equal(1, AgentPdfInspector.Inspect(direct).Pages);
+    }
+
+    [Theory]
+    [InlineData("/Names << /Dests << >> >> /URI (https://host/AA/x)")]
+    [InlineData("/Info << /Title (see /JS/ notes) >>")]
+    public void TestANameInsideAStringIsStillReadSoSomeBenignFilesAreRefused(string catalogExtra)
+    {
+        // By design (S55, T521 residuals): string contents are not skipped, so a reader and the inspector never disagree
+        // about where a string ends; the price is refusing these benign files.
+        Assert.Equal(AgentToolErrors.Refused, Refusal(AgentTestPdf.Simple(catalogExtra)).Status);
     }
 }

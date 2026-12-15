@@ -379,6 +379,9 @@ internal sealed class AgentEditFixtures
     /// <summary>The intake folder the tool reads; the shared one unless a test gives it its own.</summary>
     public AgentIntakeFolder Intake { get; set; } = AgentTestIntake.Shared;
 
+    /// <summary>T522 review: the PDF check the tool runs, when a test replaces it.</summary>
+    public Func<byte[], System.Threading.CancellationToken, AgentPdfReport>? InspectPdf { get; set; }
+
     /// <summary>What GET /Entities/{id}/Documents lists, with each document's content (GET /Files/{name}).</summary>
     public List<EntityDocument> AttachedDocuments { get; } = new();
     public Dictionary<string, byte[]> DocumentContents { get; } = new(StringComparer.Ordinal);
@@ -825,7 +828,7 @@ internal sealed class AgentEditFixtures
 
     public AgentEditServices Services() =>
         new(Risks, Findings, TeamsService, Incidents, Assessments, Entities, Hosts, Mitigations, Plans, Users, RiskFlags, Signals,
-            Governance) { Documents = Documents, Intake = Intake };
+            Governance) { Documents = Documents, Intake = Intake, InspectPdf = InspectPdf ?? AgentPdfInspector.Inspect };
 
     /// <summary>The mitigation the server holds for a risk: risk 1's <see cref="Mitigation"/>, risk 2's <see cref="OpenRiskMitigation"/>.</summary>
     public Mitigation? MitigationOf(int riskId) => riskId switch { 1 => Mitigation, 2 => OpenRiskMitigation, _ => null };
@@ -951,7 +954,7 @@ internal sealed class AgentEditFixtures
         // T521: the shared intake's PDF attached to the Month-end close process.
         "attach_entity_document" => new JsonObject
         {
-            ["entity_id"] = 5, ["version"] = AgentVersions.Entity(Process), ["file_name"] = AgentTestIntake.FileName
+            ["entity_id"] = 5, ["version"] = AgentVersions.Entity(Process), ["file"] = AgentTestIntake.FileName
         },
         _ => throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };

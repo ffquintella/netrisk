@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.73.0] - 2026-12-15
+
+### Changed
+
+- Let `attach_entity_document` take the absolute path of any PDF of the local disk instead of only a name in the intake folder, on the owner's decision: each file is shown to the user by its real path and approved, a file the kernel's mount table or its opened handle does not report as on a known local file system is refused (no network share, URL, device or link at the file), the path being walked one name at a time as each folder lists it so that no other spelling or folder link reaches a network share before that check, every refusal before the dialog reaches the agent as the same `cannot_attach` answer, an identical file already attached is shown to the user before the agent learns it, each attempt spends one write of the lease's budget, any value of `NETRISK_AGENT_INTAKE_DISABLED` other than empty or an explicit off value switches the tool off, and `NETRISK_AGENT_INTAKE_DIR` becomes optional (T522, S55).
+
 ## [2.72.0] - 2026-12-14
 
 ### Added

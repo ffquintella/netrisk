@@ -266,7 +266,10 @@ public sealed class McpDispatcher
 
         if (item is not null)
             OutsideAgentScope(() => _presence.Touch(item, agent.Name, tool.RequiresEdit, _time.GetUtcNow()));
-        var call = new AgentToolCall(agent, lease!, user) { ClassificationOptions = _classification };
+        var call = new AgentToolCall(agent, lease!, user)
+        {
+            ClassificationOptions = _classification, TrySpendWrite = () => TrySpendWrite(lease!)
+        };
 
         if (tool is IAgentEditTool edit)
         {
@@ -463,7 +466,7 @@ public sealed class McpDispatcher
         // T506: a batch answers with its own record — every item made, skipped or not reached — after the one approval.
         if (plan.Result is { } batch)
         {
-            if (tool.CountsTowardsWriteBudget || !tool.AlwaysConfirms) lock (landed) landed.Value++;
+            if ((tool.CountsTowardsWriteBudget || !tool.AlwaysConfirms) && !plan.WriteBudgetSpent) lock (landed) landed.Value++;
             foreach (var touched in plan.Touched)
                 OutsideAgentScope(() => _presence.RecordChange(touched, agent.Name, plan.TouchedFields ?? new[] { BatchCreatedField },
                     _time.GetUtcNow(), plan.MovesVersion));
@@ -566,6 +569,18 @@ public sealed class McpDispatcher
 
     /// <summary>T506: the one field presence records for each item a batch created (the screen names it in its notice).</summary>
     public const string BatchCreatedField = "created";
+
+    /// <summary>T521: one write of the lease's budget spent ahead of a write (a file read); false once it is used up.</summary>
+    private bool TrySpendWrite(AgentLease lease)
+    {
+        var landed = _writesByLease.GetOrCreateValue(lease);
+        lock (landed)
+        {
+            if (landed.Value >= AgentWriteBudget.WritesWithoutConfirmation) return false;
+            landed.Value++;
+            return true;
+        }
+    }
 
     /// <summary>T354, T362: a creation the server filed where the policy withholds it from agents.</summary>
     public const string CreatedWithheld = "created_withheld";

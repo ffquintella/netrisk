@@ -9892,4 +9892,7 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentAttachDocumentSideEffectsMSG" xml:space="preserve">
         <value>NetRisk stores this file as a document of the process, exactly as shown (same size and SHA-256). Anyone who can see the process can download it. Nothing is replaced: to remove it, delete it on the Entities screen.</value>
     </data>
+    <data name="AgentAttachDocumentAlreadyAttachedMSG" xml:space="preserve">
+        <value>This exact file is already attached to the process. Approving sends nothing: NetRisk only tells the agent it is already there. Deny if you do not want the agent to learn that.</value>
+    </data>
 </root>
