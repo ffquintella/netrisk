@@ -126,6 +126,10 @@ public class Program
                 // commands drive the connections directly.
                 services.AddTrack4Integrations();
 
+                // The graph above registers EmailNotificationChannel, which needs IEmailService; without this the
+                // `findings` command cannot even be constructed (ConsoleEmailRegistrationTest).
+                AddConsoleEmail(services, configuration);
+
                 // Track 8 (Risk governance). The console's schema-upgrade and reporting commands read
                 // the governance tables, and `calculation` now drives the residual pass.
                 services.AddTrack8Governance();
@@ -184,6 +188,20 @@ public class Program
         services.AddSingleton<IHttpContextAccessor, BackgroundServiceHttpContextAccessor>();
         services.AddSingleton<ServerServices.Security.IEntityHierarchy, ServerServices.Security.EntityHierarchy>();
         services.AddSingleton<IDalService, DalService>();
+    }
+
+    /// <summary>
+    /// Registers <see cref="IEmailService"/> as the background-jobs host does, from the same <c>email:*</c> keys, with
+    /// the same defaults. A malformed port falls back to 25 rather than stopping a console that may never send mail.
+    /// </summary>
+    public static void AddConsoleEmail(IServiceCollection services, IConfiguration configuration)
+    {
+        var port = int.TryParse(configuration["email:smtp:port"], out var parsed) ? parsed : 25;
+
+        services.AddFluentEmail(configuration["email:from"] ?? "no-reply@netrisk.io")
+            .AddRazorRenderer()
+            .AddSmtpSender(configuration["email:smtp:server"] ?? "localhost", port);
+        services.AddTransient<IEmailService, EmailService>();
     }
 
     public static void RunApp(string[] args)

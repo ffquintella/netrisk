@@ -124,7 +124,9 @@ public partial class VulnerabilitiesRestService: RestServiceBase, IVulnerabiliti
 
     public async Task<Tuple<List<Vulnerability>,int,bool>> GetFilteredAsync(int pageSize, int pageNumber, string filter, bool includeFixRequests = false)
     {
-        using var client = RestService.GetClient();
+        // reportErrorResponses: the throwing client keeps only "Request failed with status code Conflict", which hid
+        // the field the server refused; Execute* hands the response back so its body can be shown.
+        using var client = RestService.GetClient(reportErrorResponses: true);
         var validFilter = false;
         var totalRecords = 0;
         
@@ -137,16 +139,20 @@ public partial class VulnerabilitiesRestService: RestServiceBase, IVulnerabiliti
             if (filter.Length > 0) request.AddParameter("filters", filter);
 
 
-            var response = await client.GetAsync(request);
+            var response = await client.ExecuteAsync(request, Method.Get);
+
+            // No HTTP answer at all (the connection failed): the same failure the throwing client reported.
+            if (response.StatusCode == 0 && response.ErrorException is { } transport)
+                throw new RestComunicationException("Error listing vulnerabilities", transport);
 
             if (response.StatusCode == HttpStatusCode.Conflict || response.StatusCode == HttpStatusCode.BadRequest)
             {
                 validFilter = false;
             }
 
-            if (response.StatusCode == HttpStatusCode.BadRequest)
+            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
             {
-                throw new BadFilterException(filter, response.Content!);
+                throw new BadFilterException(filter, response.Content ?? string.Empty);
             }
 
 

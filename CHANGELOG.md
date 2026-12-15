@@ -12,6 +12,13 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.76.3] - 2026-12-15
+
+### Fixed
+
+- Show the server's own reason when the findings list refuses a filter (HTTP 409 or 400), instead of "Request failed with status code Conflict", so the field it does not accept can be named
+- Register the email service in the console, so `netrisk-console findings stale-cleanup` starts instead of failing with "Unable to resolve service for type 'IEmailService'"
+
 ## [2.76.2] - 2026-12-15
 
 ### Fixed

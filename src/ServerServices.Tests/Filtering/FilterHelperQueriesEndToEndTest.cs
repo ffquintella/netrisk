@@ -117,4 +117,27 @@ public class FilterHelperQueriesEndToEndTest : InMemoryServiceTestBase
             CultureInfo.CurrentCulture = previous;
         }
     }
+
+    /// <summary>
+    /// Regression: "Provável exploração" answered 409 ("Filtro inválido") for a pt-BR user, because the localized
+    /// mapper registered the translated field name for epss/lifecycle in a way that dropped the invariant one. The
+    /// quick filters must read the same under the UI culture the request resolves the mapper in.
+    /// </summary>
+    [Theory]
+    [InlineData("pt-BR")]
+    [InlineData("en-US")]
+    public void TestTheQuickFiltersReadTheSameUnderEveryUiCulture(string culture)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = new CultureInfo(culture);
+            Assert.Equal([1], Ids("epss>=0.5,lifecycle==Active"));
+            Assert.Equal([1, 4], Ids("impact==4,lifecycle==Active|Verified"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
 }

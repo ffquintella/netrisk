@@ -235,6 +235,26 @@ public class VulnerabilitiesRestServiceTest : BaseServiceTest
         Assert.Equal("broken=1", exception.Filter);
     }
 
+    /// <summary>
+    /// Regression: a 409 (a field the list does not filter on) reached the operator as "Request failed with status
+    /// code Conflict" because the throwing client discards the body, so nobody could tell which field the server
+    /// refused. The reason the server sent must be the one shown.
+    /// </summary>
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    public async Task TestGetFilteredAsyncCarriesTheServersReasonOnARefusedFilter(HttpStatusCode status)
+    {
+        var backend = new HeaderStubBackend { Status = status, Body = "no field named 'lifecycle'" };
+        var service = ResolveWithHeaders(backend);
+
+        var exception = await Assert.ThrowsAsync<BadFilterException>(
+            () => service.GetFilteredAsync(10, 1, "lifecycle==Active"));
+
+        Assert.Equal("lifecycle==Active", exception.Filter);
+        Assert.Contains("no field named 'lifecycle'", exception.Message);
+    }
+
     [Fact]
     public async Task TestGetFilteredAsyncThrowsOnAnUnexpectedSuccessStatus()
     {
