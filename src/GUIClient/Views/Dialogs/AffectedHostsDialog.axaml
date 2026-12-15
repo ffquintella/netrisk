@@ -1,0 +1,142 @@
+<dialogs:DialogWindowBase x:TypeArguments="results:AffectedHostsDialogResult"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        xmlns:dialogs="clr-namespace:GUIClient.ViewModels.Dialogs"
+        xmlns:results="clr-namespace:GUIClient.ViewModels.Dialogs.Results"
+        xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
+        mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="640"
+        x:DataType="dialogs:AffectedHostsDialogViewModel"
+        x:Class="GUIClient.Views.Dialogs.AffectedHostsDialog"
+        Title="{Binding StrTitle}"
+        Width="1000" Height="640" MinWidth="760" MinHeight="420" CanResize="True"
+        WindowStartupLocation="CenterOwner">
+
+    <!-- M82 (T530, S70): read-only. The hosts the user can see that show one vulnerability, by plugin, CVE or exact title.
+         The server applies the list's permission and the entity scope; Open host closes and the Findings screen navigates. -->
+    <Panel>
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" Margin="10">
+            <TextBlock Grid.Row="0" Classes="header" Text="{Binding StrTitle}"/>
+
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0 8 0 0">
+                <StackPanel Grid.Column="0" Spacing="2" Margin="0 0 10 0">
+                    <TextBlock Classes="form_label" Text="{Binding StrKind}"/>
+                    <ComboBox MinWidth="180" ItemsSource="{Binding KindOptions}" SelectedItem="{Binding SelectedKind}"
+                              TabIndex="1"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2" Margin="0 0 10 0">
+                    <TextBlock Classes="form_label" Text="{Binding StrValue}"/>
+                    <TextBox Text="{Binding Value}" MaxLength="500" TabIndex="2">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding BtSearchClicked}"/>
+                        </TextBox.KeyBindings>
+                    </TextBox>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="2" Margin="0 0 10 0">
+                    <TextBlock Classes="form_label" Text="{Binding StrSource}"/>
+                    <TextBox MinWidth="160" Text="{Binding Source}" PlaceholderText="{Binding StrSourceWatermark}" MaxLength="255"
+                             TabIndex="3">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding BtSearchClicked}"/>
+                        </TextBox.KeyBindings>
+                    </TextBox>
+                </StackPanel>
+                <Border Grid.Column="3" Classes="tooltip" VerticalAlignment="Bottom"
+                        ToolTip.Tip="{Binding ValidationMessage}">
+                    <Button Classes="type2" IsEnabled="{Binding IsSearchEnabled}" Command="{Binding BtSearchClicked}"
+                            TabIndex="4">
+                        <StackPanel Orientation="Horizontal">
+                            <material:MaterialIcon Kind="Magnify" Width="20" Height="20" Margin="0 0 5 0"/>
+                            <TextBlock Text="{Binding StrSearch}"/>
+                        </StackPanel>
+                    </Button>
+                </Border>
+            </Grid>
+
+            <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*" Margin="0 8 0 0">
+                <CheckBox Grid.Column="0" Content="{Binding StrIncludeClosed}" IsChecked="{Binding IncludeClosed}"
+                          Margin="0 0 20 0" TabIndex="5"/>
+                <TextBlock Grid.Column="1" Classes="form_label" VerticalAlignment="Center" Margin="0 0 5 0"
+                           Text="{Binding StrSortBy}"/>
+                <ComboBox Grid.Column="2" MinWidth="200" ItemsSource="{Binding SortOptions}"
+                          SelectedItem="{Binding SelectedSort}" TabIndex="6"/>
+                <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Classes="hint"
+                           Text="{Binding Summary}"/>
+            </Grid>
+
+            <StackPanel Grid.Row="3" Margin="0 6 0 6">
+                <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding ValidationMessage}"
+                           IsVisible="{Binding HasValidationMessage}"/>
+                <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding ErrorMessage}"
+                           IsVisible="{Binding HasError}"/>
+            </StackPanel>
+
+            <Panel Grid.Row="4">
+                <DataGrid IsReadOnly="True" AutoGenerateColumns="False" CanUserReorderColumns="True"
+                          CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="Horizontal"
+                          ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="{Binding StrHostName, Mode=OneTime}" Binding="{Binding HostName}" Width="2*" MinWidth="160"/>
+                        <DataGridTextColumn Header="{Binding StrIp, Mode=OneTime}" Binding="{Binding Ip}" Width="*" MinWidth="110"/>
+                        <DataGridTextColumn Header="{Binding StrSeverity, Mode=OneTime}" Binding="{Binding Severity}" Width="Auto"/>
+                        <DataGridTextColumn Header="{Binding StrLifecycle, Mode=OneTime}" Binding="{Binding Lifecycle}" Width="Auto"/>
+                        <DataGridTextColumn Header="{Binding StrFindings, Mode=OneTime}" Binding="{Binding Findings}" Width="Auto"/>
+                        <DataGridTextColumn Header="{Binding StrFirstDetection, Mode=OneTime}" Binding="{Binding FirstDetection}" Width="Auto"/>
+                        <DataGridTextColumn Header="{Binding StrLastDetection, Mode=OneTime}" Binding="{Binding LastDetection}" Width="Auto"/>
+                        <DataGridTextColumn Header="{Binding StrAssignedTo, Mode=OneTime}" Binding="{Binding AssignedTo}" Width="*" MinWidth="120"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Classes="hint" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding StrEmpty}"
+                           IsVisible="{Binding IsEmpty}"/>
+            </Panel>
+
+            <Grid Grid.Row="5" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="0 8 0 0">
+                <Button Grid.Column="0" Classes="type2" IsEnabled="{Binding IsPreviousEnabled}"
+                        Command="{Binding BtPreviousClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="ChevronLeft" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrPrevious}"/>
+                    </StackPanel>
+                </Button>
+                <TextBlock Grid.Column="1" Classes="hint" VerticalAlignment="Center" Margin="10 0 10 0"
+                           Text="{Binding PageLabel}"/>
+                <Button Grid.Column="2" Classes="type2" IsEnabled="{Binding IsNextEnabled}"
+                        Command="{Binding BtNextClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding StrNext}"/>
+                        <material:MaterialIcon Kind="ChevronRight" Width="20" Height="20" Margin="5 0 0 0"/>
+                    </StackPanel>
+                </Button>
+                <Border Grid.Column="4" Classes="tooltip" ToolTip.Tip="{Binding StrOpenHostTip}" Margin="0 0 10 0">
+                    <Button Classes="type3" IsEnabled="{Binding IsOpenHostEnabled}" Command="{Binding BtOpenHostClicked}">
+                        <StackPanel Orientation="Horizontal">
+                            <material:MaterialIcon Kind="OpenInNew" Width="20" Height="20" Margin="0 0 5 0"/>
+                            <TextBlock Text="{Binding StrOpenHost}"/>
+                        </StackPanel>
+                    </Button>
+                </Border>
+                <Button Grid.Column="5" Classes="type2" IsEnabled="{Binding IsExportEnabled}"
+                        Command="{Binding BtExportClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Download" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrExport}"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0 10 0 0">
+                <Button Classes="dialog2" Command="{Binding BtCloseClicked}" IsCancel="True">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Close" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrClose}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <progRing:ProgressRing Classes="busy" Width="100" Height="100" ZIndex="1000"
+                               IsActive="{Binding IsBusy}" IsVisible="{Binding IsBusy}"/>
+    </Panel>
+</dialogs:DialogWindowBase>

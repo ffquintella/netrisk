@@ -268,13 +268,27 @@ public sealed class ClientServicesClassificationSource : IAgentClassificationSou
         ((await _flags.GetFlaggedAsync(RiskFlagCode.SensitiveData) ?? throw new InvalidOperationException("no flags"))
             .Where(f => f.Flags.Contains(RiskFlagCode.SensitiveData)).Select(f => f.RiskId).ToHashSet());
 
+    /// <summary>
+    /// The most ids one host lookup names. The server refuses a filter that expands to more than a hundred conditions
+    /// (<c>SieveSyntaxTranslator.MaxConditions</c>, M81 review: a longer chain can overflow its stack), and every id of
+    /// <c>id==1|2|…</c> is one; a refusal here would leave every host unknown and withhold the items that link to one.
+    /// </summary>
+    public const int HostLookupBatch = 100;
+
     public async Task<IReadOnlyList<Host>> HostsAsync(IReadOnlyCollection<int> ids, CancellationToken cancellationToken)
     {
         if (ids.Count == 0) return Array.Empty<Host>();
+
         // The filtered list by id, as the findings screen reads the hosts of its page: always the API, never a cache.
-        var filter = "id==" + string.Join("|", ids.Select(i => i.ToString(CultureInfo.InvariantCulture)));
-        var (items, _) = await _hosts.GetFilteredAsync(ids.Count, 1, filter, null);
-        return items ?? throw new InvalidOperationException("no hosts");
+        var hosts = new List<Host>(ids.Count);
+        foreach (var batch in ids.Distinct().Chunk(HostLookupBatch))
+        {
+            var filter = "id==" + string.Join("|", batch.Select(i => i.ToString(CultureInfo.InvariantCulture)));
+            var (items, _) = await _hosts.GetFilteredAsync(batch.Length, 1, filter, null);
+            hosts.AddRange(items ?? throw new InvalidOperationException("no hosts"));
+        }
+
+        return hosts;
     }
 
     public async Task<IReadOnlyList<Assessment>> AssessmentsAsync(CancellationToken cancellationToken) =>

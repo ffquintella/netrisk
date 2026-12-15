@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using DAL.Entities;
+using DAL.Enums;
 using Gridify;
 using Microsoft.Extensions.Localization;
 using ServerServices.Filtering;
@@ -45,6 +46,10 @@ public class ApplicationEntityFilterMapperProvider(ILocalizationService localiza
         AddInvariantNumber(mapper, localizer, "epss", v => v.EpssScore);
         AddInvariantNumber(mapper, localizer, "epssPercentile", v => v.EpssPercentile);
 
+        // M81, T523 (S69): the triage lifecycle by name (lifecycle==Active|Verified). Stored as the enum's int, compared
+        // as one, so an ordering operator stays translatable; a name outside FindingStatus is a 400, never an empty list.
+        AddInvariantEnum<Vulnerability, FindingStatus>(mapper, localizer, "lifecycle", v => (int)v.LifecycleStatus);
+
         return mapper;
     }
 
@@ -63,7 +68,15 @@ public class ApplicationEntityFilterMapperProvider(ILocalizationService localiza
             ("application", v => v.EntityId),
             ("source", v => v.ImportSource),
             ("technology", v => v.Technology),
-            ("hostname", v => v.Host!.HostName));
+            ("hostname", v => v.Host!.HostName),
+            // M81, T523 (S69): text the findings filter helper offers. cve is the comma-separated list as stored, so
+            // cve@=CVE-2024-1234 finds a finding with several; plugin is the scanner's rule or plugin id; assignee is the
+            // analyst by name; entity is the attributed entity by its name property (no entity matches no name: use
+            // application==null for those).
+            ("cve", v => v.Cves),
+            ("plugin", v => v.RuleId),
+            ("assignee", v => v.Analyst!.Name),
+            ("entity", v => v.Entity!.EntitiesProperties.Where(p => p.Type == "name").Select(p => p.Value)));
 
     /// <summary>
     /// A fractional column whose filter value is parsed in the invariant culture (a dot as the decimal
@@ -78,6 +91,30 @@ public class ApplicationEntityFilterMapperProvider(ILocalizationService localiza
                 ? number
                 : throw new GridifyFilteringException(
                     $"'{value}' is not a number for {name}: use a dot as the decimal separator, e.g. {name}>=0.1.");
+
+        var localized = localizer[name].Value;
+        if (!string.Equals(localized, name, StringComparison.OrdinalIgnoreCase))
+            mapper.AddMap(localized, selector, Parse);
+
+        mapper.AddMap(name, selector, Parse);
+    }
+
+    /// <summary>
+    /// An enumeration filtered by member name, parsed case-insensitively and culture-free whatever the request's culture.
+    /// A number, an undefined name or <c>null</c> is a <see cref="GridifyFilteringException"/> (400) naming the members:
+    /// Gridify's own enum parsing turned a misspelt name into an empty list, which reads as "no findings".
+    /// </summary>
+    private static void AddInvariantEnum<T, TEnum>(IGridifyMapper<T> mapper, IStringLocalizer localizer, string name,
+        Expression<Func<T, object?>> selector) where TEnum : struct, Enum
+    {
+        // Letters only: Enum.TryParse would also take a number ("7") or a flag list ("Active,Verified" = 3).
+        object Parse(string value) =>
+            value.Trim() is { Length: > 0 } trimmed && trimmed.All(char.IsLetter)
+                                                && Enum.TryParse<TEnum>(trimmed, ignoreCase: true, out var member)
+                                                && Enum.IsDefined(member)
+                ? Convert.ToInt32(member, CultureInfo.InvariantCulture)
+                : throw new GridifyFilteringException(
+                    $"'{value}' is not a {name} value: use one of {string.Join(", ", Enum.GetNames<TEnum>())}.");
 
         var localized = localizer[name].Value;
         if (!string.Equals(localized, name, StringComparison.OrdinalIgnoreCase))

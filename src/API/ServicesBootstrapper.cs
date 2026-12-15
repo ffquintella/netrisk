@@ -169,6 +169,11 @@ public static class ServicesBootstrapper
         services.AddTransient<IMgmtReviewsService, MgmtReviewsService>();
         services.AddTransient<IHostsService, HostsService>();
         services.AddTransient<IVulnerabilitiesService, VulnerabilitiesService>();
+        // M81, T524 and T528 (S69) — the findings filter helper: facet counts and saved views.
+        services.AddTransient<IFindingFacetsService, FindingFacetsService>();
+        services.AddTransient<IFindingFilterViewsService, FindingFilterViewsService>();
+        // M82, T530 (S70) — the hosts showing one vulnerability.
+        services.AddTransient<IFindingAffectedHostsService, FindingAffectedHostsService>();
         services.AddTransient<IIncidentResponsePlansService, IncidentResponsePlansService>();
         services.AddTransient<IIncidentsService, IncidentsService>();
         services.AddTransient<IIrpAutomationService, IrpAutomationService>();

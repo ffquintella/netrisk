@@ -207,6 +207,38 @@ the previously logged 162 (a doubled log count). 102 were fixed and 4 waived wit
   - note: the index reads a sub-process with no valid criticality of its own at its parent process's, BIA-derived in full mode, with that value's source (`entity` or `bia`) and no new source name; an activity does not inherit (it has no criticality), so the inheritance is only in `EntityMap.CriticalityWithSource`; a sub-process is an AME target like an activity, its EXP is unavailable as an activity's, and it is listed by the Risk context tab, whose "New activity" now also accepts a selected sub-process (`SubProcessRiskIndexTest`, `RiskIndexAdminAccessTest`); it is not a drill-down dimension of its own: its objects count in its process's node and its activities appear under the process's Activity dimension
   - note: the server does not enforce `isRoot` or `allowedChildren` for any type — only the Entities screen and the agent tools do (`AgentEditToolTest.SubProcess`, over the real configuration) — so a root or misplaced sub-process created through the API is accepted, then ignored by the chain and by inheritance (T518); continuity (BIA), third parties and the data catalogue still link business processes only, as they do not link activities; UI tests not run (S54 §3) and not simulated in the running client
 
+### [M81] Findings filter helper
+> outcome: The desktop Findings screen filters through chips, quick filters and a field-aware add-filter popover with
+> per-value counts, can show and edit the equivalent query, and keeps named personal and shared views, with no change
+> to the list endpoint's `filters` contract.
+> spec: S69
+> depends-on: M60
+
+- [x] T523 Make CVE, plugin, lifecycle status and assignee and entity by name filterable on the findings list (S69)
+  - note: delivered 2026-12-15; `cve`, `plugin`, `assignee`, `entity` and `lifecycle` (names only, invariant) are in the filter map, and an unparsable value is a 400 instead of a 500 (`id==abc` was one) — not run against MariaDB
+- [x] T524 Add `GET /Vulnerabilities/Facets` returning per-value counts for the requested fields under the current filter (S69)
+  - note: delivered 2026-12-15; counts run through the scope-filtered context with each field's own terms removed, over an allowlist of fields; the GROUP BY was not run against MariaDB
+- [x] T525 Add the Avalonia-free filter model that serializes to and parses from the Sieve filter, keeping unmapped terms as raw chips (S69)
+  - note: delivered 2026-12-15; severity values are the stored digits (`impact==4|3`) and EPSS is sent as a fraction; a clause the server would drop is shown but never sent
+- [x] T526 Replace the findings filter box and EPSS field with a reusable chip bar, quick filters and add-filter popover (S69)
+  - note: delivered 2026-12-15; not seen running in the desktop — popovers, slider, date picker and bindings compile and are tested at view-model level only, UI tests not run (S54 §3)
+- [x] T527 Add the query-mode toggle that shows and edits the generated Sieve filter, synchronised with the chips (S69)
+  - note: delivered 2026-12-15; text becomes chips only when fully parseable, otherwise it stays as text with a one-line reason
+- [x] T528 Store named personal and shared findings filter views, with a default view applied on opening (S69)
+  - note: delivered 2026-12-15; migration 20261215115609 with numbered SQL 132 and the `vulnerabilities_share_views` permission (Administrator only); another user's personal view is a 404 and a shared one a 403; one default per owner is enforced in the service only, so two concurrent saves could leave two; the third line cannot save views — product decision to confirm
+- [x] T529 Open the previously stored `vulnerabilityFilter` text as chips, or raw chips when it cannot be read (S69)
+  - note: delivered 2026-12-15; the default view wins over the last stored filter when the screen opens
+
+### [M82] Hosts affected by one vulnerability
+> outcome: From the desktop Findings screen a user picks one vulnerability — the selected finding's plugin or title, or a
+> typed CVE or plugin id — and sees every server in their entity scope that shows it, with counts, sort, paging, export
+> and a jump to the host.
+> spec: S70
+
+- [x] T530 Add `GET /Vulnerabilities/AffectedHosts` grouping the scoped findings of one plugin, CVE or exact title by scoped host, and the Findings screen's Affected servers dialog over it (S70)
+  - note: the key is `plugin` (rule id), `cve` (exact token of the stored list) or `title`, optionally narrowed by `source`; open findings only unless `includeClosed`; an unknown vulnerability is an empty page, never 404, so the answer does not reveal what other entities hold (`FindingAffectedHostsServiceInMemoryTest`)
+  - note: no schema change — `rule_id` and `Cves` have no index, so each lookup scans the caller's findings; the grouped query is verified against the EF in-memory provider only, not against MariaDB; UI tests not run (S54 §3)
+
 ## Track 2 — GRC Core & Reporting Engine
 
 GRC core features, incident workflows, and data output templates. Detailed specifications:
@@ -1844,3 +1876,5 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S66 | Governance override for risk administrators: the `risk_administrator` permission | docs/features/risk-administrator-permission.md |
 | S67 | Agent tools for a risk's mitigation plan and gate state | docs/features/agent-risk-mitigation-tools.md |
 | S68 | Entity change history: every entity and property change recorded, a person's included, and the Entities screen's History button | docs/features/entity-history.md |
+| S69 | Findings filter helper: chips, quick filters, field-aware popover, query mode and saved views | docs/features/findings-filter-helper.md |
+| S70 | Hosts affected by one vulnerability: the plugin, CVE or title key, the scoped endpoint and the Findings dialog | docs/features/findings-affected-hosts.md |

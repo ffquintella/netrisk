@@ -23,6 +23,8 @@ These are placeholder stubs — contributions welcome.
 - [Business impact analysis and continuity: MTPD/MAO, RTO, RPO, dependencies, restoration tests](business-continuity.md)
 - [Vulnerability Management](vulnerability-management.md)
   - [Exploitation signals: CISA KEV, EPSS, MITRE ATT&CK and the prioritization](exploitation-signals.md)
+  - [Findings filter helper: chips, quick filters, field-aware popover, query mode and saved views](findings-filter-helper.md)
+  - [Hosts affected by one vulnerability: plugin, CVE or title key and the Affected servers dialog](findings-affected-hosts.md)
 - [Scanner importers and finding ingestion](scanner-importers.md)
   - [Host attribution: assessment date, entity assignment and code-scanner targets](host-entity-assignment.md)
 - [Incident Management](incident-management.md)

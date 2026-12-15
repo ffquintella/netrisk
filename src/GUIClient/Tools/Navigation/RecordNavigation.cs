@@ -90,11 +90,14 @@ public static class RecordNavigation
     /// <summary>The hosts list filter that asks the server for one host, within the caller's scope: <c>id==‹id›</c>.</summary>
     public static string HostFilter(int id) => "id==" + id.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The findings filter of a Vulnerabilities sub-view: <c>host=‹id›</c> or <c>application=‹id›</c>; null otherwise.</summary>
+    /// <summary>
+    /// The findings filter of a Vulnerabilities sub-view: <c>host==‹id›</c> or <c>application==‹id›</c>; null otherwise.
+    /// Sieve, as the list reads it: the <c>host=‹id›</c> written before M81 had no Sieve operator and was dropped.
+    /// </summary>
     public static string? FindingsFilter(string? subView, int id) => subView switch
     {
-        NavigationTarget.HostSubView => "host=" + id.ToString(CultureInfo.InvariantCulture),
-        NavigationTarget.EntitySubView => "application=" + id.ToString(CultureInfo.InvariantCulture),
+        NavigationTarget.HostSubView => "host==" + id.ToString(CultureInfo.InvariantCulture),
+        NavigationTarget.EntitySubView => "application==" + id.ToString(CultureInfo.InvariantCulture),
         _ => null
     };
 }

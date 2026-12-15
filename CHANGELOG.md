@@ -12,6 +12,24 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.74.0] - 2026-12-15
+
+### Added
+
+- Add an Affected servers button to the desktop Findings screen that lists every server in the user's entity scope showing one vulnerability — the selected finding's plugin or exact title, or a typed CVE or plugin id — with its open and total findings, highest severity, lifecycle status, first and last detection and assignees, sorted, paged, exportable and opening the host in Hosts, served by `GET /Vulnerabilities/AffectedHosts` (T530, S70).
+- Add a filter helper to the desktop Findings screen — search, quick filters, removable chips, an add-filter popover with per-value counts, an editable query mode and named personal or shared views with a default — in place of the single text box and EPSS field (T525, T526, T527, T528, T529, S69)
+- Add CVE, plugin, lifecycle status and assignee and entity by name to what the findings list can filter on, and `GET /Vulnerabilities/Facets` for per-value counts (T523, T524, S69)
+- Add the `vulnerabilities_share_views` permission, granted to Administrator, required to save a findings filter view for everyone (T528, S69)
+
+### Fixed
+
+- Stop a filter value naming an unknown number or a word where a number belongs from ending in a server error on the findings list, and make a negated list of values exclude every value instead of matching every row (T523, S69)
+- Stop opening a host's findings from showing the whole list, because the filter it wrote used an operator the server ignored (T526, S69)
+
+### Security
+
+- Refuse a findings filter that expands to more than 100 conditions or runs past 4,000 characters, which could exhaust the API's stack and stop the process (T524, S69)
+
 ## [2.73.0] - 2026-12-15
 
 ### Changed

@@ -2,8 +2,10 @@
 using DAL;
 using DAL.Entities;
 using DAL.Enums;
+using Gridify;
 using Microsoft.EntityFrameworkCore;
 using Model.Exceptions;
+using Model.Findings;
 using Serilog;
 using ServerServices.Filtering;
 using ServerServices.Interfaces;
@@ -32,6 +34,12 @@ public class VulnerabilitiesService(
 
     public List<Vulnerability> GetFiltred(ListQuery query, out int totalCount, bool includeFixRequests = false)
     {
+        // The facets endpoint and saved views take at most this much, so the list does too (NRM §5.3.5: a maximum
+        // size on every input). Gridify's own 400 exception, which the list endpoint already answers.
+        if (query.Filters is { Length: > FindingFilterViewRules.MaxFilterLength })
+            throw new GridifyQueryException(
+                $"The filter is longer than {FindingFilterViewRules.MaxFilterLength} characters.");
+
         using var dbContext = DalService.GetContext();
 
         var vul = dbContext.Vulnerabilities;

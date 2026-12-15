@@ -9902,4 +9902,415 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentAttachDocumentAlreadyAttachedMSG" xml:space="preserve">
         <value>Este mesmo arquivo já está anexado ao processo. Aprovar não envia nada: o NetRisk só informa ao agente que ele já está lá. Recuse se não quiser que o agente saiba disso.</value>
     </data>
+    <data name="AffectedHosts" xml:space="preserve">
+        <value>Servidores afetados</value>
+    </data>
+    <data name="AffectedHostsTip" xml:space="preserve">
+        <value>Servidores com esta vulnerabilidade</value>
+    </data>
+    <data name="AffectedHostsKind" xml:space="preserve">
+        <value>Identificar por</value>
+    </data>
+    <data name="AffectedHostsKindPlugin" xml:space="preserve">
+        <value>Plugin ou id da regra</value>
+    </data>
+    <data name="AffectedHostsKindCve" xml:space="preserve">
+        <value>CVE</value>
+    </data>
+    <data name="AffectedHostsKindTitle" xml:space="preserve">
+        <value>Título exato</value>
+    </data>
+    <data name="AffectedHostsValue" xml:space="preserve">
+        <value>Vulnerabilidade</value>
+    </data>
+    <data name="AffectedHostsSourceWatermark" xml:space="preserve">
+        <value>Qualquer scanner</value>
+    </data>
+    <data name="AffectedHostsIncludeClosed" xml:space="preserve">
+        <value>Incluir achados encerrados</value>
+    </data>
+    <data name="AffectedHostsSortBy" xml:space="preserve">
+        <value>Ordenar por</value>
+    </data>
+    <data name="AffectedHostsSortSeverity" xml:space="preserve">
+        <value>Maior severidade</value>
+    </data>
+    <data name="AffectedHostsSortHostName" xml:space="preserve">
+        <value>Nome do host</value>
+    </data>
+    <data name="AffectedHostsSortFindings" xml:space="preserve">
+        <value>Mais achados</value>
+    </data>
+    <data name="AffectedHostsSortLastDetection" xml:space="preserve">
+        <value>Detecção mais recente</value>
+    </data>
+    <data name="AffectedHostsSortFirstDetection" xml:space="preserve">
+        <value>Primeira detecção mais antiga</value>
+    </data>
+    <data name="AffectedHostsSortLifecycle" xml:space="preserve">
+        <value>Status mais aberto</value>
+    </data>
+    <data name="AffectedHostsCountFMT" xml:space="preserve">
+        <value>{0} servidores, {1} achados</value>
+    </data>
+    <data name="AffectedHostsPageFMT" xml:space="preserve">
+        <value>Página {0} de {1}</value>
+    </data>
+    <data name="AffectedHostsEmpty" xml:space="preserve">
+        <value>Nenhum servidor visível para você tem esta vulnerabilidade.</value>
+    </data>
+    <data name="AffectedHostsOpenHost" xml:space="preserve">
+        <value>Abrir host</value>
+    </data>
+    <data name="AffectedHostsOpenHostTip" xml:space="preserve">
+        <value>Abre o servidor selecionado em Hosts. Selecione um servidor primeiro.</value>
+    </data>
+    <data name="AffectedHostsFindings" xml:space="preserve">
+        <value>Achados (abertos/total)</value>
+    </data>
+    <data name="AffectedHostsLifecycle" xml:space="preserve">
+        <value>Ciclo de vida</value>
+    </data>
+    <data name="AffectedHostsAssignees" xml:space="preserve">
+        <value>Atribuído a</value>
+    </data>
+    <data name="AffectedHostsInvalidCveMSG" xml:space="preserve">
+        <value>Digite um id de CVE como CVE-2024-1234.</value>
+    </data>
+    <data name="AffectedHostsValueRequiredMSG" xml:space="preserve">
+        <value>Digite a vulnerabilidade a procurar.</value>
+    </data>
+    <data name="AffectedHostsValueTooLongMSG" xml:space="preserve">
+        <value>A vulnerabilidade tem mais de 500 caracteres.</value>
+    </data>
+    <data name="AffectedHostsErrorMSG" xml:space="preserve">
+        <value>Não foi possível listar os servidores. Tente novamente.</value>
+    </data>
+    <data name="FilterHelperFieldSeverity" xml:space="preserve">
+        <value>Severidade</value>
+    </data>
+    <data name="FilterHelperFieldLifecycle" xml:space="preserve">
+        <value>Status</value>
+    </data>
+    <data name="FilterHelperFieldAssignee" xml:space="preserve">
+        <value>Responsável</value>
+    </data>
+    <data name="FilterHelperFieldAnalystId" xml:space="preserve">
+        <value>Id do responsável</value>
+    </data>
+    <data name="FilterHelperFieldEntity" xml:space="preserve">
+        <value>Entidade</value>
+    </data>
+    <data name="FilterHelperFieldEntityId" xml:space="preserve">
+        <value>Id da entidade</value>
+    </data>
+    <data name="FilterHelperFieldSource" xml:space="preserve">
+        <value>Origem</value>
+    </data>
+    <data name="FilterHelperFieldTechnology" xml:space="preserve">
+        <value>Tecnologia</value>
+    </data>
+    <data name="FilterHelperFieldHostId" xml:space="preserve">
+        <value>Id do host</value>
+    </data>
+    <data name="FilterHelperFieldEpss" xml:space="preserve">
+        <value>EPSS</value>
+    </data>
+    <data name="FilterHelperFieldEpssPercentile" xml:space="preserve">
+        <value>Percentil EPSS</value>
+    </data>
+    <data name="FilterHelperFieldScore" xml:space="preserve">
+        <value>Pontuação</value>
+    </data>
+    <data name="FilterHelperFieldDetections" xml:space="preserve">
+        <value>Detecções</value>
+    </data>
+    <data name="FilterHelperFieldFirstDetection" xml:space="preserve">
+        <value>Primeira detecção</value>
+    </data>
+    <data name="FilterHelperFieldLastDetection" xml:space="preserve">
+        <value>Última detecção</value>
+    </data>
+    <data name="FilterHelperFieldHostname" xml:space="preserve">
+        <value>Host</value>
+    </data>
+    <data name="FilterHelperFieldCve" xml:space="preserve">
+        <value>CVE</value>
+    </data>
+    <data name="FilterHelperFieldPlugin" xml:space="preserve">
+        <value>Plugin ou regra</value>
+    </data>
+    <data name="FilterHelperFieldTitle" xml:space="preserve">
+        <value>Título</value>
+    </data>
+    <data name="FilterHelperFieldId" xml:space="preserve">
+        <value>Id</value>
+    </data>
+    <data name="FilterHelperFieldSearch" xml:space="preserve">
+        <value>Busca</value>
+    </data>
+    <data name="FilterHelperOpIs" xml:space="preserve">
+        <value>é</value>
+    </data>
+    <data name="FilterHelperOpIsNot" xml:space="preserve">
+        <value>não é</value>
+    </data>
+    <data name="FilterHelperOpContains" xml:space="preserve">
+        <value>contém</value>
+    </data>
+    <data name="FilterHelperOpNotContains" xml:space="preserve">
+        <value>não contém</value>
+    </data>
+    <data name="FilterHelperOpStartsWith" xml:space="preserve">
+        <value>começa com</value>
+    </data>
+    <data name="FilterHelperOpNotStartsWith" xml:space="preserve">
+        <value>não começa com</value>
+    </data>
+    <data name="FilterHelperOpAtLeast" xml:space="preserve">
+        <value>≥</value>
+    </data>
+    <data name="FilterHelperOpAtMost" xml:space="preserve">
+        <value>≤</value>
+    </data>
+    <data name="FilterHelperOpMoreThan" xml:space="preserve">
+        <value>&gt;</value>
+    </data>
+    <data name="FilterHelperOpLessThan" xml:space="preserve">
+        <value>&lt;</value>
+    </data>
+    <data name="FilterHelperOpOnOrAfter" xml:space="preserve">
+        <value>em ou depois de</value>
+    </data>
+    <data name="FilterHelperOpOnOrBefore" xml:space="preserve">
+        <value>em ou antes de</value>
+    </data>
+    <data name="FilterHelperOpAfter" xml:space="preserve">
+        <value>depois de</value>
+    </data>
+    <data name="FilterHelperOpBefore" xml:space="preserve">
+        <value>antes de</value>
+    </data>
+    <data name="FilterHelperValueNone" xml:space="preserve">
+        <value>nenhum</value>
+    </data>
+    <data name="FilterHelperSeverityCritical" xml:space="preserve">
+        <value>Crítica</value>
+    </data>
+    <data name="FilterHelperSeverityHigh" xml:space="preserve">
+        <value>Alta</value>
+    </data>
+    <data name="FilterHelperSeverityMedium" xml:space="preserve">
+        <value>Média</value>
+    </data>
+    <data name="FilterHelperSeverityLow" xml:space="preserve">
+        <value>Baixa</value>
+    </data>
+    <data name="FilterHelperSeverityNone" xml:space="preserve">
+        <value>Informativa</value>
+    </data>
+    <data name="FilterHelperLifecycleActive" xml:space="preserve">
+        <value>Ativo</value>
+    </data>
+    <data name="FilterHelperLifecycleVerified" xml:space="preserve">
+        <value>Verificado</value>
+    </data>
+    <data name="FilterHelperLifecycleFalsePositive" xml:space="preserve">
+        <value>Falso positivo</value>
+    </data>
+    <data name="FilterHelperLifecycleOutOfScope" xml:space="preserve">
+        <value>Fora do escopo</value>
+    </data>
+    <data name="FilterHelperLifecycleDuplicate" xml:space="preserve">
+        <value>Duplicado</value>
+    </data>
+    <data name="FilterHelperLifecycleRiskAccepted" xml:space="preserve">
+        <value>Risco aceito</value>
+    </data>
+    <data name="FilterHelperLifecycleMitigated" xml:space="preserve">
+        <value>Mitigado</value>
+    </data>
+    <data name="FilterHelperChipFormat" xml:space="preserve">
+        <value>{0} {1} {2}</value>
+    </data>
+    <data name="FilterHelperRawChipTip" xml:space="preserve">
+        <value>Mantido como escrito: não corresponde a um campo que este assistente conhece. Continua aplicado.</value>
+    </data>
+    <data name="FilterHelperInertChipTip" xml:space="preserve">
+        <value>Não aplicado: o servidor não lê isto como filtro. Reescreva como texto, no formato campo==valor, ou remova.</value>
+    </data>
+    <data name="FilterHelperRemoveChip" xml:space="preserve">
+        <value>Remover filtro</value>
+    </data>
+    <data name="FilterHelperSearchWatermark" xml:space="preserve">
+        <value>Buscar por título, CVE ou host</value>
+    </data>
+    <data name="FilterHelperSearchTip" xml:space="preserve">
+        <value>Pressione Enter para buscar em títulos, CVEs e nomes de host</value>
+    </data>
+    <data name="FilterHelperQuickCriticalOpen" xml:space="preserve">
+        <value>Críticos em aberto</value>
+    </data>
+    <data name="FilterHelperQuickLikelyExploited" xml:space="preserve">
+        <value>Provável exploração</value>
+    </data>
+    <data name="FilterHelperQuickUnassigned" xml:space="preserve">
+        <value>Sem responsável</value>
+    </data>
+    <data name="FilterHelperQuickNewInSevenDays" xml:space="preserve">
+        <value>Novos em 7 dias</value>
+    </data>
+    <data name="FilterHelperQuickTip" xml:space="preserve">
+        <value>Substitui os filtros atuais</value>
+    </data>
+    <data name="FilterHelperAddFilter" xml:space="preserve">
+        <value>Adicionar filtro</value>
+    </data>
+    <data name="FilterHelperFields" xml:space="preserve">
+        <value>Campo</value>
+    </data>
+    <data name="FilterHelperValues" xml:space="preserve">
+        <value>Valores</value>
+    </data>
+    <data name="FilterHelperOperator" xml:space="preserve">
+        <value>Condição</value>
+    </data>
+    <data name="FilterHelperValue" xml:space="preserve">
+        <value>Valor</value>
+    </data>
+    <data name="FilterHelperOtherValue" xml:space="preserve">
+        <value>Outro valor</value>
+    </data>
+    <data name="FilterHelperAddTerm" xml:space="preserve">
+        <value>Adicionar</value>
+    </data>
+    <data name="FilterHelperPickField" xml:space="preserve">
+        <value>Escolha um campo à esquerda.</value>
+    </data>
+    <data name="FilterHelperCountsLoading" xml:space="preserve">
+        <value>Carregando contagens…</value>
+    </data>
+    <data name="FilterHelperCountsUnavailable" xml:space="preserve">
+        <value>As contagens não estão disponíveis agora. Você ainda pode escolher valores.</value>
+    </data>
+    <data name="FilterHelperNoValues" xml:space="preserve">
+        <value>Nenhum valor para mostrar. Digite um abaixo.</value>
+    </data>
+    <data name="FilterHelperLast7Days" xml:space="preserve">
+        <value>Últimos 7 dias</value>
+    </data>
+    <data name="FilterHelperLast30Days" xml:space="preserve">
+        <value>Últimos 30 dias</value>
+    </data>
+    <data name="FilterHelperLast90Days" xml:space="preserve">
+        <value>Últimos 90 dias</value>
+    </data>
+    <data name="FilterHelperClearAll" xml:space="preserve">
+        <value>Limpar tudo</value>
+    </data>
+    <data name="FilterHelperMatchCount" xml:space="preserve">
+        <value>{0} achados correspondem</value>
+    </data>
+    <data name="FilterHelperMatchCountOne" xml:space="preserve">
+        <value>1 achado corresponde</value>
+    </data>
+    <data name="FilterHelperEditAsText" xml:space="preserve">
+        <value>Editar como texto</value>
+    </data>
+    <data name="FilterHelperShowChips" xml:space="preserve">
+        <value>Mostrar como chips</value>
+    </data>
+    <data name="FilterHelperQueryModeTip" xml:space="preserve">
+        <value>Mostra o filtro como o texto que o servidor recebe</value>
+    </data>
+    <data name="FilterHelperApplyQuery" xml:space="preserve">
+        <value>Aplicar</value>
+    </data>
+    <data name="FilterHelperQueryHint" xml:space="preserve">
+        <value>Vírgula significa e; uma barra separa valores de um campo. Exemplo: impact==4|3,lifecycle==Active,epss&gt;=0.5</value>
+    </data>
+    <data name="FilterHelperQueryNotChips" xml:space="preserve">
+        <value>Continua como texto: "{0}" não pode ser mostrado como chip.</value>
+    </data>
+    <data name="FilterHelperQueryInert" xml:space="preserve">
+        <value>Não aplicado: "{0}" não é um termo de filtro, e o servidor o ignoraria. Escreva como campo==valor.</value>
+    </data>
+    <data name="FilterHelperViews" xml:space="preserve">
+        <value>Visões</value>
+    </data>
+    <data name="FilterHelperViewsTip" xml:space="preserve">
+        <value>Visões salvas</value>
+    </data>
+    <data name="FilterHelperNoViews" xml:space="preserve">
+        <value>Nenhuma visão salva ainda.</value>
+    </data>
+    <data name="FilterHelperSaveAsView" xml:space="preserve">
+        <value>Salvar como visão</value>
+    </data>
+    <data name="FilterHelperRenameView" xml:space="preserve">
+        <value>Renomear visão</value>
+    </data>
+    <data name="FilterHelperViewName" xml:space="preserve">
+        <value>Nome</value>
+    </data>
+    <data name="FilterHelperViewShared" xml:space="preserve">
+        <value>Compartilhar com todos que leem achados</value>
+    </data>
+    <data name="FilterHelperViewDefault" xml:space="preserve">
+        <value>Abrir a tela com esta visão</value>
+    </data>
+    <data name="FilterHelperSaveView" xml:space="preserve">
+        <value>Salvar visão</value>
+    </data>
+    <data name="FilterHelperCancelRename" xml:space="preserve">
+        <value>Cancelar</value>
+    </data>
+    <data name="FilterHelperShareNeedsPermission" xml:space="preserve">
+        <value>Compartilhar uma visão exige a permissão de compartilhar visões de achados.</value>
+    </data>
+    <data name="FilterHelperCannotSaveViews" xml:space="preserve">
+        <value>Seu acesso é somente leitura: você pode abrir visões salvas, mas não salvá-las.</value>
+    </data>
+    <data name="FilterHelperViewNameRequired" xml:space="preserve">
+        <value>Dê um nome à visão.</value>
+    </data>
+    <data name="FilterHelperViewSaved" xml:space="preserve">
+        <value>Visão salva.</value>
+    </data>
+    <data name="FilterHelperViewDeleted" xml:space="preserve">
+        <value>Visão excluída.</value>
+    </data>
+    <data name="FilterHelperViewsUnavailable" xml:space="preserve">
+        <value>Não foi possível carregar as visões salvas.</value>
+    </data>
+    <data name="FilterHelperViewForbidden" xml:space="preserve">
+        <value>Você não tem permissão para alterar esta visão.</value>
+    </data>
+    <data name="FilterHelperViewInvalid" xml:space="preserve">
+        <value>A visão não foi salva: confira o nome e o filtro.</value>
+    </data>
+    <data name="FilterHelperViewNotFound" xml:space="preserve">
+        <value>Essa visão não existe mais.</value>
+    </data>
+    <data name="FilterHelperViewFailed" xml:space="preserve">
+        <value>Não foi possível salvar a visão. Tente novamente.</value>
+    </data>
+    <data name="FilterHelperViewDeleteFailed" xml:space="preserve">
+        <value>Não foi possível excluir a visão. Tente novamente.</value>
+    </data>
+    <data name="FilterHelperDeleteViewConfirm" xml:space="preserve">
+        <value>Excluir a visão "{0}"? Isso não pode ser desfeito.</value>
+    </data>
+    <data name="FilterHelperSharedTag" xml:space="preserve">
+        <value>Compartilhada</value>
+    </data>
+    <data name="FilterHelperDefaultTag" xml:space="preserve">
+        <value>Padrão</value>
+    </data>
+    <data name="FilterHelperRenameViewTip" xml:space="preserve">
+        <value>Renomear</value>
+    </data>
+    <data name="FilterHelperDeleteViewTip" xml:space="preserve">
+        <value>Excluir</value>
+    </data>
 </root>

@@ -199,6 +199,10 @@ public partial class NRDbContext
         // event record. Account-level, like the users they concern: no filter.
         ConfigureSecurityKeys(modelBuilder);
 
+        // M81, T528 (S69) — saved views of the findings list. A user's preference, read by its owner or by everybody when
+        // shared, never by entity: no filter.
+        ConfigureFindingFilterViews(modelBuilder);
+
         // The predicate is written inline rather than factored into a helper method: EF must be
         // able to translate the whole expression to SQL, and a method call is not translatable.
         modelBuilder.Entity<Risk>().HasQueryFilter(e =>

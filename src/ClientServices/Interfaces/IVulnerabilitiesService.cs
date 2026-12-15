@@ -183,10 +183,38 @@ public interface IVulnerabilitiesService
 
     /// <summary>SLA compliance by severity, for the dashboard widget (3.4.2).</summary>
     Task<List<Model.Findings.SlaComplianceView>> GetSlaComplianceAsync();
+
+    /// <summary>
+    /// Facet counts for the filter helper (M81, T524): per value of each field, the findings matching
+    /// <paramref name="filter"/> minus that field's own terms. A filter or field the server refuses (400/409) is a
+    /// <see cref="Model.Exceptions.BadFilterException"/> carrying its reason.
+    /// </summary>
+    Task<List<Model.Findings.FindingFacet>> GetFacetsAsync(string? filter, IEnumerable<string> fields);
+
+    /// <summary>The caller's own saved findings views and the shared ones (M81, T528).</summary>
+    Task<List<Model.Findings.FindingFilterViewDto>> GetFilterViewsAsync();
+
+    /// <summary>
+    /// Saves a view owned by the caller. A refusal is an <see cref="Model.Exceptions.InvalidHttpRequestException"/>
+    /// keeping its status: 403 for a shared view without the share permission, 400 for an invalid one.
+    /// </summary>
+    Task<Model.Findings.FindingFilterViewDto> CreateFilterViewAsync(Model.Findings.FindingFilterViewRequest view);
+
+    /// <summary>Edits one of the caller's views; 404 is a <see cref="Model.Exceptions.DataNotFoundException"/>, 403 as for a create.</summary>
+    Task<Model.Findings.FindingFilterViewDto> UpdateFilterViewAsync(int id, Model.Findings.FindingFilterViewRequest view);
+
+    /// <summary>Deletes one of the caller's views, refused as an edit is.</summary>
+    Task DeleteFilterViewAsync(int id);
     
     /// <summary>
     /// Get the last scan date
     /// </summary>
     /// <returns></returns>
     public Task<DateTime> GetLastScanDateAsync();
+
+    /// <summary>
+    /// One page of the hosts the caller can see that show one vulnerability (M82, T530, S70). A 400 is an
+    /// <see cref="Model.Exceptions.InvalidHttpRequestException"/> keeping its status.
+    /// </summary>
+    Task<Model.Findings.AffectedHostsPage> GetAffectedHostsAsync(Model.Findings.AffectedHostsQuery query);
 }

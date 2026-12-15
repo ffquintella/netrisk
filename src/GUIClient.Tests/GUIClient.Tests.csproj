@@ -182,6 +182,10 @@
          the service icon map, history grouping and layout persistence. The converters and the view
          model are thin Avalonia wrappers over these. -->
     <Compile Include="..\GUIClient\Tools\Hosts\*.cs" LinkBase="Tools/Hosts" />
+    <!-- The findings filter helper (M81, T525–T529, S69): the Sieve serializer and parser, the legacy-filter migration,
+         the quick filters and the helper's view model (ReactiveUI over ClientServices interfaces, no Avalonia), so the
+         chip, query-mode, saved-view and permission rules run headless. -->
+    <Compile Include="..\GUIClient\Tools\Filtering\*.cs" LinkBase="Tools/Filtering" />
     <!-- Agent co-work (Track 11, M61, S55): the loopback MCP host, registrations, keys and leases. All of it is
          Avalonia-free by design so the security properties are tested here; the dialogs and the Agents window are
          the only GUI parts. RandomGenerator and HashTool come from Tools through the ClientServices reference.

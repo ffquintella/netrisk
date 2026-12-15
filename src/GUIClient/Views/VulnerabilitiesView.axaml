@@ -52,7 +52,7 @@
         </DataTemplate>
     </UserControl.Resources>
     
-    <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
         <TextBlock Grid.Row="0" Text="{Binding StrVulnerabilities}" Classes="header" />
         <!-- Nav buttons -->
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,*,Auto" Margin="0 3 ">
@@ -186,31 +186,9 @@
                     </Button>
                 </Border>
             </StackPanel>
-            <!-- Filter Buttons -->
+            <!-- Filter: M81 (S69) moved the filter row to its own row below (FilterHelperView); this hides it. -->
             <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" IsVisible="{Binding FilterIsVisible}">
-                <TextBox MinWidth="250" Text="{Binding FilterText}"
-                         behaviors:FocusOnVisible.Enabled="True">
-                    <TextBox.KeyBindings>
-                        <!-- The register filters server-side and pages, so Enter applies
-                             rather than firing a round-trip per keystroke. -->
-                        <KeyBinding Gesture="Enter" Command="{Binding BtApplyFilterClicked}"/>
-                    </TextBox.KeyBindings>
-                </TextBox>
-                <!-- Stage 9.4 (T302, S45 §7.1): the EPSS minimum edits the epss>= term of the text above,
-                     which stays what is sent; written with a dot whatever the culture. -->
-                <Border ToolTip.Tip="{Binding StrEpssMinimumTip}" Classes="tooltip">
-                    <NumericUpDown MinWidth="130" Margin="5 0 0 0"
-                                   Minimum="0" Maximum="100" Increment="1" FormatString="0.##"
-                                   Value="{Binding EpssMinimum}"
-                                   PlaceholderText="{Binding StrEpssMinimum}"/>
-                </Border>
-                <Border ToolTip.Tip="{Binding StrApply}" Classes="tooltip">
-                    <Button Classes="toolbar" Command="{Binding BtApplyFilterClicked}"
-                            HorizontalAlignment="Right">
-                        <material:MaterialIcon Kind="CheckBold"/>
-                    </Button>
-                </Border>
-                <Border ToolTip.Tip="{Binding StrApply}" Classes="tooltip">
+                <Border ToolTip.Tip="{Binding StrHideFilter}" Classes="tooltip">
                     <Button Classes="toolbar" Command="{Binding BtFilterShowClicked}"
                             HorizontalAlignment="Right">
                         <material:MaterialIcon Kind="Hide"/>
@@ -219,6 +197,12 @@
             </StackPanel>
             <!-- Right Buttons -->
             <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right">
+                <!-- M82 (T530, S70): the servers showing the selected finding's vulnerability, or one typed in the dialog. -->
+                <Border ToolTip.Tip="{Binding StrAffectedHostsTip}" Classes="tooltip">
+                    <Button Classes="toolbar" Command="{Binding BtAffectedHostsClicked}">
+                        <material:MaterialIcon Kind="Laptop"/>
+                    </Button>
+                </Border>
                 <Border ToolTip.Tip="{Binding StrExport}" Classes="tooltip">
                     <Button Classes="toolbar" Command="{Binding ExportCommand}">
                         <material:MaterialIcon Kind="Export"/>
@@ -251,8 +235,11 @@
                 </Border>
             </StackPanel>
         </Grid>
+        <!-- M81 (T526–T529, S69): the filter helper. Ctrl+F (above) and the toolbar's filter button toggle it; its
+             search box takes the caret when it appears (IX-8). -->
+        <views:FilterHelperView Grid.Row="2" DataContext="{Binding FilterHelper}"/>
         <!-- Details -->
-        <SplitView Grid.Row="2" IsPaneOpen="{Binding IsDetailsPanelOpen}"
+        <SplitView Grid.Row="3" IsPaneOpen="{Binding IsDetailsPanelOpen}"
                    DisplayMode="CompactInline"
                    PanePlacement="Right"
                    OpenPaneLength="300"
@@ -487,7 +474,7 @@
         </SplitView>
         
         <!-- Status Bar-->
-        <Grid Grid.Row="3" ColumnDefinitions="Auto, *, Auto" Classes="statusBar">
+        <Grid Grid.Row="4" ColumnDefinitions="Auto, *, Auto" Classes="statusBar">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="5 0 10 0 ">
                 <TextBlock Text="{Binding StatsRows}" Classes="statusBar"/>
                 

@@ -23,6 +23,7 @@ using GUIClient.Models;
 using GUIClient.Navigation;
 using GUIClient.Tools.Navigation;
 using GUIClient.Tools;
+using GUIClient.Tools.Filtering;
 using GUIClient.ViewModels.Dialogs;
 using GUIClient.ViewModels.Dialogs.Parameters;
 using GUIClient.ViewModels.Dialogs.Results;
@@ -49,6 +50,8 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
     #region LANGUAGE
     public string StrIp => Localizer["IP"];
     public string StrExport => Localizer["Export"];
+    /// <summary>M82 (T530, S70): the toolbar button that lists the servers showing a vulnerability.</summary>
+    public string StrAffectedHostsTip { get; } = Localizer["AffectedHostsTip"];
     public string StrCves => Localizer["CVEs"];
     public string StrCvss3 => Localizer["CVSS3"];
 
@@ -104,11 +107,10 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
     public string StrReopen {get; } = Localizer["Reopen"] ;
     public string StrLastScanDate {get; } = Localizer["LastScanDate"] + " :" ;
 
-    // Stage 9.4 (T302, S45 §7.1) — the EPSS columns and the EPSS minimum of the filter row.
+    // Stage 9.4 (T302, S45 §7.1) — the EPSS columns. The EPSS minimum of the old filter row is now the filter
+    // helper's EPSS field (M81, S69), in percent on screen and a fraction on the wire.
     public string StrEpss { get; } = Localizer["Epss"];
     public string StrEpssPercentile { get; } = Localizer["EpssPercentile"];
-    public string StrEpssMinimum { get; } = Localizer["EpssMinimumPercent"];
-    public string StrEpssMinimumTip { get; } = Localizer["EpssMinimumTip"];
     private string StrNotAvailable { get; } = Localizer["NotAvailableShort"];
 
     #endregion
@@ -169,12 +171,18 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
         set => this.RaiseAndSetIfChanged(ref _isDetailsPanelOpen, value);
     }
 
-    private bool _filterIsVisible;
+    /// <summary>Whether the filter helper row is shown; the helper keeps it (Ctrl+F and the toolbar toggle it).</summary>
     public bool FilterIsVisible
     {
-        get => _filterIsVisible;
-        set => this.RaiseAndSetIfChanged(ref _filterIsVisible, value);
+        get => FilterHelper.IsVisible;
+        set => FilterHelper.IsVisible = value;
     }
+
+    /// <summary>
+    /// The findings filter helper (M81, T525–T529, S69): chips, quick filters, query mode and saved views. Chips are the
+    /// source of truth; the list is loaded with its <see cref="FilterHelperViewModel.EffectiveFilter"/>, Sieve only.
+    /// </summary>
+    public FilterHelperViewModel FilterHelper { get; }
     
     
 
@@ -227,49 +235,8 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
         set => this.RaiseAndSetIfChanged(ref _cveDetails, value);
     }
     
-    private string _filterText = "";
-
-    /// <summary>
-    /// The free-text Gridify filter — the single source of truth for what is sent and saved. Changing it
-    /// re-reads the EPSS minimum field from its <c>epss&gt;=</c> term (Stage 9.4, S45 §7.1).
-    /// </summary>
-    public string FilterText
-    {
-        get => _filterText;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _filterText, value);
-            if (_syncingEpssFilter) return;
-
-            _syncingEpssFilter = true;
-            try { EpssMinimum = EpssFilter.ReadMinimum(value); }
-            finally { _syncingEpssFilter = false; }
-        }
-    }
-
-    private bool _syncingEpssFilter;
-    private decimal? _epssMinimum;
-
-    /// <summary>
-    /// The EPSS minimum, in percent (Stage 9.4, S45 §7.1): a structured editor of one term of
-    /// <see cref="FilterText"/>. Changing it rewrites that term, with a dot as the decimal separator in any
-    /// culture; nothing is sent until the filter is applied.
-    /// </summary>
-    public decimal? EpssMinimum
-    {
-        get => _epssMinimum;
-        set
-        {
-            if (!EpssFilter.IsValidPercent(value)) return;
-
-            this.RaiseAndSetIfChanged(ref _epssMinimum, value);
-            if (_syncingEpssFilter) return;
-
-            _syncingEpssFilter = true;
-            try { FilterText = EpssFilter.Apply(FilterText, value); }
-            finally { _syncingEpssFilter = false; }
-        }
-    }
+    /// <summary>What the list, its pages and the export are loaded with: the helper's chips and search, as Sieve.</summary>
+    private string FilterText => FilterHelper.EffectiveFilter;
 
     /// <summary>The exploitation-signals block of the detail pane (Stage 9.4, T302, S45 §7.2).</summary>
     public ExploitationSignalsPanelViewModel SignalsPanel { get; } = new();
@@ -453,7 +420,6 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
     public ReactiveCommand<RxVoid, RxVoid> BtPageUpClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtPageDownClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtFilterShowClicked { get; }
-    public ReactiveCommand<RxVoid, RxVoid> BtApplyFilterClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtReopenClicked { get; }
 
     /// <summary>
@@ -463,6 +429,9 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
     /// </summary>
     public ReactiveCommand<RxVoid, RxVoid> BtChangeLifecycleStatusClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> ExportCommand { get; }
+
+    /// <summary>M82 (T530, S70): the servers showing the selected finding's vulnerability, or one typed in the dialog.</summary>
+    public ReactiveCommand<RxVoid, RxVoid> BtAffectedHostsClicked { get; }
 
     #endregion
 
@@ -476,6 +445,9 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
     private int _totalRows;
 
     private const int PageSize = 100;
+
+    /// <summary>Where the last filter is kept (since before M81; T529 reads its older free-text form).</summary>
+    private const string FilterStateKey = "vulnerabilityFilter";
 
     #endregion
     
@@ -525,9 +497,11 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
             return false;
         }
 
-        FilterText = filter;
+        // RecordNavigation writes Sieve (host==id); the helper shows it as a chip and keeps it as the last filter.
+        FilterHelper.Load(filter);
+        FilterHelper.IsVisible = true;
         Page = 1;
-        MutableConfigurationService.SetConfigurationValue("vulnerabilityFilter", FilterText);
+        FilterHelper.Persist();
         await ExecuteReloadAsync();
         return true;
     }
@@ -535,6 +509,18 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
     public VulnerabilitiesViewModel()
     {
         RegisterSelectableModule(AvaliableViews.Vulnerabilities, this);
+        FilterHelper = new FilterHelperViewModel(Localizer, FindingFilterFields.Catalog, FindingQuickFilters.All,
+            new FindingsFilterBackend(VulnerabilitiesService), MutableConfigurationService, FilterStateKey,
+            "vulnerabilities") { ConfirmAsync = ConfirmFilterViewDeletionAsync };
+        FilterHelper.FilterApplied += (_, _) =>
+        {
+            Page = 1;
+            _ = ExecuteReloadAsync();
+        };
+        FilterHelper.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(FilterHelperViewModel.IsVisible)) this.RaisePropertyChanged(nameof(FilterIsVisible));
+        };
         _exportService = GetService<IExportClientService>();
         // T356, review M63 #7: agent presence on the selected finding; its details reload after an agent's change.
         AgentWatch = new GUIClient.ViewModels.Agents.AgentItemWatcher(GUIClient.Agents.AgentItemKinds.Finding,
@@ -561,19 +547,15 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
         BtChangeLifecycleStatusClicked = ReactiveCommand.CreateFromTask(ExecuteChangeLifecycleStatusAsync);
         
         ExportCommand = ReactiveCommand.CreateFromTask(ExportAsync);
-        
+        BtAffectedHostsClicked = ReactiveCommand.CreateFromTask(ExecuteShowAffectedHostsAsync);
+
         BtChatClicked = ReactiveCommand.Create(ExecuteOpenChat);
         
         BtPageDownClicked = ReactiveCommand.Create(ExecutePageDown);
-        BtApplyFilterClicked = ReactiveCommand.Create(() =>
-        {
-            MutableConfigurationService.SetConfigurationValue("vulnerabilityFilter", FilterText);
-            Page = 1;
-            _ = ExecuteReloadAsync();
-        });
         BtFilterShowClicked = ReactiveCommand.Create(() =>
         {
-            FilterIsVisible = !FilterIsVisible;
+            FilterHelper.ToggleVisibility();
+            this.RaisePropertyChanged(nameof(FilterIsVisible));
         });
         
         AuthenticationService.AuthenticationSucceeded += (_, _) =>
@@ -751,6 +733,26 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
     private static string? EntityName(Entity? entity) =>
         entity?.EntitiesProperties.FirstOrDefault(p => p.Type == "name")?.Value;
     
+    /// <summary>
+    /// M82 (T530, S70): the affected-servers dialog, seeded from the selected finding when there is one. It closes with the
+    /// host to open, and the shell navigates to it (IX-2), refusing a module the user may not open.
+    /// </summary>
+    private async Task ExecuteShowAffectedHostsAsync()
+    {
+        var finding = SelectedVulnerability;
+        var parameter = new AffectedHostsDialogParameter
+        {
+            Seed = finding is null
+                ? GUIClient.Tools.Hosts.AffectedHostsSeed.None
+                : GUIClient.Tools.Hosts.AffectedHostsSeed.FromFinding(finding.RuleId, finding.Title, finding.ImportSource,
+                    finding.Cves)
+        };
+
+        var result = await DialogService.ShowDialogAsync<AffectedHostsDialogResult, AffectedHostsDialogParameter>(
+            nameof(AffectedHostsDialogViewModel), parameter);
+        if (result?.Target is { } target) GetService<INavigationService>().NavigateTo(target);
+    }
+
     private async Task ExportAsync()
     {
         var format = await ExportFileSaver.PickFormatAsync(
@@ -773,17 +775,56 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
             //UsersService.LoadCache();
             AuthenticatedUserInfo = AuthenticationService.AuthenticatedUserInfo;
 
-            _firstLoad = LoadDataAsync();
+            _firstLoad = RestoreFilterAndLoadAsync();
             
             Impacts = new ObservableCollection<LocalizableListItem>(await ImpactsService.GetAllAsync());
             
             _initialized = true;
         }
     }
+    /// <summary>
+    /// The first load: the filter helper restores the user's default view or last filter (T528, T529) — on the UI thread,
+    /// since it fills bound collections — and the list is loaded with it. A helper that cannot restore leaves no filter.
+    /// </summary>
+    private async Task RestoreFilterAndLoadAsync()
+    {
+        try
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => FilterHelper.InitializeAsync(AuthenticatedUserInfo));
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("The findings filter could not be restored: {Message}", ex.Message);
+        }
+
+        await LoadDataAsync();
+    }
+
+    /// <summary>A saved view's deletion is confirmed first (ui-standard §4.6).</summary>
+    private async Task<bool> ConfirmFilterViewDeletionAsync(string question)
+    {
+        var confirm = MessageBoxManager.GetMessageBoxStandard(new MessageBoxStandardParams
+        {
+            ContentTitle = Localizer["Alert"],
+            ContentMessage = question,
+            Icon = Icon.Question,
+            ButtonDefinitions = ButtonEnum.YesNo,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        });
+
+        var answer = ParentWindow is { } owner ? await confirm.ShowWindowDialogAsync(owner) : await confirm.ShowAsync();
+        return answer == ButtonResult.Yes;
+    }
+
+    /// <summary>The server refused the filter: the helper clears it on screen (what is stored is left alone).</summary>
+    private void ResetRejectedFilter()
+    {
+        if (Dispatcher.UIThread.CheckAccess()) FilterHelper.ResetAfterRejectedFilter();
+        else Dispatcher.UIThread.Post(FilterHelper.ResetAfterRejectedFilter);
+    }
+
     private async Task LoadDataAsync()
     {
-        FilterText = await MutableConfigurationService.GetConfigurationValueAsync("vulnerabilityFilter") ?? "";
-
         try
         {
             LastScan = await VulnerabilitiesService.GetLastScanDateAsync();
@@ -802,14 +843,15 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
             }
             else
             {
-                FilterText = "";
-                var vulResult2 = await VulnerabilitiesService.GetFilteredAsync(PageSize, Page, FilterText);
+                ResetRejectedFilter();
+                var vulResult2 = await VulnerabilitiesService.GetFilteredAsync(PageSize, Page, string.Empty);
                 Vulnerabilities = new ObservableCollection<Vulnerability>(vulResult2.Item1);
                 _totalRows = vulResult2.Item2;
 
             }
 
             RowCount = _totalRows;
+            ReportMatchCount();
         }
         catch (BadFilterException ex)
         {
@@ -828,11 +870,20 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
             });
 
             
-            FilterText = "";
+            ResetRejectedFilter();
             Vulnerabilities = new ObservableCollection<Vulnerability>(
-                VulnerabilitiesService.GetFiltered(PageSize, Page, FilterText, out _totalRows,  out _));
+                VulnerabilitiesService.GetFiltered(PageSize, Page, string.Empty, out _totalRows,  out _));
+            ReportMatchCount();
         }
 
+    }
+
+    /// <summary>The helper's live match count is the list's total (S69 §Design 7).</summary>
+    private void ReportMatchCount()
+    {
+        var total = _totalRows;
+        if (Dispatcher.UIThread.CheckAccess()) FilterHelper.ReportMatchCount(total);
+        else Dispatcher.UIThread.Post(() => FilterHelper.ReportMatchCount(total));
     }
     private async Task ExecutePageUpAsync()
     {
@@ -864,9 +915,9 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
 
                 await msgOk.ShowAsync();
             
-                FilterText = "";
+                ResetRejectedFilter();
                 Vulnerabilities = new ObservableCollection<Vulnerability>(
-                    VulnerabilitiesService.GetFiltered(PageSize, Page, FilterText, out _totalRows,  out _));
+                    VulnerabilitiesService.GetFiltered(PageSize, Page, string.Empty, out _totalRows,  out _));
             }
 
             
@@ -926,10 +977,10 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
         catch (BadFilterException ex)
         {
             Log.Warning("Invalid filter message:{Message}", ex.Message);
-            FilterText = "";
+            ResetRejectedFilter();
             Page--;
             var vulnerabilities = new ObservableCollection<Vulnerability>(
-                VulnerabilitiesService.GetFiltered(PageSize, Page, FilterText, out _totalRows,
+                VulnerabilitiesService.GetFiltered(PageSize, Page, string.Empty, out _totalRows,
                     out _));
             
             Vulnerabilities = vulnerabilities;

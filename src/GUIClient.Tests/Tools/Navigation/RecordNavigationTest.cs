@@ -131,11 +131,18 @@ public class RecordNavigationTest
         Assert.Equal("load", reported?.Message);
     }
 
+    /// <summary>
+    /// M81 regression: the findings list reads Sieve, and a clause with no Sieve operator is dropped by the server's
+    /// translator — so the <c>host=12</c> this used to write opened a host's findings as the whole, unfiltered list.
+    /// </summary>
     [Fact]
     public void TestTheVulnerabilitiesSubViewsFilterByHostOrApplication()
     {
-        Assert.Equal("host=12", RecordNavigation.FindingsFilter(NavigationTarget.HostSubView, 12));
-        Assert.Equal("application=30", RecordNavigation.FindingsFilter(NavigationTarget.EntitySubView, 30));
+        Assert.Equal("host==12", RecordNavigation.FindingsFilter(NavigationTarget.HostSubView, 12));
+        Assert.Equal("application==30", RecordNavigation.FindingsFilter(NavigationTarget.EntitySubView, 30));
+        Assert.True(GUIClient.Tools.Filtering.SieveFilterSyntax.Parse(
+            RecordNavigation.FindingsFilter(NavigationTarget.HostSubView, 12),
+            GUIClient.Tools.Filtering.FindingFilterFields.Catalog).IsFullyStructured);
         Assert.Null(RecordNavigation.FindingsFilter(null, 12));
         Assert.Null(RecordNavigation.FindingsFilter("other", 12));
         Assert.Equal("id==5", RecordNavigation.HostFilter(5));

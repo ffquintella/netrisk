@@ -90,6 +90,8 @@ public abstract class InMemoryServiceTestBase
         services.AddTransient<IRiskChainService, RiskChainService>();
         services.AddTransient<IContinuityService, ContinuityService>();
         services.AddTransient<IVulnerabilitiesService, VulnerabilitiesService>();
+        services.AddTransient<IFindingFacetsService, FindingFacetsService>();
+        services.AddTransient<IFindingFilterViewsService, FindingFilterViewsService>();
         services.AddTransient<IEntitiesService, EntitiesService>();
         services.AddTransient<IHostsService, HostsService>();
         services.AddTransient<IClientRegistrationService, ClientRegistrationService>();

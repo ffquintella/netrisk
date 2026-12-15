@@ -1,0 +1,327 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="using:Material.Icons.Avalonia"
+             xmlns:filtering="clr-namespace:GUIClient.Tools.Filtering"
+             xmlns:converters="clr-namespace:GUIClient.Converters"
+             xmlns:behaviors="clr-namespace:GUIClient.Behaviors"
+             mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="120"
+             x:DataType="filtering:FilterHelperViewModel"
+             x:Class="GUIClient.Views.FilterHelperView">
+
+    <!-- M81 (T526–T528, S69): the findings filter helper. Search, quick filters, chips, the add-filter popover, query
+         mode, saved views and the match count. Reusable: everything list-specific is in the view model's catalogue. -->
+    <UserControl.Resources>
+        <converters:SeverityToClassConverter x:Key="SeverityToClassConverter"/>
+    </UserControl.Resources>
+
+    <Border Classes="filterHelper" IsVisible="{Binding IsVisible}">
+        <StackPanel Spacing="4">
+            <WrapPanel>
+                <!-- IX-8: Ctrl+F reveals the helper and this box takes the caret. Enter applies: the register filters
+                     server-side and pages, so there is no round trip per keystroke. -->
+                <TextBox MinWidth="260" Margin="0 0 8 4" Text="{Binding SearchText}"
+                         Watermark="{Binding StrSearchWatermark}" ToolTip.Tip="{Binding StrSearchTip}"
+                         behaviors:FocusOnVisible.Enabled="True">
+                    <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding BtApplySearchClicked}"/>
+                    </TextBox.KeyBindings>
+                </TextBox>
+
+                <ItemsControl ItemsSource="{Binding QuickFilters}" VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="filtering:QuickFilterPill">
+                            <Button Classes="type2" Margin="0 0 6 4" Command="{Binding BtApplyClicked}"
+                                    ToolTip.Tip="{Binding Tip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <material:MaterialIcon Kind="Check" Width="16" Height="16" Margin="0 0 4 0"
+                                                           IsVisible="{Binding IsActive}"/>
+                                    <TextBlock Text="{Binding Label}"/>
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Button Name="AddFilterButton" Classes="type2" Margin="0 0 6 4">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                            <Grid ColumnDefinitions="190,*" MinWidth="540" MaxWidth="680">
+                                <StackPanel Grid.Column="0" Spacing="4">
+                                    <TextBlock Classes="label-nm" Text="{Binding StrFields}"/>
+                                    <ListBox MaxHeight="340" ItemsSource="{Binding FieldOptions}"
+                                             SelectedItem="{Binding SelectedFieldOption}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="filtering:FilterFieldOption">
+                                                <TextBlock Text="{Binding Label}"/>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Margin="12 0 0 0" Spacing="6">
+                                    <TextBlock Classes="hint" Margin="0" Text="{Binding StrPickField}"
+                                               IsVisible="{Binding !HasSelectedField}"/>
+
+                                    <StackPanel Spacing="2" IsVisible="{Binding HasOperatorChoice}">
+                                        <TextBlock Classes="label-nm" Text="{Binding StrOperator}"/>
+                                        <ComboBox MinWidth="170" ItemsSource="{Binding OperatorOptions}"
+                                                  SelectedItem="{Binding SelectedOperator}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="filtering:FilterOperatorOption">
+                                                    <TextBlock Text="{Binding Label}"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+
+                                    <!-- Choice: a check list, "is any of", with the count per value and the severity dot. -->
+                                    <StackPanel Spacing="2" IsVisible="{Binding IsChoiceField}">
+                                        <TextBlock Classes="label-nm" Text="{Binding StrValues}"/>
+                                        <TextBlock Classes="hint" Margin="0" Text="{Binding StrCountsLoading}"
+                                                   IsVisible="{Binding IsLoadingCounts}"/>
+                                        <TextBlock Classes="hint" Margin="0" Text="{Binding StrCountsUnavailable}"
+                                                   IsVisible="{Binding CountsUnavailable}"/>
+                                        <TextBlock Classes="hint" Margin="0" Text="{Binding StrNoValues}"
+                                                   IsVisible="{Binding HasNoValues}"/>
+                                        <ScrollViewer MaxHeight="240">
+                                            <ItemsControl ItemsSource="{Binding ValueOptions}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="filtering:FilterValueOption">
+                                                        <CheckBox IsChecked="{Binding IsChecked}">
+                                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                                <Border Grid.Column="0" Classes="severity dot"
+                                                                        IsVisible="{Binding HasSeverity}"
+                                                                        Classes.s0="{Binding Severity, Converter={StaticResource SeverityToClassConverter}, ConverterParameter=s0}"
+                                                                        Classes.s1="{Binding Severity, Converter={StaticResource SeverityToClassConverter}, ConverterParameter=s1}"
+                                                                        Classes.s2="{Binding Severity, Converter={StaticResource SeverityToClassConverter}, ConverterParameter=s2}"
+                                                                        Classes.s3="{Binding Severity, Converter={StaticResource SeverityToClassConverter}, ConverterParameter=s3}"
+                                                                        Classes.s4="{Binding Severity, Converter={StaticResource SeverityToClassConverter}, ConverterParameter=s4}"/>
+                                                                <TextBlock Grid.Column="1" VerticalAlignment="Center"
+                                                                           Text="{Binding Label}"/>
+                                                                <TextBlock Grid.Column="2" Classes="hint" Margin="12 0 0 0"
+                                                                           VerticalAlignment="Center"
+                                                                           Text="{Binding CountText}"
+                                                                           IsVisible="{Binding HasCount}"/>
+                                                            </Grid>
+                                                        </CheckBox>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <StackPanel Spacing="2" IsVisible="{Binding AllowsOtherValue}">
+                                            <TextBlock Classes="label-nm" Text="{Binding StrOtherValue}"/>
+                                            <TextBox Text="{Binding OtherValue}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <!-- Number: slider plus exact entry, in screen units (EPSS in percent). -->
+                                    <StackPanel Spacing="2" IsVisible="{Binding IsNumberField}">
+                                        <TextBlock Classes="label-nm" Text="{Binding StrValue}"/>
+                                        <Slider Minimum="{Binding SliderMinimum}" Maximum="{Binding SliderMaximum}"
+                                                SmallChange="{Binding SliderStep}" Value="{Binding SliderValue}"/>
+                                        <NumericUpDown MinWidth="150" HorizontalAlignment="Left"
+                                                       Minimum="{Binding NumberMinimum}" Maximum="{Binding NumberMaximum}"
+                                                       Increment="{Binding NumberStep}" FormatString="{Binding NumberFormat}"
+                                                       Value="{Binding NumberValue}"/>
+                                    </StackPanel>
+
+                                    <!-- Text: host, CVE, plugin, title. -->
+                                    <StackPanel Spacing="2" IsVisible="{Binding IsTextField}">
+                                        <TextBlock Classes="label-nm" Text="{Binding StrValue}"/>
+                                        <TextBox Text="{Binding TextValue}">
+                                            <TextBox.KeyBindings>
+                                                <KeyBinding Gesture="Enter" Command="{Binding BtAddTermClicked}"/>
+                                            </TextBox.KeyBindings>
+                                        </TextBox>
+                                    </StackPanel>
+
+                                    <!-- Date: a day, written yyyy-MM-dd on the wire whatever the culture, or a preset. -->
+                                    <StackPanel Spacing="4" IsVisible="{Binding IsDateField}">
+                                        <TextBlock Classes="label-nm" Text="{Binding StrValue}"/>
+                                        <CalendarDatePicker SelectedDate="{Binding DateValue}"/>
+                                        <WrapPanel>
+                                            <Button Classes="type2" Margin="0 0 6 4"
+                                                    Command="{Binding BtDatePresetClicked}" CommandParameter="7">
+                                                <TextBlock Text="{Binding StrLast7Days}"/>
+                                            </Button>
+                                            <Button Classes="type2" Margin="0 0 6 4"
+                                                    Command="{Binding BtDatePresetClicked}" CommandParameter="30">
+                                                <TextBlock Text="{Binding StrLast30Days}"/>
+                                            </Button>
+                                            <Button Classes="type2" Margin="0 0 6 4"
+                                                    Command="{Binding BtDatePresetClicked}" CommandParameter="90">
+                                                <TextBlock Text="{Binding StrLast90Days}"/>
+                                            </Button>
+                                        </WrapPanel>
+                                    </StackPanel>
+
+                                    <Button Classes="dialog1" HorizontalAlignment="Left" Command="{Binding BtAddTermClicked}"
+                                            IsVisible="{Binding HasSelectedField}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <material:MaterialIcon Kind="FilterPlusOutline" Width="20" Height="20"
+                                                                   Margin="0 0 5 0"/>
+                                            <TextBlock Text="{Binding StrAddTerm}"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Flyout>
+                    </Button.Flyout>
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="FilterPlusOutline" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrAddFilter}"/>
+                    </StackPanel>
+                </Button>
+
+                <Button Name="ViewsButton" Classes="type3" Margin="0 0 6 4" ToolTip.Tip="{Binding StrViewsTip}">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                            <StackPanel Spacing="6" MinWidth="340" MaxWidth="460">
+                                <TextBlock Classes="label-nm" Text="{Binding StrViewsTip}"/>
+                                <TextBlock Classes="hint" Margin="0" Text="{Binding StrNoViews}"
+                                           IsVisible="{Binding !HasSavedViews}"/>
+                                <ItemsControl ItemsSource="{Binding SavedViews}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="filtering:SavedFilterViewItem">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" Margin="0 0 0 2">
+                                                <Button Grid.Column="0" Classes="link" HorizontalAlignment="Left"
+                                                        Command="{Binding BtOpenClicked}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <TextBlock VerticalAlignment="Center" Text="{Binding Name}"/>
+                                                        <Border Classes="chip" IsVisible="{Binding IsShared}">
+                                                            <TextBlock Text="{Binding StrShared}"/>
+                                                        </Border>
+                                                        <Border Classes="chip" IsVisible="{Binding IsDefault}">
+                                                            <TextBlock Text="{Binding StrDefault}"/>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Grid.Column="1" Classes="subButton" IsVisible="{Binding IsOwner}"
+                                                        Command="{Binding BtRenameClicked}" ToolTip.Tip="{Binding StrRename}">
+                                                    <material:MaterialIcon Classes="subButton" Kind="Pencil"/>
+                                                </Button>
+                                                <Button Grid.Column="2" Classes="subButton" Margin="4 0 0 0"
+                                                        IsVisible="{Binding IsOwner}"
+                                                        Command="{Binding BtDeleteClicked}" ToolTip.Tip="{Binding StrDelete}">
+                                                    <material:MaterialIcon Classes="subButton" Kind="Delete"/>
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Separator/>
+                                <TextBlock Classes="label-nm" Text="{Binding StrViewFormTitle}"/>
+                                <TextBlock Classes="hint" Margin="0" Text="{Binding StrSaveDisabledReason}"
+                                           IsVisible="{Binding HasSaveDisabledReason}"/>
+                                <StackPanel Spacing="4" IsEnabled="{Binding CanSaveViews}">
+                                    <TextBlock Text="{Binding StrViewName}"/>
+                                    <TextBox MaxLength="100" Text="{Binding ViewName}"/>
+                                    <CheckBox IsChecked="{Binding ViewIsShared}" IsVisible="{Binding CanShareViews}">
+                                        <TextBlock Text="{Binding StrViewShared}"/>
+                                    </CheckBox>
+                                    <TextBlock Classes="hint" Margin="0" Text="{Binding StrShareNeedsPermission}"
+                                               IsVisible="{Binding ShowShareHint}"/>
+                                    <CheckBox IsChecked="{Binding ViewIsDefault}">
+                                        <TextBlock Text="{Binding StrViewDefault}"/>
+                                    </CheckBox>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Classes="dialog1" Command="{Binding BtSaveViewClicked}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <material:MaterialIcon Kind="ContentSave" Width="20" Height="20"
+                                                                       Margin="0 0 5 0"/>
+                                                <TextBlock Text="{Binding StrSaveView}"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Classes="dialog2" Margin="10 0 0 0" IsVisible="{Binding IsRenaming}"
+                                                Command="{Binding BtCancelRenameClicked}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <material:MaterialIcon Kind="Cancel" Width="20" Height="20"
+                                                                       Margin="0 0 5 0"/>
+                                                <TextBlock Text="{Binding StrCancelRename}"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock Classes="notice" Text="{Binding ViewsMessage}"
+                                           IsVisible="{Binding HasViewsMessage}"/>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="BookmarkMultipleOutline" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrViews}"/>
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="type3" Margin="0 0 6 4" Command="{Binding BtToggleQueryModeClicked}"
+                        ToolTip.Tip="{Binding StrQueryModeTip}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="CodeBraces" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrQueryToggle}"/>
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+
+            <!-- Chips: the source of truth. A raw chip is kept verbatim; an inert one is shown but never sent. -->
+            <ItemsControl ItemsSource="{Binding Chips}" IsVisible="{Binding IsChipMode}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="filtering:FilterChipViewModel">
+                        <Border Classes="filterChip" Classes.raw="{Binding IsRaw}" Classes.inert="{Binding IsInert}"
+                                ToolTip.Tip="{Binding Tip}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <material:MaterialIcon Classes="filterChipGlyph warning" Kind="AlertOutline"
+                                                       IsVisible="{Binding IsInert}"/>
+                                <TextBlock VerticalAlignment="Center" Text="{Binding Label}"/>
+                                <Button Classes="link" Padding="0" Command="{Binding BtRemoveClicked}"
+                                        ToolTip.Tip="{Binding StrRemove}">
+                                    <material:MaterialIcon Classes="filterChipGlyph" Kind="Close"/>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Query mode (T527): the Sieve text the server receives, editable. -->
+            <StackPanel Spacing="2" IsVisible="{Binding IsQueryMode}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBox Grid.Column="0" Text="{Binding QueryText}">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding BtApplyQueryClicked}"/>
+                        </TextBox.KeyBindings>
+                    </TextBox>
+                    <Button Grid.Column="1" Classes="type2" Margin="10 0 0 0" Command="{Binding BtApplyQueryClicked}">
+                        <StackPanel Orientation="Horizontal">
+                            <material:MaterialIcon Kind="Check" Width="20" Height="20" Margin="0 0 5 0"/>
+                            <TextBlock Text="{Binding StrApplyQuery}"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <TextBlock Classes="hint" Margin="0" Text="{Binding StrQueryHint}"/>
+                <TextBlock Classes="warningText" TextWrapping="Wrap" Text="{Binding QueryMessage}"
+                           IsVisible="{Binding HasQueryMessage}"/>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Classes="hint" Margin="0" VerticalAlignment="Center" Text="{Binding StrMatchCount}"
+                           IsVisible="{Binding HasMatchCount}"/>
+                <Button Classes="link" Command="{Binding BtClearAllClicked}" IsVisible="{Binding CanClearAll}">
+                    <TextBlock Text="{Binding StrClearAll}"/>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

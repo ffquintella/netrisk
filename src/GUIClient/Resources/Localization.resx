@@ -9895,4 +9895,415 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentAttachDocumentAlreadyAttachedMSG" xml:space="preserve">
         <value>This exact file is already attached to the process. Approving sends nothing: NetRisk only tells the agent it is already there. Deny if you do not want the agent to learn that.</value>
     </data>
+    <data name="AffectedHosts" xml:space="preserve">
+        <value>Affected servers</value>
+    </data>
+    <data name="AffectedHostsTip" xml:space="preserve">
+        <value>Servers with this vulnerability</value>
+    </data>
+    <data name="AffectedHostsKind" xml:space="preserve">
+        <value>Identify by</value>
+    </data>
+    <data name="AffectedHostsKindPlugin" xml:space="preserve">
+        <value>Plugin or rule id</value>
+    </data>
+    <data name="AffectedHostsKindCve" xml:space="preserve">
+        <value>CVE</value>
+    </data>
+    <data name="AffectedHostsKindTitle" xml:space="preserve">
+        <value>Exact title</value>
+    </data>
+    <data name="AffectedHostsValue" xml:space="preserve">
+        <value>Vulnerability</value>
+    </data>
+    <data name="AffectedHostsSourceWatermark" xml:space="preserve">
+        <value>Any scanner</value>
+    </data>
+    <data name="AffectedHostsIncludeClosed" xml:space="preserve">
+        <value>Include closed findings</value>
+    </data>
+    <data name="AffectedHostsSortBy" xml:space="preserve">
+        <value>Sort by</value>
+    </data>
+    <data name="AffectedHostsSortSeverity" xml:space="preserve">
+        <value>Highest severity</value>
+    </data>
+    <data name="AffectedHostsSortHostName" xml:space="preserve">
+        <value>Host name</value>
+    </data>
+    <data name="AffectedHostsSortFindings" xml:space="preserve">
+        <value>Most findings</value>
+    </data>
+    <data name="AffectedHostsSortLastDetection" xml:space="preserve">
+        <value>Most recent detection</value>
+    </data>
+    <data name="AffectedHostsSortFirstDetection" xml:space="preserve">
+        <value>Oldest first detection</value>
+    </data>
+    <data name="AffectedHostsSortLifecycle" xml:space="preserve">
+        <value>Most open status</value>
+    </data>
+    <data name="AffectedHostsCountFMT" xml:space="preserve">
+        <value>{0} servers, {1} findings</value>
+    </data>
+    <data name="AffectedHostsPageFMT" xml:space="preserve">
+        <value>Page {0} of {1}</value>
+    </data>
+    <data name="AffectedHostsEmpty" xml:space="preserve">
+        <value>No server you can see has this vulnerability.</value>
+    </data>
+    <data name="AffectedHostsOpenHost" xml:space="preserve">
+        <value>Open host</value>
+    </data>
+    <data name="AffectedHostsOpenHostTip" xml:space="preserve">
+        <value>Opens the selected server in Hosts. Select a server first.</value>
+    </data>
+    <data name="AffectedHostsFindings" xml:space="preserve">
+        <value>Findings (open/total)</value>
+    </data>
+    <data name="AffectedHostsLifecycle" xml:space="preserve">
+        <value>Lifecycle</value>
+    </data>
+    <data name="AffectedHostsAssignees" xml:space="preserve">
+        <value>Assigned to</value>
+    </data>
+    <data name="AffectedHostsInvalidCveMSG" xml:space="preserve">
+        <value>Type a CVE id such as CVE-2024-1234.</value>
+    </data>
+    <data name="AffectedHostsValueRequiredMSG" xml:space="preserve">
+        <value>Type the vulnerability to look for.</value>
+    </data>
+    <data name="AffectedHostsValueTooLongMSG" xml:space="preserve">
+        <value>The vulnerability is longer than 500 characters.</value>
+    </data>
+    <data name="AffectedHostsErrorMSG" xml:space="preserve">
+        <value>The servers could not be listed. Try again.</value>
+    </data>
+    <data name="FilterHelperFieldSeverity" xml:space="preserve">
+        <value>Severity</value>
+    </data>
+    <data name="FilterHelperFieldLifecycle" xml:space="preserve">
+        <value>Status</value>
+    </data>
+    <data name="FilterHelperFieldAssignee" xml:space="preserve">
+        <value>Assignee</value>
+    </data>
+    <data name="FilterHelperFieldAnalystId" xml:space="preserve">
+        <value>Assignee id</value>
+    </data>
+    <data name="FilterHelperFieldEntity" xml:space="preserve">
+        <value>Entity</value>
+    </data>
+    <data name="FilterHelperFieldEntityId" xml:space="preserve">
+        <value>Entity id</value>
+    </data>
+    <data name="FilterHelperFieldSource" xml:space="preserve">
+        <value>Source</value>
+    </data>
+    <data name="FilterHelperFieldTechnology" xml:space="preserve">
+        <value>Technology</value>
+    </data>
+    <data name="FilterHelperFieldHostId" xml:space="preserve">
+        <value>Host id</value>
+    </data>
+    <data name="FilterHelperFieldEpss" xml:space="preserve">
+        <value>EPSS</value>
+    </data>
+    <data name="FilterHelperFieldEpssPercentile" xml:space="preserve">
+        <value>EPSS percentile</value>
+    </data>
+    <data name="FilterHelperFieldScore" xml:space="preserve">
+        <value>Score</value>
+    </data>
+    <data name="FilterHelperFieldDetections" xml:space="preserve">
+        <value>Detections</value>
+    </data>
+    <data name="FilterHelperFieldFirstDetection" xml:space="preserve">
+        <value>First detection</value>
+    </data>
+    <data name="FilterHelperFieldLastDetection" xml:space="preserve">
+        <value>Last detection</value>
+    </data>
+    <data name="FilterHelperFieldHostname" xml:space="preserve">
+        <value>Host</value>
+    </data>
+    <data name="FilterHelperFieldCve" xml:space="preserve">
+        <value>CVE</value>
+    </data>
+    <data name="FilterHelperFieldPlugin" xml:space="preserve">
+        <value>Plugin or rule</value>
+    </data>
+    <data name="FilterHelperFieldTitle" xml:space="preserve">
+        <value>Title</value>
+    </data>
+    <data name="FilterHelperFieldId" xml:space="preserve">
+        <value>Id</value>
+    </data>
+    <data name="FilterHelperFieldSearch" xml:space="preserve">
+        <value>Search</value>
+    </data>
+    <data name="FilterHelperOpIs" xml:space="preserve">
+        <value>is</value>
+    </data>
+    <data name="FilterHelperOpIsNot" xml:space="preserve">
+        <value>is not</value>
+    </data>
+    <data name="FilterHelperOpContains" xml:space="preserve">
+        <value>contains</value>
+    </data>
+    <data name="FilterHelperOpNotContains" xml:space="preserve">
+        <value>does not contain</value>
+    </data>
+    <data name="FilterHelperOpStartsWith" xml:space="preserve">
+        <value>starts with</value>
+    </data>
+    <data name="FilterHelperOpNotStartsWith" xml:space="preserve">
+        <value>does not start with</value>
+    </data>
+    <data name="FilterHelperOpAtLeast" xml:space="preserve">
+        <value>≥</value>
+    </data>
+    <data name="FilterHelperOpAtMost" xml:space="preserve">
+        <value>≤</value>
+    </data>
+    <data name="FilterHelperOpMoreThan" xml:space="preserve">
+        <value>&gt;</value>
+    </data>
+    <data name="FilterHelperOpLessThan" xml:space="preserve">
+        <value>&lt;</value>
+    </data>
+    <data name="FilterHelperOpOnOrAfter" xml:space="preserve">
+        <value>on or after</value>
+    </data>
+    <data name="FilterHelperOpOnOrBefore" xml:space="preserve">
+        <value>on or before</value>
+    </data>
+    <data name="FilterHelperOpAfter" xml:space="preserve">
+        <value>after</value>
+    </data>
+    <data name="FilterHelperOpBefore" xml:space="preserve">
+        <value>before</value>
+    </data>
+    <data name="FilterHelperValueNone" xml:space="preserve">
+        <value>none</value>
+    </data>
+    <data name="FilterHelperSeverityCritical" xml:space="preserve">
+        <value>Critical</value>
+    </data>
+    <data name="FilterHelperSeverityHigh" xml:space="preserve">
+        <value>High</value>
+    </data>
+    <data name="FilterHelperSeverityMedium" xml:space="preserve">
+        <value>Medium</value>
+    </data>
+    <data name="FilterHelperSeverityLow" xml:space="preserve">
+        <value>Low</value>
+    </data>
+    <data name="FilterHelperSeverityNone" xml:space="preserve">
+        <value>Informational</value>
+    </data>
+    <data name="FilterHelperLifecycleActive" xml:space="preserve">
+        <value>Active</value>
+    </data>
+    <data name="FilterHelperLifecycleVerified" xml:space="preserve">
+        <value>Verified</value>
+    </data>
+    <data name="FilterHelperLifecycleFalsePositive" xml:space="preserve">
+        <value>False positive</value>
+    </data>
+    <data name="FilterHelperLifecycleOutOfScope" xml:space="preserve">
+        <value>Out of scope</value>
+    </data>
+    <data name="FilterHelperLifecycleDuplicate" xml:space="preserve">
+        <value>Duplicate</value>
+    </data>
+    <data name="FilterHelperLifecycleRiskAccepted" xml:space="preserve">
+        <value>Risk accepted</value>
+    </data>
+    <data name="FilterHelperLifecycleMitigated" xml:space="preserve">
+        <value>Mitigated</value>
+    </data>
+    <data name="FilterHelperChipFormat" xml:space="preserve">
+        <value>{0} {1} {2}</value>
+    </data>
+    <data name="FilterHelperRawChipTip" xml:space="preserve">
+        <value>Kept as written: it does not match a field this helper knows. It is still applied.</value>
+    </data>
+    <data name="FilterHelperInertChipTip" xml:space="preserve">
+        <value>Not applied: the server does not read this as a filter. Rewrite it as text, as field==value, or remove it.</value>
+    </data>
+    <data name="FilterHelperRemoveChip" xml:space="preserve">
+        <value>Remove filter</value>
+    </data>
+    <data name="FilterHelperSearchWatermark" xml:space="preserve">
+        <value>Search title, CVE or host</value>
+    </data>
+    <data name="FilterHelperSearchTip" xml:space="preserve">
+        <value>Press Enter to search titles, CVEs and host names</value>
+    </data>
+    <data name="FilterHelperQuickCriticalOpen" xml:space="preserve">
+        <value>Critical and open</value>
+    </data>
+    <data name="FilterHelperQuickLikelyExploited" xml:space="preserve">
+        <value>Likely exploited</value>
+    </data>
+    <data name="FilterHelperQuickUnassigned" xml:space="preserve">
+        <value>Unassigned</value>
+    </data>
+    <data name="FilterHelperQuickNewInSevenDays" xml:space="preserve">
+        <value>New in 7 days</value>
+    </data>
+    <data name="FilterHelperQuickTip" xml:space="preserve">
+        <value>Replaces the current filters</value>
+    </data>
+    <data name="FilterHelperAddFilter" xml:space="preserve">
+        <value>Add filter</value>
+    </data>
+    <data name="FilterHelperFields" xml:space="preserve">
+        <value>Field</value>
+    </data>
+    <data name="FilterHelperValues" xml:space="preserve">
+        <value>Values</value>
+    </data>
+    <data name="FilterHelperOperator" xml:space="preserve">
+        <value>Condition</value>
+    </data>
+    <data name="FilterHelperValue" xml:space="preserve">
+        <value>Value</value>
+    </data>
+    <data name="FilterHelperOtherValue" xml:space="preserve">
+        <value>Other value</value>
+    </data>
+    <data name="FilterHelperAddTerm" xml:space="preserve">
+        <value>Add</value>
+    </data>
+    <data name="FilterHelperPickField" xml:space="preserve">
+        <value>Choose a field on the left.</value>
+    </data>
+    <data name="FilterHelperCountsLoading" xml:space="preserve">
+        <value>Loading counts…</value>
+    </data>
+    <data name="FilterHelperCountsUnavailable" xml:space="preserve">
+        <value>Counts are unavailable right now. You can still choose values.</value>
+    </data>
+    <data name="FilterHelperNoValues" xml:space="preserve">
+        <value>No values to show. Type one below.</value>
+    </data>
+    <data name="FilterHelperLast7Days" xml:space="preserve">
+        <value>Last 7 days</value>
+    </data>
+    <data name="FilterHelperLast30Days" xml:space="preserve">
+        <value>Last 30 days</value>
+    </data>
+    <data name="FilterHelperLast90Days" xml:space="preserve">
+        <value>Last 90 days</value>
+    </data>
+    <data name="FilterHelperClearAll" xml:space="preserve">
+        <value>Clear all</value>
+    </data>
+    <data name="FilterHelperMatchCount" xml:space="preserve">
+        <value>{0} findings match</value>
+    </data>
+    <data name="FilterHelperMatchCountOne" xml:space="preserve">
+        <value>1 finding matches</value>
+    </data>
+    <data name="FilterHelperEditAsText" xml:space="preserve">
+        <value>Edit as text</value>
+    </data>
+    <data name="FilterHelperShowChips" xml:space="preserve">
+        <value>Show as chips</value>
+    </data>
+    <data name="FilterHelperQueryModeTip" xml:space="preserve">
+        <value>Shows the filter as the text the server receives</value>
+    </data>
+    <data name="FilterHelperApplyQuery" xml:space="preserve">
+        <value>Apply</value>
+    </data>
+    <data name="FilterHelperQueryHint" xml:space="preserve">
+        <value>A comma means and; a bar separates values of one field. Example: impact==4|3,lifecycle==Active,epss&gt;=0.5</value>
+    </data>
+    <data name="FilterHelperQueryNotChips" xml:space="preserve">
+        <value>Stays as text: "{0}" cannot be shown as a chip.</value>
+    </data>
+    <data name="FilterHelperQueryInert" xml:space="preserve">
+        <value>Not applied: "{0}" is not a filter term, and the server would ignore it. Write it as field==value.</value>
+    </data>
+    <data name="FilterHelperViews" xml:space="preserve">
+        <value>Views</value>
+    </data>
+    <data name="FilterHelperViewsTip" xml:space="preserve">
+        <value>Saved views</value>
+    </data>
+    <data name="FilterHelperNoViews" xml:space="preserve">
+        <value>No saved views yet.</value>
+    </data>
+    <data name="FilterHelperSaveAsView" xml:space="preserve">
+        <value>Save as view</value>
+    </data>
+    <data name="FilterHelperRenameView" xml:space="preserve">
+        <value>Rename view</value>
+    </data>
+    <data name="FilterHelperViewName" xml:space="preserve">
+        <value>Name</value>
+    </data>
+    <data name="FilterHelperViewShared" xml:space="preserve">
+        <value>Share with everyone who reads findings</value>
+    </data>
+    <data name="FilterHelperViewDefault" xml:space="preserve">
+        <value>Open the screen with this view</value>
+    </data>
+    <data name="FilterHelperSaveView" xml:space="preserve">
+        <value>Save view</value>
+    </data>
+    <data name="FilterHelperCancelRename" xml:space="preserve">
+        <value>Cancel</value>
+    </data>
+    <data name="FilterHelperShareNeedsPermission" xml:space="preserve">
+        <value>Sharing a view needs the permission to share findings views.</value>
+    </data>
+    <data name="FilterHelperCannotSaveViews" xml:space="preserve">
+        <value>Your access is read-only: you can open saved views but not save them.</value>
+    </data>
+    <data name="FilterHelperViewNameRequired" xml:space="preserve">
+        <value>Give the view a name.</value>
+    </data>
+    <data name="FilterHelperViewSaved" xml:space="preserve">
+        <value>View saved.</value>
+    </data>
+    <data name="FilterHelperViewDeleted" xml:space="preserve">
+        <value>View deleted.</value>
+    </data>
+    <data name="FilterHelperViewsUnavailable" xml:space="preserve">
+        <value>Saved views could not be loaded.</value>
+    </data>
+    <data name="FilterHelperViewForbidden" xml:space="preserve">
+        <value>You are not allowed to change this view.</value>
+    </data>
+    <data name="FilterHelperViewInvalid" xml:space="preserve">
+        <value>The view was not saved: check its name and filter.</value>
+    </data>
+    <data name="FilterHelperViewNotFound" xml:space="preserve">
+        <value>That view no longer exists.</value>
+    </data>
+    <data name="FilterHelperViewFailed" xml:space="preserve">
+        <value>The view could not be saved. Try again.</value>
+    </data>
+    <data name="FilterHelperViewDeleteFailed" xml:space="preserve">
+        <value>The view could not be deleted. Try again.</value>
+    </data>
+    <data name="FilterHelperDeleteViewConfirm" xml:space="preserve">
+        <value>Delete the view "{0}"? This cannot be undone.</value>
+    </data>
+    <data name="FilterHelperSharedTag" xml:space="preserve">
+        <value>Shared</value>
+    </data>
+    <data name="FilterHelperDefaultTag" xml:space="preserve">
+        <value>Default</value>
+    </data>
+    <data name="FilterHelperRenameViewTip" xml:space="preserve">
+        <value>Rename</value>
+    </data>
+    <data name="FilterHelperDeleteViewTip" xml:space="preserve">
+        <value>Delete</value>
+    </data>
 </root>
