@@ -82,7 +82,7 @@ public static class AgentEntityTools
             AgentSchema.Object(ItemProperties(withParentRef: false)),
             async (call, args, ct) =>
             {
-                var world = await World.ReadAsync(s);
+                var world = await World.ReadAsync(s, call.Classification, ct);
                 var planned = await PlanAsync(call, world, new[] { ReadItem(args, 0, withParentRef: false) }, ct);
                 var item = planned[0];
                 if (item.ExistingId is { } existing)
@@ -121,7 +121,7 @@ public static class AgentEntityTools
             {
                 var itemArgs = args.Objects("items", 1, MaxBatchItems, AgentSchema.Object(ItemProperties(withParentRef: true)));
                 var items = itemArgs.Select((a, i) => ReadItem(a, i, withParentRef: true)).ToList();
-                var world = await World.ReadAsync(s);
+                var world = await World.ReadAsync(s, call.Classification, ct);
                 var planned = await PlanAsync(call, world, items, ct);
                 return BatchPlan(call, s, world, planned);
             }, createsItems: true, resultType: typeof(AgentEntityBatchResult));
@@ -139,7 +139,7 @@ public static class AgentEntityTools
                 var id = args.Id("entity_id");
                 var version = args.Version();
                 var parentId = args.Id("parent_id");
-                var world = await World.ReadAsync(s);
+                var world = await World.ReadAsync(s, call.Classification, ct);
                 var entity = world.Find(id) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(id), edit: true, ct);
                 if (AgentVersions.Entity(entity) != version) throw AgentEditArgs.Stale("get_entity");
@@ -166,13 +166,14 @@ public static class AgentEntityTools
                     {
                         // The PUT carries the whole property set: built from a copy read now, only if nothing changed since —
                         // the entity, and the parent the user was shown (its name, its place: still no cycle).
-                        var now = await World.ReadAsync(s);
+                        var classification = FreshClassification(call);
+                        var now = await World.ReadAsync(s, classification, cancellation);
                         var fresh = now.Find(id) ?? throw AgentToolErrors.NotFoundError("entity");
                         if (AgentVersions.Entity(fresh) != version || now.Find(parentId) is not { } newParent
                             || AgentVersions.Entity(newParent) != parentVersion || now.Descendants(id).Contains(parentId))
                             throw AgentEditArgs.ChangedSincePrepared("get_entity");
                         // Classified while the dialog was open: a fresh view, not the one this call loaded before asking.
-                        await EnsureStillVisibleAsync(call, new[] { id, parentId }, cancellation);
+                        await EnsureStillVisibleAsync(classification, new[] { id, parentId }, cancellation);
                         // As EntitiesViewModel's edit: the same properties, the new parent; nothing else changes.
                         var dto = new EntityDto
                         {
@@ -200,7 +201,7 @@ public static class AgentEntityTools
                 var id = args.Id("entity_id");
                 var version = args.Version();
                 var cascade = args.Flag("cascade") ?? false;
-                var world = await World.ReadAsync(s);
+                var world = await World.ReadAsync(s, call.Classification, ct);
                 var entity = world.Find(id) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(id), edit: true, ct);
                 if (AgentVersions.Entity(entity) != version) throw AgentEditArgs.Stale("get_entity");
@@ -244,13 +245,14 @@ public static class AgentEntityTools
                     async cancellation =>
                     {
                         // Only what the user saw: exactly the same entities, each unchanged (a rename moves its version), read now.
-                        var fresh = await World.ReadAsync(s);
+                        var classification = FreshClassification(call);
+                        var fresh = await World.ReadAsync(s, classification, cancellation);
                         var nowSubtree = fresh.Find(id) is null ? new List<int>() : fresh.Descendants(id).Append(id).ToList();
                         if (nowSubtree.Count != expected.Count
                             || nowSubtree.Any(x => !expected.TryGetValue(x, out var v) || AgentVersions.Entity(fresh.ById[x]) != v))
                             throw AgentEditArgs.ChangedSincePrepared("get_entity");
                         // Classified while the dialog was open: a fresh view, not the one this call loaded before asking.
-                        await EnsureStillVisibleAsync(call, nowSubtree, cancellation);
+                        await EnsureStillVisibleAsync(classification, nowSubtree, cancellation);
 
                         // As EntitiesViewModel.DeleteSubtree: one DELETE per entity, deepest first, the entity itself last.
                         var order = fresh.TreeOrder(id).OrderByDescending(t => t.Depth).Select(t => t.Id).ToList();
@@ -619,8 +621,8 @@ public static class AgentEntityTools
         IReadOnlyList<int> created, int? failedAt, string? failedStatus, CancellationToken ct)
     {
         // Read back once, with a fresh classification view: the new entities were not in the map this call loaded.
-        var after = await TryAsync(() => World.ReadAsync(s));
-        var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
+        var classification = FreshClassification(call);
+        var after = await TryReadBackAsync(s, classification, ct);
         var items = new List<AgentEntityBatchItem>(planned.Count);
         var touched = new List<AgentItemRef>();
         for (var i = 0; i < planned.Count; i++)
@@ -718,10 +720,15 @@ public static class AgentEntityTools
         public EntitiesConfiguration Configuration { get; }
         public IReadOnlyDictionary<int, Entity> ById { get; }
 
-        public static async Task<World> ReadAsync(AgentEditServices s)
+        /// <param name="classification">The scope of this same step, which classifies by this read instead of downloading
+        /// the tree again (<see cref="AgentClassificationScope.ReadEntitiesAsync"/>); null when the step classifies nothing.</param>
+        public static async Task<World> ReadAsync(AgentEditServices s, AgentClassificationScope? classification = null,
+            CancellationToken ct = default)
         {
             // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache.
-            var all = await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
+            var all = classification is null
+                ? await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError()
+                : await classification.ReadEntitiesAsync(s.Entities, ct);
             var configuration = await s.Entities.GetEntitiesConfigurationAsync() ?? throw AgentToolErrors.NoAnswerError();
             return new World(all, configuration);
         }
@@ -754,10 +761,16 @@ public static class AgentEntityTools
         }
     }
 
-    /// <summary>Refuses, with nothing written, when any of <paramref name="ids"/> is withheld under a classification read now.</summary>
-    private static async Task EnsureStillVisibleAsync(AgentToolCall call, IEnumerable<int> ids, CancellationToken ct)
+    /// <summary>A classification view of its own for a step after the user's approval, never the call's cached one.</summary>
+    private static AgentClassificationScope FreshClassification(AgentToolCall call) =>
+        new(call.ClassificationOptions, call.Withheld);
+
+    /// <summary>
+    /// Refuses, with nothing written, when any of <paramref name="ids"/> is withheld under <paramref name="classification"/>:
+    /// a <see cref="FreshClassification"/> that took the post-approval read (or reads its own now).
+    /// </summary>
+    private static async Task EnsureStillVisibleAsync(AgentClassificationScope classification, IEnumerable<int> ids, CancellationToken ct)
     {
-        var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
         foreach (var id in ids) await classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(id), edit: true, ct);
     }
 
@@ -802,11 +815,32 @@ public static class AgentEntityTools
     /// <summary>What a single creation made, read back fresh with a classification view that sees the new entity.</summary>
     private static async Task<AgentCreatedItem> ReadBackAsync(AgentToolCall call, AgentEditServices s, int id, CancellationToken ct)
     {
-        var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
-        var fresh = (await TryAsync(() => World.ReadAsync(s)))?.Find(id);
+        var classification = FreshClassification(call);
+        var fresh = (await TryReadBackAsync(s, classification, ct))?.Find(id);
         if (fresh is null) return new AgentCreatedItem(id, null, Withheld: classification.IsActive);
         var withheld = await classification.IsExcludedAsync(AgentItemLinks.ForEntity(id), ct);
         return new AgentCreatedItem(id, withheld ? null : AgentVersions.Entity(fresh), withheld);
+    }
+
+    /// <summary>
+    /// The read after a write landed: any failure is "not read back" (null), never a failed call. A cancellation of the
+    /// call itself still ends it, as it did when the classification was read on its own after this read.
+    /// </summary>
+    private static async Task<World?> TryReadBackAsync(AgentEditServices s, AgentClassificationScope classification,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await World.ReadAsync(s, classification, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static async Task<T?> TryAsync<T>(Func<Task<T>> read) where T : class

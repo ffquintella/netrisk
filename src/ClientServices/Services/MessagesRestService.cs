@@ -14,7 +14,7 @@ public class MessagesRestService: RestServiceBase, IMessagesService
 
     public async Task<int> GetCountAsync(List<int?>? chats = null)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Messages/count");
         
@@ -42,7 +42,7 @@ public class MessagesRestService: RestServiceBase, IMessagesService
 
     public async Task<bool> HasUnreadMessages(List<int?>? chats = null)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Messages/has_unread");
         
         if (chats != null)
@@ -69,7 +69,7 @@ public class MessagesRestService: RestServiceBase, IMessagesService
 
     public async Task<List<Message>> GetMessagesAsync(List<int?>? chats = null)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Messages");
 
         if (chats != null)
@@ -99,7 +99,7 @@ public class MessagesRestService: RestServiceBase, IMessagesService
 
     public async Task ReadMessageAsync(int id)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Messages/{id}");
         request.AddQueryParameter("operation", "read");
         
@@ -125,7 +125,7 @@ public class MessagesRestService: RestServiceBase, IMessagesService
 
     public async Task DeleteMessageAsync(int id)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Messages/{id}");
         
         try

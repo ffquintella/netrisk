@@ -545,29 +545,44 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
         var entity = Entities.FirstOrDefault(e => e.Id == SelectedNode.EntityId);
         if (entity == null) return;
 
-        try
+        // Descendants deepest first, then the entity itself: one audited DELETE each, off the UI thread.
+        var order = EntitySubtreeOrder.DeepestFirst(Entities.Select(e => (e.Id, e.Parent)), entity.Id);
+        var deleted = new HashSet<int>();
+        var failed = false;
+
+        await WithBusyAsync(async () =>
         {
-            DeleteSubtree(entity.Id);
-            // The deleted entity's parent takes the selection (S64 §1).
-            _tree.Select(entity.Parent);
-        }
-        catch (Exception ex)
-        {
-            Logger.Warning(ex, "Deleting entity {Id} failed", entity.Id);
-            Toasts.Error(ExplainError(ex));
-        }
+            try
+            {
+                foreach (var id in order)
+                {
+                    await _entitiesService.DeleteAsync(id);
+                    deleted.Add(id);
+                }
+
+                // The deleted entity's parent takes the selection (S64 §1).
+                _tree.Select(entity.Parent);
+            }
+            catch (Exception ex)
+            {
+                failed = true;
+                Logger.Warning(ex, "Deleting entity {Id} failed", entity.Id);
+                Toasts.Error(ExplainError(ex));
+            }
+        });
 
         _entitiesService.ClearCache();
-        await LoadDataAsync();
-    }
 
-    /// <summary>Deletes the entity's descendants, deepest first, then the entity itself.</summary>
-    private void DeleteSubtree(int entityId)
-    {
-        foreach (var child in Entities.Where(e => e.Parent == entityId).Select(e => e.Id).ToList())
-            DeleteSubtree(child);
+        if (failed)
+        {
+            // Some of the subtree may already be gone: the server's list is the truth.
+            await LoadDataAsync();
+            return;
+        }
 
-        _entitiesService.Delete(entityId);
+        // Everything asked for was deleted: drop those rows from the list on screen instead of downloading the map again.
+        Entities = new ObservableCollection<Entity>(Entities.Where(e => !deleted.Contains(e.Id)));
+        RebuildTree();
     }
 
     private async Task ExecuteAddEntity()

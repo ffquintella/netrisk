@@ -24,7 +24,7 @@ public class ClientService: IClientService
 
     public List<Client> GetAll()
     {
-        var restClient = _restService.GetClient();
+        using var restClient = _restService.GetClient();
         var request = new RestRequest("/Clients");
         
         try
@@ -43,7 +43,7 @@ public class ClientService: IClientService
 
     public int Approve(int id)
     {
-        var restClient = _restService.GetClient();
+        using var restClient = _restService.GetClient();
         var request = new RestRequest($"/Clients/{id}/approve");
         
         try
@@ -66,7 +66,7 @@ public class ClientService: IClientService
     }
     public int Reject(int id)
     {
-        var restClient = _restService.GetClient();
+        using var restClient = _restService.GetClient();
         var request = new RestRequest($"/Clients/{id}/reject");
         
         try
@@ -96,7 +96,7 @@ public class ClientService: IClientService
     
     public int Delete(int id)
     {
-        var restClient = _restService.GetClient();
+        using var restClient = _restService.GetClient();
         var request = new RestRequest($"/Clients/{id}");
         
         try

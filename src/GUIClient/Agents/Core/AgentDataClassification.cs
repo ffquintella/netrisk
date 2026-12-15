@@ -223,6 +223,14 @@ public interface IAgentClassificationSource
 {
     Task<IReadOnlyList<Entity>> EntitiesAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// True only when <see cref="EntitiesAsync"/> is exactly <paramref name="entities"/>'s
+    /// <see cref="IEntitiesService.GetAllFromServerAsync"/> — that very instance, that call — so a list a tool has just read
+    /// through it is what this source would have answered (<see cref="AgentClassificationScope.ReadEntitiesAsync"/>). Any
+    /// other source answers false, and its scope keeps reading its own copy.
+    /// </summary>
+    bool ReadsEntitiesFrom(IEntitiesService entities) => false;
+
     /// <summary>The S52 catalogue of every data record (<c>GET /DataCatalogue/Records</c>).</summary>
     Task<IReadOnlyList<DataRecordSummaryDto>> DataRecordsAsync(CancellationToken cancellationToken);
 
@@ -260,6 +268,9 @@ public sealed class ClientServicesClassificationSource : IAgentClassificationSou
 
     public async Task<IReadOnlyList<Entity>> EntitiesAsync(CancellationToken cancellationToken) =>
         await _entities.GetAllFromServerAsync() ?? throw new InvalidOperationException("no entity list");
+
+    /// <summary>The same instance only: <see cref="EntitiesAsync"/> is its <c>GetAllFromServerAsync()</c> and nothing else.</summary>
+    public bool ReadsEntitiesFrom(IEntitiesService entities) => ReferenceEquals(entities, _entities);
 
     public async Task<IReadOnlyList<DataRecordSummaryDto>> DataRecordsAsync(CancellationToken cancellationToken) =>
         await _catalogue.GetRecordsAsync() ?? throw new InvalidOperationException("no data catalogue");
@@ -586,22 +597,41 @@ public sealed class AgentClassificationScope
     public Task<bool> IsEntityExcludedAsync(int id, CancellationToken cancellationToken = default) =>
         IsExcludedAsync(AgentItemLinks.ForEntity(id), cancellationToken);
 
-    private async Task<IReadOnlyDictionary<int, IReadOnlySet<AgentDataClass>>?> EntityClassesAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Every entity for the caller, always from the API with this session (never a cache), made here so no other list can
+    /// stand for it; this scope classifies by the same download, at once, instead of fetching the tree again — only when
+    /// the policy is active, the source reads that very service (<see cref="IAgentClassificationSource.ReadsEntitiesFrom"/>)
+    /// and nothing was loaded or failed yet. Otherwise the scope reads its own copy, as before. One scope is one step: a
+    /// check after the user's approval takes a new scope and a new read.
+    /// </summary>
+    public async Task<List<Entity>> ReadEntitiesAsync(IEntitiesService entities, CancellationToken cancellationToken = default)
+    {
+        var all = await entities.GetAllFromServerAsync().ConfigureAwait(false) ?? throw AgentToolErrors.NoAnswerError();
+        if (IsActive && _source.ReadsEntitiesFrom(entities))
+            await EntityClassesAsync(cancellationToken, all).ConfigureAwait(false);
+        return all;
+    }
+
+    /// <param name="sharedRead">What <see cref="ReadEntitiesAsync"/> just read through the source's own service.</param>
+    private async Task<IReadOnlyDictionary<int, IReadOnlySet<AgentDataClass>>?> EntityClassesAsync(CancellationToken cancellationToken,
+        IReadOnlyList<Entity>? sharedRead = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (_entities is not null || _entitiesUnavailable) return _entities;
             IReadOnlyList<Entity> entities;
-            try
-            {
-                entities = await _source.EntitiesAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                _entitiesUnavailable = true;
-                return null;
-            }
+            if (sharedRead is not null) entities = sharedRead;
+            else
+                try
+                {
+                    entities = await _source.EntitiesAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    _entitiesUnavailable = true;
+                    return null;
+                }
 
             IReadOnlyList<DataRecordSummaryDto>? records = null;
             if (entities.Any(e => e.DefinitionName == AgentEntityClassifier.DataRecordDefinition))

@@ -12,6 +12,14 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.76.2] - 2026-12-15
+
+### Fixed
+
+- Delete an entity's subtree on the Entities screen without freezing the window and without downloading the whole map again afterwards
+- Dispose the REST client every desktop service call creates, so the 10-second notification poll and the rest no longer leave an undisposed HttpClient and connection pool behind each request
+- Download the entity tree once per step of an agent's entity tool call instead of once for the tool and again for its data classification, so move_entity reads it three times instead of five and attach_entity_document twice instead of four, still reading it afresh after the user approves
+
 ## [2.76.1] - 2026-12-15
 
 ### Fixed

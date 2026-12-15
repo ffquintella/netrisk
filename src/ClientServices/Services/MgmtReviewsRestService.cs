@@ -18,7 +18,7 @@ public class MgmtReviewsRestService: RestServiceBase, IMgmtReviewsService
 
     public List<Review> GetReviewTypes()
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/MgmtReviews/Types");
         
@@ -46,7 +46,7 @@ public class MgmtReviewsRestService: RestServiceBase, IMgmtReviewsService
 
     public List<NextStep> GetNextSteps()
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/MgmtReviews/NextSteps");
         
         try

@@ -14,7 +14,7 @@ namespace ClientServices.Services
 
         public async Task<byte[]> ExportAsync(string entityType, ExportFormat format, string? filter = null, string? sort = null, string? reportTitle = null)
         {
-            var client = RestService.GetClient();
+            using var client = RestService.GetClient();
             var request = new RestRequest($"/Export/{format.ToString().ToLower()}");
             request.AddQueryParameter("entityType", entityType);
 

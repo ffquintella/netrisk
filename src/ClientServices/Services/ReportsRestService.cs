@@ -12,7 +12,7 @@ public class ReportsRestService(IRestService restService) : RestServiceBase(rest
 {
     public async Task<ObservableCollection<Report>> GetReportsAsync()
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Reports");
 
@@ -40,7 +40,7 @@ public class ReportsRestService(IRestService restService) : RestServiceBase(rest
 
     public async Task<Report> CreateReportAsync(ReportDto report)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Reports");
 
@@ -69,7 +69,7 @@ public class ReportsRestService(IRestService restService) : RestServiceBase(rest
 
     public async Task DeleteReportAsync(int id)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Reports/{id}");
 

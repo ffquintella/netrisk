@@ -96,7 +96,7 @@ public static class AgentEntityDocumentTools
                 if (!s.Intake.IsConfigured) throw AgentIntakeFolder.NotConfiguredError(s.Intake);
 
                 // The process first, before the disk is touched: an answer about the process never depends on the file.
-                var all = await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
+                var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
                 var entity = all.FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(id), edit: true, ct);
                 if (AgentVersions.Entity(entity) != version) throw AgentEditArgs.Stale("get_entity");
@@ -182,13 +182,14 @@ public static class AgentEntityDocumentTools
                     }
 
                     // The process as the user saw it (name, parent), still visible and still without that document name.
-                    var now = await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
+                    // A classification view of its own, not the call's: it takes this post-approval read.
+                    var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
+                    var now = await classification.ReadEntitiesAsync(s.Entities, cancellation);
                     var fresh = now.FirstOrDefault(e => e.Id == id);
                     var freshParent = fresh?.Parent is { } fp ? now.FirstOrDefault(e => e.Id == fp) : null;
                     if (fresh is null || AgentVersions.Entity(fresh) != version
                         || (freshParent is null ? null : AgentVersions.Entity(freshParent)) != parentVersion)
                         throw AgentEditArgs.ChangedSincePrepared("get_entity");
-                    var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
                     await classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(id), edit: true, cancellation);
                     if ((await documents.ListAsync(id)).Any(d => d.Name == file.Name))
                         throw new AgentToolException(AgentToolErrors.Stale,

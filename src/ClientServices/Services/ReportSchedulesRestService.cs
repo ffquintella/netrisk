@@ -17,7 +17,7 @@ namespace ClientServices.Services
 
         public async Task<List<ReportSchedule>> GetAllAsync()
         {
-            var client = RestService.GetClient();
+            using var client = RestService.GetClient();
             var request = new RestRequest("/ReportSchedules");
 
             try
@@ -39,7 +39,7 @@ namespace ClientServices.Services
 
         public async Task<ReportSchedule> GetByIdAsync(int id)
         {
-            var client = RestService.GetClient();
+            using var client = RestService.GetClient();
             var request = new RestRequest($"/ReportSchedules/{id}");
 
             try
@@ -61,7 +61,7 @@ namespace ClientServices.Services
 
         public async Task<ReportSchedule> CreateAsync(ReportScheduleCreateDto schedule)
         {
-            var client = RestService.GetClient();
+            using var client = RestService.GetClient();
             var request = new RestRequest("/ReportSchedules");
 
             try
@@ -84,7 +84,7 @@ namespace ClientServices.Services
 
         public async Task<ReportSchedule> UpdateAsync(int id, ReportScheduleUpdateDto schedule)
         {
-            var client = RestService.GetClient();
+            using var client = RestService.GetClient();
             var request = new RestRequest($"/ReportSchedules/{id}");
 
             try
@@ -107,7 +107,7 @@ namespace ClientServices.Services
 
         public async Task DeleteAsync(int id)
         {
-            var client = RestService.GetClient();
+            using var client = RestService.GetClient();
             var request = new RestRequest($"/ReportSchedules/{id}");
 
             try
@@ -128,7 +128,7 @@ namespace ClientServices.Services
 
         public async Task TriggerTestAsync(int id)
         {
-            var client = RestService.GetClient();
+            using var client = RestService.GetClient();
             var request = new RestRequest($"/ReportSchedules/{id}/test");
 
             try

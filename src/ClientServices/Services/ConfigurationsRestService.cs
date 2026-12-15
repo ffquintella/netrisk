@@ -17,7 +17,7 @@ public class ConfigurationsRestService: RestServiceBase, IConfigurationsService
 
     public bool BackupPasswordIsSet()
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Configurations/BackupPassword");
 
@@ -49,7 +49,7 @@ public class ConfigurationsRestService: RestServiceBase, IConfigurationsService
 
     public void SetBackupPassword(string password)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Configurations/BackupPassword");
 
@@ -84,7 +84,7 @@ public class ConfigurationsRestService: RestServiceBase, IConfigurationsService
 
     public WebsiteSyncConfigDto GetWebsiteSyncConfig()
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest("/Configurations/WebsiteSync");
 
         try
@@ -109,7 +109,7 @@ public class ConfigurationsRestService: RestServiceBase, IConfigurationsService
 
     public void SetWebsiteSyncConfig(WebsiteSyncConfigDto config)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest("/Configurations/WebsiteSync");
         request.AddJsonBody(config);
 

@@ -13,7 +13,7 @@ public class ReportTemplatesRestService(IRestService restService) : RestServiceB
 {
     public async Task<List<ReportTemplate>> GetAllAsync()
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest("/ReportTemplates");
 
         try
@@ -35,7 +35,7 @@ public class ReportTemplatesRestService(IRestService restService) : RestServiceB
 
     public async Task<ReportTemplate> GetByIdAsync(int id)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/ReportTemplates/{id}");
 
         try
@@ -57,7 +57,7 @@ public class ReportTemplatesRestService(IRestService restService) : RestServiceB
 
     public async Task<ReportTemplate> CreateAsync(ReportTemplateCreateDto template)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest("/ReportTemplates");
 
         try
@@ -80,7 +80,7 @@ public class ReportTemplatesRestService(IRestService restService) : RestServiceB
 
     public async Task<ReportTemplate> UpdateAsync(int id, ReportTemplateUpdateDto template)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/ReportTemplates/{id}");
 
         try
@@ -103,7 +103,7 @@ public class ReportTemplatesRestService(IRestService restService) : RestServiceB
 
     public async Task<byte[]> RenderPreviewAsync(string layoutJson, string brandingJson, string reportTitle)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest("/ReportTemplates/preview");
         request.AddJsonBody(new
         {
@@ -131,7 +131,7 @@ public class ReportTemplatesRestService(IRestService restService) : RestServiceB
 
     public async Task DeleteAsync(int id)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/ReportTemplates/{id}");
 
         try

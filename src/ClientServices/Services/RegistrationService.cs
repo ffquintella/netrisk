@@ -53,7 +53,7 @@ public class RegistrationService: IRegistrationService
         {
             if (IsAccepted) return true;
         }
-        var client = _restService.GetClient();
+        using var client = _restService.GetClient();
 
         client.AddDefaultHeader("clientId", Id);
         
@@ -98,7 +98,7 @@ public class RegistrationService: IRegistrationService
                 };
         }
 
-        var client = _restService.GetClient();
+        using var client = _restService.GetClient();
 
         // FIRST CHECK IF ID IS ALREADY REGISTERED
         

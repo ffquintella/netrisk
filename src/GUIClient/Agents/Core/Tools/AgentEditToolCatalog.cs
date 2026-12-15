@@ -868,8 +868,9 @@ public static class AgentEditToolCatalog
                     .Where(p => p.Value is not null).ToList();
                 if (values.Count == 0) throw NothingToChange();
 
-                // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache.
-                var entity = (await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError())
+                // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache. The call's
+                // classification takes the same download.
+                var entity = (await call.Classification.ReadEntitiesAsync(s.Entities, ct))
                              .FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(entity.Id), edit: true, ct);
                 if (AgentVersions.Entity(entity) != version) throw AgentEditArgs.Stale("get_entity");

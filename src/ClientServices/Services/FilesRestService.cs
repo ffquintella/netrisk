@@ -133,7 +133,7 @@ public class FilesRestService: RestServiceBase, IFilesService
     
     public async Task<List<FileType>> GetAllowedTypesAsync()
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Files/Types");
 
@@ -161,7 +161,7 @@ public class FilesRestService: RestServiceBase, IFilesService
     
     public void DeleteFile(string uniqueName)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Files/{uniqueName}");
         
         try
@@ -383,7 +383,7 @@ public class FilesRestService: RestServiceBase, IFilesService
     
     public async Task DownloadFileAsync(string uniqueName, Uri filePath)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Files/{uniqueName}");
 

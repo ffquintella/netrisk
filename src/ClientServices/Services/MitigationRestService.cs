@@ -24,7 +24,7 @@ public class MitigationRestService: RestServiceBase, IMitigationService
 
     public List<Team>? GetTeamsById(int id)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Mitigations/{id}/Teams");
         try
@@ -52,7 +52,7 @@ public class MitigationRestService: RestServiceBase, IMitigationService
     
     public Mitigation? GetByRiskId(int id)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Risks/{id}/Mitigation");
         try
@@ -88,7 +88,7 @@ public class MitigationRestService: RestServiceBase, IMitigationService
 
     private async Task<Mitigation?> FetchByRiskIdAsync(int id, bool strict)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Risks/{id}/Mitigation");
         try

@@ -446,7 +446,7 @@ public static class AgentReadToolCatalog
                 var query = args.Text("query", AgentResultLimits.MaxQueryLength);
                 var type = args.Text("type", 64);
                 var (page, pageSize) = args.Paging();
-                var all = await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
+                var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
                 var matching = (await call.Classification.KeepAsync(all, e => AgentItemLinks.ForEntity(e.Id), ct))
                     .Where(e => type is null || string.Equals(e.DefinitionName, type, StringComparison.OrdinalIgnoreCase))
                     .Where(e => query is null || Contains(AgentReadMap.EntityName(e), query))
@@ -462,7 +462,7 @@ public static class AgentReadToolCatalog
             {
                 var id = args.Id("entity_id");
                 // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache.
-                var all = await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
+                var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
                 var entity = all.FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(entity.Id), cancellationToken: ct);
                 // A link to a withheld entity (a process's 'data', an application's module…) is withheld as well.
@@ -476,7 +476,7 @@ public static class AgentReadToolCatalog
             async (call, args, ct) =>
             {
                 var id = args.Id("entity_id");
-                var all = await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
+                var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
                 var entity = all.FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(entity.Id), cancellationToken: ct);
                 var parent = entity.Parent is { } parentId ? all.FirstOrDefault(e => e.Id == parentId) : null;

@@ -26,7 +26,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
 
     public async Task<List<Assessment>?> GetAssessmentsAsync()
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest("/Assessments");
 
         try
@@ -43,7 +43,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
 
     public List<AssessmentRun>? GetAssessmentRuns(int assessmentId)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Runs");
 
         try
@@ -133,7 +133,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
 
     public List<AssessmentRunsAnswer>? GetAssessmentRunAnsers(int assessmentId, int runId)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Runs/{runId}/Answers");
 
         try
@@ -297,7 +297,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
     {
         if (answers.Count == 0) return new Tuple<int, List<AssessmentAnswer>?>(0, answers);
         
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Questions/{questionId}/Answers");
 
         foreach (var answer in answers)
@@ -349,7 +349,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
 
         if (answers.Count == 0) return new Tuple<int, List<AssessmentAnswer>?>(0, answers);
         
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Questions/{questionId}/Answers");
 
         foreach (var answer in answers)
@@ -397,7 +397,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
 
         if (answers.Count == 0) return 0;
         
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
 
         foreach (var answer in answers)
         {
@@ -415,7 +415,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
     
     public Tuple<int, AssessmentQuestion?> CreateQuestion(int assessmentId, AssessmentQuestion question)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Questions");
         request.AddJsonBody(question);
         
@@ -450,7 +450,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
     
     public async Task<Tuple<int, AssessmentQuestion?>> CreateQuestionAsync(int assessmentId, AssessmentQuestion question)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Questions");
         request.AddJsonBody(question);
         
@@ -485,7 +485,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
     
     public Tuple<int, AssessmentQuestion?> UpdateQuestion(int assessmentId, AssessmentQuestionDto question)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Questions");
         
         //questionDto = 
@@ -523,7 +523,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
 
     public async Task<Tuple<int, AssessmentQuestion?>> UpdateQuestionAsync(int assessmentId, AssessmentQuestionDto question)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Questions");
         
         //questionDto = 
@@ -561,7 +561,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
     
     public int DeleteQuestion(int assessmentId, int assessmentQuestionId)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Questions/{assessmentQuestionId}");
 
         try
@@ -583,7 +583,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
     
     public int Delete(int assessmentId)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}");
 
         try
@@ -605,7 +605,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
     
     public List<AssessmentQuestion>? GetAssessmentQuestions(int assessmentId)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Questions");
 
         try
@@ -622,7 +622,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
     
     public List<AssessmentAnswer>? GetAssessmentAnswers(int assessmentId)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/{assessmentId}/Answers");
 
         try
@@ -639,7 +639,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
 
     public async Task<List<AssessmentQuestion>?> GetVisibleQuestionsForPageAsync(int runId, int pageNumber)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/runs/{runId}/pages/{pageNumber}/questions");
 
         try
@@ -656,7 +656,7 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
 
     public async Task<List<AssessmentRunAnswer>?> GetDraftAnswersAsync(int runId)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/runs/{runId}/answers/draft");
 
         try

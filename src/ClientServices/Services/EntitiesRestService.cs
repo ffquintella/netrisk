@@ -48,7 +48,7 @@ public class EntitiesRestService(
         
         if(cached != null) return cached;
         
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest("/Entities/Configuration");
         
@@ -98,7 +98,7 @@ public class EntitiesRestService(
 
         // Else load the cache
         
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest("/Entities");
 
@@ -196,7 +196,7 @@ public class EntitiesRestService(
         if (entity != null) return entity;
         
         
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Entities/{entityId}");
 
@@ -259,7 +259,7 @@ public class EntitiesRestService(
 
     public Entity? CreateEntity(EntityDto entityDto)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest("/Entities");
 
@@ -363,7 +363,7 @@ public class EntitiesRestService(
 
     public void Delete(int entityId)
     {
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/Entities/{entityId}");
 

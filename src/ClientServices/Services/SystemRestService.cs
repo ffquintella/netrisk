@@ -56,7 +56,7 @@ public class SystemRestService: RestServiceBase, ISystemService
 #if DEBUG
         return false;
 #else
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest("/System/ClientVersion");
         
@@ -171,7 +171,7 @@ public class SystemRestService: RestServiceBase, ISystemService
     {
         var os = UpgradeOsName();
 
-        var client = RestService.GetClient();
+        using var client = RestService.GetClient();
         
         var request = new RestRequest($"/System/UpdateScript/{os}");
         
