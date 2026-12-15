@@ -349,7 +349,7 @@ public partial class TenablePluginParityTest : IDisposable
         Assert.Equal((int?)TenableWorld.Law, hosts[2].EntityId);
         Assert.Equal((int?)TenableWorld.Medicine, hosts[3].EntityId);
         Assert.Equal("10.1.1.4", hosts[4].Ip);
-        Assert.Equal((int?)TenableWorld.Law, db.Hosts.Single(h => h.HostName == "new-06").EntityId);
+        Assert.Equal((int?)TenableWorld.Law, db.Hosts.Single(h => h.HostName == "new-06.corp.example").EntityId);
         Assert.Equal((int?)TenableWorld.Acme, db.Hosts.Single(h => h.HostName == "v1-08").EntityId);
 
         var findings = db.Vulnerabilities.AsNoTracking().ToDictionary(v => v.ToolUniqueId!);

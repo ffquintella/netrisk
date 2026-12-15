@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.76.1] - 2026-12-15
+
+### Fixed
+
+- Name hosts imported from Tenable by their FQDN instead of the vendor asset id, and rename hosts an earlier sync left named after that id; the id stays in the host's external id field
+
 ## [2.76.0] - 2026-12-15
 
 ### Changed

@@ -70,10 +70,21 @@ internal sealed class HostIdentityIndex
 /// </summary>
 internal static class VendorAssetHosts
 {
+    /// <summary>The name a host shows: the FQDN first, then the vendor's display name; never the vendor's own id (that lives in <c>ExternalId</c>).</summary>
+    public static string? PreferredName(VendorAssetIdentity asset)
+    {
+        var fqdn = asset.Fqdns.FirstOrDefault(f => !string.IsNullOrWhiteSpace(f));
+        if (fqdn is not null) return fqdn;
+        var display = asset.DisplayName;
+        return string.IsNullOrWhiteSpace(display) || string.Equals(display, asset.ExternalId, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : display;
+    }
+
     /// <summary>A host for an asset NetRisk has never seen, under the connection's default entity (a rule may override).</summary>
     public static Host NewHost(VendorAssetIdentity asset, string provider, int? entityId) => new()
     {
-        HostName = asset.DisplayName ?? asset.ExternalId,
+        HostName = PreferredName(asset) ?? asset.ExternalId,
         Fqdn = asset.Fqdns.FirstOrDefault(),
         Ip = asset.Ipv4s.FirstOrDefault(),
         MacAddress = asset.MacAddresses.FirstOrDefault(),
@@ -99,7 +110,11 @@ internal static class VendorAssetHosts
             host.ExternalId = asset.ExternalId;
         }
 
-        host.HostName ??= asset.DisplayName;
+        // A host named after the vendor's own id (an earlier sync, before the FQDN was preferred) is renamed; a name a person typed is kept.
+        var preferred = PreferredName(asset);
+        if (string.IsNullOrWhiteSpace(host.HostName)
+            || (preferred is not null && string.Equals(host.HostName, asset.ExternalId, StringComparison.OrdinalIgnoreCase)))
+            host.HostName = preferred ?? host.HostName;
         host.Fqdn ??= asset.Fqdns.FirstOrDefault();
         host.Ip ??= asset.Ipv4s.FirstOrDefault();
         host.MacAddress ??= asset.MacAddresses.FirstOrDefault();

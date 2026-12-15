@@ -106,7 +106,7 @@ public class TenableAssetSyncTest : InMemoryServiceTestBase
         await using var db = OpenContext();
         Assert.Equal([1, 2, 3, 4, 5],
             new[] { "a-1", "a-2", "a-3", "a-4", "a-5" }.Select(id => db.HostExternalIds.Single(x => x.ExternalId == id).HostId));
-        var created = db.Hosts.Single(h => h.HostName == "new-06");
+        var created = db.Hosts.Single(h => h.HostName == "new-06.corp.example");
         Assert.Equal((TenableService.ProviderName, "a-6", Acme), (created.ExternalProvider, created.ExternalId, created.EntityId));
         Assert.Equal("by-id", db.Hosts.Single(h => h.Id == 1).HostName);
     }
@@ -123,7 +123,7 @@ public class TenableAssetSyncTest : InMemoryServiceTestBase
         Assert.Equal(4, result.ScoresWritten);
         await using var db = OpenContext();
         Assert.Equal((int?)2, db.Hosts.Single(h => h.Id == 1).Criticality);
-        Assert.Null(db.Hosts.Single(h => h.HostName == "db-02").Criticality);
+        Assert.Null(db.Hosts.Single(h => h.HostName == "db-02.corp.example").Criticality);
         var aes = db.VendorScores.Single(v => v.HostId == 1 && v.Source == VendorScoreSource.TenableAes);
         Assert.Equal((820.0, 1000.0, "a-1", (int?)null), (aes.Value, aes.ScaleMax, aes.ExternalRef, aes.EntityId));
         Assert.Contains("lastAssessedAt", aes.Details);
@@ -205,8 +205,8 @@ public class TenableAssetSyncTest : InMemoryServiceTestBase
 
         Assert.Equal((2, 1, 0), (result.HostsCreated, result.HostsAssignedByRule, result.HostsReassignedByRule));
         await using var db = OpenContext();
-        Assert.Equal((int?)Law, db.Hosts.Single(h => h.HostName == "law-01").EntityId);
-        Assert.Equal((int?)Acme, db.Hosts.Single(h => h.HostName == "misc-01").EntityId);
+        Assert.Equal((int?)Law, db.Hosts.Single(h => h.HostName == "law-01.corp.example").EntityId);
+        Assert.Equal((int?)Acme, db.Hosts.Single(h => h.HostName == "misc-01.corp.example").EntityId);
         var identity = db.HostExternalIds.Single(x => x.ExternalId == "a-1");
         Assert.Equal((connection, "[\"bu: law\"]"), (identity.ConnectionId!.Value, identity.Tags));
         Assert.Contains("1 attributed and 0 reattributed by rule", db.IntegrationSyncLogs.Single().Summary);
