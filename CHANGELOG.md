@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the HTTP status on the error the findings list throws when the server answers with a non-200, so the agent `search_findings` tool reports a refusal as `refused` instead of `no_answer`
+
 ## [2.76.3] - 2026-12-15
 
 ### Fixed

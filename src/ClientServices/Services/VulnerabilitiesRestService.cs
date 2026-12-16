@@ -159,7 +159,12 @@ public partial class VulnerabilitiesRestService: RestServiceBase, IVulnerabiliti
             if (response.StatusCode != HttpStatusCode.OK)
             {
                 Logger.Error("Error listing vulnerabilities");
-                throw new InvalidHttpRequestException("Error listing vulnerabilities", "/Vulnerabilities", "GET");
+                // Keep the status: Execute* no longer throws it for us, and callers tell a refusal (401/403) from a
+                // failure by it (the agent tools report "refused" rather than "no_answer").
+                throw new InvalidHttpRequestException("Error listing vulnerabilities", "/Vulnerabilities", "GET")
+                {
+                    StatusCode = response.StatusCode
+                };
             }
 
             var vulnerabilities = JsonSerializer.Deserialize<List<Vulnerability>>(response.Content!,
