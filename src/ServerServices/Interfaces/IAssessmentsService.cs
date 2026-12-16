@@ -155,10 +155,12 @@ public interface IAssessmentsService
     AssessmentQuestion? GetQuestionById(int id, int questionId);
     
     /// <summary>
-    /// Saves the question on the database
+    /// Saves the question on the database: every authored field, on create and on update (M85, S71 D15).
     /// </summary>
     /// <param name="question">Question</param>
-    /// <returns></returns>
+    /// <exception cref="Model.Exceptions.InvalidParameterException">An unknown answer type, a number range whose lower
+    /// bound is above the upper, an entity filter that is refused, a show/hide rule naming a question that is not a
+    /// choice, or a type change that would leave another question's rule naming a non-choice question (S71 D6, D10).</exception>
     AssessmentQuestion? SaveQuestion(AssessmentQuestion question);
     
     /// <summary>
@@ -206,11 +208,28 @@ public interface IAssessmentsService
     /// <paramref name="assessmentAnswerId"/> names — which must be one of the question's — or, when a client sends none,
     /// to the one option whose text the content carries; it stays unlinked when none or several do.
     /// </summary>
+    /// <remarks>M85 (S71 D3–D10): the value must be of the question's type — text within its length, an ISO date, an
+    /// invariant decimal within the question's range, no value for a file question, and for an entity question
+    /// <paramref name="entityId"/> naming an entity inside the question's filter and the caller's scope.</remarks>
     /// <exception cref="Model.Exceptions.DataNotFoundException">The run or the question does not exist.</exception>
-    /// <exception cref="Model.Exceptions.InvalidParameterException">The question is not the run's assessment's, or the
-    /// option is not the question's.</exception>
+    /// <exception cref="Model.Exceptions.InvalidParameterException">The question is not the run's assessment's, the
+    /// option is not the question's, or the value is not of the question's type.</exception>
     Task<AssessmentRunAnswer> SaveDraftAnswerAsync(int runId, int questionId, string answerContentJson,
-        int? assessmentAnswerId = null);
+        int? assessmentAnswerId = null, int? entityId = null);
+
+    /// <summary>
+    /// M85 (T535, S71 D10, D11): the entities an entity question of a run offers the caller — inside the caller's entity
+    /// scope and the question's filter — whose name contains <paramref name="search"/> or whose id it is, by name.
+    /// </summary>
+    /// <exception cref="Model.Exceptions.DataNotFoundException">The run or the question does not exist in scope.</exception>
+    /// <exception cref="Model.Exceptions.InvalidParameterException">The question is not an entity question of the run's
+    /// assessment, or its stored filter can no longer be applied.</exception>
+    Task<List<Model.Assessments.AssessmentEntityOption>> GetEntityOptionsAsync(int runId, int questionId, string? search,
+        int? limit);
+
+    /// <summary>M85 (T535, S71 D11): how many entities a filter would offer the caller; the builder's live preview.</summary>
+    /// <exception cref="Model.Exceptions.InvalidParameterException">The filter is refused, as it would be on save.</exception>
+    Task<Model.Assessments.AssessmentEntityFilterPreview> PreviewEntityFilterAsync(string? entityFilterJson);
 
     /// <summary>
     /// M58, T280 (S39 D-16): the answers that carry text but name no option — what the version 114 backfill (or a client

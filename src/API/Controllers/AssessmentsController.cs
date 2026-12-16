@@ -565,7 +565,14 @@ public class AssessmentsController : ApiBaseController
             Logger.Information("Creating question id: {0} for assessment: {1}", result.Id, assessmentId);
             return Created($"/Assessments/{assessmentId}/Questions/{result.Id}", result);
 
-        }catch(Exception ex)
+        }
+        catch (InvalidParameterException ex)
+        {
+            // M85 (S71): a type setting the server refuses — range, entity filter, show/hide rule — is the caller's error.
+            Logger.Warning("Refused a question of assessment {AssessmentId}: {Parameter}", assessmentId, ex.ParameterName);
+            return BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
+        }
+        catch(Exception ex)
         {
             Logger.Error(ex, "Error finding assessment questions");
             return StatusCode(500, "Questions not found");
@@ -630,7 +637,14 @@ public class AssessmentsController : ApiBaseController
             Logger.Information("Updating question id: {0} for assessment: {1}", result.Id, assessmentId);
             return Ok(result);
 
-        }catch(Exception ex)
+        }
+        catch (InvalidParameterException ex)
+        {
+            Logger.Warning("Refused question {QuestionId} of assessment {AssessmentId}: {Parameter}", question.Id,
+                assessmentId, ex.ParameterName);
+            return BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
+        }
+        catch(Exception ex)
         {
             Logger.Error(ex, "Error finding assessment questions");
             return StatusCode(500, "Questions not found");
@@ -674,6 +688,17 @@ public class AssessmentsController : ApiBaseController
                 return NotFound("Question not found");
             }
             
+            // M85 (S71 D12): only a multiple-choice or drop-down question has options.
+            if (answers.Length > 0 && !AssessmentAnswerTypeRules.HasOptions(question.AnswerType))
+            {
+                Logger.Warning("Refused options for question {QuestionId}, which has none", questionId);
+                return BadRequest(new
+                {
+                    error = "question_has_no_options",
+                    message = $"Question {questionId} is not a multiple-choice or drop-down question."
+                });
+            }
+
             //Checking if all of the answers belongs to the assessment question
             foreach (var answer in answers)
             {
@@ -752,6 +777,17 @@ public class AssessmentsController : ApiBaseController
                 return NotFound("Question not found");
             }
             
+            // M85 (S71 D12): only a multiple-choice or drop-down question has options.
+            if (answers.Length > 0 && !AssessmentAnswerTypeRules.HasOptions(question.AnswerType))
+            {
+                Logger.Warning("Refused options for question {QuestionId}, which has none", questionId);
+                return BadRequest(new
+                {
+                    error = "question_has_no_options",
+                    message = $"Question {questionId} is not a multiple-choice or drop-down question."
+                });
+            }
+
             //Checking if all of the answers belongs to the assessment question
             foreach (var answer in answers)
             {
@@ -899,7 +935,7 @@ public class AssessmentsController : ApiBaseController
         try
         {
             var answer = await _assessmentsService.SaveDraftAnswerAsync(runId, request.QuestionId, request.AnswerContentJson,
-                request.AssessmentAnswerId);
+                request.AssessmentAnswerId, request.EntityId);
             return Ok(answer);
         }
         catch (InvalidParameterException ex)
@@ -962,6 +998,71 @@ public class AssessmentsController : ApiBaseController
         }
     }
 
+    /// <summary>
+    /// M85 (T535, S71 D10, D11): the entities an entity question offers the caller — inside the caller's entity scope and
+    /// the question's filter — whose name contains <paramref name="search"/> or whose id it is.
+    /// </summary>
+    [HttpGet]
+    [Route("runs/{runId}/questions/{questionId}/entity-options")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<AssessmentEntityOption>))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<List<AssessmentEntityOption>>> GetEntityOptions(int runId, int questionId,
+        [FromQuery] string? search = null, [FromQuery] int? limit = null)
+    {
+        var user = GetUser();
+
+        try
+        {
+            var options = await _assessmentsService.GetEntityOptionsAsync(runId, questionId, search, limit);
+            Logger.Information("User:{UserValue} read {Count} entity options of run {RunId}, question {QuestionId}",
+                user.Value, options.Count, runId, questionId);
+            return Ok(options);
+        }
+        catch (InvalidParameterException ex)
+        {
+            return BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
+        }
+        catch (DataNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Error reading the entity options of run {RunId}, question {QuestionId}", runId, questionId);
+            return StatusCode(500, "Error reading the entity options");
+        }
+    }
+
+    /// <summary>
+    /// M85 (T535, S71 D11): how many entities a filter would offer the caller, for the builder's live preview. Refused
+    /// with 400, as on save, when the filter is.
+    /// </summary>
+    [HttpPost]
+    [Route("entity-filter/preview")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(AssessmentEntityFilterPreview))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<AssessmentEntityFilterPreview>> PreviewEntityFilter([FromBody] EntityFilterPreviewRequest request)
+    {
+        var user = GetUser();
+
+        try
+        {
+            var preview = await _assessmentsService.PreviewEntityFilterAsync(request.EntityFilterJson);
+            Logger.Information("User:{UserValue} previewed an entity filter matching {Count} entities", user.Value, preview.Count);
+            return Ok(preview);
+        }
+        catch (InvalidParameterException ex)
+        {
+            return BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Error previewing an entity filter");
+            return StatusCode(500, "Error previewing the entity filter");
+        }
+    }
+
     [HttpGet]
     [Route("runs/{runId}/pages/{pageNumber}/questions")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<AssessmentQuestion>))]
@@ -990,4 +1091,14 @@ public class SaveDraftAnswerRequest
 
     /// <summary>The option chosen (M58, T280). Optional for older clients: the server then matches the text.</summary>
     public int? AssessmentAnswerId { get; set; }
+
+    /// <summary>The entity chosen for an entity question (M85, S71 D9); null clears it. Refused for any other type.</summary>
+    public int? EntityId { get; set; }
+}
+
+/// <summary>The body of <c>POST /Assessments/entity-filter/preview</c> (M85, S71 D11).</summary>
+public class EntityFilterPreviewRequest
+{
+    /// <summary>The filter as the question would store it; blank for none.</summary>
+    public string? EntityFilterJson { get; set; }
 }

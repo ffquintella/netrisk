@@ -633,10 +633,16 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
                 Id = fileId, Name = string.Empty, UniqueName = string.Empty, Content = [], DocumentedEntityId = id
             });
 
+        // M85 (S71 D9): an assessment answer that names the entity keeps its label, comment and evidence and loses only
+        // the link — the database's ON DELETE SET NULL, done here too so it is part of this audited save. Every run's:
+        // the link is the entity's, whoever's run it is in.
+        foreach (var answer in dbContext.AssessmentRunAnswers.IgnoreQueryFilters().Where(a => a.EntityId == id).ToList())
+            answer.EntityId = null;
+
         dbContext.Entities.Remove(entity);
 
         dbContext.SaveChanges();
 
-        return entity; 
+        return entity;
     }
 }

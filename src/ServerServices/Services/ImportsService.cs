@@ -29,6 +29,21 @@ public class JsonAssessmentQuestion
     public string? ConditionJson { get; set; }
     public string? ExplanationMarkdown { get; set; }
     public List<JsonAssessmentAnswer> Answers { get; set; } = new();
+
+    /// <summary>M85 (S71 D13): the answer type's wire name (<c>text</c>, <c>number</c>, ...); absent is multiple choice.</summary>
+    public string? AnswerType { get; set; }
+
+    /// <summary>The range of a <c>number</c> question; ignored for any other type.</summary>
+    public decimal? MinValue { get; set; }
+
+    public decimal? MaxValue { get; set; }
+
+    /// <summary>The filter of an <c>entity</c> question, as an object (<see cref="AssessmentEntityFilter"/>).</summary>
+    public System.Text.Json.Nodes.JsonNode? EntityFilter { get; set; }
+
+    /// <summary>The type <see cref="AnswerType"/> names, once validated.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DAL.Enums.AssessmentAnswerType ParsedAnswerType { get; set; }
 }
 
 public class JsonAssessmentAnswer
@@ -93,6 +108,25 @@ public class ImportsService(ILogger logger, IDalService dalService, ILocalizatio
         {
             using var dbContext = DalService.GetContext();
 
+            // M85 (S71 D13): entity filters are checked against the map and the importer's scope before anything is
+            // written, as the builder's save checks them; one that is refused fails the import whole.
+            var filters = new Dictionary<JsonAssessmentQuestion, string?>();
+            var index = 0;
+            foreach (var q in template.Questions)
+            {
+                index++;
+                if (q.ParsedAnswerType != DAL.Enums.AssessmentAnswerType.Entity || q.EntityFilter is null) continue;
+                try
+                {
+                    filters[q] = ServerServices.Assessments.AssessmentEntityCandidates.Validate(dbContext,
+                        DalService.GetEntityTree(), DalService.GetCurrentEntityScope(), q.EntityFilter.ToJsonString());
+                }
+                catch (Model.Exceptions.InvalidParameterException ex)
+                {
+                    throw new InvalidOperationException($"Import validation failed. Question {index}: {ex.Message}");
+                }
+            }
+
             var assessment = new Assessment
             {
                 Name = template.Name,
@@ -112,8 +146,19 @@ public class ImportsService(ILogger logger, IDalService dalService, ILocalizatio
                     Order = q.Order,
                     PageNumber = q.PageNumber,
                     ConditionJson = q.ConditionJson,
-                    ExplanationMarkdown = q.ExplanationMarkdown
+                    ExplanationMarkdown = q.ExplanationMarkdown,
+                    AnswerType = q.ParsedAnswerType,
+                    MinValue = q.ParsedAnswerType == DAL.Enums.AssessmentAnswerType.Number ? q.MinValue : null,
+                    MaxValue = q.ParsedAnswerType == DAL.Enums.AssessmentAnswerType.Number ? q.MaxValue : null,
+                    EntityFilterJson = filters.GetValueOrDefault(q)
                 };
+
+                // Only a choice question has options; the preview warned that any other type's were ignored.
+                if (!AssessmentAnswerTypeRules.HasOptions(q.ParsedAnswerType))
+                {
+                    dbContext.AssessmentQuestions.Add(question);
+                    continue;
+                }
 
                 // Answer options are attached through the navigation so EF sets QuestionId
                 // for us when the question id is generated on save.
@@ -203,6 +248,7 @@ public class ImportsService(ILogger logger, IDalService dalService, ILocalizatio
             }
 
             ValidateCondition(q.ConditionJson, index, preview);
+            ValidateAnswerType(q, index, preview);
         }
 
         ValidateQuestionSet(template.Questions.Select(x => x.QuestionText), preview);
@@ -210,7 +256,8 @@ public class ImportsService(ILogger logger, IDalService dalService, ILocalizatio
         var validJson = template.Questions.Where(q => !string.IsNullOrWhiteSpace(q.QuestionText)).ToList();
         preview.QuestionCount = validJson.Count;
         preview.PageCount = validJson.Select(q => q.PageNumber).Distinct().Count();
-        preview.AnswerCount = validJson.Sum(q => q.Answers.Count(a => !string.IsNullOrWhiteSpace(a.Answer)));
+        preview.AnswerCount = validJson.Where(q => AssessmentAnswerTypeRules.HasOptions(q.ParsedAnswerType))
+            .Sum(q => q.Answers.Count(a => !string.IsNullOrWhiteSpace(a.Answer)));
 
         return (template, Finalize(preview));
     }
@@ -240,8 +287,9 @@ public class ImportsService(ILogger logger, IDalService dalService, ILocalizatio
                 return (null, Finalize(preview));
             }
 
-            // Row 1 is the header: Page, Question, Order, Condition, Explanation, Answers
-            // (Answers is an optional, pipe-separated list of dropdown options.)
+            // Row 1 is the header: Page, Question, Order, Condition, Explanation, Answers, Type
+            // (Answers is an optional, pipe-separated list of options; Type an optional answer type wire
+            // name, multiple choice when blank — M85, S71 D13.)
             foreach (var row in worksheet.RowsUsed().Skip(1))
             {
                 var rowNumber = row.RowNumber();
@@ -295,15 +343,18 @@ public class ImportsService(ILogger logger, IDalService dalService, ILocalizatio
                     }
                 }
 
-                template.Questions.Add(new JsonAssessmentQuestion
+                var excelQuestion = new JsonAssessmentQuestion
                 {
                     QuestionText = questionText,
                     Order = order,
                     PageNumber = pageNumber,
                     ConditionJson = string.IsNullOrWhiteSpace(conditionText) ? null : conditionText,
                     ExplanationMarkdown = string.IsNullOrWhiteSpace(explanationText) ? null : explanationText,
-                    Answers = answers
-                });
+                    Answers = answers,
+                    AnswerType = row.Cell(7).Value.ToString()
+                };
+                ValidateAnswerType(excelQuestion, rowNumber, preview);
+                template.Questions.Add(excelQuestion);
             }
         }
         catch (Exception ex)
@@ -316,7 +367,8 @@ public class ImportsService(ILogger logger, IDalService dalService, ILocalizatio
 
         preview.QuestionCount = template.Questions.Count;
         preview.PageCount = template.Questions.Select(q => q.PageNumber).Distinct().Count();
-        preview.AnswerCount = template.Questions.Sum(q => q.Answers.Count(a => !string.IsNullOrWhiteSpace(a.Answer)));
+        preview.AnswerCount = template.Questions.Where(q => AssessmentAnswerTypeRules.HasOptions(q.ParsedAnswerType))
+            .Sum(q => q.Answers.Count(a => !string.IsNullOrWhiteSpace(a.Answer)));
 
         return (template, Finalize(preview));
     }
@@ -333,6 +385,58 @@ public class ImportsService(ILogger logger, IDalService dalService, ILocalizatio
         catch (JsonException)
         {
             preview.Warnings.Add($"Row {row}: condition is not valid JSON and will be ignored.");
+        }
+    }
+
+    /// <summary>
+    /// M85 (S71 D13): a known type, a usable range for a number question and a well-formed filter for an entity
+    /// question are row errors; options or settings another type does not read are dropped with a warning.
+    /// </summary>
+    private static void ValidateAnswerType(JsonAssessmentQuestion question, int row, AssessmentImportPreview preview)
+    {
+        if (!AssessmentAnswerTypeRules.TryParseWireName(question.AnswerType, out var type))
+        {
+            var names = string.Join(", ", AssessmentAnswerTypeRules.All.Select(AssessmentAnswerTypeRules.WireName));
+            preview.Errors.Add(new AssessmentImportError
+            {
+                Row = row, Message = $"Unknown answer type '{question.AnswerType}'; use one of {names}."
+            });
+            return;
+        }
+
+        question.ParsedAnswerType = type;
+        var wire = AssessmentAnswerTypeRules.WireName(type);
+
+        if (!AssessmentAnswerTypeRules.HasOptions(type) && question.Answers.Any(a => !string.IsNullOrWhiteSpace(a.Answer)))
+            preview.Warnings.Add($"Row {row}: a {wire} question has no options; its answers will be ignored.");
+
+        if (type == DAL.Enums.AssessmentAnswerType.Number)
+        {
+            if (!AssessmentAnswerValue.IsValidRange(question.MinValue, question.MaxValue))
+                preview.Errors.Add(new AssessmentImportError
+                {
+                    Row = row, Message = "The number range is not valid: the minimum may not exceed the maximum."
+                });
+        }
+        else if (question.MinValue is not null || question.MaxValue is not null)
+        {
+            preview.Warnings.Add($"Row {row}: only a number question has a range; it will be ignored.");
+        }
+
+        if (type == DAL.Enums.AssessmentAnswerType.Entity && question.EntityFilter is not null)
+        {
+            try
+            {
+                ServerServices.Assessments.AssessmentEntityCandidates.Parse(question.EntityFilter.ToJsonString());
+            }
+            catch (Model.Exceptions.InvalidParameterException ex)
+            {
+                preview.Errors.Add(new AssessmentImportError { Row = row, Message = ex.Message });
+            }
+        }
+        else if (type != DAL.Enums.AssessmentAnswerType.Entity && question.EntityFilter is not null)
+        {
+            preview.Warnings.Add($"Row {row}: only an entity question has an entity filter; it will be ignored.");
         }
     }
 

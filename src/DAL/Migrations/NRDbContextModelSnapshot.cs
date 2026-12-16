@@ -701,6 +701,10 @@ namespace DAL.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AnswerType")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("answer_type");
+
                     b.Property<int>("AssessmentId")
                         .HasColumnType("int(11)")
                         .HasColumnName("assessment_id");
@@ -709,9 +713,22 @@ namespace DAL.Migrations
                         .HasColumnType("text")
                         .HasColumnName("condition_json");
 
+                    b.Property<string>("EntityFilterJson")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)")
+                        .HasColumnName("entity_filter_json");
+
                     b.Property<string>("ExplanationMarkdown")
                         .HasColumnType("text")
                         .HasColumnName("explanation_markdown");
+
+                    b.Property<decimal?>("MaxValue")
+                        .HasColumnType("decimal(18,6)")
+                        .HasColumnName("max_value");
+
+                    b.Property<decimal?>("MinValue")
+                        .HasColumnType("decimal(18,6)")
+                        .HasColumnName("min_value");
 
                     b.Property<int>("Order")
                         .ValueGeneratedOnAdd()
@@ -842,6 +859,10 @@ namespace DAL.Migrations
                         .HasColumnType("text")
                         .HasColumnName("comment");
 
+                    b.Property<int?>("EntityId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("entity_id");
+
                     b.Property<DateTime>("LastUpdatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime")
@@ -856,6 +877,8 @@ namespace DAL.Migrations
                     b.HasIndex(new[] { "AssessmentRunId" }, "fk_assessment_run_answers_run");
 
                     b.HasIndex(new[] { "AssessmentAnswerId" }, "idx_assessment_run_answers_assessment_answer_id");
+
+                    b.HasIndex(new[] { "EntityId" }, "idx_assessment_run_answers_entity_id");
 
                     b.ToTable("assessment_run_answers", (string)null);
                 });
@@ -14523,11 +14546,19 @@ namespace DAL.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_assessment_run_answers_run");
 
+                    b.HasOne("DAL.Entities.Entity", "Entity")
+                        .WithMany()
+                        .HasForeignKey("EntityId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_assessment_run_answers_entity_id");
+
                     b.Navigation("AssessmentAnswer");
 
                     b.Navigation("AssessmentQuestion");
 
                     b.Navigation("AssessmentRun");
+
+                    b.Navigation("Entity");
                 });
 
             modelBuilder.Entity("DAL.Entities.AssessmentRunsAnswer", b =>

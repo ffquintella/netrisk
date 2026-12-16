@@ -207,9 +207,23 @@ public interface IAssessmentsService
     /// <param name="questionId">The question id being answered</param>
     /// <param name="answerContentJson">The answer content, JSON-encoded</param>
     /// <param name="assessmentAnswerId">The option chosen (M58, T280); the server links the answer to it</param>
+    /// <param name="entityId">The entity chosen for an entity question (M85, S71); null clears it</param>
     /// <returns>The saved draft answer or null on error</returns>
     Task<AssessmentRunAnswer?> SaveDraftAnswerAsync(int runId, int questionId, string answerContentJson,
-        int? assessmentAnswerId = null);
+        int? assessmentAnswerId = null, int? entityId = null);
+
+    /// <summary>
+    /// M85 (T535, S71): the entities an entity question of a run offers the signed-in user — inside their scope and the
+    /// question's filter — whose name contains <paramref name="search"/> or whose id it is. Empty on any failure.
+    /// </summary>
+    Task<List<AssessmentEntityOption>> GetEntityOptionsAsync(int runId, int questionId, string? search, int? limit = null);
+
+    /// <summary>
+    /// M85 (T535, S71): how many entities <paramref name="entityFilterJson"/> would offer the signed-in user. Throws
+    /// <see cref="Model.Exceptions.InvalidParameterException"/> with the server's reason when the filter is refused, and
+    /// <see cref="InvalidOperationException"/> when the server cannot be reached or fails.
+    /// </summary>
+    Task<AssessmentEntityFilterPreview> PreviewEntityFilterAsync(string? entityFilterJson);
 
     /// <summary>
     /// Dry-run validation of an assessment template file (JSON or Excel). Returns the

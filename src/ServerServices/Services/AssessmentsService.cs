@@ -2,10 +2,12 @@
 using System.Text.Json;
 using DAL;
 using DAL.Entities;
+using DAL.Enums;
 using Microsoft.EntityFrameworkCore;
 using Model.Assessments;
 using Model.DTO;
 using Model.Exceptions;
+using ServerServices.Assessments;
 using ServerServices.Interfaces;
 
 namespace ServerServices.Services;
@@ -477,10 +479,15 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
             throw new InvalidReferenceException($"The assessment {question.AssessmentId} indicated on the question does not exists");
         }
 
+        // M85 (S71): the type's settings are checked and put in their stored form before anything is written.
+        NormalizeAnswerSettings(srDbContext, question);
+        EnsureConditionSourceIsAChoice(srDbContext, question);
+
         if (question.Id == 0)
         {
             question.Adapt(questionR);
             questionR.Question = question.Question;
+            CopyAnswerSettings(question, questionR);
             srDbContext.AssessmentQuestions.Add(questionR);
         }
         else
@@ -489,15 +496,103 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
 
             if (questionR == null) throw new DataNotFoundException("question","Question not found");
 
-            //question.Adapt(questionR);
+            if (questionR.AnswerType != question.AnswerType && !AssessmentAnswerTypeRules.CanControlCondition(question.AnswerType))
+                EnsureNoConditionNames(srDbContext, questionR);
 
+            // M85 (S71 D15): an update used to keep only the text, so a page, order, explanation or rule edited in the
+            // builder was silently dropped. Every authored field is written now; the assessment does not move.
             questionR.Question = question.Question;
-            
-
-            //srDbContext.AssessmentQuestions.Update(questionR);
+            questionR.Order = question.Order;
+            questionR.PageNumber = question.PageNumber < 1 ? 1 : question.PageNumber;
+            questionR.ConditionJson = question.ConditionJson;
+            questionR.ExplanationMarkdown = question.ExplanationMarkdown;
+            CopyAnswerSettings(question, questionR);
         }
         srDbContext.SaveChanges();
         return questionR;
+    }
+
+    private static void CopyAnswerSettings(AssessmentQuestion from, AssessmentQuestion to)
+    {
+        to.AnswerType = from.AnswerType;
+        to.MinValue = from.MinValue;
+        to.MaxValue = from.MaxValue;
+        to.EntityFilterJson = from.EntityFilterJson;
+    }
+
+    /// <summary>
+    /// M85 (S71 D4, D10): the settings a question's type reads, checked and stored canonically — a known type, a usable
+    /// number range, an entity filter that applies inside the author's scope. Settings of another type are cleared.
+    /// </summary>
+    private void NormalizeAnswerSettings(DAL.Context.NRDbContext dbContext, AssessmentQuestion question)
+    {
+        if (!AssessmentAnswerTypeRules.IsKnown(question.AnswerType))
+            throw new InvalidParameterException("answerType", $"Unknown answer type {(int)question.AnswerType}.");
+
+        if (question.AnswerType == AssessmentAnswerType.Number)
+        {
+            if (!AssessmentAnswerValue.IsValidRange(question.MinValue, question.MaxValue))
+                throw new InvalidParameterException("minValue",
+                    "The number range is not valid: each bound must fit decimal(18,6) and the minimum may not exceed the maximum.");
+        }
+        else
+        {
+            question.MinValue = null;
+            question.MaxValue = null;
+        }
+
+        question.EntityFilterJson = question.AnswerType == AssessmentAnswerType.Entity
+            ? AssessmentEntityCandidates.Validate(dbContext, DalService.GetEntityTree(), DalService.GetCurrentEntityScope(),
+                question.EntityFilterJson)
+            : null;
+    }
+
+    /// <summary>
+    /// M85 (S71 D6): a show/hide rule may only name a multiple-choice or drop-down question. A rule that cannot be read,
+    /// or names a question outside the assessment, is left as it was before: the viewer shows such a question.
+    /// </summary>
+    private static void EnsureConditionSourceIsAChoice(DAL.Context.NRDbContext dbContext, AssessmentQuestion question)
+    {
+        var sourceId = ConditionSource(question.ConditionJson);
+        if (sourceId is null) return;
+
+        var source = dbContext.AssessmentQuestions.AsNoTracking()
+            .FirstOrDefault(q => q.Id == sourceId && q.AssessmentId == question.AssessmentId);
+        if (source is not null && !AssessmentAnswerTypeRules.CanControlCondition(source.AnswerType))
+            throw new InvalidParameterException("conditionJson",
+                $"Question {source.Id} is not a multiple-choice or drop-down question, so it cannot show or hide another.");
+    }
+
+    /// <summary>M85 (S71 D6): refuses turning a question that controls another's rule into a type that cannot.</summary>
+    private static void EnsureNoConditionNames(DAL.Context.NRDbContext dbContext, AssessmentQuestion question)
+    {
+        var dependents = dbContext.AssessmentQuestions.AsNoTracking()
+            .Where(q => q.AssessmentId == question.AssessmentId && q.Id != question.Id && q.ConditionJson != null)
+            .Select(q => new { q.Id, q.ConditionJson })
+            .ToList()
+            .Where(q => ConditionSource(q.ConditionJson) == question.Id)
+            .Select(q => q.Id)
+            .ToList();
+
+        if (dependents.Count > 0)
+            throw new InvalidParameterException("answerType",
+                $"Question {question.Id} shows or hides question(s) {string.Join(", ", dependents)}; remove those rules before changing its type.");
+    }
+
+    /// <summary>The question a stored show/hide rule names, or null when there is none or it cannot be read.</summary>
+    private static int? ConditionSource(string? conditionJson)
+    {
+        if (string.IsNullOrWhiteSpace(conditionJson)) return null;
+        try
+        {
+            var condition = JsonSerializer.Deserialize<QuestionCondition>(conditionJson,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            return condition is { QuestionId: > 0 } ? condition.QuestionId : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
     
     public AssessmentAnswer? SaveAnswer(AssessmentAnswer answer)
@@ -580,7 +675,7 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
     }
 
     public async Task<AssessmentRunAnswer> SaveDraftAnswerAsync(int runId, int questionId, string answerContentJson,
-        int? assessmentAnswerId = null)
+        int? assessmentAnswerId = null, int? entityId = null)
     {
         Logger.Information("Saving draft answer for run {RunId}, question {QuestionId}", runId, questionId);
         using var dbContext = DalService.GetContext();
@@ -592,15 +687,18 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
         if (question.AssessmentId != run.AssessmentId)
             throw new InvalidParameterException("questionId", $"Question {questionId} is not part of the run's assessment.");
 
-        var optionId = await LinkOptionAsync(dbContext, questionId, answerContentJson, assessmentAnswerId);
+        // M85 (S71 D3): the value is checked against the question's type and stored in its canonical form.
+        var (content, optionId, linkedEntityId) =
+            await TypedValueAsync(dbContext, question, answerContentJson, assessmentAnswerId, entityId);
 
         var existingAnswer = await dbContext.AssessmentRunAnswers
             .FirstOrDefaultAsync(a => a.AssessmentRunId == runId && a.AssessmentQuestionId == questionId);
 
         if (existingAnswer != null)
         {
-            existingAnswer.AnswerContentJson = answerContentJson;
+            existingAnswer.AnswerContentJson = content;
             existingAnswer.AssessmentAnswerId = optionId;
+            existingAnswer.EntityId = linkedEntityId;
             existingAnswer.LastUpdatedAt = DateTime.UtcNow;
             dbContext.AssessmentRunAnswers.Update(existingAnswer);
             await dbContext.SaveChangesAsync();
@@ -611,8 +709,9 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
         {
             AssessmentRunId = runId,
             AssessmentQuestionId = questionId,
-            AnswerContentJson = answerContentJson,
+            AnswerContentJson = content,
             AssessmentAnswerId = optionId,
+            EntityId = linkedEntityId,
             LastUpdatedAt = DateTime.UtcNow
         };
 
@@ -706,7 +805,9 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
             .ToDictionary(g => g.Key, g => g.First().AnswerContentJson);
         var chosen = answers.Where(a => a.AssessmentAnswerId != null).GroupBy(a => a.AssessmentQuestionId)
             .ToDictionary(g => g.Key, g => g.First().AssessmentAnswerId!.Value);
-        var visible = questions.Where(q => IsVisible(q, contentByQuestion)).Select(q => q.Id);
+        // M85 (S71 D5): only choice questions score, so an option link left on a question whose type changed counts nothing.
+        var visible = questions.Where(q => AssessmentAnswerTypeRules.IsScored(q.AnswerType) && IsVisible(q, contentByQuestion))
+            .Select(q => q.Id);
 
         return AssessmentRunScore.Compute(visible, chosen, options);
     }
@@ -732,12 +833,154 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
         return text.Length == 0 ? null : AssessmentAnswerLink.MatchByText(options, text).Option?.Id;
     }
 
+    private const string ContentParameter = "answerContentJson";
+
+    /// <summary>
+    /// M85 (S71 D3–D10): what a draft stores for <paramref name="question"/>'s type — the content in canonical form, the
+    /// option it links and the entity it names — or an <see cref="InvalidParameterException"/> for a value of the wrong
+    /// kind. An empty value clears the answer of every type.
+    /// </summary>
+    private async Task<(string Content, int? OptionId, int? EntityId)> TypedValueAsync(DAL.Context.NRDbContext dbContext,
+        AssessmentQuestion question, string? answerContentJson, int? assessmentAnswerId, int? entityId)
+    {
+        var type = question.AnswerType;
+        if (assessmentAnswerId is not null && !AssessmentAnswerTypeRules.HasOptions(type))
+            throw new InvalidParameterException("assessmentAnswerId", $"Question {question.Id} has no options to choose from.");
+        if (entityId is not null && type != AssessmentAnswerType.Entity)
+            throw new InvalidParameterException("entityId", $"Question {question.Id} is not answered with an entity.");
+
+        var text = AssessmentAnswerLink.DecodeText(answerContentJson).Trim();
+        var empty = AssessmentAnswerValue.Encode(string.Empty);
+
+        switch (type)
+        {
+            case AssessmentAnswerType.MultipleChoice:
+            case AssessmentAnswerType.Dropdown:
+                // As before T533: the content as sent, linked by option id or unique text.
+                return (answerContentJson ?? empty,
+                    await LinkOptionAsync(dbContext, question.Id, answerContentJson, assessmentAnswerId), null);
+
+            case AssessmentAnswerType.Text:
+                if (!AssessmentAnswerValue.TryNormalizeText(AssessmentAnswerLink.DecodeText(answerContentJson), out var normalized))
+                    throw new InvalidParameterException(ContentParameter,
+                        $"The answer is longer than {AssessmentAnswerValue.MaxTextLength} characters.");
+                return (AssessmentAnswerValue.Encode(normalized), null, null);
+
+            case AssessmentAnswerType.Date:
+                if (text.Length == 0) return (empty, null, null);
+                if (!AssessmentAnswerValue.TryParseDate(text, out var date))
+                    throw new InvalidParameterException(ContentParameter,
+                        $"The answer is not a date in the form {AssessmentAnswerValue.DateFormat}.");
+                return (AssessmentAnswerValue.Encode(AssessmentAnswerValue.FormatDate(date)), null, null);
+
+            case AssessmentAnswerType.Number:
+                if (text.Length == 0) return (empty, null, null);
+                if (!AssessmentAnswerValue.TryParseNumber(text, out var number))
+                    throw new InvalidParameterException(ContentParameter,
+                        "The answer is not a number: use a dot as the decimal separator, at most " +
+                        $"{AssessmentAnswerValue.MaxNumberScale} decimal places and no more than {AssessmentAnswerValue.MaxNumberMagnitude}.");
+                if (!AssessmentAnswerValue.IsInRange(number, question.MinValue, question.MaxValue))
+                    throw new InvalidParameterException(ContentParameter, "The answer is outside the range the question allows.");
+                return (AssessmentAnswerValue.Encode(AssessmentAnswerValue.FormatNumber(number)), null, null);
+
+            case AssessmentAnswerType.File:
+                // S71 D8: the answer is the files attached as evidence (S44), through the evidence endpoints only.
+                if (text.Length > 0)
+                    throw new InvalidParameterException(ContentParameter,
+                        "A file question is answered by attaching files as evidence, not with a value.");
+                return (empty, null, null);
+
+            case AssessmentAnswerType.Entity:
+                if (text.Length > 0 && entityId is null)
+                    throw new InvalidParameterException(ContentParameter, "An entity question is answered with entityId.");
+                if (entityId is not { } id) return (empty, null, null);
+                return (AssessmentAnswerValue.Encode(await EntityLabelAsync(dbContext, question, id)), null, id);
+
+            default:
+                throw new InvalidParameterException("answerType", $"Unknown answer type {(int)type}.");
+        }
+    }
+
+    /// <summary>
+    /// M85 (S71 D10): the label of an entity the caller may choose for <paramref name="question"/> — inside the caller's
+    /// scope and the question's filter. An entity that does not exist, is outside the scope or outside the filter gets
+    /// one and the same refusal, so the answer reveals nothing about entities the caller cannot see.
+    /// </summary>
+    private async Task<string> EntityLabelAsync(DAL.Context.NRDbContext dbContext, AssessmentQuestion question, int entityId)
+    {
+        var filter = AssessmentEntityCandidates.Parse(question.EntityFilterJson);
+        var candidates = AssessmentEntityCandidates.Query(dbContext, DalService.GetEntityTree(),
+            DalService.GetCurrentEntityScope(), filter);
+
+        var option = await AssessmentEntityCandidates.Options(candidates.Where(e => e.Id == entityId)).FirstOrDefaultAsync();
+        if (option is null)
+        {
+            Logger.Warning("Refused entity {EntityId} as the answer to question {QuestionId}: not one of its options for the caller",
+                entityId, question.Id);
+            throw new InvalidParameterException("entityId", $"Entity {entityId} is not one of this question's options.");
+        }
+
+        return option.Label;
+    }
+
+    /// <summary>Most entities one options request returns, and the default.</summary>
+    private const int MaxEntityOptions = 100, DefaultEntityOptions = 50;
+
+    /// <summary>Longest search text an options request accepts.</summary>
+    private const int MaxEntitySearchLength = 100;
+
+    public async Task<List<AssessmentEntityOption>> GetEntityOptionsAsync(int runId, int questionId, string? search, int? limit)
+    {
+        using var dbContext = DalService.GetContext();
+
+        var run = await dbContext.AssessmentRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId)
+                  ?? throw new DataNotFoundException("AssessmentRuns", runId.ToString());
+        var question = await dbContext.AssessmentQuestions.AsNoTracking().FirstOrDefaultAsync(q => q.Id == questionId)
+                       ?? throw new DataNotFoundException("AssessmentQuestions", questionId.ToString());
+        if (question.AssessmentId != run.AssessmentId)
+            throw new InvalidParameterException("questionId", $"Question {questionId} is not part of the run's assessment.");
+        if (question.AnswerType != AssessmentAnswerType.Entity)
+            throw new InvalidParameterException("questionId", $"Question {questionId} is not answered with an entity.");
+
+        var query = AssessmentEntityCandidates.Query(dbContext, DalService.GetEntityTree(), DalService.GetCurrentEntityScope(),
+            AssessmentEntityCandidates.Parse(question.EntityFilterJson));
+
+        var term = search?.Trim();
+        if (!string.IsNullOrEmpty(term))
+        {
+            if (term.Length > MaxEntitySearchLength) term = term[..MaxEntitySearchLength];
+            var lowered = term.ToLowerInvariant();
+            int? byId = int.TryParse(term.TrimStart('#'), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+            query = query.Where(e => e.EntitiesProperties.Any(p => p.Type == "name" && p.Value.ToLower().Contains(lowered))
+                                     || (byId != null && e.Id == byId));
+        }
+
+        var take = Math.Clamp(limit ?? DefaultEntityOptions, 1, MaxEntityOptions);
+        return await AssessmentEntityCandidates.Options(query).Take(take).ToListAsync();
+    }
+
+    public async Task<AssessmentEntityFilterPreview> PreviewEntityFilterAsync(string? entityFilterJson)
+    {
+        using var dbContext = DalService.GetContext();
+        var tree = DalService.GetEntityTree();
+        var scope = DalService.GetCurrentEntityScope();
+
+        var canonical = AssessmentEntityCandidates.Validate(dbContext, tree, scope, entityFilterJson);
+        var count = await AssessmentEntityCandidates.Query(dbContext, tree, scope, AssessmentEntityCandidates.Parse(canonical))
+            .CountAsync();
+        return new AssessmentEntityFilterPreview { Count = count };
+    }
+
     public async Task<List<AssessmentAnswerLinkGap>> GetUnlinkedAnswersAsync()
     {
         using var dbContext = DalService.GetContext();
 
         var unlinked = await dbContext.AssessmentRunAnswers.AsNoTracking()
             .Where(a => a.AssessmentAnswerId == null && a.AnswerContentJson != null && a.AnswerContentJson != "")
+            // M85 (S71 D5): a text, date, number or entity answer names no option by design; it is not a gap.
+            .Where(a => a.AssessmentQuestion.AnswerType == AssessmentAnswerType.MultipleChoice
+                        || a.AssessmentQuestion.AnswerType == AssessmentAnswerType.Dropdown)
             .Select(a => new { a.Id, a.AssessmentRunId, a.AssessmentQuestionId, a.AnswerContentJson, a.AssessmentRun.AssessmentId })
             .ToListAsync();
 

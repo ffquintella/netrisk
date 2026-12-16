@@ -104,6 +104,10 @@ public partial class NRDbContext
         // files carry their own entity_id and the answers inherit the run's scope, so no new filter.
         ConfigureAssessmentEvidence(modelBuilder);
 
+        // M85 (S71) — answer types of an assessment question. The questions and answers keep their assessment's and run's
+        // filters; the entity an answer names is checked against the caller's scope by the service.
+        ConfigureAssessmentAnswerTypes(modelBuilder);
+
         // T504 — documentation files of a business process. The files carry their own entity_id (the process), so
         // the existing nr_files filter scopes them; no new filter.
         ConfigureEntityDocuments(modelBuilder);

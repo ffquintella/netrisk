@@ -672,13 +672,14 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
     }
 
     public async Task<AssessmentRunAnswer?> SaveDraftAnswerAsync(int runId, int questionId, string answerContentJson,
-        int? assessmentAnswerId = null)
+        int? assessmentAnswerId = null, int? entityId = null)
     {
         using var client = RestService.GetClient();
         var request = new RestRequest($"/Assessments/runs/{runId}/answers");
         request.AddJsonBody(new
         {
-            QuestionId = questionId, AnswerContentJson = answerContentJson, AssessmentAnswerId = assessmentAnswerId
+            QuestionId = questionId, AnswerContentJson = answerContentJson, AssessmentAnswerId = assessmentAnswerId,
+            EntityId = entityId
         });
 
         try
@@ -696,6 +697,77 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
             Logger.Error("Error saving draft answer for run {0} question {1}: {2}", runId, questionId, ex.Message);
             return null;
         }
+    }
+
+    public async Task<List<AssessmentEntityOption>> GetEntityOptionsAsync(int runId, int questionId, string? search,
+        int? limit = null)
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest($"/Assessments/runs/{runId}/questions/{questionId}/entity-options");
+        if (!string.IsNullOrWhiteSpace(search)) request.AddQueryParameter("search", search.Trim());
+        if (limit is { } take) request.AddQueryParameter("limit", take.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        try
+        {
+            var response = await client.ExecuteGetAsync<List<AssessmentEntityOption>>(request);
+            if (response.IsSuccessful && response.Data is not null) return response.Data;
+
+            Logger.Error("Error reading the entity options of run {RunId}, question {QuestionId}: {Status}", runId, questionId,
+                response.StatusCode);
+            return [];
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Error reading the entity options of run {RunId}, question {QuestionId}: {Error}", runId, questionId,
+                ex.GetType().Name);
+            return [];
+        }
+    }
+
+    public async Task<AssessmentEntityFilterPreview> PreviewEntityFilterAsync(string? entityFilterJson)
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest("/Assessments/entity-filter/preview", Method.Post);
+        request.AddJsonBody(new { EntityFilterJson = entityFilterJson });
+
+        RestResponse<AssessmentEntityFilterPreview> response;
+        try
+        {
+            response = await client.ExecuteAsync<AssessmentEntityFilterPreview>(request);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Error previewing an entity filter: {Error}", ex.GetType().Name);
+            throw new InvalidOperationException("The entity filter preview could not be read.", ex);
+        }
+
+        if (response.IsSuccessful && response.Data is not null) return response.Data;
+
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+            throw new Model.Exceptions.InvalidParameterException("entityFilterJson", ServerMessage(response.Content));
+
+        Logger.Error("Error previewing an entity filter: {Status}", response.StatusCode);
+        throw new InvalidOperationException("The entity filter preview could not be read.");
+    }
+
+    /// <summary>The <c>message</c> of a <c>{ error, message }</c> refusal, or the body as it came.</summary>
+    private static string ServerMessage(string? content)
+    {
+        if (string.IsNullOrWhiteSpace(content)) return string.Empty;
+        try
+        {
+            using var document = JsonDocument.Parse(content);
+            if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("message", out var message) &&
+                message.ValueKind == JsonValueKind.String)
+                return message.GetString() ?? string.Empty;
+        }
+        catch (JsonException)
+        {
+            // Not JSON: the body is the message.
+        }
+
+        return content;
     }
 
     public async Task<AssessmentImportPreview?> PreviewTemplateAsync(string filePath, string? assessmentName)
