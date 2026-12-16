@@ -57,7 +57,9 @@ public class EnrolmentOnlyInventoryTest
         ["AuthenticationController.GetAuthenticatedUserInfo"] = "GET Authentication/AuthenticatedUserInfo",
         ["SessionsController.Logout"] = "POST Sessions/Logout",
         ["WebAuthnController.GetMine"] = "GET WebAuthn/credentials",
-        ["WebAuthnController.CreateEnrolmentTicket"] = "POST WebAuthn/enrolment-tickets"
+        ["WebAuthnController.CreateEnrolmentTicket"] = "POST WebAuthn/enrolment-tickets",
+        // T446: the desktop runs the ticket's ceremonies itself, through this route only.
+        ["WebAuthnController.AdvanceEnrolmentTicket"] = "POST WebAuthn/enrolment-tickets/advance"
     };
 
     /// <summary>Authorized by the SCIM role alone, outside every policy (as in the sibling inventories).</summary>
@@ -467,6 +469,7 @@ public class EnrolmentOnlyInventoryTest
     [InlineData("PUT", "/Users/2/security-key/enrolment-required")]
     [InlineData("GET", "/WebAuthn/credentials")]
     [InlineData("POST", "/WebAuthn/enrolment-tickets")]
+    [InlineData("POST", "/WebAuthn/enrolment-tickets/advance")]
     public async Task ThePipelineLetsAnUnmarkedPersonThrough(string method, string url)
     {
         var (pipeline, services) = Pipeline();

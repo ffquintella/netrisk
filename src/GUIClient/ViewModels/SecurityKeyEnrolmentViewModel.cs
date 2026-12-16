@@ -20,13 +20,12 @@ public enum SecurityKeyEnrolmentResult
 
 /// <summary>
 /// The one screen an account that must enrol a key sees (S60 "Forced at next sign-in", T440): request a ticket — with the
-/// current password or an enrolment code when the server asks for one — open it in the browser, and wait until the
-/// confirmation ends the session or the requirement is lifted. Signing out is the only other way out.
+/// current password or an enrolment code when the server asks for one — and register the key in this window (T446). The
+/// confirmation ends the session, so the user signs in again with the key. Signing out is the only other way out.
 /// </summary>
 public class SecurityKeyEnrolmentViewModel : ViewModelBase
 {
     private readonly ISecurityKeysService _keys;
-    private CancellationTokenSource? _watch;
     private string? _currentPassword;
     private string? _enrolmentCode;
     private bool _isProofVisible;
@@ -92,7 +91,8 @@ public class SecurityKeyEnrolmentViewModel : ViewModelBase
             ticket = await _keys.RequestEnrolmentTicketAsync(new EnrolmentTicketRequest
             {
                 CurrentPassword = string.IsNullOrEmpty(CurrentPassword) ? null : CurrentPassword,
-                EnrolmentCode = string.IsNullOrWhiteSpace(EnrolmentCode) ? null : EnrolmentCode.Trim()
+                EnrolmentCode = string.IsNullOrWhiteSpace(EnrolmentCode) ? null : EnrolmentCode.Trim(),
+                Native = true
             });
         }
         catch (SecurityKeyProofRefusedException)
@@ -112,53 +112,32 @@ public class SecurityKeyEnrolmentViewModel : ViewModelBase
             EnrolmentCode = null;
         }
 
-        // The ticket URL is a bearer credential while it lives: opened, never logged.
-        if (!SystemBrowser.TryOpen(ticket.Url))
-        {
-            Status = Localizer["ErrorOpeningExternalBrowserMSG"];
-            return;
-        }
-
-        Status = Localizer["SecurityKeyEnrolmentWaitingMSG"];
-        if (!IsWaiting) _ = WatchAsync();
-    }
-
-    private async Task WatchAsync()
-    {
-        _watch?.Dispose();
-        _watch = new CancellationTokenSource();
+        // The ticket is a bearer capability while it lives: handed to the ceremony, never logged.
         IsWaiting = true;
+        NativeCeremonyResult result;
         try
         {
-            var outcome = await new SecurityKeyEnrolmentMonitor(AuthenticationService, _keys).WaitAsync(_watch.Token);
-            Close?.Invoke(outcome == EnrolmentWatchOutcome.Released
-                ? SecurityKeyEnrolmentResult.Released
-                : SecurityKeyEnrolmentResult.SessionEnded);
-        }
-        catch (OperationCanceledException)
-        {
-            // Signed out or closed.
+            result = await SecurityKeyCeremonyViewModel.EnrolAsync(null, ticket.Ticket ?? string.Empty);
         }
         finally
         {
             IsWaiting = false;
         }
+
+        if (result.Outcome == NativeCeremonyOutcome.Succeeded)
+        {
+            // Confirming the key ended this enrolment-only session (S60): the user signs in again with the key.
+            Close?.Invoke(SecurityKeyEnrolmentResult.SessionEnded);
+            return;
+        }
+
+        var message = SecurityKeyMessages.ForResult(result, enrolment: true);
+        Status = message == null ? string.Empty : Localizer[message];
     }
 
     private async Task ExecuteSignOutAsync()
     {
-        _watch?.Cancel();
         await AuthenticationService.SignOutAsync();
         Close?.Invoke(SecurityKeyEnrolmentResult.SignedOut);
-    }
-
-    /// <summary>Stops the watch when the window goes away by any route.</summary>
-    public void StopWatching() => _watch?.Cancel();
-
-    public override void Dispose()
-    {
-        _watch?.Cancel();
-        _watch?.Dispose();
-        base.Dispose();
     }
 }

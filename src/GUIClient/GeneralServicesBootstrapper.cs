@@ -122,6 +122,9 @@ public class GeneralServicesBootstrapper
         // M70 (S60): the security-key routes — own keys, tickets, and the administrator's account operations.
         services.AddSingleton<ISecurityKeysService>(sp => new SecurityKeysRestService(
             sp.GetRequiredService<IRestService>()));
+        // T446: the key ceremony runs in this process, over CTAP2/USB HID, behind an interface the flows are tested with.
+        services.AddSingleton<GUIClient.Tools.SecurityKeys.ISecurityKeyAuthenticator>(_ =>
+            new GUIClient.Tools.SecurityKeys.Ctap.YubicoSecurityKeyAuthenticator());
 
         services.AddSingleton<IFilesService>(sp => new FilesRestService(
             sp.GetRequiredService<IRestService>(),

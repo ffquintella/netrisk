@@ -18,13 +18,12 @@ using Xunit;
 namespace ClientServices.Tests.Services;
 
 /// <summary>
-/// The desktop's half of the key sign-in and of the enrolment-code sign-in (S60, T439): what is sent to the anonymous
-/// routes, that the code exchanges identify the approved client, how a session is stored, and each refusal's answer.
+/// The desktop's half of the key sign-in (native since T446) and of the enrolment-code sign-in (S60, T439): what is sent to
+/// the anonymous routes, that every key route identifies the approved client, how a session is stored, and each refusal.
 /// </summary>
 [TestSubject(typeof(AuthenticationRestService))]
 public class AuthenticationRestServiceSecurityKeyTest
 {
-    private const string Redirect = "http://127.0.0.1:50123/netrisk/key-callback?state=s";
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     private readonly StubRestBackend _backend = new();
@@ -48,115 +47,124 @@ public class AuthenticationRestServiceSecurityKeyTest
             UserId = 7, UserAccount = "pat", SignInMethod = SignInMethod.SecurityKey, MustEnrolSecurityKey = mustEnrol
         });
 
-    // ---------------------------------------------------------------- start
+    // ---------------------------------------------------------------- native start (T446)
 
     [Fact]
-    public async Task TestStartSendsTheChallengeAndTheRedirectAndReturnsTheCeremony()
+    public async Task TestTheNativeStartSendsTheChallengeAsTheApprovedClientAndReturnsTheOptions()
     {
-        _backend.OnPost("/Authentication/key/signin", new KeySignInStartResponse
+        _backend.OnPost("/Authentication/key/native/signin", new NativeKeySignInStartResponse
         {
-            RequestId = "r1", CeremonyUrl = "https://api.test/Authentication/key/page#r=r1", ExpiresInSeconds = 300
+            RequestId = "r1", OptionsJson = "{\"challenge\":\"c\"}", ExpiresInSeconds = 300
         });
 
-        var started = await _service.StartSecurityKeySignInAsync("challenge", Redirect);
+        var started = await _service.StartNativeSecurityKeySignInAsync("challenge");
 
-        Assert.Equal("https://api.test/Authentication/key/page#r=r1", started!.CeremonyUrl);
-        var sent = Body<KeySignInStartRequest>(_backend.LastRequest);
-        Assert.Equal(("challenge", Redirect), (sent.CodeChallenge, sent.RedirectUri));
+        Assert.Equal(("r1", "{\"challenge\":\"c\"}"), (started!.RequestId, started.OptionsJson));
+        Assert.Equal("device-1", _backend.LastRequest.Headers["ClientId"]);
+        var sent = Body<NativeKeySignInStartRequest>(_backend.LastRequest);
+        Assert.Equal(("challenge", (string?)null), (sent.CodeChallenge, sent.SecondFactorTicket));
         Assert.False(_service.IsAuthenticated);
+    }
+
+    [Fact]
+    public async Task TestTheSecondFactorStartSendsTheTicket()
+    {
+        _backend.OnPost("/Authentication/key/native/signin", new NativeKeySignInStartResponse
+        {
+            RequestId = "r2", OptionsJson = "{}", ExpiresInSeconds = 300
+        });
+
+        var started = await _service.StartNativeSecurityKeySignInAsync("challenge", "the-ticket");
+
+        Assert.Equal("r2", started!.RequestId);
+        Assert.Equal("the-ticket", Body<NativeKeySignInStartRequest>(_backend.LastRequest).SecondFactorTicket);
     }
 
     [Fact]
     public async Task TestARefusedStartIsNull()
     {
-        _backend.OnPost("/Authentication/key/signin", new { error = "invalid_parameter" }, HttpStatusCode.BadRequest);
+        _backend.OnPost("/Authentication/key/native/signin", new { error = "invalid_parameter" },
+            HttpStatusCode.BadRequest);
 
-        Assert.Null(await _service.StartSecurityKeySignInAsync("challenge", "http://evil.test/"));
+        Assert.Null(await _service.StartNativeSecurityKeySignInAsync("challenge"));
     }
 
     [Fact]
     public async Task TestAStartThatNeverReachesTheServerIsNull()
     {
-        _backend.OnTransportFailure(Method.Post, "/Authentication/key/signin");
+        _backend.OnTransportFailure(Method.Post, "/Authentication/key/native/signin");
 
-        Assert.Null(await _service.StartSecurityKeySignInAsync("challenge", Redirect));
+        Assert.Null(await _service.StartNativeSecurityKeySignInAsync("challenge"));
     }
 
-    [Fact]
-    public async Task TestAStartAnsweredWithoutACeremonyIsNull()
+    [Theory]
+    [InlineData("<html/>", "text/html")]
+    [InlineData("{\"requestId\":\"r\"}", "application/json")]
+    public async Task TestAStartAnsweredWithoutOptionsIsNull(string content, string contentType)
     {
-        _backend.OnContent(Method.Post, "/Authentication/key/signin", "<html/>", "text/html");
+        _backend.OnContent(Method.Post, "/Authentication/key/native/signin", content, contentType);
 
-        Assert.Null(await _service.StartSecurityKeySignInAsync("challenge", Redirect));
+        Assert.Null(await _service.StartNativeSecurityKeySignInAsync("challenge"));
     }
 
-    // ---------------------------------------------------------------- code exchange
+    // ---------------------------------------------------------------- native assertion (T446)
 
     [Fact]
-    public async Task TestCompleteExchangesTheCodeAsTheApprovedClientAndStoresTheSession()
+    public async Task TestTheAssertionIsSentAsTheApprovedClientAndTheSessionIsStored()
     {
-        _backend.OnPost("/Authentication/key/token", "\"jwt-token\"");
+        _backend.OnPost("/Authentication/key/native/signin/assert", "\"jwt-token\"");
         SessionInfo();
 
-        var result = await _service.CompleteSecurityKeySignInAsync("the-code", "the-verifier", Redirect);
+        var result = await _service.CompleteNativeSecurityKeySignInAsync("r1", "{\"id\":\"x\"}", "the-verifier");
 
         Assert.Equal(0, result);
         var exchange = _backend.Requests[0];
-        Assert.Equal("/Authentication/key/token", exchange.Path);
+        Assert.Equal("/Authentication/key/native/signin/assert", exchange.Path);
         Assert.Equal("device-1", exchange.Headers["ClientId"]);
-        var sent = Body<KeySignInTokenRequest>(exchange);
-        Assert.Equal(("the-code", "the-verifier", Redirect), (sent.Code, sent.CodeVerifier, sent.RedirectUri));
+        var sent = Body<NativeKeySignInAssertRequest>(exchange);
+        Assert.Equal(("r1", "{\"id\":\"x\"}", "the-verifier"), (sent.RequestId, sent.Assertion, sent.CodeVerifier));
 
         Assert.True(_service.IsAuthenticated);
         Assert.Equal(AuthenticationType.JWT, _service.AuthenticationCredential.AuthenticationType);
         Assert.Equal("jwt-token", _service.AuthenticationCredential.JWTToken);
         _configuration.Received(1).SetConfigurationValue("AuthToken", "jwt-token");
-        _configuration.Received(1).SetConfigurationValue("IsAuthenticate", "true");
         Assert.Equal(SignInMethod.SecurityKey, _service.AuthenticatedUserInfo!.SignInMethod);
     }
 
     [Fact]
-    public async Task TestARefusedCodeIsOneAndStoresNothing()
+    public async Task TestARefusedAssertionIsOneAndStoresNothing()
     {
-        _backend.OnPost("/Authentication/key/token", "\"The sign-in was not accepted.\"", HttpStatusCode.Unauthorized);
+        _backend.OnPost("/Authentication/key/native/signin/assert", "\"The sign-in was not accepted.\"",
+            HttpStatusCode.Unauthorized);
 
-        Assert.Equal(1, await _service.CompleteSecurityKeySignInAsync("c", "v", Redirect));
+        Assert.Equal(1, await _service.CompleteNativeSecurityKeySignInAsync("r", "{}", "v"));
         Assert.False(_service.IsAuthenticated);
         _configuration.DidNotReceive().SetConfigurationValue("AuthToken", Arg.Any<string>());
     }
 
     [Fact]
-    public async Task TestAServerErrorOnTheExchangeIsMinusOne()
+    public async Task TestAServerErrorOnTheAssertionIsMinusOne()
     {
-        _backend.OnStatus(Method.Post, "/Authentication/key/token", HttpStatusCode.InternalServerError);
+        _backend.OnStatus(Method.Post, "/Authentication/key/native/signin/assert", HttpStatusCode.InternalServerError);
 
-        Assert.Equal(-1, await _service.CompleteSecurityKeySignInAsync("c", "v", Redirect));
+        Assert.Equal(-1, await _service.CompleteNativeSecurityKeySignInAsync("r", "{}", "v"));
         Assert.False(_service.IsAuthenticated);
     }
 
     [Fact]
-    public async Task TestAnExchangeThatNeverReachesTheServerIsMinusOne()
+    public async Task TestAnAssertionThatNeverReachesTheServerIsMinusOne()
     {
-        _backend.OnTransportFailure(Method.Post, "/Authentication/key/token");
+        _backend.OnTransportFailure(Method.Post, "/Authentication/key/native/signin/assert");
 
-        Assert.Equal(-1, await _service.CompleteSecurityKeySignInAsync("c", "v", Redirect));
+        Assert.Equal(-1, await _service.CompleteNativeSecurityKeySignInAsync("r", "{}", "v"));
     }
 
     [Fact]
-    public async Task TestAnExchangeAnsweredWithAPageIsNotASession()
+    public async Task TestAnAssertionAnsweredWithAPageIsNotASession()
     {
-        _backend.OnContent(Method.Post, "/Authentication/key/token", "<html>proxy</html>", "text/html");
+        _backend.OnContent(Method.Post, "/Authentication/key/native/signin/assert", "<html>proxy</html>", "text/html");
 
-        Assert.Equal(-1, await _service.CompleteSecurityKeySignInAsync("c", "v", Redirect));
-        Assert.False(_service.IsAuthenticated);
-    }
-
-    [Fact]
-    public async Task TestAnExchangeAnsweredWithAnEmptyTokenIsNotASession()
-    {
-        _backend.OnPost("/Authentication/key/token", "\"\"");
-
-        Assert.Equal(-1, await _service.CompleteSecurityKeySignInAsync("c", "v", Redirect));
+        Assert.Equal(-1, await _service.CompleteNativeSecurityKeySignInAsync("r", "{}", "v"));
         Assert.False(_service.IsAuthenticated);
     }
 
@@ -334,21 +342,6 @@ public class AuthenticationRestServiceSecurityKeyTest
         _backend.OnGet(SamlToken, new FederatedSecondFactorChallenge(), HttpStatusCode.Accepted);
 
         Assert.Equal(SamlSignInState.Failed, (await _service.PollSamlSignInAsync("request-1")).State);
-    }
-
-    [Fact]
-    public async Task TestTheSecondFactorStartSendsTheTicket()
-    {
-        _backend.OnPost("/Authentication/key/signin", new KeySignInStartResponse
-        {
-            RequestId = "r2", CeremonyUrl = "https://api.test/Authentication/key/page#r=r2", ExpiresInSeconds = 300
-        });
-
-        var started = await _service.StartSecurityKeySecondFactorAsync("challenge", Redirect, "the-ticket");
-
-        Assert.Equal("r2", started!.RequestId);
-        var sent = Body<KeySignInStartRequest>(_backend.LastRequest);
-        Assert.Equal(("challenge", Redirect, "the-ticket"), (sent.CodeChallenge, sent.RedirectUri, sent.SecondFactorTicket));
     }
 
     private static readonly object AccessorGate = new();

@@ -102,18 +102,12 @@ public interface IAuthenticationService
     public Task<string?> CreateSamlRequestIdAsync();
 
     /// <summary>
-    /// <c>POST /Authentication/key/signin</c> (S60, T439): starts a usernameless key sign-in with a PKCE challenge and
-    /// the loopback redirect. Null when the server refused or could not be reached.
+    /// T446: <c>POST /Authentication/key/native/signin</c>: starts a key sign-in this client answers with its own CTAP2
+    /// ceremony, as the approved client registration. With <paramref name="secondFactorTicket"/> (T495) the ceremony is
+    /// bound to the SAML-authenticated account. Null when the server refused or could not be reached.
     /// </summary>
-    public Task<Model.Authentication.SecurityKeys.KeySignInStartResponse?> StartSecurityKeySignInAsync(
-        string codeChallenge, string redirectUri, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// T495: <c>POST /Authentication/key/signin</c> with the ticket a SAML sign-in answered with: the key ceremony is bound
-    /// to the SAML-authenticated account. Null when the server refused or could not be reached.
-    /// </summary>
-    public Task<Model.Authentication.SecurityKeys.KeySignInStartResponse?> StartSecurityKeySecondFactorAsync(
-        string codeChallenge, string redirectUri, string secondFactorTicket, CancellationToken cancellationToken = default);
+    public Task<Model.Authentication.SecurityKeys.NativeKeySignInStartResponse?> StartNativeSecurityKeySignInAsync(
+        string codeChallenge, string? secondFactorTicket = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// T495: one anonymous poll of <c>/Authentication/AppSAMLToken</c>. A session is stored on <c>SignedIn</c> (the
@@ -122,10 +116,10 @@ public interface IAuthenticationService
     public Task<SamlSignInPoll> PollSamlSignInAsync(string requestId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// <c>POST /Authentication/key/token</c>: exchanges the code the loopback received, with its verifier and the same
-    /// redirect URI, for a session. 0 signed in, 1 refused, -1 any other failure.
+    /// T446: <c>POST /Authentication/key/native/signin/assert</c>: the assertion the key signed and the PKCE verifier,
+    /// exchanged for a session stored as a password sign-in stores it. 0 signed in, 1 refused, -1 any other failure.
     /// </summary>
-    public Task<int> CompleteSecurityKeySignInAsync(string code, string codeVerifier, string redirectUri,
+    public Task<int> CompleteNativeSecurityKeySignInAsync(string requestId, string assertionJson, string codeVerifier,
         CancellationToken cancellationToken = default);
 
     /// <summary>

@@ -4,7 +4,11 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reactive;
 using System.Text.Json;
+using System.Threading.Tasks;
 using DAL.Entities;
+using DAL.Enums;
+using GUIClient.Tools;
+using Model.Assessments;
 using ReactiveUI;
 using RxVoid = ReactiveUI.Primitives.RxVoid;
 
@@ -22,10 +26,16 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
     public int Id { get; private set; }
     public int AssessmentId { get; }
 
-    public AssessmentQuestionCardViewModel(AssessmentBuilderViewModel parent, int assessmentId, AssessmentQuestion? question, IEnumerable<AssessmentAnswer>? answers)
+    public AssessmentQuestionCardViewModel(AssessmentBuilderViewModel parent, int assessmentId, AssessmentQuestion? question,
+        IEnumerable<AssessmentAnswer>? answers, IReadOnlyList<AnswerTypeOption> answerTypeOptions)
     {
         _parent = parent;
         AssessmentId = assessmentId;
+        AnswerTypeOptions = answerTypeOptions;
+        _answerTypeOption = answerTypeOptions.FirstOrDefault(o => o.Type == (question?.AnswerType ?? AssessmentAnswerType.MultipleChoice))
+                            ?? answerTypeOptions[0];
+        StoredAnswerType = question?.AnswerType ?? AssessmentAnswerType.MultipleChoice;
+        PreviewFilterCommand = ReactiveCommand.CreateFromTask(() => _parent.PreviewEntityFilterAsync(this));
 
         EditCommand = ReactiveCommand.Create(() => _parent.BeginEdit(this));
         SaveCommand = ReactiveCommand.CreateFromTask(() => _parent.SaveCardAsync(this));
@@ -43,6 +53,10 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
             _page = question.PageNumber;
             _order = question.Order;
             _explanation = question.ExplanationMarkdown ?? string.Empty;
+            _minValue = question.MinValue;
+            _maxValue = question.MaxValue;
+            (_pendingFilterRootId, _filterIncludeRoot, _filterTypesText, _filterText) =
+                AssessmentAnswerTypeChoices.EntityFilterFields(question.EntityFilterJson);
         }
 
         LoadCondition(question?.ConditionJson);
@@ -64,6 +78,132 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
     public ReactiveCommand<RxVoid, RxVoid> MoveDownCommand { get; }
     public ReactiveCommand<RxVoid, RxVoid> AddOptionCommand { get; }
     public ReactiveCommand<AssessmentAnswerEditViewModel, RxVoid> RemoveOptionCommand { get; }
+    public ReactiveCommand<RxVoid, RxVoid> PreviewFilterCommand { get; }
+
+    #endregion
+
+    #region ANSWER TYPE (M85, S71)
+
+    /// <summary>The types the picker offers, labelled by the builder; one list shared by every card.</summary>
+    public IReadOnlyList<AnswerTypeOption> AnswerTypeOptions { get; }
+
+    /// <summary>The type the question has on the server; a change from it is checked against other questions' rules.</summary>
+    public AssessmentAnswerType StoredAnswerType { get; private set; }
+
+    private AnswerTypeOption _answerTypeOption;
+
+    /// <summary>
+    /// The picked type. A null write is ignored: the ComboBox writes null whenever it cannot resolve the current value,
+    /// and that must not change the question's type.
+    /// </summary>
+    public AnswerTypeOption? SelectedAnswerTypeOption
+    {
+        get => _answerTypeOption;
+        set
+        {
+            if (value is null) return;
+            this.RaiseAndSetIfChanged(ref _answerTypeOption, value);
+            this.RaisePropertyChanged(nameof(AnswerType));
+            this.RaisePropertyChanged(nameof(ShowsOptions));
+            this.RaisePropertyChanged(nameof(IsNumber));
+            this.RaisePropertyChanged(nameof(IsEntity));
+            this.RaisePropertyChanged(nameof(TypeLabel));
+        }
+    }
+
+    public AssessmentAnswerType AnswerType => _answerTypeOption.Type;
+
+    /// <summary>Whether the options editor is shown: multiple choice and drop-down only.</summary>
+    public bool ShowsOptions => AssessmentAnswerTypeRules.HasOptions(AnswerType);
+
+    public bool IsNumber => AnswerType == AssessmentAnswerType.Number;
+
+    public bool IsEntity => AnswerType == AssessmentAnswerType.Entity;
+
+    /// <summary>The type's label, for the collapsed summary.</summary>
+    public string TypeLabel => _answerTypeOption.Label;
+
+    private decimal? _minValue;
+    public decimal? MinValue
+    {
+        get => _minValue;
+        set => this.RaiseAndSetIfChanged(ref _minValue, value);
+    }
+
+    private decimal? _maxValue;
+    public decimal? MaxValue
+    {
+        get => _maxValue;
+        set => this.RaiseAndSetIfChanged(ref _maxValue, value);
+    }
+
+    /// <summary>The lowest and highest values the range boxes accept: what the stored column holds.</summary>
+    public decimal NumberLimit => AssessmentAnswerValue.MaxNumberMagnitude;
+
+    public decimal NegativeNumberLimit => -AssessmentAnswerValue.MaxNumberMagnitude;
+
+    /// <summary>The entities the subtree picker offers (filled by the builder when an entity card is edited).</summary>
+    public ObservableCollection<EntityRefItem> FilterRootChoices { get; } = new();
+
+    private int? _pendingFilterRootId;
+
+    private EntityRefItem? _filterRoot;
+    public EntityRefItem? FilterRoot
+    {
+        get => _filterRoot;
+        set => this.RaiseAndSetIfChanged(ref _filterRoot, value);
+    }
+
+    private bool _filterIncludeRoot;
+    public bool FilterIncludeRoot
+    {
+        get => _filterIncludeRoot;
+        set => this.RaiseAndSetIfChanged(ref _filterIncludeRoot, value);
+    }
+
+    private string _filterTypesText = string.Empty;
+    public string FilterTypesText
+    {
+        get => _filterTypesText;
+        set => this.RaiseAndSetIfChanged(ref _filterTypesText, value);
+    }
+
+    private string _filterText = string.Empty;
+    public string FilterText
+    {
+        get => _filterText;
+        set => this.RaiseAndSetIfChanged(ref _filterText, value);
+    }
+
+    private string _filterPreviewText = string.Empty;
+    /// <summary>The last preview's result: how many entities match, or why the filter is refused.</summary>
+    public string FilterPreviewText
+    {
+        get => _filterPreviewText;
+        set => this.RaiseAndSetIfChanged(ref _filterPreviewText, value);
+    }
+
+    /// <summary>Fills the subtree picker and restores the stored root, keeping the current choice when refilled.</summary>
+    public void SetFilterRootChoices(IEnumerable<EntityRefItem> choices)
+    {
+        var keep = FilterRoot?.Id ?? _pendingFilterRootId;
+        FilterRootChoices.Clear();
+        foreach (var choice in choices) FilterRootChoices.Add(choice);
+        FilterRoot = FilterRootChoices.FirstOrDefault(c => c.Id == keep);
+    }
+
+    /// <summary>The filter the form describes, as stored; null for none, or with the reason it is refused.</summary>
+    public string? BuildEntityFilterJson(out string? error)
+    {
+        error = null;
+        if (!IsEntity) return null;
+        var rootId = FilterRoot?.Id ?? (FilterRootChoices.Count == 0 ? _pendingFilterRootId : null);
+        return AssessmentAnswerTypeChoices.EntityFilterJson(rootId is > 0 ? rootId : null, FilterIncludeRoot, FilterTypesText,
+            FilterText, out error);
+    }
+
+    /// <summary>Records the type the server now holds, after a save.</summary>
+    public void MarkSaved() => StoredAnswerType = AnswerType;
 
     #endregion
 
@@ -190,12 +330,17 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
     public void RefreshConditionSources(IEnumerable<AssessmentQuestionCardViewModel> allCards)
     {
         ConditionSourceQuestions.Clear();
-        foreach (var c in allCards.Where(c => !ReferenceEquals(c, this) && c.Id > 0))
+        // M85 (S71 D6): only a multiple-choice or drop-down question, as saved, can show or hide another.
+        foreach (var c in allCards.Where(c => !ReferenceEquals(c, this) && c.Id > 0 &&
+                                              AssessmentAnswerTypeRules.CanControlCondition(c.StoredAnswerType)))
             ConditionSourceQuestions.Add(new QuestionRefItem(c.Id, c.RefLabel));
 
         var targetId = ConditionSource?.Id ?? _pendingConditionSourceId;
         ConditionSource = ConditionSourceQuestions.FirstOrDefault(q => q.Id == targetId);
     }
+
+    /// <summary>The question this card's rule names, or null when it has none.</summary>
+    public int? ConditionSourceId => ConditionEnabled ? ConditionSource?.Id ?? (_pendingConditionSourceId > 0 ? _pendingConditionSourceId : null) : null;
 
     /// <summary>Serializes the rule to the ConditionJson the server expects, or null when disabled.</summary>
     public string? BuildConditionJson()
@@ -250,5 +395,14 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
 }
 
 public record QuestionRefItem(int Id, string Label);
+
+/// <summary>One answer type in the builder's picker (M85, S71), with its localized label.</summary>
+public record AnswerTypeOption(AssessmentAnswerType Type, string Label);
+
+/// <summary>An entity the entity filter's subtree picker offers (M85, S71).</summary>
+public record EntityRefItem(int Id, string Label)
+{
+    public override string ToString() => Label;
+}
 
 public record ConditionOperatorOption(string Token, string Label);

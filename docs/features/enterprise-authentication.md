@@ -166,8 +166,10 @@ owns around it:
 * several named authenticators per user, with created and last-used dates;
 * revocation keeps the row and ends every session the key opened.
 
-**Desktop caveat.** WebAuthn is a browser API. Both ceremonies run in the system browser, as
-federated sign-in does; running them inside the native window is backlog T446.
+**Desktop.** Since T446 the desktop runs both ceremonies in its own process, over CTAP2/USB HID, with an
+in-app dialog for the PIN and the touch; the system-browser page serves the risk portal only. Moving the
+origin binding into the client has its own threat model: [security-key-login.md, "Native desktop
+ceremony (T446)"](security-key-login.md#native-desktop-ceremony-t446).
 
 ## Configuration keys
 

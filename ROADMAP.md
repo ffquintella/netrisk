@@ -305,6 +305,31 @@ GRC core features, incident workflows, and data output templates. Detailed speci
   - note: dependencies now persisted as incident_response_plan_task_dependencies edges and validated acyclic on save (db_version 76); automation/Gantt UI landed 2.16.0
 - [x] T42 Build the IRP template editor, automation-rule and Gantt GUI screens
 
+### [M85] Assessment answer types
+> outcome: An assessment question takes the kind of answer it needs — multiple choice, drop-down, free text, date,
+> number, file upload or an entity of the entity map — validated on the server and rendered by its own control in the
+> run viewer, with every existing question unchanged as multiple choice.
+> spec: S71, S44
+> version: 2.77.0
+> depends-on: M7
+
+- [x] T533 Let an assessment question take an answer type — multiple choice, drop-down, free text, date, number, file upload or entity — stored on the question, existing questions staying multiple choice (S71)
+  - note: `assessment_questions.answer_type` (0 = multiple choice, DEFAULT 0), `min_value`/`max_value` and `entity_filter_json`, and `assessment_run_answers.entity_id` (db_version 133); only multiple choice and drop-down score and raise vulnerabilities, and only they can show or hide another question; multiple choice now renders as a radio list and drop-down keeps the combobox; the question update used to persist only the text and now writes every authored field
+- [x] T534 Validate each run answer against its question's type on the server: text length, ISO calendar date, invariant decimal within the question's optional range, no value for a file question (S71)
+  - note: values reuse `answer_content_json` as a canonical JSON string (no typed columns); a file question's answer is its S44 evidence; a draft can still be saved on a submitted run through the API, as before
+- [x] T535 Let an entity question name one entity of the map, within a configurable filter (subtree, types, Sieve filter) applied inside the caller's entity scope on the options and on save (S71)
+  - note: single pick; ON DELETE SET NULL keeps the answer's label, comment and evidence; nonexistent, out-of-scope and outside-filter entities get one indistinguishable 400; established by `AssessmentEntityAnswerInMemoryTest`; not run against MariaDB
+- [x] T536 Add the answer-type picker, number range and entity filter editor with a live match count to the assessment builder (S71)
+  - note: covered by view-model and source tests only; UI tests not run (S54 §3) and not seen in the running client
+- [x] T537 Render each answer type in the run viewer: radio list, drop-down, multi-line text, date picker, number box, file attachment and entity search (S71)
+  - note: the number box shows the screen's culture and sends the invariant form; the preview has no run, so its entity box offers nothing; UI tests not run (S54 §3)
+- [x] T538 Carry the answer type through template import and the agents' assessment tools (S71)
+  - note: JSON `answerType`/`minValue`/`maxValue`/`entityFilter` and an optional Excel `Type` column; `answer_assessment_question` refuses non-choice questions and `get_assessment_run_answers` gains `answerType` and a `responses` list (additive)
+- [x] T542 Withhold from every read of a run answer an entity outside the reader's scope, and refuse answers on a submitted run with 409 `run_submitted` (S71)
+  - note: S71 D16/D17; the answer comes back with `entityRedacted` and no id or label (draft read, viewer, submitted run, agent `get_assessment_run_answers`, the comment save's row); a deleted entity's label only reaches a global reader; the draft PATCH and the legacy answers POST refuse a submitted run as the S44 comment and evidence routes do
+- [x] T543 Refuse the legacy answer deletes on a submitted run, and refuse every write over an answer whose entity is withheld from the caller with 409 `entity_outside_scope` (S71)
+  - note: S71 D17/D18; guarded: draft PATCH (overwrite and clear), legacy POST, both legacy DELETEs, comment PUT, evidence POST and DELETE; the refusal is the same whether the hidden entity exists or only its label is left; deleting the whole run is unchanged
+
 ## Track 3 — Vulnerability Aggregation & Finding Lifecycle (ASPM)
 
 Bridges GRC with Application Security Posture Management: ingest, deduplicate, and triage automated
@@ -1739,8 +1764,15 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 - [x] T430 Show the reason the server gives when it refuses to close a risk
 - [x] T409 Rework the desktop Notifications window as a window-width card list with unread emphasis, severity stripes, an empty state and a "mark all as read" button
   - note: there is no bulk endpoint, so "mark all as read" is a client-side fan-out of the single-message call, four at a time, reloading afterwards so anything the server refused stays unread; a server-side bulk endpoint would be one request; not exercised against a live server, and the window was not rendered visually here
-- [ ] T446 Run the security-key ceremony inside the desktop window, without the system browser, through the platform's own FIDO2 interface (S60)
+- [x] T446 Run the security-key ceremony inside the desktop window, without the system browser, through the platform's own FIDO2 interface (S60)
   - note: out of scope of M70; moving origin binding into the client needs its own threat model first
+  - note: delivered as CTAP2 over USB HID through Yubico.YubiKey 1.18.2, by the product owner's decision, not through the platform's FIDO2 interface: the desktop drives YubiKeys only and needs an elevated process on Windows (D17); sign-in, the SAML second factor and enrolment (self-service, on behalf, forced) all run natively behind `POST /Authentication/key/native/signin[/assert]` and `POST /WebAuthn/enrolment-tickets/advance`; the threat model and decisions D12–D17 are in S60 "Native desktop ceremony"; the desktop's own message code passes Fido2NetLib in `NativeClientMessagesFido2Test`; not observed with a physical key, on Windows or on Linux (T539); UI tests not run (S54 §3)
+- [ ] T539 Observe the desktop's native key ceremonies with a physical YubiKey: sign-in, the SAML second factor, and self-service, on-behalf and forced enrolment, on Windows (elevated), macOS and Linux (snap and Flatpak), and record what each platform needed (S60)
+  - note: found while building T446: nothing here had a key, Windows or Linux; the Yubico SDK's touch-cancel, PIN-retry and multi-credential behaviour were read from its documentation, not observed
+- [ ] T540 Add a Windows `webauthn.dll` backend to the desktop key ceremony, so a key works without elevating NetRisk, uses Windows' own PIN dialog and reaches a key redirected over remote desktop (S60)
+  - note: found while building T446 (native threat cases 24 and 26); the backend would sit behind `ISecurityKeyAuthenticator`
+- [ ] T541 Let the desktop drive FIDO2 keys of other vendors through a vendor-neutral CTAP2 transport, so D10's "any FIDO2 key" holds on the desktop again (S60)
+  - note: found while building T446: Yubico.YubiKey enumerates Yubico devices only; the server and the risk portal already accept any FIDO2 key
 - [ ] T408 Add a master-key re-encryption command that decrypts every stored credential under the old key and re-encrypts it under the new one in one transaction, so rotating the key stops meaning re-entering every credential (S57)
   - note: found while specifying S57; today `docs/security/SECRETS.md` §3.7 rotates by re-entering every credential
 
@@ -1892,3 +1924,4 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S68 | Entity change history: every entity and property change recorded, a person's included, and the Entities screen's History button | docs/features/entity-history.md |
 | S69 | Findings filter helper: chips, quick filters, field-aware popover, query mode and saved views | docs/features/findings-filter-helper.md |
 | S70 | Hosts affected by one vulnerability: the plugin, CVE or title key, the scoped endpoint and the Findings dialog | docs/features/findings-affected-hosts.md |
+| S71 | Answer types for assessment questions: multiple choice, drop-down, text, date, number, file and scoped entity | docs/features/assessment-answer-types.md |

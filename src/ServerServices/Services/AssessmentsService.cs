@@ -204,6 +204,9 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
             // check if run exists
             var run = dbContext.AssessmentRuns.Find(answer.RunId);
             if( run == null) throw new DataNotFoundException("AssessmentRuns", answer.RunId.ToString());
+
+            // M85 (S71 D17): a submitted run is read-only, whichever route writes to it.
+            EnsureRunAcceptsAnswers(run);
             
             // check if answer exists
             var baseAnswer = dbContext.AssessmentAnswers.Find(answer.AnswerId);
@@ -212,6 +215,9 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
             // check if question exists
             var question = dbContext.AssessmentQuestions.Find(answer.QuestionId);
             if( question == null) throw new DataNotFoundException("AssessmentQuestions", answer.QuestionId.ToString());
+
+            // M85 (S71 D18): not over an answer naming an entity this caller may not see.
+            AssessmentEntityAnswerVisibility.EnsureWritable(dbContext, run.Id, [question.Id], DalService.GetCurrentEntityScope());
             
 
             var result = dbContext.AssessmentRunsAnswers.Add(answer);
@@ -224,6 +230,14 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
             Logger.Error("Error creating assessment run answer: {0}", ex.Message);
             throw;
         }
+    }
+
+    /// <summary>M85 (S71 D17): every route that writes a run's answers refuses a submitted run, 409 <c>run_submitted</c>.</summary>
+    private static void EnsureRunAcceptsAnswers(AssessmentRun run)
+    {
+        if (run.Status == (int)AssessmentStatus.Submitted)
+            throw new RuleBrokenException("The run has been submitted; its answers are read-only.",
+                AssessmentRunEvidenceService.RunSubmittedRule);
     }
 
     public  void DeleteAllRunAnswer(int assessmentId, int runId)
@@ -239,6 +253,11 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
             // check if run exists
             var run = dbContext.AssessmentRuns.Include(a => a.AssessmentRunsAnswers).FirstOrDefault(ar => ar.Id == runId);
             if( run == null) throw new DataNotFoundException("AssessmentRuns", runId.ToString());
+
+            // M85 (S71 D17, D18): a submitted run is read-only, and no answer naming a hidden entity is the caller's to clear.
+            EnsureRunAcceptsAnswers(run);
+            AssessmentEntityAnswerVisibility.EnsureWritable(dbContext, runId,
+                run.AssessmentRunsAnswers.Select(a => a.QuestionId).Distinct().ToList(), DalService.GetCurrentEntityScope());
 
             run.AssessmentRunsAnswers.Clear();
             
@@ -272,6 +291,11 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
             
             // check if answer belongs to the run 
             if(runAnswer.RunId != runId) throw new RuleBrokenException("Answer does not belong to the run");
+
+            // M85 (S71 D17, D18): a submitted run is read-only, and an answer naming a hidden entity is not the caller's.
+            EnsureRunAcceptsAnswers(run);
+            AssessmentEntityAnswerVisibility.EnsureWritable(dbContext, runId, [runAnswer.QuestionId],
+                DalService.GetCurrentEntityScope());
 
 
             dbContext.AssessmentRunsAnswers.Remove(runAnswer);
@@ -682,10 +706,17 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
 
         var run = await dbContext.AssessmentRuns.FirstOrDefaultAsync(r => r.Id == runId)
                   ?? throw new DataNotFoundException("AssessmentRuns", runId.ToString());
+
+        // M85 (S71 D17): a submitted run is read-only, as its comments and evidence already are (S44 D6).
+        EnsureRunAcceptsAnswers(run);
+
         var question = await dbContext.AssessmentQuestions.FirstOrDefaultAsync(q => q.Id == questionId)
                        ?? throw new DataNotFoundException("AssessmentQuestions", questionId.ToString());
         if (question.AssessmentId != run.AssessmentId)
             throw new InvalidParameterException("questionId", $"Question {questionId} is not part of the run's assessment.");
+
+        // M85 (S71 D18): an answer naming an entity this caller may not see is not this caller's to overwrite or clear.
+        await AssessmentEntityAnswerVisibility.EnsureWritableAsync(dbContext, runId, questionId, DalService.GetCurrentEntityScope());
 
         // M85 (S71 D3): the value is checked against the question's type and stored in its canonical form.
         var (content, optionId, linkedEntityId) =
@@ -723,9 +754,17 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
     public async Task<List<AssessmentRunAnswer>> GetDraftAnswersAsync(int runId)
     {
         using var dbContext = DalService.GetContext();
-        return await dbContext.AssessmentRunAnswers
+        var answers = await dbContext.AssessmentRunAnswers.AsNoTracking()
             .Where(a => a.AssessmentRunId == runId)
             .ToListAsync();
+
+        // M85 (S71 D16): the entity an answer names is withheld from a reader whose scope does not hold it, whoever chose it.
+        var questionIds = answers.Select(a => a.AssessmentQuestionId).Distinct().ToList();
+        var typeByQuestion = await dbContext.AssessmentQuestions.AsNoTracking()
+            .Where(q => questionIds.Contains(q.Id))
+            .ToDictionaryAsync(q => q.Id, q => q.AnswerType);
+        AssessmentEntityAnswerVisibility.Apply(answers, typeByQuestion, DalService.GetCurrentEntityScope());
+        return answers;
     }
 
     public async Task<List<AssessmentQuestion>> GetVisibleQuestionsForPageAsync(int runId, int pageNumber)

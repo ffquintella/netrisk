@@ -41,6 +41,13 @@ public class SecurityKeysRestService(IRestService restService) : RestServiceBase
         return Read<EnrolmentTicketResponse>(await SendAsync(route, Method.Post, request), route, Method.Post);
     }
 
+    public async Task<SecurityKeyTicketStep> AdvanceEnrolmentTicketAsync(EnrolmentTicketAdvanceRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        const string route = "/WebAuthn/enrolment-tickets/advance";
+        return Read<SecurityKeyTicketStep>(await SendAsync(route, Method.Post, request), route, Method.Post);
+    }
+
     public async Task<WebAuthnCredentialView> RenameMyKeyAsync(int credentialId, string name)
     {
         var route = $"/WebAuthn/credentials/{credentialId}/name";

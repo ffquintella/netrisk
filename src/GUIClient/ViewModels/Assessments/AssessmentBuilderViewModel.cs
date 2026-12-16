@@ -41,10 +41,30 @@ public class AssessmentBuilderViewModel : ViewModelBase
     public string StrShowOnlyIf => Localizer["ShowOnlyIfMSG"];
     public string StrPreview => Localizer["Preview"];
     public string StrNoQuestionsMSG => Localizer["NoQuestionsMSG"];
+    public string StrAnswerType => Localizer["AnswerType"];
+    public string StrNumberRange => Localizer["NumberRange"];
+    public string StrMinimum => Localizer["Minimum"];
+    public string StrMaximum => Localizer["Maximum"];
+    public string StrEntityFilter => Localizer["EntityFilter"];
+    public string StrEntityFilterRoot => Localizer["EntityFilterRoot"];
+    public string StrEntityFilterIncludeRoot => Localizer["EntityFilterIncludeRoot"];
+    public string StrEntityFilterTypes => Localizer["EntityFilterTypes"];
+    public string StrEntityFilterExpression => Localizer["EntityFilterExpression"];
+    public string StrEntityFilterExpressionHelp => Localizer["EntityFilterExpressionHelpMSG"];
+    public string StrEntityFilterPreview => Localizer["EntityFilterPreview"];
+    public string StrConditionSourceChoiceOnly => Localizer["ConditionSourceChoiceOnlyMSG"];
     #endregion
 
     private IAssessmentsService AssessmentsService { get; } = GetService<IAssessmentsService>();
     private IDialogService DialogService { get; } = GetService<IDialogService>();
+    private IEntitiesService EntitiesService { get; } = GetService<IEntitiesService>();
+
+    /// <summary>The answer types the cards' pickers offer (M85, S71), labelled once and shared by every card.</summary>
+    public IReadOnlyList<AnswerTypeOption> AnswerTypeOptions { get; } = AssessmentAnswerTypeChoices.Types
+        .Select(t => new AnswerTypeOption(t.Type, Localizer[t.LabelKey])).ToList();
+
+    // The entity map for the entity filter's subtree picker, read once when the first entity card is edited.
+    private List<EntityRefItem>? _entityChoices;
 
     private readonly Assessment _assessment;
 
@@ -116,7 +136,7 @@ public class AssessmentBuilderViewModel : ViewModelBase
             var cards = questions
                 .OrderBy(q => q.PageNumber).ThenBy(q => q.Order)
                 .Select(q => new AssessmentQuestionCardViewModel(this, _assessment.Id, q,
-                    answersByQuestion.TryGetValue(q.Id, out var qa) ? qa : null))
+                    answersByQuestion.TryGetValue(q.Id, out var qa) ? qa : null, AnswerTypeOptions))
                 .ToList();
 
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -143,6 +163,54 @@ public class AssessmentBuilderViewModel : ViewModelBase
     {
         foreach (var c in Questions) c.IsEditing = ReferenceEquals(c, card);
         card.RefreshConditionSources(Questions);
+        _ = LoadEntityChoicesAsync(card);
+    }
+
+    /// <summary>
+    /// Fills a card's subtree picker with the entity map (M85, S71). The map is what every user reads; the server
+    /// refuses a root outside the author's scope on save and in the preview.
+    /// </summary>
+    private async Task LoadEntityChoicesAsync(AssessmentQuestionCardViewModel card)
+    {
+        try
+        {
+            _entityChoices ??= (await EntitiesService.GetAllAsync(null, true))
+                .Select(e => new EntityRefItem(e.Id, Model.Assessments.AssessmentAnswerValue.EntityLabel(e.Id,
+                    e.EntitiesProperties.FirstOrDefault(p => string.Equals(p.Type, "name", StringComparison.OrdinalIgnoreCase))?.Value)))
+                .OrderBy(e => e.Label, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            await Dispatcher.UIThread.InvokeAsync(() => card.SetFilterRootChoices(_entityChoices));
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Error loading the entities for the entity filter: {Error}", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>The builder's live preview: how many entities the card's filter offers the author (M85, S71 D11).</summary>
+    public async Task PreviewEntityFilterAsync(AssessmentQuestionCardViewModel card)
+    {
+        var json = card.BuildEntityFilterJson(out var error);
+        if (error is not null)
+        {
+            card.FilterPreviewText = string.Format(Localizer[AssessmentAnswerTypeChoices.FilterInvalidKey], error);
+            return;
+        }
+
+        try
+        {
+            var preview = await AssessmentsService.PreviewEntityFilterAsync(json);
+            card.FilterPreviewText = string.Format(Localizer[AssessmentAnswerTypeChoices.FilterPreviewCountKey], preview.Count);
+        }
+        catch (Model.Exceptions.InvalidParameterException ex)
+        {
+            card.FilterPreviewText = string.Format(Localizer[AssessmentAnswerTypeChoices.FilterInvalidKey], ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Error previewing an entity filter: {Error}", ex.GetType().Name);
+            card.FilterPreviewText = Localizer[AssessmentAnswerTypeChoices.FilterPreviewFailedKey];
+        }
     }
 
     public void CancelEdit(AssessmentQuestionCardViewModel card)
@@ -162,7 +230,7 @@ public class AssessmentBuilderViewModel : ViewModelBase
     private void AddCard(int page)
     {
         var orderOnPage = Questions.Count(q => q.Page == page);
-        var card = new AssessmentQuestionCardViewModel(this, _assessment.Id, null, null)
+        var card = new AssessmentQuestionCardViewModel(this, _assessment.Id, null, null, AnswerTypeOptions)
         {
             Page = page,
             Order = orderOnPage,
@@ -194,6 +262,31 @@ public class AssessmentBuilderViewModel : ViewModelBase
             return;
         }
 
+        // M85 (S71): the rules the server enforces, checked first so the author is told why.
+        if (card.IsNumber && !Model.Assessments.AssessmentAnswerValue.IsValidRange(card.MinValue, card.MaxValue))
+        {
+            await ShowErrorAsync(Localizer[AssessmentAnswerTypeChoices.NumberRangeInvalidKey]);
+            return;
+        }
+
+        if (card.IsEntity)
+        {
+            card.BuildEntityFilterJson(out var filterError);
+            if (filterError is not null)
+            {
+                await ShowErrorAsync(string.Format(Localizer[AssessmentAnswerTypeChoices.FilterInvalidKey], filterError));
+                return;
+            }
+        }
+
+        if (card.Id > 0 && card.AnswerType != card.StoredAnswerType &&
+            !Model.Assessments.AssessmentAnswerTypeRules.CanControlCondition(card.AnswerType) &&
+            Questions.Any(q => !ReferenceEquals(q, card) && q.ConditionSourceId == card.Id))
+        {
+            await ShowErrorAsync(Localizer[AssessmentAnswerTypeChoices.ControlsConditionKey]);
+            return;
+        }
+
         IsBusy = true;
         try
         {
@@ -217,15 +310,7 @@ public class AssessmentBuilderViewModel : ViewModelBase
 
         if (card.Id == 0)
         {
-            var entity = new AssessmentQuestion
-            {
-                AssessmentId = _assessment.Id,
-                Question = card.QuestionText,
-                PageNumber = card.Page,
-                Order = card.Order,
-                ExplanationMarkdown = string.IsNullOrWhiteSpace(card.Explanation) ? null : card.Explanation,
-                ConditionJson = card.BuildConditionJson()
-            };
+            var entity = ToQuestion(card);
             var result = AssessmentsService.CreateQuestion(_assessment.Id, entity);
             if (result.Item1 != 0 || result.Item2 is null) return false;
             questionId = result.Item2.Id;
@@ -233,16 +318,7 @@ public class AssessmentBuilderViewModel : ViewModelBase
         }
         else
         {
-            var entity = new AssessmentQuestion
-            {
-                Id = card.Id,
-                AssessmentId = _assessment.Id,
-                Question = card.QuestionText,
-                PageNumber = card.Page,
-                Order = card.Order,
-                ExplanationMarkdown = string.IsNullOrWhiteSpace(card.Explanation) ? null : card.Explanation,
-                ConditionJson = card.BuildConditionJson()
-            };
+            var entity = ToQuestion(card);
             var dto = new AssessmentQuestionDto();
             entity.Adapt(dto);
             var result = AssessmentsService.UpdateQuestion(_assessment.Id, dto);
@@ -250,16 +326,39 @@ public class AssessmentBuilderViewModel : ViewModelBase
             questionId = card.Id;
         }
 
+        card.MarkSaved();
         return PersistOptions(card, questionId);
     }
 
+    /// <summary>The question a card describes, every authored field included (M85, S71 D15).</summary>
+    private AssessmentQuestion ToQuestion(AssessmentQuestionCardViewModel card) => new()
+    {
+        Id = card.Id,
+        AssessmentId = _assessment.Id,
+        Question = card.QuestionText,
+        PageNumber = card.Page,
+        Order = card.Order,
+        ExplanationMarkdown = string.IsNullOrWhiteSpace(card.Explanation) ? null : card.Explanation,
+        ConditionJson = card.BuildConditionJson(),
+        AnswerType = card.AnswerType,
+        MinValue = card.IsNumber ? card.MinValue : null,
+        MaxValue = card.IsNumber ? card.MaxValue : null,
+        EntityFilterJson = card.BuildEntityFilterJson(out _)
+    };
+
     private bool PersistOptions(AssessmentQuestionCardViewModel card, int questionId)
     {
-        var newOptions = card.Options.Where(o => o.Id == 0)
-            .Select(o => o.ToEntity(_assessment.Id, questionId)).ToList();
-        var existingOptions = card.Options.Where(o => o.Id > 0)
-            .Select(o => o.ToEntity(_assessment.Id, questionId)).ToList();
+        // M85 (S71 D12): a question that is no longer a choice keeps no options — the server refuses new ones, and the
+        // ones it had are deleted. The editor keeps them until the save, so switching back before saving loses nothing.
+        var keepsOptions = card.ShowsOptions;
+        var newOptions = keepsOptions
+            ? card.Options.Where(o => o.Id == 0).Select(o => o.ToEntity(_assessment.Id, questionId)).ToList()
+            : new List<AssessmentAnswer>();
+        var existingOptions = keepsOptions
+            ? card.Options.Where(o => o.Id > 0).Select(o => o.ToEntity(_assessment.Id, questionId)).ToList()
+            : new List<AssessmentAnswer>();
         var removedOptions = card.RemovedOptions
+            .Concat(keepsOptions ? [] : card.Options.Where(o => o.Id > 0))
             .Select(o => o.ToEntity(_assessment.Id, questionId)).ToList();
 
         if (AssessmentsService.CreateAnswers(_assessment.Id, questionId, newOptions).Item1 != 0) return false;
@@ -331,17 +430,9 @@ public class AssessmentBuilderViewModel : ViewModelBase
             {
                 foreach (var c in changed)
                 {
+                    // Since S71 D15 an update writes every field, so the reorder sends the question as saved.
                     var dto = new AssessmentQuestionDto();
-                    new AssessmentQuestion
-                    {
-                        Id = c.Id,
-                        AssessmentId = _assessment.Id,
-                        Question = c.QuestionText,
-                        PageNumber = c.Page,
-                        Order = c.Order,
-                        ExplanationMarkdown = string.IsNullOrWhiteSpace(c.Explanation) ? null : c.Explanation,
-                        ConditionJson = c.BuildConditionJson()
-                    }.Adapt(dto);
+                    ToQuestion(c).Adapt(dto);
                     AssessmentsService.UpdateQuestion(_assessment.Id, dto);
                 }
             }

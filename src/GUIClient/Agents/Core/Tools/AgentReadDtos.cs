@@ -161,9 +161,20 @@ public sealed record AgentAssessmentRun(int Id, int AssessmentId, int EntityId, 
 
 public sealed record AgentAssessmentRuns(int AssessmentId, AgentPage<AgentAssessmentRun> Runs);
 
-public sealed record AgentAssessmentAnswer(int QuestionId, string? Question, int AnswerId, string? Answer);
+/// <summary>A legacy answer row (an option). <c>AnswerType</c> (M85, S71) is additive: the question's type wire name.</summary>
+public sealed record AgentAssessmentAnswer(int QuestionId, string? Question, int AnswerId, string? Answer,
+    string? AnswerType = null);
 
-public sealed record AgentAssessmentRunAnswers(int AssessmentId, int RunId, AgentPage<AgentAssessmentAnswer> Answers);
+/// <summary>
+/// One answer given in the run viewer (M85, S71), whatever its type: the stored value (option text, text, ISO date,
+/// invariant number), the option or the entity it names. A file question's answer is its evidence (list_assessment_evidence).
+/// </summary>
+public sealed record AgentAssessmentResponse(int QuestionId, string? Question, string AnswerType, string? Value,
+    int? OptionId, int? EntityId, bool EntityRedacted = false);
+
+/// <summary><c>Responses</c> (M85, S71) is additive: the viewer's answers, which the legacy <c>Answers</c> never held.</summary>
+public sealed record AgentAssessmentRunAnswers(int AssessmentId, int RunId, AgentPage<AgentAssessmentAnswer> Answers,
+    AgentCappedList<AgentAssessmentResponse>? Responses = null);
 
 public sealed record AgentAssessmentEvidence(int QuestionId, string Name, string? ContentType, int Size, DateTime UploadedAt);
 

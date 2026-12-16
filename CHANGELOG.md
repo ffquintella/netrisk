@@ -12,9 +12,39 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.78.0] - 2026-12-16
+
+### Added
+
+- Let an assessment question take an answer type — multiple choice, drop-down, free text, date, number or file upload — with existing questions staying multiple choice and only choices counting towards the score (T533, S71)
+- Validate each assessment answer against its question's type on the server: text up to 4 000 characters, an ISO calendar date, a dot-decimal number within the question's optional range, and no value for a file question, whose answer is its attached evidence (T534, S71)
+- Let an assessment question be answered with an entity of the entity map, restricted by a subtree, entity types and a Sieve filter that are always applied inside the assessor's entity scope (T535, S71)
+- Choose a question's answer type, number range and entity filter in the assessment builder, with a live count of the entities the filter matches (T536, S71)
+- Answer each type with its own control in the run viewer: a radio list, a drop-down, a text box, a date picker, a number box, file attachments or an entity search (T537, S71)
+- Import a template's answer types, ranges and entity filters, and show an answer's type to the agents' assessment tools (T538, S71)
+- Run the desktop's security-key sign-in, the SAML second factor and key registration inside NetRisk over CTAP2/USB HID, with an in-app dialog for the PIN, the touch and the key swap, instead of the system browser (T446, S60)
+- Add `POST /Authentication/key/native/signin`, `POST /Authentication/key/native/signin/assert` and `POST /WebAuthn/enrolment-tickets/advance`, binding a native sign-in to the approved client that started it and its PKCE verifier, and a native enrolment ticket to the account and session that asked for it (T446, S60)
+
+### Changed
+
+- Require a desktop on Windows to run as administrator, and one on Linux to reach the key's `/dev/hidraw` node, to use a security key; the snap now plugs `u2f-devices` (T446, S60)
+
+### Removed
+
+- Remove the desktop's system-browser security-key flow (loopback listener, browser launch and enrolment poll); the ceremony page now serves the risk portal only (T446, S60)
+
 ### Fixed
 
+- Save the page, order, explanation and show/hide rule of an existing assessment question edited in the builder, which used to keep only the question text (T533)
+- Withhold the entity an assessment answer names — its id and label — from a reader whose entity scope does not hold it, in the run viewer, a submitted run, the agents' `get_assessment_run_answers` and the comment save, showing the question as answered with an entity outside the reader's scope (T542, S71)
+- Refuse an answer on a submitted assessment run with 409 `run_submitted`, through the draft and the legacy answers routes, as its comments and evidence already were (T542, S71)
+- Refuse deleting a submitted assessment run's answers through the legacy delete routes with 409 `run_submitted` (T543, S71)
+- Refuse overwriting, clearing, deleting, commenting on or attaching evidence to an assessment answer whose entity is outside the caller's entity scope, with 409 `entity_outside_scope` whether or not the entity still exists (T543, S71)
 - Keep the HTTP status on the error the findings list throws when the server answers with a non-200, so the agent `search_findings` tool reports a refusal as `refused` instead of `no_answer`
+
+### Security
+
+- Refuse a desktop security-key ceremony when the installation accepts invalid TLS certificates, or when the server's relying-party id is neither the desktop's own server host nor a domain above it, and never let the ceremony page and the native routes advance each other's requests or tickets (T446, S60)
 
 ## [2.76.3] - 2026-12-15
 

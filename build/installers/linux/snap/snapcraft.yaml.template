@@ -54,6 +54,9 @@ apps:
       # FaceID capture. Not auto-connected on most systems: the user (or an administrator)
       # runs `snap connect {{SnapName}}:camera` to enable it.
       - camera
+      # T446: the security-key sign-in talks CTAP2 to the key over /dev/hidraw*. u2f-devices
+      # grants the FIDO keys snapd knows (YubiKeys included) and nothing else on the HID bus.
+      - u2f-devices
 
 parts:
   netrisk:

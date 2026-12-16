@@ -93,6 +93,12 @@ public class ControllerAuthorizationInventoryTest
         ["SecurityKeyCeremonyController.RedeemEnrolmentCode"] =
             "Exchanges an administrator-issued one-time enrolment code for an enrolment-only session; throttled, "
             + "fixed-time, single-use, uniform failure, and only for an approved client registration.",
+        ["SecurityKeyCeremonyController.StartNativeSignIn"] =
+            "T446: starts the desktop's own CTAP2 sign-in before any session exists. Approved client registrations only; "
+            + "the request is bound to that ClientId and a PKCE challenge, and the page never serves it.",
+        ["SecurityKeyCeremonyController.NativeSignInAssert"] =
+            "T446: the signed assertion (UV required, origin and rpId checked) plus the PKCE verifier, from the same "
+            + "approved ClientId that started the request; one assertion per request, uniform refusal.",
         ["SecurityKeyCeremonyController.Ticket"] =
             "Advances an enrolment ticket on the ceremony page, which holds no session. The ticket is a 256-bit, "
             + "single-use, five-minute capability minted for an authenticated requester and stored hashed.",
@@ -251,6 +257,7 @@ public class ControllerAuthorizationInventoryTest
     /// </summary>
     [Theory]
     [InlineData(nameof(WebAuthnController.CreateEnrolmentTicket))]
+    [InlineData(nameof(WebAuthnController.AdvanceEnrolmentTicket))]
     [InlineData(nameof(WebAuthnController.RenameMine))]
     [InlineData(nameof(WebAuthnController.RemoveMine))]
     [InlineData(nameof(WebAuthnController.Revoke))]
@@ -306,6 +313,9 @@ public class ControllerAuthorizationInventoryTest
     [InlineData("/Authentication/key/token", true)]
     [InlineData("/Authentication/key/enrolment-code", true)]
     [InlineData("/Authentication/key/ticket", true)]
+    [InlineData("/Authentication/key/native/signin", true)]
+    [InlineData("/Authentication/key/native/signin/assert", true)]
+    [InlineData("/WebAuthn/enrolment-tickets/advance", true)]
     [InlineData("/FaceID/transactions/1/start", true)]
     [InlineData("/BiometricTransaction", true)]
     [InlineData("/IdentityProviders/oidc/callback", true)]

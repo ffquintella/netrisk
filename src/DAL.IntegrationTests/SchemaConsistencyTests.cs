@@ -88,6 +88,34 @@ public class SchemaConsistencyTests
     }
 
     /// <summary>
+    /// M85 (S71 D1, D9): the answer type is an int column, and an entity answer's link to the entity is nullable and set
+    /// null when the entity is deleted — the answer keeps its label, comment and evidence.
+    /// </summary>
+    [Fact]
+    public void AssessmentAnswerTypesFollowTheTrack6Convention()
+    {
+        var options = new DbContextOptionsBuilder<NRDbContext>()
+            .UseMySql("server=unused;database=netrisk;user=x;password=y", ServerVersion.Parse("10.11.0-mariadb"))
+            .Options;
+        using var ctx = new NRDbContext(options);
+
+        var question = ctx.Model.FindEntityType(typeof(Entities.AssessmentQuestion))!;
+        var answerType = question.FindProperty(nameof(Entities.AssessmentQuestion.AnswerType))!;
+        Assert.Equal("answer_type", answerType.GetColumnName());
+        Assert.Equal("int(11)", answerType.GetColumnType());
+        Assert.Equal("varchar(2000)", question.FindProperty(nameof(Entities.AssessmentQuestion.EntityFilterJson))!.GetColumnType());
+
+        var answer = ctx.Model.FindEntityType(typeof(Entities.AssessmentRunAnswer))!;
+        var fk = answer.GetForeignKeys().Single(k => k.Properties.Select(p => p.Name)
+            .SequenceEqual([nameof(Entities.AssessmentRunAnswer.EntityId)]));
+        Assert.Equal(typeof(Entities.Entity), fk.PrincipalEntityType.ClrType);
+        Assert.Equal(DeleteBehavior.SetNull, fk.DeleteBehavior);
+        Assert.False(fk.IsRequired);
+        Assert.Equal("fk_assessment_run_answers_entity_id", fk.GetConstraintName());
+        Assert.Contains(answer.GetIndexes(), i => i.GetDatabaseName() == "idx_assessment_run_answers_entity_id");
+    }
+
+    /// <summary>
     /// The model must match the snapshot of the latest migration. Before the <c>AddUserEntityRoles</c>
     /// fix this returned <c>true</c> (entities like <c>UserEntityRole</c> were in the model but not the
     /// snapshot), which is exactly what let the <c>user_entity_roles</c> table ship without schema.

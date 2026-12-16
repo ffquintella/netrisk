@@ -161,6 +161,62 @@ public class SecurityKeyAdminRoutesTest : BaseControllerTest
             Arg.Any<EnrolmentTicketRequest>(), "127.0.0.2", Arg.Any<CancellationToken>());
     }
 
+    /// <summary>T446: a native ticket is the desktop's to run: it comes back bare, with no page address to open.</summary>
+    [Fact]
+    public async Task ANativeTicketIsReturnedBareWithNoPageAddress()
+    {
+        var result = await KeyRoutes().CreateEnrolmentTicket(new EnrolmentTicketRequest
+        {
+            CurrentPassword = "pw", Native = true
+        });
+
+        var ticket = Assert.IsType<EnrolmentTicketResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(MockedEnrolmentTicketService.Ticket, ticket.Ticket);
+        Assert.Equal(string.Empty, ticket.Url);
+        await _tickets.Received(1).IssueAsync(Arg.Any<TicketRequester>(), Arg.Is<EnrolmentTicketRequest>(r => r.Native),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>T446: the advance route tells the service who presents the ticket: the caller and their bearer session.</summary>
+    [Fact]
+    public async Task TheAdvanceRouteNamesTheCallerAndTheirSession()
+    {
+        _tickets.AdvanceNativeAsync(default, default, default, default!, default, default).ReturnsForAnyArgs(
+            Task.FromResult(new EnrolmentTicketStep(EnrolmentTicketStage.Register, "pat name", "pat", "pat",
+                OptionsJson: "{}")));
+        var jwt = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().WriteToken(
+            new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(claims: [new Claim("jti", "jti-1")]));
+
+        var controller = ResolveController<WebAuthnController>(s =>
+        {
+            s.AddSingleton(Users());
+            s.AddSingleton(_accounts);
+            s.AddSingleton(_tickets);
+            s.AddSingleton(Configuration());
+            var http = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "testUser")], "Bearer"))
+            };
+            http.Request.Headers.Authorization = "Bearer " + jwt;
+            http.Connection.RemoteIpAddress = IPAddress.Parse("127.0.0.2");
+            var accessor = Substitute.For<IHttpContextAccessor>();
+            accessor.HttpContext.Returns(http);
+            s.AddSingleton(accessor);
+        });
+
+        var result = await controller.AdvanceEnrolmentTicket(new EnrolmentTicketAdvanceRequest
+        {
+            Ticket = "t", Response = "r", Name = "n"
+        });
+
+        var step = Assert.IsType<SecurityKeyTicketStep>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal("register", step.Stage);
+        Assert.Equal("{}", step.OptionsJson);
+        await _tickets.Received(1).AdvanceNativeAsync("t", "r", "n",
+            Arg.Is<TicketPresenter>(p => p.UserId == CallerId && p.SessionJti == "jti-1"), "127.0.0.2",
+            Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task TheAdministratorAndEnrolmentOnlyMarksReachTheProofTable()
     {

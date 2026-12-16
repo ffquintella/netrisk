@@ -18,7 +18,6 @@ public partial class SecurityKeyEnrolmentWindow : Window
             Close();
         });
         DataContext = model;
-        Closed += (_, _) => model.StopWatching();
         InitializeComponent();
     }
 

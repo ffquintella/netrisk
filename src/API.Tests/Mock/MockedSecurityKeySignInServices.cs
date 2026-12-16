@@ -21,6 +21,12 @@ public static class MockedKeySignInService
     /// <summary>T495: the one second-factor ticket the mock accepts; every other is the 400 the real service throws.</summary>
     public const string ValidSecondFactorTicket = "valid-second-factor-ticket";
 
+    /// <summary>T446: the one native assertion the mock accepts; every other is the uniform refusal (null).</summary>
+    public const string ValidAssertion = "{\"valid\":true}";
+
+    /// <summary>T446: the options a native start answers with.</summary>
+    public const string NativeOptions = "{\"challenge\":\"abc\",\"rpId\":\"netrisk.example\"}";
+
     public static readonly User KnownUser = new()
     {
         Value = 2, Login = "alice", Name = "Alice", Email = "alice@x.test", Type = "local", Enabled = true,
@@ -44,6 +50,23 @@ public static class MockedKeySignInService
             .Returns(call => call.ArgAt<string?>(2) == ValidSecondFactorTicket
                 ? new KeySignInStart("request-2", 300)
                 : throw new InvalidParameterException("secondFactorTicket", "The ticket is unknown, expired or spent."));
+
+        service.StartNativeAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                if (!KeySignInPkce.IsWellFormedChallenge(call.ArgAt<string?>(0)))
+                    throw new InvalidParameterException("codeChallenge", "The code challenge is not an S256 challenge.");
+                if (call.ArgAt<string?>(1) is { } ticket && ticket != ValidSecondFactorTicket)
+                    throw new InvalidParameterException("secondFactorTicket", "The ticket is unknown, expired or spent.");
+                return Task.FromResult<KeyNativeSignInStart?>(new KeyNativeSignInStart("request-3", NativeOptions, 300));
+            });
+
+        service.AssertNativeAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(),
+                Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(call.ArgAt<string?>(1) == ValidAssertion
+                ? new KeySignInGrant(KnownUser, false)
+                : null));
 
         service.ExchangeAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(),
                 Arg.Any<string?>(), Arg.Any<CancellationToken>())

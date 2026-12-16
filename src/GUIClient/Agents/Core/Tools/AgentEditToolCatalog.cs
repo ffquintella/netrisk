@@ -735,8 +735,8 @@ public static class AgentEditToolCatalog
     private static IEnumerable<IAgentTool> Assessments(AgentEditServices s)
     {
         yield return new AgentEditTool("answer_assessment_question",
-            "Answer one unanswered question of an assessment run with one of the question's answer options. An answered " +
-            "question is not changed: ask the user to clear it first.",
+            "Answer one unanswered multiple-choice or drop-down question of an assessment run with one of the question's " +
+            "answer options. An answered question is not changed: ask the user to clear it first.",
             AgentWritePermissions.Assessment,
             AgentSchema.Object(AgentSchema.Id("assessment_id", "The assessment id."), AgentSchema.Id("run_id", "The run id."),
                 AgentSchema.Id("question_id", "The question id."), AgentSchema.Id("answer_id", "The chosen answer option id.")),
@@ -751,6 +751,11 @@ public static class AgentEditToolCatalog
                 await EnsureRunVisibleAsync(call, run, ct);
                 var question = (s.Assessments.GetAssessmentQuestions(assessmentId) ?? throw AgentToolErrors.NoAnswerError())
                                .FirstOrDefault(q => q.Id == questionId) ?? throw AgentToolErrors.NotFoundError("question in this assessment");
+                // M85 (S71 D14): this tool picks an option; a text, date, number, file or entity question has none.
+                if (!Model.Assessments.AssessmentAnswerTypeRules.HasOptions(question.AnswerType))
+                    throw new AgentToolException(AgentToolErrors.Invalid,
+                        "This question takes a " + Model.Assessments.AssessmentAnswerTypeRules.WireName(question.AnswerType) +
+                        " answer, not an option. Nothing was written; the user answers it in the run viewer.");
                 var option = (s.Assessments.GetAssessmentAnswers(assessmentId) ?? throw AgentToolErrors.NoAnswerError())
                              .FirstOrDefault(a => a.Id == answerId && a.QuestionId == questionId)
                              ?? throw AgentToolErrors.NotFoundError("answer option for this question");

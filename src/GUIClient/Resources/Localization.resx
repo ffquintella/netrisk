@@ -9589,22 +9589,17 @@ Switch agent co-work on?</value>
   <data name="SecurityKeySignIn" xml:space="preserve"><value>Sign in with a security key</value></data>
   <data name="EnrolmentCodeSignIn" xml:space="preserve"><value>I have an enrolment code</value></data>
   <data name="EnrolmentCode" xml:space="preserve"><value>Enrolment code</value></data>
-  <data name="SecurityKeySignInWaitingMSG" xml:space="preserve"><value>Finish the sign-in in your browser and touch your security key when it asks.</value></data>
-  <data name="SecurityKeyCallbackAcceptedMSG" xml:space="preserve"><value>You are signed in. You can close this tab and return to NetRisk.</value></data>
-  <data name="SecurityKeyCallbackRejectedMSG" xml:space="preserve"><value>This page does not belong to the sign-in in progress. Return to NetRisk and try again.</value></data>
   <data name="SecurityKeySignInStartFailedMSG" xml:space="preserve"><value>The server did not start a security-key sign-in. Check the connection and try again.</value></data>
-  <data name="SecurityKeySignInTimedOutMSG" xml:space="preserve"><value>The security-key sign-in was not completed in time. Try again.</value></data>
   <data name="SecurityKeySignInRefusedMSG" xml:space="preserve"><value>The sign-in was not accepted.</value></data>
   <data name="SecurityKeySignInFailedMSG" xml:space="preserve"><value>The sign-in could not be completed. Try again.</value></data>
   <data name="EnrolmentCodeRequiredMSG" xml:space="preserve"><value>Enter your username and the enrolment code.</value></data>
   <data name="EnrolmentCodeRefusedMSG" xml:space="preserve"><value>The enrolment code was not accepted.</value></data>
   <data name="SecurityKeyEnrolmentTitle" xml:space="preserve"><value>Register your security key</value></data>
-  <data name="SecurityKeyEnrolmentExplanationMSG" xml:space="preserve"><value>Your administrator requires a security key for this account. Register one in your browser to continue; once it is confirmed, sign in again with the key.</value></data>
+  <data name="SecurityKeyEnrolmentExplanationMSG" xml:space="preserve"><value>Your administrator requires a security key for this account. Register it here, with the key plugged into this computer; once it is confirmed, sign in again with the key.</value></data>
   <data name="SecurityKeyRegister" xml:space="preserve"><value>Register a security key</value></data>
   <data name="SignOut" xml:space="preserve"><value>Sign out</value></data>
   <data name="CurrentPassword" xml:space="preserve"><value>Current password</value></data>
   <data name="SecurityKeyProofNeededMSG" xml:space="preserve"><value>The server needs to confirm it is you: enter your current password, and the enrolment code if you were given one, then try again.</value></data>
-  <data name="SecurityKeyEnrolmentWaitingMSG" xml:space="preserve"><value>Waiting for the key to be confirmed in the browser…</value></data>
   <data name="SecurityKeyEnrolledSignInAgainMSG" xml:space="preserve"><value>Your security key is registered. Sign in with it to continue.</value></data>
   <data name="SecurityKeys" xml:space="preserve"><value>Security keys</value></data>
   <data name="Rename" xml:space="preserve"><value>Rename</value></data>
@@ -9612,7 +9607,6 @@ Switch agent co-work on?</value>
   <data name="SecurityKeyName" xml:space="preserve"><value>Key name</value></data>
   <data name="SecurityKeyOneKeyWarningMSG" xml:space="preserve"><value>You have only one security key. Register a second one: it is how you get back in if this one is lost.</value></data>
   <data name="SecurityKeyPending" xml:space="preserve"><value>pending</value></data>
-  <data name="SecurityKeyTicketOpenedMSG" xml:space="preserve"><value>Finish the registration in your browser. When a first key replaces your password, this session ends and you sign in again with the key.</value></data>
   <data name="SecurityKeyRenamedMSG" xml:space="preserve"><value>Key renamed.</value></data>
   <data name="SecurityKeyRemoveConsequenceMSG" xml:space="preserve"><value>The key stops signing you in at once, and your open sessions end.</value></data>
   <data name="SecurityKeyRemovedMSG" xml:space="preserve"><value>Key removed.</value></data>
@@ -9632,7 +9626,6 @@ Switch agent co-work on?</value>
   <data name="SecurityKeyYourCurrentPassword" xml:space="preserve"><value>Your current password</value></data>
   <data name="SecurityKeyRequirementSetMSG" xml:space="preserve"><value>The user must register a security key at next sign-in.</value></data>
   <data name="SecurityKeyRequirementClearedMSG" xml:space="preserve"><value>The security-key requirement was removed.</value></data>
-  <data name="SecurityKeyOnBehalfOpenedMSG" xml:space="preserve"><value>Finish the registration in your browser with the user's key.</value></data>
   <data name="SecurityKeyCodeValidForMSG" xml:space="preserve"><value>The code is valid for {0} minutes.</value></data>
   <data name="SecurityKeyReturnToPasswordConfirmMSG" xml:space="preserve"><value>Return {0} to a password? Every key is revoked, the sessions end and a password-reset link is e-mailed.</value></data>
   <data name="SecurityKeyReturnedToPasswordMSG" xml:space="preserve"><value>The account signs in with a password again.</value></data>
@@ -10311,5 +10304,124 @@ The override is recorded in the audit trail with your name and justification, an
     </data>
     <data name="FilterHelperDeleteViewTip" xml:space="preserve">
         <value>Delete</value>
+    </data>
+    <data name="AnswerType" xml:space="preserve">
+        <value>Answer type</value>
+    </data>
+    <data name="AnswerTypeMultipleChoice" xml:space="preserve">
+        <value>Multiple choice</value>
+    </data>
+    <data name="AnswerTypeDropdown" xml:space="preserve">
+        <value>Drop-down list (combobox)</value>
+    </data>
+    <data name="AnswerTypeText" xml:space="preserve">
+        <value>Free text</value>
+    </data>
+    <data name="AnswerTypeDate" xml:space="preserve">
+        <value>Date (calendar)</value>
+    </data>
+    <data name="AnswerTypeNumber" xml:space="preserve">
+        <value>Number</value>
+    </data>
+    <data name="AnswerTypeFile" xml:space="preserve">
+        <value>File upload</value>
+    </data>
+    <data name="AnswerTypeEntity" xml:space="preserve">
+        <value>Entity</value>
+    </data>
+    <data name="NumberRange" xml:space="preserve">
+        <value>Allowed range</value>
+    </data>
+    <data name="NumberRangeMSG" xml:space="preserve">
+        <value>Between {0} and {1}</value>
+    </data>
+    <data name="NumberMinMSG" xml:space="preserve">
+        <value>{0} or more</value>
+    </data>
+    <data name="NumberMaxMSG" xml:space="preserve">
+        <value>Up to {0}</value>
+    </data>
+    <data name="NumberRangeInvalidMSG" xml:space="preserve">
+        <value>The minimum cannot be greater than the maximum.</value>
+    </data>
+    <data name="QuestionControlsConditionMSG" xml:space="preserve">
+        <value>This question shows or hides other questions. Remove those rules before changing its type.</value>
+    </data>
+    <data name="ConditionSourceChoiceOnlyMSG" xml:space="preserve">
+        <value>Only multiple-choice and drop-down questions can show or hide another question.</value>
+    </data>
+    <data name="EntityFilter" xml:space="preserve">
+        <value>Entities offered</value>
+    </data>
+    <data name="EntityFilterRoot" xml:space="preserve">
+        <value>Only under the entity (empty for all)</value>
+    </data>
+    <data name="EntityFilterIncludeRoot" xml:space="preserve">
+        <value>Include the entity itself</value>
+    </data>
+    <data name="EntityFilterTypes" xml:space="preserve">
+        <value>Entity types (comma separated, empty for all)</value>
+    </data>
+    <data name="EntityFilterExpression" xml:space="preserve">
+        <value>Advanced filter</value>
+    </data>
+    <data name="EntityFilterExpressionHelpMSG" xml:space="preserve">
+        <value>Fields: id, name, type, status, parent. Example: status==active,name@=prod. The list is always limited to the entities each assessor may see.</value>
+    </data>
+    <data name="EntityFilterPreview" xml:space="preserve">
+        <value>Preview</value>
+    </data>
+    <data name="EntityFilterPreviewCountMSG" xml:space="preserve">
+        <value>{0} entities match the filter for you.</value>
+    </data>
+    <data name="EntityFilterInvalidMSG" xml:space="preserve">
+        <value>The entity filter is not valid: {0}</value>
+    </data>
+    <data name="EntityFilterPreviewFailedMSG" xml:space="preserve">
+        <value>The preview could not be loaded.</value>
+    </data>
+    <data name="TextAnswerWatermark" xml:space="preserve">
+        <value>Type your answer</value>
+    </data>
+    <data name="EntitySearchWatermark" xml:space="preserve">
+        <value>Type to search an entity</value>
+    </data>
+    <data name="FileAnswerHintMSG" xml:space="preserve">
+        <value>Attach below the file(s) that answer this question.</value>
+    </data>
+  <data name="SecurityKeyCeremonyTitle" xml:space="preserve"><value>Security key</value></data>
+  <data name="SecurityKeyInsertMSG" xml:space="preserve"><value>Insert your security key.</value></data>
+  <data name="SecurityKeyProofStageMSG" xml:space="preserve"><value>Use one of your registered security keys to confirm it is you.</value></data>
+  <data name="SecurityKeyRegisterStageMSG" xml:space="preserve"><value>Use the new security key to register it.</value></data>
+  <data name="SecurityKeyConfirmStageMSG" xml:space="preserve"><value>Use the new security key once more to confirm it works.</value></data>
+  <data name="SecurityKeyEnterPinMSG" xml:space="preserve"><value>Enter your security key's PIN.</value></data>
+  <data name="SecurityKeyWrongPinMSG" xml:space="preserve"><value>Wrong PIN. {0} attempt(s) left before the key blocks its PIN.</value></data>
+  <data name="SecurityKeyTouchMSG" xml:space="preserve"><value>Touch your security key now.</value></data>
+  <data name="SecurityKeySwapMSG" xml:space="preserve"><value>Remove the key you just used, insert the new key, then choose Continue.</value></data>
+  <data name="SecurityKeyPin" xml:space="preserve"><value>PIN</value></data>
+  <data name="SecurityKeySubmitPin" xml:space="preserve"><value>OK</value></data>
+  <data name="SecurityKeyContinue" xml:space="preserve"><value>Continue</value></data>
+  <data name="SecurityKeyRegisteredMSG" xml:space="preserve"><value>The security key was registered.</value></data>
+  <data name="SecurityKeyNoKeyMSG" xml:space="preserve"><value>No security key was found. Insert your key and try again.</value></data>
+  <data name="SecurityKeyMoreThanOneMSG" xml:space="preserve"><value>More than one security key is plugged in. Leave only one and try again.</value></data>
+  <data name="SecurityKeyElevationRequiredMSG" xml:space="preserve"><value>On Windows, NetRisk can use a security key only when it runs as administrator. Close NetRisk, start it with "Run as administrator" and try again.</value></data>
+  <data name="SecurityKeyPinNotSetMSG" xml:space="preserve"><value>This key has no PIN. Set a PIN on the key (for example with Yubico Authenticator) and try again.</value></data>
+  <data name="SecurityKeyPinInvalidMSG" xml:space="preserve"><value>The PIN was not accepted.</value></data>
+  <data name="SecurityKeyPinBlockedMSG" xml:space="preserve"><value>The key's PIN is blocked after too many wrong attempts. Only a reset of the key, which erases its credentials, unblocks it: ask an administrator for an enrolment code.</value></data>
+  <data name="SecurityKeyPinAuthBlockedMSG" xml:space="preserve"><value>Too many wrong PINs in a row. Remove the key, insert it again and retry.</value></data>
+  <data name="SecurityKeyTimeoutMSG" xml:space="preserve"><value>The key was not touched in time. Try again.</value></data>
+  <data name="SecurityKeyNoCredentialsMSG" xml:space="preserve"><value>This key holds no sign-in for this NetRisk server.</value></data>
+  <data name="SecurityKeyAlreadyRegisteredMSG" xml:space="preserve"><value>This key is already registered on this account.</value></data>
+  <data name="SecurityKeyNotVerifiedMSG" xml:space="preserve"><value>The key did not verify its PIN. Try again.</value></data>
+  <data name="SecurityKeyUnsupportedMSG" xml:space="preserve"><value>This key does not support FIDO2 with a PIN.</value></data>
+  <data name="SecurityKeyDeviceErrorMSG" xml:space="preserve"><value>The security key could not complete the operation. Remove it, insert it again and retry.</value></data>
+  <data name="SecurityKeyWrongServerMSG" xml:space="preserve"><value>The server's security-key settings do not match the address NetRisk connects to. Ask an administrator to check the relying-party id and the allowed origins.</value></data>
+  <data name="SecurityKeyInsecureConnectionMSG" xml:space="preserve"><value>Security-key sign-in needs a verified TLS connection, and this installation accepts invalid server certificates.</value></data>
+  <data name="SecurityKeyBackupEligibleMSG" xml:space="preserve"><value>This credential can be synced to other devices. Use a hardware security key.</value></data>
+  <data name="SecurityKeyModelNotAllowedMSG" xml:space="preserve"><value>This key model is not accepted by this server.</value></data>
+  <data name="SecurityKeyRegistrationExpiredMSG" xml:space="preserve"><value>The registration expired. Start it again.</value></data>
+  <data name="SecurityKeyRegistrationRefusedMSG" xml:space="preserve"><value>The server did not accept the key.</value></data>
+    <data name="EntityAnswerRedactedMSG" xml:space="preserve">
+        <value>Answered with an entity outside your entity scope.</value>
     </data>
 </root>

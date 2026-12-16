@@ -24,10 +24,16 @@ public interface ISecurityKeysService
     Task<HardwareFactorStatus> GetUserStatusAsync(int userId);
 
     /// <summary>
-    /// <c>POST /WebAuthn/enrolment-tickets</c>: the registration page to open in the system browser. The ticket is in
-    /// the URL fragment, so the caller neither logs nor keeps the URL.
+    /// <c>POST /WebAuthn/enrolment-tickets</c>: a single-use ticket. With <c>Native</c> (T446, the desktop) the ticket
+    /// comes back bare for <see cref="AdvanceEnrolmentTicketAsync"/>; it is a bearer capability, never logged or kept.
     /// </summary>
     Task<EnrolmentTicketResponse> RequestEnrolmentTicketAsync(EnrolmentTicketRequest request);
+
+    /// <summary>
+    /// T446: <c>POST /WebAuthn/enrolment-tickets/advance</c>: one step of a native ticket, presented by this session. The
+    /// step names the next ceremony's options, or the end (<c>done</c> or <c>failed</c>).
+    /// </summary>
+    Task<SecurityKeyTicketStep> AdvanceEnrolmentTicketAsync(EnrolmentTicketAdvanceRequest request);
 
     /// <summary><c>PUT /WebAuthn/credentials/{id}/name</c>: renames one of the caller's own keys.</summary>
     Task<WebAuthnCredentialView> RenameMyKeyAsync(int credentialId, string name);

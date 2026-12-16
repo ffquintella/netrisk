@@ -726,7 +726,8 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
 
     public async Task<AssessmentEntityFilterPreview> PreviewEntityFilterAsync(string? entityFilterJson)
     {
-        using var client = RestService.GetClient();
+        // The error-reporting client: a refused filter answers 400 with the reason, which the builder shows.
+        using var client = RestService.GetClient(reportErrorResponses: true);
         var request = new RestRequest("/Assessments/entity-filter/preview", Method.Post);
         request.AddJsonBody(new { EntityFilterJson = entityFilterJson });
 

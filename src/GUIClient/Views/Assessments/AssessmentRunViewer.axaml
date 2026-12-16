@@ -4,8 +4,10 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:avalonia="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         xmlns:assessments="clr-namespace:GUIClient.ViewModels.Assessments"
+        xmlns:entities="clr-namespace:DAL.Entities;assembly=DAL"
         xmlns:controls="clr-namespace:GUIClient.Controls"
         xmlns:converters="clr-namespace:GUIClient.Converters"
+        xmlns:modelAssessments="clr-namespace:Model.Assessments;assembly=Model"
         mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="650"
         x:DataType="assessments:AssessmentRunViewerViewModel"
         x:Class="GUIClient.Views.Assessments.AssessmentRunViewer"
@@ -76,16 +78,93 @@
                                             <controls:MarkdownPresenter Markdown="{Binding ExplanationMarkdown}"
                                                                         IsVisible="{Binding HasExplanation}"
                                                                         Margin="0 2 0 2"/>
+                                            <!-- M85 (S71): one control per answer type -->
+                                            <!-- Multiple choice: every option shown, one picked -->
+                                            <ListBox ItemsSource="{Binding AvailableAnswers}"
+                                                     SelectedItem="{Binding SelectedAnswer, Mode=TwoWay}"
+                                                     SelectionMode="Single"
+                                                     IsVisible="{Binding IsMultipleChoice}"
+                                                     IsEnabled="{Binding !$parent[ItemsControl].DataContext.IsReadOnly}">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="entities:AssessmentAnswer">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <RadioButton IsHitTestVisible="False" Focusable="False"
+                                                                         VerticalAlignment="Center"
+                                                                         IsChecked="{Binding $parent[ListBoxItem].IsSelected, Mode=OneWay}"/>
+                                                            <TextBlock Text="{Binding Answer}" TextWrapping="Wrap"
+                                                                       VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+
+                                            <!-- Drop-down: one option picked from a list -->
                                             <ComboBox MinWidth="320" HorizontalAlignment="Left"
                                                       ItemsSource="{Binding AvailableAnswers}"
                                                       SelectedItem="{Binding SelectedAnswer, Mode=TwoWay}"
+                                                      IsVisible="{Binding IsDropdown}"
                                                       IsEnabled="{Binding !$parent[ItemsControl].DataContext.IsReadOnly}">
                                                 <ComboBox.ItemTemplate>
-                                                    <DataTemplate>
+                                                    <DataTemplate x:DataType="entities:AssessmentAnswer">
                                                         <TextBlock Text="{Binding Answer}" TextWrapping="Wrap"/>
                                                     </DataTemplate>
                                                 </ComboBox.ItemTemplate>
                                             </ComboBox>
+
+                                            <!-- Free text -->
+                                            <TextBox Text="{Binding TextValue, Mode=TwoWay}"
+                                                     AcceptsReturn="True" TextWrapping="Wrap"
+                                                     MinHeight="60" MaxHeight="200"
+                                                     MaxLength="{Binding TextMaxLength}"
+                                                     IsVisible="{Binding IsText}"
+                                                     IsReadOnly="{Binding $parent[ItemsControl].DataContext.IsReadOnly}"
+                                                     PlaceholderText="{Binding $parent[ItemsControl].DataContext.StrTextAnswerWatermark}"/>
+
+                                            <!-- Date, number and entity, each with a clear button -->
+                                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                                        IsVisible="{Binding CanClearValue}"
+                                                        IsEnabled="{Binding !$parent[ItemsControl].DataContext.IsReadOnly}">
+                                                <DatePicker SelectedDate="{Binding DateValue, Mode=TwoWay}"
+                                                            IsVisible="{Binding IsDate}"/>
+                                                <NumericUpDown Value="{Binding NumberValue, Mode=TwoWay}" MinWidth="200"
+                                                               Minimum="{Binding NumberMinimum}"
+                                                               Maximum="{Binding NumberMaximum}"
+                                                               FormatString="0.######" Increment="1"
+                                                               ShowButtonSpinner="False"
+                                                               IsVisible="{Binding IsNumber}"/>
+                                                <AutoCompleteBox MinWidth="320" FilterMode="None" MaxLength="100"
+                                                                 MinimumPrefixLength="1"
+                                                                 Text="{Binding EntitySearchText, Mode=TwoWay}"
+                                                                 SelectedItem="{Binding SelectedEntity, Mode=TwoWay}"
+                                                                 AsyncPopulator="{Binding EntityPopulator}"
+                                                                 MinimumPopulateDelay="{Binding EntitySearchDelay}"
+                                                                 Watermark="{Binding $parent[ItemsControl].DataContext.StrEntitySearchWatermark}"
+                                                                 IsEnabled="{Binding CanChangeValue}"
+                                                                 IsVisible="{Binding IsEntity}">
+                                                    <AutoCompleteBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="modelAssessments:AssessmentEntityOption">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap"/>
+                                                                <TextBlock Classes="hint" Text="{Binding Type}"/>
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </AutoCompleteBox.ItemTemplate>
+                                                </AutoCompleteBox>
+                                                <Button Classes="subButton" VerticalAlignment="Center"
+                                                        IsEnabled="{Binding CanChangeValue}"
+                                                        Command="{Binding ClearValueCommand}">
+                                                    <avalonia:MaterialIcon Kind="Close"/>
+                                                </Button>
+                                            </StackPanel>
+                                            <TextBlock Classes="hint" Text="{Binding NumberRangeText}"
+                                                       IsVisible="{Binding HasNumberRange}"/>
+                                            <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding EntityRedactedText}"
+                                                       IsVisible="{Binding IsEntityRedacted}"/>
+
+                                            <!-- File: the answer is the files attached below (S44 evidence) -->
+                                            <TextBlock Classes="hint" TextWrapping="Wrap"
+                                                       Text="{Binding $parent[ItemsControl].DataContext.StrFileAnswerHint}"
+                                                       IsVisible="{Binding IsFile}"/>
 
                                             <!-- GitHub #80 (S44): the assessor's comment on this answer -->
                                             <TextBlock Margin="0 6 0 0"

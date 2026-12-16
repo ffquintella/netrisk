@@ -187,6 +187,50 @@ public class SecurityKeysRestServiceTest : BaseServiceTest
     public async Task TestRequestEnrolmentTicketAsyncRefusesANullRequest() =>
         await Assert.ThrowsAsync<ArgumentNullException>(() => _service.RequestEnrolmentTicketAsync(null!));
 
+    [Fact]
+    public async Task TestANativeTicketRequestSaysSoAndReturnsTheTicket()
+    {
+        _backend.OnPost("/WebAuthn/enrolment-tickets", new EnrolmentTicketResponse { Ticket = "t-1", ExpiresInSeconds = 300 });
+
+        var ticket = await _service.RequestEnrolmentTicketAsync(new EnrolmentTicketRequest { Native = true });
+
+        Assert.Equal("t-1", ticket.Ticket);
+        Assert.True(Body<EnrolmentTicketRequest>(_backend.LastRequest).Native);
+    }
+
+    [Fact]
+    public async Task TestAdvanceEnrolmentTicketAsyncSendsTheStepAndReadsTheNext()
+    {
+        _backend.OnPost("/WebAuthn/enrolment-tickets/advance", new SecurityKeyTicketStep
+        {
+            Stage = "confirm", OptionsJson = "{}", AccountName = "Pat"
+        });
+
+        var step = await _service.AdvanceEnrolmentTicketAsync(new EnrolmentTicketAdvanceRequest
+        {
+            Ticket = "t-1", Response = "{\"id\":\"x\"}", Name = "desk key"
+        });
+
+        Assert.Equal(("confirm", "{}", "Pat"), (step.Stage, step.OptionsJson, step.AccountName));
+        var sent = Body<EnrolmentTicketAdvanceRequest>(_backend.LastRequest);
+        Assert.Equal(("t-1", "{\"id\":\"x\"}", "desk key"), (sent.Ticket, sent.Response, sent.Name));
+    }
+
+    [Fact]
+    public async Task TestARefusedAdvanceKeepsItsStatus()
+    {
+        _backend.OnStatus(Method.Post, "/WebAuthn/enrolment-tickets/advance", HttpStatusCode.Unauthorized);
+
+        var refused = await Assert.ThrowsAsync<InvalidHttpRequestException>(() =>
+            _service.AdvanceEnrolmentTicketAsync(new EnrolmentTicketAdvanceRequest { Ticket = "t" }));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task TestAdvanceEnrolmentTicketAsyncRefusesANullRequest() =>
+        await Assert.ThrowsAsync<ArgumentNullException>(() => _service.AdvanceEnrolmentTicketAsync(null!));
+
     // ---------------------------------------------------------------- own keys
 
     [Fact]

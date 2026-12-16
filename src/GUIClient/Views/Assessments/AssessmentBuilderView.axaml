@@ -62,6 +62,7 @@
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                                         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0 2 0 0">
+                                            <TextBlock Text="{Binding TypeLabel}" Classes="hint" FontSize="11"/>
                                             <avalonia:MaterialIcon Kind="TextBoxOutline" Width="14" Height="14"
                                                                    Foreground="Gray" IsVisible="{Binding HasExplanation}"
                                                                    ToolTip.Tip="{Binding #BuilderRoot.DataContext.StrExplanation}"/>
@@ -103,7 +104,73 @@
                                             <TextBlock Text="{Binding #BuilderRoot.DataContext.StrOrder}"/>
                                             <NumericUpDown Value="{Binding Order}" Minimum="0" Increment="1" Width="110"/>
                                         </StackPanel>
+                                        <!-- M85 (S71): the kind of answer the question takes -->
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="{Binding #BuilderRoot.DataContext.StrAnswerType}"/>
+                                            <ComboBox MinWidth="220" HorizontalAlignment="Left"
+                                                      ItemsSource="{Binding AnswerTypeOptions}"
+                                                      SelectedItem="{Binding SelectedAnswerTypeOption}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate DataType="assessments:AnswerTypeOption">
+                                                        <TextBlock Text="{Binding Label}"/>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
                                     </Grid>
+
+                                    <!-- Number: the optional range an answer must fall in -->
+                                    <StackPanel Spacing="2" IsVisible="{Binding IsNumber}">
+                                        <TextBlock Text="{Binding #BuilderRoot.DataContext.StrNumberRange}" FontWeight="SemiBold"/>
+                                        <Grid ColumnDefinitions="Auto,Auto">
+                                            <StackPanel Grid.Column="0" Margin="0 0 12 0">
+                                                <TextBlock Text="{Binding #BuilderRoot.DataContext.StrMinimum}"/>
+                                                <NumericUpDown Value="{Binding MinValue}" Width="180" Increment="1"
+                                                               FormatString="0.######" ShowButtonSpinner="False"
+                                                               Minimum="{Binding NegativeNumberLimit}"
+                                                               Maximum="{Binding NumberLimit}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding #BuilderRoot.DataContext.StrMaximum}"/>
+                                                <NumericUpDown Value="{Binding MaxValue}" Width="180" Increment="1"
+                                                               FormatString="0.######" ShowButtonSpinner="False"
+                                                               Minimum="{Binding NegativeNumberLimit}"
+                                                               Maximum="{Binding NumberLimit}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <!-- Entity: which entities the answer may name, always inside the assessor's scope -->
+                                    <StackPanel Spacing="4" IsVisible="{Binding IsEntity}">
+                                        <TextBlock Text="{Binding #BuilderRoot.DataContext.StrEntityFilter}" FontWeight="SemiBold"/>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0" Margin="0 0 12 0">
+                                                <TextBlock Text="{Binding #BuilderRoot.DataContext.StrEntityFilterRoot}"/>
+                                                <AutoCompleteBox FilterMode="Contains" MinimumPrefixLength="0"
+                                                                 ItemsSource="{Binding FilterRootChoices}"
+                                                                 SelectedItem="{Binding FilterRoot, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <CheckBox Grid.Column="1" VerticalAlignment="Bottom"
+                                                      IsChecked="{Binding FilterIncludeRoot}"
+                                                      Content="{Binding #BuilderRoot.DataContext.StrEntityFilterIncludeRoot}"/>
+                                        </Grid>
+                                        <TextBlock Text="{Binding #BuilderRoot.DataContext.StrEntityFilterTypes}"/>
+                                        <TextBox Text="{Binding FilterTypesText, Mode=TwoWay}" MaxLength="2000"/>
+                                        <TextBlock Text="{Binding #BuilderRoot.DataContext.StrEntityFilterExpression}"/>
+                                        <TextBox Text="{Binding FilterText, Mode=TwoWay}" MaxLength="1000"/>
+                                        <TextBlock Classes="hint" TextWrapping="Wrap"
+                                                   Text="{Binding #BuilderRoot.DataContext.StrEntityFilterExpressionHelp}"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Classes="type2" Command="{Binding PreviewFilterCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <avalonia:MaterialIcon Kind="EyeOutline" Width="16" Height="16"/>
+                                                    <TextBlock Text="{Binding #BuilderRoot.DataContext.StrEntityFilterPreview}"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+                                                       Text="{Binding FilterPreviewText}"/>
+                                        </StackPanel>
+                                    </StackPanel>
 
                                     <!-- Explanation + live preview -->
                                     <TextBlock Text="{Binding #BuilderRoot.DataContext.StrExplanation}"/>
@@ -121,6 +188,8 @@
                                     <!-- Show/hide rule -->
                                     <CheckBox IsChecked="{Binding ConditionEnabled}"
                                               Content="{Binding #BuilderRoot.DataContext.StrShowOnlyIf}"/>
+                                    <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding ConditionEnabled}"
+                                               Text="{Binding #BuilderRoot.DataContext.StrConditionSourceChoiceOnly}"/>
                                     <Grid ColumnDefinitions="*,Auto,*" IsVisible="{Binding ConditionEnabled}">
                                         <ComboBox Grid.Column="0" HorizontalAlignment="Stretch" Margin="0 0 6 0"
                                                   ItemsSource="{Binding ConditionSourceQuestions}"
@@ -143,7 +212,8 @@
                                         <TextBox Grid.Column="2" Text="{Binding ConditionValue, Mode=TwoWay}"/>
                                     </Grid>
 
-                                    <!-- Answer options -->
+                                    <!-- Answer options: multiple choice and drop-down only -->
+                                    <StackPanel Spacing="8" IsVisible="{Binding ShowsOptions}">
                                     <TextBlock Text="{Binding #BuilderRoot.DataContext.StrAnswers}" FontWeight="SemiBold"/>
                                     <Grid ColumnDefinitions="*,140,*,40" Margin="0 0 0 2"
                                           IsVisible="{Binding HasOptions}">
@@ -182,6 +252,7 @@
                                             <TextBlock Text="{Binding #BuilderRoot.DataContext.StrAddOption}"/>
                                         </StackPanel>
                                     </Button>
+                                    </StackPanel>
 
                                     <!-- Save / cancel -->
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="0 4 0 0">

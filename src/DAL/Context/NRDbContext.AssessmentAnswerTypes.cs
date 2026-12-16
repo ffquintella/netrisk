@@ -43,6 +43,9 @@ public partial class NRDbContext
 
             entity.HasIndex(e => e.EntityId, "idx_assessment_run_answers_entity_id");
 
+            // A read-time flag (S71 D16), never a column.
+            entity.Ignore(e => e.EntityRedacted);
+
             // Deleting the entity keeps the answer, its comment, evidence and the label it was chosen under; only the
             // link goes. CASCADE would delete the assessor's evidence, RESTRICT would block deleting the entity.
             entity.HasOne(e => e.Entity)

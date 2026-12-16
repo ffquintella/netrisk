@@ -9596,22 +9596,17 @@ Ligar o co-trabalho com agentes?</value>
   <data name="SecurityKeySignIn" xml:space="preserve"><value>Entrar com chave de segurança</value></data>
   <data name="EnrolmentCodeSignIn" xml:space="preserve"><value>Tenho um código de cadastro</value></data>
   <data name="EnrolmentCode" xml:space="preserve"><value>Código de cadastro</value></data>
-  <data name="SecurityKeySignInWaitingMSG" xml:space="preserve"><value>Conclua a entrada no navegador e toque na chave de segurança quando for solicitado.</value></data>
-  <data name="SecurityKeyCallbackAcceptedMSG" xml:space="preserve"><value>Você entrou. Pode fechar esta aba e voltar ao NetRisk.</value></data>
-  <data name="SecurityKeyCallbackRejectedMSG" xml:space="preserve"><value>Esta página não pertence à entrada em andamento. Volte ao NetRisk e tente novamente.</value></data>
   <data name="SecurityKeySignInStartFailedMSG" xml:space="preserve"><value>O servidor não iniciou a entrada com chave de segurança. Verifique a conexão e tente novamente.</value></data>
-  <data name="SecurityKeySignInTimedOutMSG" xml:space="preserve"><value>A entrada com chave de segurança não foi concluída a tempo. Tente novamente.</value></data>
   <data name="SecurityKeySignInRefusedMSG" xml:space="preserve"><value>A entrada não foi aceita.</value></data>
   <data name="SecurityKeySignInFailedMSG" xml:space="preserve"><value>Não foi possível concluir a entrada. Tente novamente.</value></data>
   <data name="EnrolmentCodeRequiredMSG" xml:space="preserve"><value>Informe seu usuário e o código de cadastro.</value></data>
   <data name="EnrolmentCodeRefusedMSG" xml:space="preserve"><value>O código de cadastro não foi aceito.</value></data>
   <data name="SecurityKeyEnrolmentTitle" xml:space="preserve"><value>Cadastre sua chave de segurança</value></data>
-  <data name="SecurityKeyEnrolmentExplanationMSG" xml:space="preserve"><value>Seu administrador exige uma chave de segurança para esta conta. Cadastre uma no navegador para continuar; depois de confirmada, entre novamente com a chave.</value></data>
+  <data name="SecurityKeyEnrolmentExplanationMSG" xml:space="preserve"><value>Seu administrador exige uma chave de segurança para esta conta. Cadastre-a aqui, com a chave conectada a este computador; depois de confirmada, entre novamente com a chave.</value></data>
   <data name="SecurityKeyRegister" xml:space="preserve"><value>Cadastrar chave de segurança</value></data>
   <data name="SignOut" xml:space="preserve"><value>Sair</value></data>
   <data name="CurrentPassword" xml:space="preserve"><value>Senha atual</value></data>
   <data name="SecurityKeyProofNeededMSG" xml:space="preserve"><value>O servidor precisa confirmar que é você: informe sua senha atual e o código de cadastro, se recebeu um, e tente novamente.</value></data>
-  <data name="SecurityKeyEnrolmentWaitingMSG" xml:space="preserve"><value>Aguardando a confirmação da chave no navegador…</value></data>
   <data name="SecurityKeyEnrolledSignInAgainMSG" xml:space="preserve"><value>Sua chave de segurança foi cadastrada. Entre com ela para continuar.</value></data>
   <data name="SecurityKeys" xml:space="preserve"><value>Chaves de segurança</value></data>
   <data name="Rename" xml:space="preserve"><value>Renomear</value></data>
@@ -9619,7 +9614,6 @@ Ligar o co-trabalho com agentes?</value>
   <data name="SecurityKeyName" xml:space="preserve"><value>Nome da chave</value></data>
   <data name="SecurityKeyOneKeyWarningMSG" xml:space="preserve"><value>Você tem apenas uma chave de segurança. Cadastre uma segunda: é com ela que você volta a entrar se esta se perder.</value></data>
   <data name="SecurityKeyPending" xml:space="preserve"><value>pendente</value></data>
-  <data name="SecurityKeyTicketOpenedMSG" xml:space="preserve"><value>Conclua o cadastro no navegador. Quando a primeira chave substituir sua senha, esta sessão termina e você entra novamente com a chave.</value></data>
   <data name="SecurityKeyRenamedMSG" xml:space="preserve"><value>Chave renomeada.</value></data>
   <data name="SecurityKeyRemoveConsequenceMSG" xml:space="preserve"><value>A chave deixa de permitir a entrada imediatamente, e suas sessões abertas terminam.</value></data>
   <data name="SecurityKeyRemovedMSG" xml:space="preserve"><value>Chave removida.</value></data>
@@ -9639,7 +9633,6 @@ Ligar o co-trabalho com agentes?</value>
   <data name="SecurityKeyYourCurrentPassword" xml:space="preserve"><value>Sua senha atual</value></data>
   <data name="SecurityKeyRequirementSetMSG" xml:space="preserve"><value>O usuário deverá cadastrar uma chave de segurança na próxima entrada.</value></data>
   <data name="SecurityKeyRequirementClearedMSG" xml:space="preserve"><value>A exigência de chave de segurança foi removida.</value></data>
-  <data name="SecurityKeyOnBehalfOpenedMSG" xml:space="preserve"><value>Conclua o cadastro no navegador com a chave do usuário.</value></data>
   <data name="SecurityKeyCodeValidForMSG" xml:space="preserve"><value>O código é válido por {0} minutos.</value></data>
   <data name="SecurityKeyReturnToPasswordConfirmMSG" xml:space="preserve"><value>Voltar {0} para senha? Todas as chaves são revogadas, as sessões terminam e um link de redefinição de senha é enviado por e-mail.</value></data>
   <data name="SecurityKeyReturnedToPasswordMSG" xml:space="preserve"><value>A conta volta a entrar com senha.</value></data>
@@ -10318,5 +10311,124 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     </data>
     <data name="FilterHelperDeleteViewTip" xml:space="preserve">
         <value>Excluir</value>
+    </data>
+    <data name="AnswerType" xml:space="preserve">
+        <value>Tipo de resposta</value>
+    </data>
+    <data name="AnswerTypeMultipleChoice" xml:space="preserve">
+        <value>Múltipla escolha</value>
+    </data>
+    <data name="AnswerTypeDropdown" xml:space="preserve">
+        <value>Lista suspensa (combobox)</value>
+    </data>
+    <data name="AnswerTypeText" xml:space="preserve">
+        <value>Texto livre</value>
+    </data>
+    <data name="AnswerTypeDate" xml:space="preserve">
+        <value>Data (calendário)</value>
+    </data>
+    <data name="AnswerTypeNumber" xml:space="preserve">
+        <value>Número</value>
+    </data>
+    <data name="AnswerTypeFile" xml:space="preserve">
+        <value>Upload de arquivo</value>
+    </data>
+    <data name="AnswerTypeEntity" xml:space="preserve">
+        <value>Entidade</value>
+    </data>
+    <data name="NumberRange" xml:space="preserve">
+        <value>Intervalo permitido</value>
+    </data>
+    <data name="NumberRangeMSG" xml:space="preserve">
+        <value>Entre {0} e {1}</value>
+    </data>
+    <data name="NumberMinMSG" xml:space="preserve">
+        <value>A partir de {0}</value>
+    </data>
+    <data name="NumberMaxMSG" xml:space="preserve">
+        <value>Até {0}</value>
+    </data>
+    <data name="NumberRangeInvalidMSG" xml:space="preserve">
+        <value>O mínimo não pode ser maior que o máximo.</value>
+    </data>
+    <data name="QuestionControlsConditionMSG" xml:space="preserve">
+        <value>Esta pergunta controla a exibição de outras perguntas. Remova essas regras antes de mudar o tipo.</value>
+    </data>
+    <data name="ConditionSourceChoiceOnlyMSG" xml:space="preserve">
+        <value>Somente perguntas de múltipla escolha ou lista suspensa podem controlar a exibição de outra pergunta.</value>
+    </data>
+    <data name="EntityFilter" xml:space="preserve">
+        <value>Entidades oferecidas</value>
+    </data>
+    <data name="EntityFilterRoot" xml:space="preserve">
+        <value>Somente abaixo da entidade (vazio para todas)</value>
+    </data>
+    <data name="EntityFilterIncludeRoot" xml:space="preserve">
+        <value>Incluir a própria entidade</value>
+    </data>
+    <data name="EntityFilterTypes" xml:space="preserve">
+        <value>Tipos de entidade (separados por vírgula, vazio para todos)</value>
+    </data>
+    <data name="EntityFilterExpression" xml:space="preserve">
+        <value>Filtro avançado</value>
+    </data>
+    <data name="EntityFilterExpressionHelpMSG" xml:space="preserve">
+        <value>Campos: id, name, type, status, parent. Exemplo: status==active,name@=prod. A lista é sempre limitada às entidades que cada avaliador pode ver.</value>
+    </data>
+    <data name="EntityFilterPreview" xml:space="preserve">
+        <value>Pré-visualizar</value>
+    </data>
+    <data name="EntityFilterPreviewCountMSG" xml:space="preserve">
+        <value>{0} entidade(s) correspondem ao filtro para você.</value>
+    </data>
+    <data name="EntityFilterInvalidMSG" xml:space="preserve">
+        <value>O filtro de entidades não é válido: {0}</value>
+    </data>
+    <data name="EntityFilterPreviewFailedMSG" xml:space="preserve">
+        <value>Não foi possível carregar a pré-visualização.</value>
+    </data>
+    <data name="TextAnswerWatermark" xml:space="preserve">
+        <value>Digite sua resposta</value>
+    </data>
+    <data name="EntitySearchWatermark" xml:space="preserve">
+        <value>Digite para buscar uma entidade</value>
+    </data>
+    <data name="FileAnswerHintMSG" xml:space="preserve">
+        <value>Anexe abaixo o(s) arquivo(s) que respondem a esta pergunta.</value>
+    </data>
+  <data name="SecurityKeyCeremonyTitle" xml:space="preserve"><value>Chave de segurança</value></data>
+  <data name="SecurityKeyInsertMSG" xml:space="preserve"><value>Insira sua chave de segurança.</value></data>
+  <data name="SecurityKeyProofStageMSG" xml:space="preserve"><value>Use uma das suas chaves de segurança registradas para confirmar que é você.</value></data>
+  <data name="SecurityKeyRegisterStageMSG" xml:space="preserve"><value>Use a nova chave de segurança para registrá-la.</value></data>
+  <data name="SecurityKeyConfirmStageMSG" xml:space="preserve"><value>Use a nova chave de segurança mais uma vez para confirmar que ela funciona.</value></data>
+  <data name="SecurityKeyEnterPinMSG" xml:space="preserve"><value>Digite o PIN da sua chave de segurança.</value></data>
+  <data name="SecurityKeyWrongPinMSG" xml:space="preserve"><value>PIN incorreto. Resta(m) {0} tentativa(s) antes de a chave bloquear o PIN.</value></data>
+  <data name="SecurityKeyTouchMSG" xml:space="preserve"><value>Toque na sua chave de segurança agora.</value></data>
+  <data name="SecurityKeySwapMSG" xml:space="preserve"><value>Remova a chave que acabou de usar, insira a nova chave e escolha Continuar.</value></data>
+  <data name="SecurityKeyPin" xml:space="preserve"><value>PIN</value></data>
+  <data name="SecurityKeySubmitPin" xml:space="preserve"><value>OK</value></data>
+  <data name="SecurityKeyContinue" xml:space="preserve"><value>Continuar</value></data>
+  <data name="SecurityKeyRegisteredMSG" xml:space="preserve"><value>A chave de segurança foi registrada.</value></data>
+  <data name="SecurityKeyNoKeyMSG" xml:space="preserve"><value>Nenhuma chave de segurança foi encontrada. Insira sua chave e tente novamente.</value></data>
+  <data name="SecurityKeyMoreThanOneMSG" xml:space="preserve"><value>Há mais de uma chave de segurança conectada. Deixe apenas uma e tente novamente.</value></data>
+  <data name="SecurityKeyElevationRequiredMSG" xml:space="preserve"><value>No Windows, o NetRisk só consegue usar uma chave de segurança quando é executado como administrador. Feche o NetRisk, abra-o com "Executar como administrador" e tente novamente.</value></data>
+  <data name="SecurityKeyPinNotSetMSG" xml:space="preserve"><value>Esta chave não tem PIN. Defina um PIN na chave (por exemplo, com o Yubico Authenticator) e tente novamente.</value></data>
+  <data name="SecurityKeyPinInvalidMSG" xml:space="preserve"><value>O PIN não foi aceito.</value></data>
+  <data name="SecurityKeyPinBlockedMSG" xml:space="preserve"><value>O PIN da chave está bloqueado após muitas tentativas incorretas. Só uma redefinição da chave, que apaga suas credenciais, o desbloqueia: peça um código de registro a um administrador.</value></data>
+  <data name="SecurityKeyPinAuthBlockedMSG" xml:space="preserve"><value>Muitos PINs incorretos seguidos. Remova a chave, insira-a novamente e tente de novo.</value></data>
+  <data name="SecurityKeyTimeoutMSG" xml:space="preserve"><value>A chave não foi tocada a tempo. Tente novamente.</value></data>
+  <data name="SecurityKeyNoCredentialsMSG" xml:space="preserve"><value>Esta chave não tem acesso registrado para este servidor NetRisk.</value></data>
+  <data name="SecurityKeyAlreadyRegisteredMSG" xml:space="preserve"><value>Esta chave já está registrada nesta conta.</value></data>
+  <data name="SecurityKeyNotVerifiedMSG" xml:space="preserve"><value>A chave não verificou o PIN. Tente novamente.</value></data>
+  <data name="SecurityKeyUnsupportedMSG" xml:space="preserve"><value>Esta chave não suporta FIDO2 com PIN.</value></data>
+  <data name="SecurityKeyDeviceErrorMSG" xml:space="preserve"><value>A chave de segurança não conseguiu concluir a operação. Remova-a, insira-a novamente e tente de novo.</value></data>
+  <data name="SecurityKeyWrongServerMSG" xml:space="preserve"><value>As configurações de chave de segurança do servidor não correspondem ao endereço ao qual o NetRisk se conecta. Peça a um administrador para verificar o identificador da parte confiável (relying party) e as origens permitidas.</value></data>
+  <data name="SecurityKeyInsecureConnectionMSG" xml:space="preserve"><value>O acesso com chave de segurança exige uma conexão TLS verificada, e esta instalação aceita certificados de servidor inválidos.</value></data>
+  <data name="SecurityKeyBackupEligibleMSG" xml:space="preserve"><value>Esta credencial pode ser sincronizada com outros dispositivos. Use uma chave de segurança física.</value></data>
+  <data name="SecurityKeyModelNotAllowedMSG" xml:space="preserve"><value>Este modelo de chave não é aceito por este servidor.</value></data>
+  <data name="SecurityKeyRegistrationExpiredMSG" xml:space="preserve"><value>O registro expirou. Comece novamente.</value></data>
+  <data name="SecurityKeyRegistrationRefusedMSG" xml:space="preserve"><value>O servidor não aceitou a chave.</value></data>
+    <data name="EntityAnswerRedactedMSG" xml:space="preserve">
+        <value>Respondida com uma entidade fora do seu escopo de entidades.</value>
     </data>
 </root>

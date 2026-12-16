@@ -41,6 +41,9 @@ public class AssessmentRunEvidenceService(ILogger logger, IDalService dalService
 
         var run = await LoadOpenRunAsync(db, runId);
         await EnsureQuestionOfRunAsync(db, run, questionId);
+        // M85 (S71 D18): not on an answer naming an entity this caller may not see.
+        await ServerServices.Assessments.AssessmentEntityAnswerVisibility.EnsureWritableAsync(db, runId, questionId,
+            DalService.GetCurrentEntityScope());
 
         var answer = await GetOrCreateAnswerAsync(db, runId, questionId);
         answer.Comment = normalized;
@@ -52,15 +55,24 @@ public class AssessmentRunEvidenceService(ILogger logger, IDalService dalService
 
         // A detached copy: the tracked row has had the run fixed up onto it, and the caller asked for
         // the answer, not for the run behind it.
-        return new AssessmentRunAnswer
+        var copy = new AssessmentRunAnswer
         {
             Id = answer.Id,
             AssessmentRunId = answer.AssessmentRunId,
             AssessmentQuestionId = answer.AssessmentQuestionId,
             AnswerContentJson = answer.AnswerContentJson,
+            AssessmentAnswerId = answer.AssessmentAnswerId,
+            EntityId = answer.EntityId,
             Comment = answer.Comment,
             LastUpdatedAt = answer.LastUpdatedAt
         };
+
+        // M85 (S71 D16): the row read back is a read like any other — the entity it names follows the reader's scope.
+        var type = await db.AssessmentQuestions.AsNoTracking().Where(q => q.Id == questionId).Select(q => q.AnswerType)
+            .FirstAsync();
+        ServerServices.Assessments.AssessmentEntityAnswerVisibility.Apply([copy],
+            new Dictionary<int, DAL.Enums.AssessmentAnswerType> { [questionId] = type }, DalService.GetCurrentEntityScope());
+        return copy;
     }
 
     public async Task<List<AssessmentAnswerEvidence>> GetRunEvidenceAsync(int runId)
@@ -124,6 +136,9 @@ public class AssessmentRunEvidenceService(ILogger logger, IDalService dalService
         {
             var run = await LoadOpenRunAsync(db, runId);
             await EnsureQuestionOfRunAsync(db, run, questionId);
+            // M85 (S71 D18): not on an answer naming an entity this caller may not see.
+            await ServerServices.Assessments.AssessmentEntityAnswerVisibility.EnsureWritableAsync(db, runId, questionId,
+                DalService.GetCurrentEntityScope());
 
             // Saved now — a no-op when the row already existed — because the file needs its real id.
             var answer = await GetOrCreateAnswerAsync(db, runId, questionId);
@@ -177,6 +192,9 @@ public class AssessmentRunEvidenceService(ILogger logger, IDalService dalService
         await using var db = DalService.GetContext();
 
         await LoadOpenRunAsync(db, runId);
+        // M85 (S71 D18): not on an answer naming an entity this caller may not see.
+        await ServerServices.Assessments.AssessmentEntityAnswerVisibility.EnsureWritableAsync(db, runId, questionId,
+            DalService.GetCurrentEntityScope());
 
         // Matched on the run *and* the question, so this route cannot reach any other file — not even
         // another answer's evidence in the same run.

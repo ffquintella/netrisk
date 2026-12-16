@@ -78,6 +78,11 @@
     <PackageReference Include="SkiaDrawing" />
     <PackageReference Include="ReactiveUI" />
     <PackageReference Include="ReactiveUI.Avalonia" />
+    <!-- T446: the security-key ceremony runs here, over CTAP2/USB HID, instead of in the system browser. -->
+    <PackageReference Include="Yubico.YubiKey" />
+    <!-- Lifts the System.Formats.Cbor 10.0.15 Yubico.YubiKey asks for (GHSA-jhxf-6qff-p2jg); also builds the WebAuthn
+         attestation object (Tools/SecurityKeys/WebAuthnMessages.cs). -->
+    <PackageReference Include="System.Formats.Cbor" />
     <PackageReference Include="Splat" />
     <PackageReference Include="Serilog.Extensions.Logging" />
     <PackageReference Include="Serilog.Sinks.Console" />

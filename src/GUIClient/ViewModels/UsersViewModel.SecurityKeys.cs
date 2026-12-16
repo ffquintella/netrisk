@@ -220,7 +220,8 @@ public partial class UsersViewModel
             ticket = await _securityKeys.RequestEnrolmentTicketAsync(new EnrolmentTicketRequest
             {
                 UserId = user.Id,
-                CurrentPassword = string.IsNullOrEmpty(AdminCurrentPassword) ? null : AdminCurrentPassword
+                CurrentPassword = string.IsNullOrEmpty(AdminCurrentPassword) ? null : AdminCurrentPassword,
+                Native = true
             });
         }
         catch (SecurityKeyProofRefusedException)
@@ -240,10 +241,18 @@ public partial class UsersViewModel
             AdminCurrentPassword = null;
         }
 
-        // A bearer credential while it lives: opened, never logged.
-        SecurityKeyStatus = SystemBrowser.TryOpen(ticket.Url)
-            ? Localizer["SecurityKeyOnBehalfOpenedMSG"]
-            : Localizer["ErrorOpeningExternalBrowserMSG"];
+        // T446: the user's key, plugged in here, answers the ceremonies in this window. The ticket is never logged.
+        var result = await SecurityKeyCeremonyViewModel.EnrolAsync(null, ticket.Ticket ?? string.Empty);
+        if (result.Outcome != NativeCeremonyOutcome.Succeeded)
+        {
+            var message = SecurityKeyMessages.ForResult(result, enrolment: true);
+            SecurityKeyStatus = message == null ? string.Empty : Localizer[message];
+            return;
+        }
+
+        SecurityKeyStatus = string.Empty;
+        Toasts.Success(Localizer["SecurityKeyRegisteredMSG"]);
+        if (User?.Id == user.Id) await ReloadSecurityKeysAsync();
     }
 
     private async Task ExecuteIssueEnrolmentCodeAsync()

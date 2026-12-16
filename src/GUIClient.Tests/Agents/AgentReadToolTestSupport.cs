@@ -361,6 +361,11 @@ internal sealed class AgentReadFixtures
 
     public int? RiskEntityId { get; } = 1;
 
+    /// <summary>M85 (S71): the run viewer's answers of run 1 and the questions they answer; none unless a test adds them.</summary>
+    public List<AssessmentRunAnswer> DraftAnswers { get; } = new();
+
+    public List<AssessmentQuestion> Questions { get; } = new();
+
     public const string Email = "payroll-team@example.test";
     public const string Phone = "+55 21 5555-0101";
 
@@ -516,6 +521,9 @@ internal sealed class AgentReadFixtures
                 Answer = new AssessmentAnswer { Id = 1, Answer = "Yes " + Vault, RiskSubject = new byte[] { 9 } }
             }
         });
+
+        assessments.GetDraftAnswersAsync(1).Returns(_ => Task.FromResult<List<AssessmentRunAnswer>?>(DraftAnswers.ToList()));
+        assessments.GetAssessmentQuestions(1).Returns(_ => Questions.ToList());
 
         var evidence = Substitute.For<IAssessmentEvidenceService>();
         evidence.GetRunEvidenceAsync(1).Returns(new List<AssessmentAnswerEvidence>

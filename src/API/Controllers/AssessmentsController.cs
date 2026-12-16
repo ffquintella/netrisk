@@ -272,7 +272,13 @@ public class AssessmentsController : ApiBaseController
             
             return Ok("Deleted");
 
-        }catch(Exception ex)
+        }
+        catch (RuleBrokenException ex)
+        {
+            // M85 (S71 D17, D18): run_submitted or entity_outside_scope, 409 with the rule.
+            return Conflict(new { error = ex.RuleName, ex.Message });
+        }
+        catch(Exception ex)
         {
             Logger.Error(ex, "Error deleting assessment run answers");
             return StatusCode(500, "Error deleting assessment run answers");
@@ -302,7 +308,13 @@ public class AssessmentsController : ApiBaseController
             
             return assessmentRunsAnswer;
 
-        }catch(Exception ex)
+        }
+        catch (RuleBrokenException ex)
+        {
+            // M85 (S71 D17, D18): run_submitted or entity_outside_scope — 409 with the rule, as the comment and evidence routes answer.
+            return Conflict(new { error = ex.RuleName, ex.Message });
+        }
+        catch(Exception ex)
         {
             Logger.Error(ex, "Error creating assessment run answers");
             return StatusCode(500, "Error creating assessment run answers");
@@ -324,7 +336,13 @@ public class AssessmentsController : ApiBaseController
             
             return Ok("Deleted ok");
 
-        }catch(Exception ex)
+        }
+        catch (RuleBrokenException ex)
+        {
+            // M85 (S71 D17, D18): run_submitted or entity_outside_scope, 409 with the rule.
+            return Conflict(new { error = ex.RuleName, ex.Message });
+        }
+        catch(Exception ex)
         {
             Logger.Error(ex, "Error deleting assessment run answers");
             return StatusCode(500, "Error deleting assessment run answers");
@@ -927,6 +945,7 @@ public class AssessmentsController : ApiBaseController
     [HttpPatch]
     [Route("runs/{runId}/answers")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(AssessmentRunAnswer))]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AssessmentRunAnswer>> SaveDraftAnswer(int runId, [FromBody] SaveDraftAnswerRequest request)
     {
         var user = GetUser();
@@ -941,6 +960,11 @@ public class AssessmentsController : ApiBaseController
         catch (InvalidParameterException ex)
         {
             return BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
+        }
+        catch (RuleBrokenException ex)
+        {
+            // M85 (S71 D17, D18): run_submitted or entity_outside_scope — 409 with the rule, as for comments and evidence (S44 D6).
+            return Conflict(new { error = ex.RuleName, ex.Message });
         }
         catch (DataNotFoundException)
         {

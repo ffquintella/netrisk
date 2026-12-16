@@ -405,9 +405,20 @@ public static class AgentReadToolCatalog
                 var page = NestedPageOf(args, "page");
                 await EnsureRunVisibleAsync(s, call, assessmentId, runId, ct);
                 var answers = s.Assessments.GetAssessmentRunAnsers(assessmentId, runId) ?? throw AgentToolErrors.NoAnswerError();
+                // M85 (S71): the answers the run viewer saved, of every type, additive to the legacy rows above. A
+                // failure to read them leaves the list empty rather than failing the legacy answers.
+                var responses = (await s.Assessments.GetDraftAnswersAsync(runId) ?? [])
+                    .Where(a => !string.IsNullOrEmpty(Model.Assessments.AssessmentAnswerLink.DecodeText(a.AnswerContentJson)) ||
+                                a.EntityId != null || a.EntityRedacted)
+                    .ToList();
+                var questions = responses.Count == 0
+                    ? new Dictionary<int, DAL.Entities.AssessmentQuestion>()
+                    : (s.Assessments.GetAssessmentQuestions(assessmentId) ?? []).ToDictionary(q => q.Id);
                 return new AgentAssessmentRunAnswers(assessmentId, runId, AgentPage<AgentAssessmentAnswer>.Of(
                     answers.OrderBy(a => a.QuestionId).ThenBy(a => a.Id), page, ItemsPerPageOf(args),
-                    AgentReadMap.RunAnswer));
+                    AgentReadMap.RunAnswer),
+                    AgentCappedList<AgentAssessmentResponse>.Of(responses.OrderBy(a => a.AssessmentQuestionId),
+                        a => AgentReadMap.Response(a, questions.GetValueOrDefault(a.AssessmentQuestionId))));
             });
 
         yield return new AgentReadTool<AgentAssessmentEvidenceList>("list_assessment_evidence",

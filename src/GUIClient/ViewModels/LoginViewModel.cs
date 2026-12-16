@@ -37,7 +37,6 @@ public class LoginViewModel : ViewModelBase
     public string StrSecurityKeySignIn => Localizer["SecurityKeySignIn"];
     public string StrEnrolmentCodeSignIn => Localizer["EnrolmentCodeSignIn"];
     public string StrEnrolmentCode => Localizer["EnrolmentCode"];
-    public string StrSecurityKeyWaiting => Localizer["SecurityKeySignInWaitingMSG"];
     #endregion
     
     #region PROPERTIES
@@ -102,7 +101,6 @@ public class LoginViewModel : ViewModelBase
     public ReactiveCommand<RxVoid, RxVoid> BtExitClicked { get; }
     public ReactiveCommand<Window?, RxVoid> BtSecurityKeyClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtEnrolmentCodeClicked { get; }
-    public ReactiveCommand<RxVoid, RxVoid> BtCancelSecurityKeyClicked { get; }
 
     /// <summary>"I have an enrolment code": the password row gives way to the code (S60, T439).</summary>
     public bool IsEnrolmentCodeMode
@@ -124,7 +122,7 @@ public class LoginViewModel : ViewModelBase
         set => this.RaiseAndSetIfChanged(ref _enrolmentCode, value);
     }
 
-    /// <summary>The browser is open and the loopback listener waits for the callback.</summary>
+    /// <summary>The key ceremony's dialog is open (T446): the sign-in buttons wait for it.</summary>
     public bool IsSecurityKeySignInRunning
     {
         get => _isSecurityKeySignInRunning;
@@ -149,7 +147,6 @@ public class LoginViewModel : ViewModelBase
         BtExitClicked = ReactiveCommand.Create(ExecuteExit);
         BtSecurityKeyClicked = ReactiveCommand.CreateFromTask<Window?>(w => ExecuteSecurityKeySignInAsync(w));
         BtEnrolmentCodeClicked = ReactiveCommand.Create(() => { IsEnrolmentCodeMode = !IsEnrolmentCodeMode; });
-        BtCancelSecurityKeyClicked = ReactiveCommand.Create(() => { _keySignInCts?.Cancel(); });
 
         _serverConfiguration = GetService<ServerConfiguration>();
         _mutableConfigurationService = GetService<IMutableConfigurationService>();
@@ -172,7 +169,6 @@ public class LoginViewModel : ViewModelBase
     private bool _isEnrolmentCodeMode;
     private string? _enrolmentCode;
     private bool _isSecurityKeySignInRunning;
-    private CancellationTokenSource? _keySignInCts;
 
     public bool IsAccepted
     {
@@ -380,55 +376,45 @@ public class LoginViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// The key sign-in, or with <paramref name="secondFactorTicket"/> (T495) the key a SAML sign-in asked for: the identity
-    /// provider's sign-in is done, and no session exists until one of this account's keys answers.
+    /// The key sign-in, run in this process with the in-app dialog (T446), or with <paramref name="secondFactorTicket"/>
+    /// (T495) the key a SAML sign-in asked for: the identity provider's sign-in is done, and no session exists until one of
+    /// this account's keys answers.
     /// </summary>
     private async Task ExecuteSecurityKeySignInAsync(Window? loginWindow, string? secondFactorTicket = null)
     {
         if (IsSecurityKeySignInRunning) return;
-
-        _keySignInCts?.Dispose();
-        _keySignInCts = new CancellationTokenSource();
         IsSecurityKeySignInRunning = true;
 
-        KeySignInOutcome outcome;
+        NativeCeremonyResult result;
         try
         {
-            var pages = new CallbackPages(Localizer["SecurityKeySignIn"], Localizer["SecurityKeyCallbackAcceptedMSG"],
-                Localizer["SecurityKeyCallbackRejectedMSG"]);
-            var flow = new SecurityKeySignInFlow(AuthenticationService, SystemBrowser.TryOpen, pages, secondFactorTicket);
-            outcome = await flow.RunAsync(_keySignInCts.Token);
+            var (serverUrl, allowsInvalidCertificate) = SecurityKeyCeremonyViewModel.ConnectionFacts();
+            var flow = new NativeSecurityKeySignIn(AuthenticationService, GetService<ISecurityKeyAuthenticator>(),
+                serverUrl, allowsInvalidCertificate);
+            result = await SecurityKeyCeremonyViewModel.ShowAsync(loginWindow ?? ParentWindow,
+                (prompts, token) => flow.RunAsync(prompts, secondFactorTicket, token));
         }
         catch (Exception ex)
         {
-            // Only the type: the code and the token never reach a log line.
+            // Only the type: no assertion, verifier or token ever reaches a log line.
             Logger.Error("The security-key sign-in failed: {Error}", ex.GetType().Name);
-            outcome = KeySignInOutcome.Failed;
+            result = NativeCeremonyResult.Of(NativeCeremonyOutcome.Failed);
         }
         finally
         {
             IsSecurityKeySignInRunning = false;
         }
 
-        if (outcome == KeySignInOutcome.Succeeded)
+        if (result.Outcome == NativeCeremonyOutcome.Succeeded)
         {
             CompleteSignIn(loginWindow);
             return;
         }
 
-        if (outcome == KeySignInOutcome.Cancelled) return;
+        if (result.KeyFailure is { } failure) Logger.Warning("The security key could not sign in: {Failure}", failure);
 
-        var message = outcome switch
-        {
-            KeySignInOutcome.StartFailed or KeySignInOutcome.Refused or KeySignInOutcome.Failed
-                when secondFactorTicket != null => "SAMLSecondFactorFailedMSG",
-            KeySignInOutcome.StartFailed => "SecurityKeySignInStartFailedMSG",
-            KeySignInOutcome.BrowserFailed => "ErrorOpeningExternalBrowserMSG",
-            KeySignInOutcome.TimedOut => "SecurityKeySignInTimedOutMSG",
-            KeySignInOutcome.Refused => "SecurityKeySignInRefusedMSG",
-            _ => "SecurityKeySignInFailedMSG"
-        };
-        await ShowWarningAsync(Localizer[message]);
+        var message = SecurityKeyMessages.ForResult(result, secondFactor: secondFactorTicket != null);
+        if (message != null) await ShowWarningAsync(Localizer[message]);
     }
 
     private async Task ExecuteEnrolmentCodeSignInAsync(Window? loginWindow)
@@ -480,8 +466,6 @@ public class LoginViewModel : ViewModelBase
     {
         _samlCts.Cancel();
         _samlCts.Dispose();
-        _keySignInCts?.Cancel();
-        _keySignInCts?.Dispose();
         base.Dispose();
     }
     

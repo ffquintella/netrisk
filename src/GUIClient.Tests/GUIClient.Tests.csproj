@@ -27,6 +27,9 @@
     <PackageReference Include="NSubstitute" />
     <!-- Agents/Core/AgentClientTomlEditor.cs (T390) proves its Codex config.toml edits with this parser. -->
     <PackageReference Include="Tomlyn" />
+    <!-- T446: the native security-key ceremony compiled in below (see Tools/SecurityKeys). -->
+    <PackageReference Include="Yubico.YubiKey" />
+    <PackageReference Include="System.Formats.Cbor" />
   </ItemGroup>
   <ItemGroup>
     <!-- Model, and deliberately not GUIClient. The vault field state below is a GUIClient file that
@@ -122,6 +125,9 @@
     <!-- The run viewer's comment and evidence controls (GitHub #80, S44): when they are offered, which
          message a picked file is refused with before upload and what a server refusal reads as. -->
     <Compile Include="..\GUIClient\Tools\AssessmentEvidenceSummary.cs" LinkBase="Tools" />
+    <!-- The assessment builder's type picker and the run viewer's typed answers (M85, S71): labels, stored forms of a
+         date and a number, when a question counts as answered, the entity filter form. -->
+    <Compile Include="..\GUIClient\Tools\AssessmentAnswerTypeChoices.cs" LinkBase="Tools" />
     <!-- The continuity screens' pure half (Stage 9.3, S43 §7): durations, the computed keys, the threat
          headline, the parameter form's validation and who sees what. The parameter bounds are compiled in
          from Tools so the form and the server share one definition. -->
@@ -171,9 +177,10 @@
     <Compile Include="..\GUIClient\Tools\Connectors\*.cs" LinkBase="Tools/Connectors" />
     <!-- T418: when the FerroGate registration helper shows, its rows and how a state reads. -->
     <Compile Include="..\GUIClient\Tools\FerroGateRegistrationPanel.cs" LinkBase="Tools" />
-    <!-- M70 (S60, T439/T440): the key sign-in's loopback listener, the browser launch, the flow and the enrolment
-         watch. Avalonia-free so the one-callback, fixed-time-state and timeout rules run against a real socket. -->
-    <Compile Include="..\GUIClient\Tools\SecurityKeys\*.cs" LinkBase="Tools/SecurityKeys" />
+    <!-- T446 (S60): the native security-key ceremony: origin and relying-party checks, the WebAuthn messages, the
+         sign-in and enrolment flows over a fake authenticator, the dialog's state and the Yubico adapter's error map.
+         Avalonia-free by design; Yubico.YubiKey is headless (it only touches the USB stack when a key is looked for). -->
+    <Compile Include="..\GUIClient\Tools\SecurityKeys\**\*.cs" LinkBase="Tools/SecurityKeys" />
     <!-- Which window a toast lands on. Deliberately Avalonia-free so the rule that keeps
          Administration's feedback out of the main window can be tested here. -->
     <Compile Include="..\GUIClient\Notifications\NotificationRouting.cs" LinkBase="Notifications" />

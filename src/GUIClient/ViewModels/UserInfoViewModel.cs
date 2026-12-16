@@ -128,7 +128,7 @@ public class UserInfoViewModel: ViewModelBase
         set => this.RaiseAndSetIfChanged(ref _enrolmentCode, value);
     }
 
-    /// <summary>A password account proves itself with its password (and a code when the server asks); a key account on the page.</summary>
+    /// <summary>A password account proves itself with its password (and a code when the server asks); a key account with its key.</summary>
     public bool IsProofVisible
     {
         get => _isProofVisible;
@@ -171,7 +171,8 @@ public class UserInfoViewModel: ViewModelBase
             ticket = await _keys.RequestEnrolmentTicketAsync(new EnrolmentTicketRequest
             {
                 CurrentPassword = string.IsNullOrEmpty(CurrentPassword) ? null : CurrentPassword,
-                EnrolmentCode = string.IsNullOrWhiteSpace(EnrolmentCode) ? null : EnrolmentCode.Trim()
+                EnrolmentCode = string.IsNullOrWhiteSpace(EnrolmentCode) ? null : EnrolmentCode.Trim(),
+                Native = true
             });
         }
         catch (SecurityKeyProofRefusedException)
@@ -191,10 +192,24 @@ public class UserInfoViewModel: ViewModelBase
             EnrolmentCode = null;
         }
 
-        // A bearer credential while it lives: opened, never logged.
-        KeyStatus = SystemBrowser.TryOpen(ticket.Url)
-            ? Localizer["SecurityKeyTicketOpenedMSG"]
-            : Localizer["ErrorOpeningExternalBrowserMSG"];
+        // T446: the ceremonies run here, with the in-app dialog. The ticket is a bearer capability: never logged.
+        var result = await SecurityKeyCeremonyViewModel.EnrolAsync(null, ticket.Ticket ?? string.Empty);
+        if (result.Outcome != NativeCeremonyOutcome.Succeeded)
+        {
+            var message = SecurityKeyMessages.ForResult(result, enrolment: true);
+            KeyStatus = message == null ? string.Empty : Localizer[message];
+            return;
+        }
+
+        // A switch to key sign-in ended this session (S60): the next call asks for a sign-in, with the key.
+        if (result.Switched)
+        {
+            KeyStatus = Localizer["SecurityKeyEnrolledSignInAgainMSG"];
+            return;
+        }
+
+        Toasts.Success(Localizer["SecurityKeyRegisteredMSG"]);
+        await LoadKeysAsync();
     }
 
     private async Task ExecuteRenameKeyAsync()

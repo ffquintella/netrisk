@@ -9,12 +9,12 @@ using RestSharp.Authenticators;
 
 namespace ClientServices.Services;
 
-// The security-key half of the desktop sign-in (S60, T439): the anonymous routes under /Authentication/key and the
-// sign-out an enrolment-only session needs. Neither a code, a verifier nor a token is ever logged here.
+// The security-key half of the desktop sign-in (S60, T439; native since T446): the anonymous routes under
+// /Authentication/key and the sign-out an enrolment-only session needs. No assertion, verifier or token is ever logged.
 public partial class AuthenticationRestService
 {
-    private const string KeySignInPath = "/Authentication/key/signin";
-    private const string KeyTokenPath = "/Authentication/key/token";
+    private const string NativeKeySignInPath = "/Authentication/key/native/signin";
+    private const string NativeKeyAssertPath = "/Authentication/key/native/signin/assert";
     private const string EnrolmentCodePath = "/Authentication/key/enrolment-code";
     private const string LogoutPath = "/Sessions/Logout";
     private const string SamlTokenPath = "/Authentication/AppSAMLToken";
@@ -29,17 +29,36 @@ public partial class AuthenticationRestService
             ValueTask.CompletedTask;
     }
 
-    public Task<KeySignInStartResponse?> StartSecurityKeySignInAsync(string codeChallenge, string redirectUri,
-        CancellationToken cancellationToken = default) =>
-        StartKeyCeremonyAsync(new KeySignInStartRequest { CodeChallenge = codeChallenge, RedirectUri = redirectUri },
-            cancellationToken);
-
-    public Task<KeySignInStartResponse?> StartSecurityKeySecondFactorAsync(string codeChallenge, string redirectUri,
-        string secondFactorTicket, CancellationToken cancellationToken = default) =>
-        StartKeyCeremonyAsync(new KeySignInStartRequest
+    public async Task<NativeKeySignInStartResponse?> StartNativeSecurityKeySignInAsync(string codeChallenge,
+        string? secondFactorTicket = null, CancellationToken cancellationToken = default)
+    {
+        // The request is bound to this registration, so the server is told which one asks (as on every credential route).
+        var request = new RestRequest(NativeKeySignInPath).AddJsonBody(new NativeKeySignInStartRequest
         {
-            CodeChallenge = codeChallenge, RedirectUri = redirectUri, SecondFactorTicket = secondFactorTicket
-        }, cancellationToken);
+            CodeChallenge = codeChallenge, SecondFactorTicket = secondFactorTicket
+        });
+        request.AddHeader("ClientId", _environmentService.DeviceID);
+
+        var response = await ExecuteAnonymousAsync(request, Method.Post, cancellationToken);
+        if (response is not { StatusCode: HttpStatusCode.OK } || string.IsNullOrWhiteSpace(response.Content))
+        {
+            Logger.Warning("The server refused to start a security-key sign-in: {Status}", response?.StatusCode);
+            return null;
+        }
+
+        try
+        {
+            var started = JsonSerializer.Deserialize<NativeKeySignInStartResponse>(response.Content, CaseInsensitive);
+            return string.IsNullOrWhiteSpace(started?.RequestId) || string.IsNullOrWhiteSpace(started.OptionsJson)
+                ? null
+                : started;
+        }
+        catch (JsonException)
+        {
+            Logger.Warning("The server answered the security-key sign-in with an unreadable body");
+            return null;
+        }
+    }
 
     public async Task<SamlSignInPoll> PollSamlSignInAsync(string requestId, CancellationToken cancellationToken = default)
     {
@@ -93,36 +112,12 @@ public partial class AuthenticationRestService
         return SamlSignInPoll.SignedIn;
     }
 
-    private async Task<KeySignInStartResponse?> StartKeyCeremonyAsync(KeySignInStartRequest body,
-        CancellationToken cancellationToken)
-    {
-        var request = new RestRequest(KeySignInPath).AddJsonBody(body);
-
-        var response = await ExecuteAnonymousAsync(request, Method.Post, cancellationToken);
-        if (response is not { StatusCode: HttpStatusCode.OK } || string.IsNullOrWhiteSpace(response.Content))
-        {
-            Logger.Warning("The server refused to start a security-key sign-in: {Status}", response?.StatusCode);
-            return null;
-        }
-
-        try
-        {
-            var started = JsonSerializer.Deserialize<KeySignInStartResponse>(response.Content, CaseInsensitive);
-            return string.IsNullOrWhiteSpace(started?.CeremonyUrl) ? null : started;
-        }
-        catch (JsonException)
-        {
-            Logger.Warning("The server answered the security-key sign-in with an unreadable body");
-            return null;
-        }
-    }
-
-    public Task<int> CompleteSecurityKeySignInAsync(string code, string codeVerifier, string redirectUri,
+    public Task<int> CompleteNativeSecurityKeySignInAsync(string requestId, string assertionJson, string codeVerifier,
         CancellationToken cancellationToken = default)
     {
-        var request = new RestRequest(KeyTokenPath).AddJsonBody(new KeySignInTokenRequest
+        var request = new RestRequest(NativeKeyAssertPath).AddJsonBody(new NativeKeySignInAssertRequest
         {
-            Code = code, CodeVerifier = codeVerifier, RedirectUri = redirectUri
+            RequestId = requestId, Assertion = assertionJson, CodeVerifier = codeVerifier
         });
         return ExchangeForSessionAsync(request, "security key", cancellationToken);
     }

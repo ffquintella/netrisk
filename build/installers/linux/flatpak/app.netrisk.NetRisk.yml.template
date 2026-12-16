@@ -39,7 +39,9 @@ finish-args:
   - --talk-name=org.freedesktop.secrets
   # NOT granted: --device=all. FlashCap talks to /dev/video* directly, so the FaceID camera
   # features stay unavailable under the default sandbox. An administrator who needs them can
-  # opt in per machine with `flatpak override --device=all {{AppId}}`.
+  # opt in per machine with `flatpak override --device=all {{AppId}}`. The security-key
+  # sign-in (T446) reads /dev/hidraw* and has no narrower Flatpak permission: it needs the
+  # same per-machine override, and without it the client reports that no key was found.
 
 modules:
   - name: netrisk

@@ -56,6 +56,10 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     public string StrCommentWatermark => Localizer["AnswerCommentWatermark"];
     public string StrEvidence => Localizer["Evidence"];
     public string StrAttachEvidence => Localizer["AttachEvidence"];
+    public string StrTextAnswerWatermark => Localizer["TextAnswerWatermark"];
+    public string StrEntitySearchWatermark => Localizer["EntitySearchWatermark"];
+    public string StrFileAnswerHint => Localizer["FileAnswerHintMSG"];
+    private string StrEntityAnswerRedacted => Localizer["EntityAnswerRedactedMSG"];
 
     #endregion
 
@@ -186,6 +190,10 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     private readonly Dictionary<int, string> _selectedAnswerText = new();   // questionId -> answer text
     // M58, T280 (S39 D-16): the option each answer names, by id — the link the server stores and scores by.
     private readonly Dictionary<int, int> _selectedAnswerId = new();        // questionId -> option id
+    // M85 (S71 D9): the entity an entity answer names, by id — null once the entity was deleted (its label stays).
+    private readonly Dictionary<int, int> _selectedEntityId = new();        // questionId -> entity id
+    // S71 D16: entity answers the server withheld because the entity is outside this reader's scope.
+    private readonly HashSet<int> _redactedEntityQuestions = new();
     private readonly HashSet<int> _answeredQuestions = new();
 
     // GitHub #80 (S44): the comment and evidence of each answer, kept here because the question rows
@@ -194,7 +202,7 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     private readonly Dictionary<int, List<AssessmentAnswerEvidence>> _evidenceByQuestion = new();
 
     private readonly object _pendingLock = new();
-    private readonly Dictionary<int, (string Content, int? OptionId)> _pendingSaves = new(); // questionId -> content json, option
+    private readonly Dictionary<int, (string Content, int? OptionId, int? EntityId)> _pendingSaves = new(); // questionId -> content json, option, entity
     private readonly Dictionary<int, string?> _pendingComments = new();     // questionId -> comment
     private readonly Subject<Unit> _saveSignal = new();
     private IDisposable? _saveSubscription;
@@ -268,14 +276,28 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
                 // row is not an answer.
                 if (!string.IsNullOrEmpty(draft.Comment)) _commentByQuestion[draft.AssessmentQuestionId] = draft.Comment;
 
+                // Answered by somebody with an entity this reader may not see (S71 D16).
+                if (draft.EntityRedacted)
+                {
+                    _redactedEntityQuestions.Add(draft.AssessmentQuestionId);
+                    _answeredQuestions.Add(draft.AssessmentQuestionId);
+                    continue;
+                }
+
                 var text = DecodeAnswerText(draft.AnswerContentJson);
                 if (string.IsNullOrEmpty(text)) continue;
                 _selectedAnswerText[draft.AssessmentQuestionId] = text;
                 if (draft.AssessmentAnswerId is { } optionId) _selectedAnswerId[draft.AssessmentQuestionId] = optionId;
+                if (draft.EntityId is { } entityId) _selectedEntityId[draft.AssessmentQuestionId] = entityId;
                 _answeredQuestions.Add(draft.AssessmentQuestionId);
             }
 
             await LoadEvidenceAsync();
+
+            // M85 (S71 D7): a file question is answered by its attached files.
+            foreach (var question in _allQuestions.Where(q => AssessmentAnswerTypeRules.IsFile(q.AnswerType)))
+                if (_evidenceByQuestion.TryGetValue(question.Id, out var files) && files.Count > 0)
+                    _answeredQuestions.Add(question.Id);
         }
 
         BuildPages();
@@ -366,17 +388,25 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
 
             var item = new AssessmentRunQuestionViewModel(question, availableAnswers);
 
-            // Restore the saved selection (silently, so it does not trigger a redundant save).
+            // Restore the saved answer (silently, so it does not trigger a redundant save), whatever its type (M85).
             if (_selectedAnswerText.TryGetValue(question.Id, out var savedText))
             {
                 // The linked option first (T280); the text only for an answer saved without one.
-                var match = (_selectedAnswerId.TryGetValue(question.Id, out var savedId)
-                                ? availableAnswers.FirstOrDefault(a => a.Id == savedId)
-                                : null)
-                            ?? availableAnswers.FirstOrDefault(a =>
-                                string.Equals(a.Answer, savedText, StringComparison.OrdinalIgnoreCase));
-                if (match != null) item.SetSelectedAnswerSilently(match);
+                var match = item.HasOptions
+                    ? (_selectedAnswerId.TryGetValue(question.Id, out var savedId)
+                          ? availableAnswers.FirstOrDefault(a => a.Id == savedId)
+                          : null)
+                      ?? availableAnswers.FirstOrDefault(a =>
+                          string.Equals(a.Answer, savedText, StringComparison.OrdinalIgnoreCase))
+                    : null;
+                item.RestoreValueSilently(savedText, match,
+                    _selectedEntityId.TryGetValue(question.Id, out var savedEntity) ? savedEntity : null);
             }
+
+            if (AssessmentAnswerTypeChoices.RangeHint(question.MinValue, question.MaxValue, CultureInfo.CurrentCulture) is { } hint)
+                item.NumberRangeText = string.Format(Localizer[hint.Key], hint.Args.Cast<object>().ToArray());
+            if (item.IsEntity) item.ConfigureEntitySearch(SearchEntitiesAsync);
+            if (_redactedEntityQuestions.Contains(question.Id)) item.MarkEntityRedacted(StrEntityAnswerRedacted);
 
             // The comment and evidence of the answer (GitHub #80, S44).
             if (_commentByQuestion.TryGetValue(question.Id, out var savedComment))
@@ -448,6 +478,9 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         {
             foreach (var (questionId, answerText) in _selectedAnswerText)
             {
+                // M85 (S71 D5): only a choice raises a vulnerability; text, dates, numbers and entities never do.
+                var question = _allQuestions.FirstOrDefault(q => q.Id == questionId);
+                if (question is null || !AssessmentAnswerTypeRules.IsScored(question.AnswerType)) continue;
                 if (!_answersByQuestion.TryGetValue(questionId, out var answers)) continue;
 
                 // The option by its id (T280); by its unique text only for an answer saved without one.
@@ -529,7 +562,9 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         if (IsReadOnly) return;
 
         var text = DecodeAnswerText(contentJson);
-        var optionId = string.IsNullOrEmpty(text) ? null : item.SelectedAnswer?.Id;
+        // M85 (S71): only a choice names an option, only an entity question an entity.
+        var optionId = string.IsNullOrEmpty(text) || !item.HasOptions ? null : item.SelectedAnswer?.Id;
+        var entityId = string.IsNullOrEmpty(text) || !item.IsEntity ? null : item.EntityId;
         if (string.IsNullOrEmpty(text))
         {
             _selectedAnswerText.Remove(item.QuestionId);
@@ -543,6 +578,8 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
 
         if (optionId is { } id) _selectedAnswerId[item.QuestionId] = id;
         else _selectedAnswerId.Remove(item.QuestionId);
+        if (entityId is { } chosenEntity) _selectedEntityId[item.QuestionId] = chosenEntity;
+        else _selectedEntityId.Remove(item.QuestionId);
 
         RecalculateProgress();
 
@@ -551,7 +588,7 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
 
         lock (_pendingLock)
         {
-            _pendingSaves[item.QuestionId] = (contentJson, optionId);
+            _pendingSaves[item.QuestionId] = (contentJson, optionId, entityId);
         }
 
         _saveSignal.OnNext(Unit.Default);
@@ -602,12 +639,12 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     {
         if (IsPreview || _run is null) return;
 
-        Dictionary<int, (string Content, int? OptionId)> toSave;
+        Dictionary<int, (string Content, int? OptionId, int? EntityId)> toSave;
         Dictionary<int, string?> comments;
         lock (_pendingLock)
         {
             if (_pendingSaves.Count == 0 && _pendingComments.Count == 0) return;
-            toSave = new Dictionary<int, (string Content, int? OptionId)>(_pendingSaves);
+            toSave = new Dictionary<int, (string Content, int? OptionId, int? EntityId)>(_pendingSaves);
             _pendingSaves.Clear();
             comments = new Dictionary<int, string?>(_pendingComments);
             _pendingComments.Clear();
@@ -615,9 +652,9 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
 
         // Both writes upsert the same (run, question) row, so neither order loses the other's value.
         var anySaved = false;
-        foreach (var (questionId, (content, optionId)) in toSave)
+        foreach (var (questionId, (content, optionId, entityId)) in toSave)
         {
-            var result = await AssessmentsService.SaveDraftAnswerAsync(_run!.Id, questionId, content, optionId);
+            var result = await AssessmentsService.SaveDraftAnswerAsync(_run!.Id, questionId, content, optionId, entityId);
             if (result != null) anySaved = true;
         }
 
@@ -795,7 +832,11 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
                 _evidenceByQuestion[question.QuestionId] = list = new List<AssessmentAnswerEvidence>();
             list.Add(created);
 
-            await Dispatcher.UIThread.InvokeAsync(() => question.Evidence.Add(NewEvidenceItem(created)));
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                question.Evidence.Add(NewEvidenceItem(created));
+                OnEvidenceChanged(question);
+            });
             _runChanged = true;
         }
         catch (Exception ex)
@@ -846,7 +887,11 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
 
             var row = CurrentQuestions.FirstOrDefault(q => q.QuestionId == questionId);
             if (row is not null)
-                await Dispatcher.UIThread.InvokeAsync(() => row.Evidence.Remove(item));
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    row.Evidence.Remove(item);
+                    OnEvidenceChanged(row);
+                });
             _runChanged = true;
         }
         catch (Exception ex)
@@ -855,6 +900,32 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
                 _run.Id, questionId, ex.GetType().Name);
             await ShowErrorAsync(AssessmentEvidenceSummary.DeleteFailureKey(ex.Message));
         }
+    }
+
+    /// <summary>M85 (S71 D7): a file question is answered while it has files, so its progress follows them.</summary>
+    private void OnEvidenceChanged(AssessmentRunQuestionViewModel question)
+    {
+        question.RaiseEvidenceChanged();
+        if (!question.IsFile) return;
+
+        if (question.Evidence.Count > 0) _answeredQuestions.Add(question.QuestionId);
+        else _answeredQuestions.Remove(question.QuestionId);
+
+        RecalculateProgress();
+        foreach (var page in Pages.Where(p => !p.IsReview))
+            page.IsComplete = IsPageComplete(page.PageNumber);
+    }
+
+    /// <summary>
+    /// The entity picker's search (M85, S71 D10): the server returns only entities inside the assessor's scope and the
+    /// question's filter. A failure is an empty list, never an error box while typing.
+    /// </summary>
+    private async Task<IEnumerable<object>> SearchEntitiesAsync(AssessmentRunQuestionViewModel question, string? text,
+        CancellationToken cancellationToken)
+    {
+        if (_run is null) return [];
+        var options = await AssessmentsService.GetEntityOptionsAsync(_run.Id, question.QuestionId, text);
+        return cancellationToken.IsCancellationRequested ? [] : options;
     }
 
     private async Task ShowErrorAsync(string messageKey)

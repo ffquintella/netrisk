@@ -227,6 +227,106 @@ public class SecurityKeyCeremonyControllerTest : BaseControllerTest
             Assert.IsType<UnauthorizedObjectResult>(result.Result).Value);
     }
 
+    // --- the native sign-in (T446) ------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task ANativeStartAnswersTheOptionsAndIsBoundToTheClientThatAsked()
+    {
+        var challenge = Challenge();
+        var result = await Controller().StartNativeSignIn(new NativeKeySignInStartRequest { CodeChallenge = challenge });
+
+        var started = Assert.IsType<NativeKeySignInStartResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal("request-3", started.RequestId);
+        Assert.Equal(MockedKeySignInService.NativeOptions, started.OptionsJson);
+        await _signIn.Received(1).StartNativeAsync(challenge, null, ClientId, "10.4.4.4", Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("unknown-client")]
+    [InlineData(PendingClientId)]
+    public async Task OnlyAnApprovedClientMayStartOrFinishANativeSignIn(string? clientId)
+    {
+        var start = await Controller(clientId).StartNativeSignIn(new NativeKeySignInStartRequest
+        {
+            CodeChallenge = Challenge()
+        });
+        var assert = await Controller(clientId).NativeSignInAssert(new NativeKeySignInAssertRequest
+        {
+            RequestId = "request-3", Assertion = MockedKeySignInService.ValidAssertion, CodeVerifier = "v"
+        });
+
+        Assert.Equal("Invalid Client", Assert.IsType<UnauthorizedObjectResult>(start.Result).Value);
+        Assert.Equal("Invalid Client", Assert.IsType<UnauthorizedObjectResult>(assert.Result).Value);
+        await _signIn.DidNotReceiveWithAnyArgs().StartNativeAsync(default, default, default, default, default);
+        await _signIn.DidNotReceiveWithAnyArgs().AssertNativeAsync(default, default, default, default, default, default);
+    }
+
+    [Theory]
+    [InlineData("plain", null, "codeChallenge")]
+    [InlineData(null, "spent-ticket", "secondFactorTicket")]
+    public async Task ABadNativeStartIsA400(string? challenge, string? ticket, string parameter)
+    {
+        var result = await Controller().StartNativeSignIn(new NativeKeySignInStartRequest
+        {
+            CodeChallenge = challenge ?? Challenge(), SecondFactorTicket = ticket
+        });
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Contains(parameter, System.Text.Json.JsonSerializer.Serialize(bad.Value));
+    }
+
+    [Fact]
+    public async Task AThrottledNativeStartIsTheUniformAnswer()
+    {
+        _signIn.StartNativeAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(),
+            Arg.Any<CancellationToken>()).Returns(Task.FromResult<KeyNativeSignInStart?>(null));
+
+        var result = await Controller().StartNativeSignIn(new NativeKeySignInStartRequest { CodeChallenge = Challenge() });
+
+        Assert.Equal(SecurityKeyCeremonyController.UniformRefusal,
+            Assert.IsType<UnauthorizedObjectResult>(result.Result).Value);
+    }
+
+    [Fact]
+    public async Task AValidNativeAssertionBecomesASessionJwtAndTheServiceIsToldWhichClientAsked()
+    {
+        var result = await Controller().NativeSignInAssert(new NativeKeySignInAssertRequest
+        {
+            RequestId = "request-3", Assertion = MockedKeySignInService.ValidAssertion, CodeVerifier = "the-verifier"
+        });
+
+        var token = Assert.IsType<string>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal("alice",
+            new JwtSecurityTokenHandler().ReadJwtToken(token).Claims
+                .First(c => c.Type == "unique_name" || c.Type.EndsWith("/name")).Value);
+        await _signIn.Received(1).AssertNativeAsync("request-3", MockedKeySignInService.ValidAssertion, "the-verifier",
+            ClientId, "10.4.4.4", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ARefusedNativeAssertionIsTheUniformAnswer()
+    {
+        var result = await Controller().NativeSignInAssert(new NativeKeySignInAssertRequest
+        {
+            RequestId = "request-3", Assertion = "{}", CodeVerifier = "v"
+        });
+
+        Assert.Equal(SecurityKeyCeremonyController.UniformRefusal,
+            Assert.IsType<UnauthorizedObjectResult>(result.Result).Value);
+    }
+
+    /// <summary>The desktop reads the ticket step through its own contract; the two shapes must not drift apart.</summary>
+    [Fact]
+    public void ThePageStepAndTheDesktopStepHaveTheSameShape()
+    {
+        static string[] Names(Type type) =>
+            type.GetProperties().Select(p => $"{p.Name}:{p.PropertyType.Name}").OrderBy(n => n, StringComparer.Ordinal)
+                .ToArray();
+
+        Assert.Equal(Names(typeof(KeyPageTicketStep)), Names(typeof(SecurityKeyTicketStep)));
+    }
+
     // --- the enrolment-code exchange ---------------------------------------------------------------------------------
 
     [Fact]

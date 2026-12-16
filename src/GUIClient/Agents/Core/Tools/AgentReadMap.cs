@@ -122,7 +122,24 @@ public static class AgentReadMap
         r.RunDate, r.Status, r.ProgressPercentage, r.AnalystId, Text(r.Comments), AgentVersions.AssessmentRun(r));
 
     public static AgentAssessmentAnswer RunAnswer(AssessmentRunsAnswer a) => new(a.QuestionId,
-        Text(a.Question?.Question), a.AnswerId, Text(a.Answer?.Answer));
+        Text(a.Question?.Question), a.AnswerId, Text(a.Answer?.Answer),
+        a.Question is null ? null : AssessmentAnswerTypeRules.WireName(a.Question.AnswerType));
+
+    /// <summary>
+    /// M85 (S71): a viewer answer. An entity answer carries the entity's id only — its stored label is the entity's
+    /// name, which the agent reads through get_entity under the data policy, never here.
+    /// </summary>
+    public static AgentAssessmentResponse Response(AssessmentRunAnswer a, AssessmentQuestion? q)
+    {
+        var type = q?.AnswerType ?? DAL.Enums.AssessmentAnswerType.MultipleChoice;
+        // S71 D16: an entity the server withheld from this user stays withheld — whatever else the row still carries.
+        if (a.EntityRedacted)
+            return new AgentAssessmentResponse(a.AssessmentQuestionId, Text(q?.Question), AssessmentAnswerTypeRules.WireName(type),
+                null, null, null, EntityRedacted: true);
+        var value = type == DAL.Enums.AssessmentAnswerType.Entity ? null : AssessmentAnswerLink.DecodeText(a.AnswerContentJson);
+        return new AgentAssessmentResponse(a.AssessmentQuestionId, Text(q?.Question), AssessmentAnswerTypeRules.WireName(type),
+            string.IsNullOrEmpty(value) ? null : Text(value), a.AssessmentAnswerId, a.EntityId);
+    }
 
     public static AgentAssessmentEvidence Evidence(AssessmentAnswerEvidence e) => new(e.QuestionId, Required(e.Name),
         Title(e.Type), e.Size, e.Timestamp);

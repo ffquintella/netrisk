@@ -1,10 +1,14 @@
 # Security-key sign-in (FIDO2 / YubiKey) in place of the password
 
-> Spec S60 · Milestone M70 · Tasks T431–T445 (T446 in the backlog) · Database version 121
+> Spec S60 · Milestone M70 · Tasks T431–T446 · Database version 121
 >
 > Status: **built, not yet observed with a physical key** (T433 and T445's human gates are open). The
 > sections below describe the design; "Delivered differently" lists where the build departs from it.
 > Every statement about code names the file or test that establishes it.
+>
+> Since T446 the **desktop runs both ceremonies itself**, over CTAP2/USB HID, with no system browser:
+> see [Native desktop ceremony (T446)](#native-desktop-ceremony-t446). The ceremony page, the loopback
+> redirect and D4/D5 below now concern the risk portal only.
 
 ## What
 
@@ -54,8 +58,10 @@ There are three ways an account gets a key:
 
 Defects found while writing this spec, each given to a task rather than left as a remark:
 
-- [enterprise-authentication.md](enterprise-authentication.md) describes a hardware second factor for
-  administrators and a desktop ceremony through the system browser. Neither is wired (T444).
+- [enterprise-authentication.md](enterprise-authentication.md) described a hardware second factor for
+  administrators and a desktop ceremony through the system browser, neither of them wired (T444). The
+  first is wired by T444; the desktop ceremony was wired through the browser by T439 and replaced by the
+  native ceremony of T446.
 - A password change copies the previous bcrypt hash into `audit.old_values` (T434).
 - `netrisk-console user changePwd` writes a password through `SaveUser` and does not move
   `last_password_change_date`, so it revokes no session (T443).
@@ -67,14 +73,16 @@ Defects found while writing this spec, each given to a task rather than left as 
 | D1 | The sign-in is **usernameless**: a discoverable credential, an empty `allowCredentials` list | Asking for a login first and returning that account's credential ids tells an anonymous caller which accounts exist and which have keys |
 | D2 | **User verification is required**, at registration and at every sign-in. It is not configurable | Without it a stolen key is a stolen account. With it the key is two factors and the password can go |
 | D3 | A sign-in credential must be **device-bound**: a backup-eligible credential is refused | A synced passkey can be restored onto a device the organisation never saw. The flag is signed by the authenticator and already stored (`is_backup_eligible`) |
-| D4 | The ceremony runs in the **system browser on a page the API serves**, and returns to the client as an authorization code with PKCE | WebAuthn binds a credential to a web origin. One page on one origin is the single authentication point for the desktop and the portal (NRM §5.3.1) |
-| D5 | The code returns to the desktop over a **loopback redirect**, never by polling a request id | See "Threat model", case 1. Polling lets whoever started the request collect the session |
+| D4 | **Portal only since T446** (D12 replaces it for the desktop). The ceremony runs in the **system browser on a page the API serves**, and returns to the client as an authorization code with PKCE | WebAuthn binds a credential to a web origin. One page on one origin is the single authentication point for the browser clients (NRM §5.3.1) |
+| D5 | **Portal only since T446** (D14 replaces it for the desktop). The code returns over a **redirect**, never by polling a request id | See "Threat model", case 1. Polling lets whoever started the request collect the session |
 | D6 | The password is **destroyed**, not flagged off: the stored value is overwritten with 32 random bytes nobody keeps, and the old value is kept out of the audit trail | A flag can be flipped back in SQL and revive an old password. Random bytes are what a federated account already holds (`IdentityProvidersService`) |
 | D7 | A new key is **pending** until it has answered one assertion on the page that registered it. Only then does the account switch | A registration that worked and a sign-in that does not would lock the user out with no password to fall back on |
 | D8 | There are **no long-lived recovery codes** for a key account | A code the user keeps in a drawer is a weaker password. Recovery is a second key, or an administrator's short-lived enrolment code |
 | D9 | Federated (`Type = "saml"`) accounts keep their identity provider's credential; a key is only their **second factor**, asked after the SAML sign-in (revised by T495, see "SAML second factor") | The identity provider owns the credential, so a key never replaces it and never signs the account in alone. Originally out of scope; the product owner asked for the key as an additional verification after SSO |
 | D10 | Any FIDO2 authenticator that meets D2 and D3 is accepted by default. **YubiKey-only is an opt-in policy** | Restricting by model needs verified attestation and the FIDO metadata; a deployment that has not set that up must still be able to enrol |
 | D11 | "Must enrol" is a property of the **account**, evaluated on every request. It is not a claim in a token | The handler keeps nothing from the token but the name, a client renews tokens with a bearer call, and Basic is accepted everywhere. A claim would be bypassed by all three |
+
+Decisions D12 to D17 were added by T446; see [Native desktop ceremony (T446)](#native-desktop-ceremony-t446).
 
 D3 does not make "hardware key only" true by itself. Whether the authenticator is a roaming key or
 built into the computer is a hint from the browser, not part of what the authenticator signs, so a
@@ -293,9 +301,9 @@ switches. The switch dialog says this.
 
 ## Clients
 
-**Desktop.** `LoginWindow` gains **Sign in with a security key** and **I have an enrolment code**. The
-key path starts a loopback listener on a random port of `127.0.0.1`, opens the browser, accepts
-exactly one request carrying the code, and closes. `UserInfo` gains a **Security keys** section.
+**Desktop.** `LoginWindow` gains **Sign in with a security key** and **I have an enrolment code**. Since
+T446 the key path runs the ceremony in the desktop process with an in-app dialog (PIN, touch, key swap,
+errors); the loopback listener and the browser launch are gone. `UserInfo` gains a **Security keys** section.
 `UsersView` gains the user's key list, **Register a key for this user**, **Require a security key at
 next sign-in**, **Issue an enrolment code**, **Revoke** and **Return to password**. All of it follows
 [the UI standard](../ui-standard.md): strings in the three `.resx` files, classed buttons, no inline
@@ -366,7 +374,7 @@ or cleared, enrolment code issued, enrolment code redeemed, enrolment code refus
 | 3 | An anonymous caller learns which logins exist or have keys | D1: no login is ever submitted to the key sign-in. Basic answers a key account like a wrong password, in the same time. Code redemption answers one sentence |
 | 4 | A stolen key | Useless without the PIN or fingerprint (D2); eight wrong PINs lock it. Revoking it ends the sessions it opened |
 | 5 | A synced passkey restored on an unknown device | Refused at registration (D3) |
-| 6 | A phishing site relays the ceremony | The browser signs the real origin into the assertion; the server refuses any origin not in `authentication:webauthn:origins` |
+| 6 | A phishing site relays the ceremony | The browser signs the real origin into the assertion; the server refuses any origin not in `authentication:webauthn:origins`. For the desktop, which writes the origin itself since T446, see native cases 17 and 23 |
 | 7 | An administrator registers their own key on a user's account and signs in as that user | Not prevented: an administrator can already reset a password. It is recorded (`registered_by_id`, an event) and the user is notified and sees the key in their list |
 | 8 | An attacker who holds a stolen password registers **their** key. The real password is destroyed and the owner is locked out | The owner is e-mailed at the switch, and an administrator's revoke plus enrolment code undoes it. `enrolmentProof = code` closes it: the password alone no longer registers a key |
 | 9 | A leaked enrolment ticket or code | Single-use, minutes long, hashed at rest, throttled; a ticket travels in the URL fragment; use and issue are events and notifications |
@@ -403,9 +411,11 @@ under the default `enrolmentProof`. The event table is insert-only by convention
 | Every lifecycle step writes its event | asserted in each of the above |
 | The new anonymous routes are on the allowlist with a reason | `ControllerAuthorizationInventoryTest` |
 | Version 121 applies twice and matches a clean pass | `SchemaUpgradeIdempotenceTest`, `SchemaUpgradeRetryTests` |
+| T446: the native ceremony's claims | the tables in [Native desktop ceremony (T446)](#native-desktop-ceremony-t446) |
 
-The ceremony itself cannot be unit-tested end to end: it needs a browser and an authenticator. T433
-is ticked only after both ceremonies are **observed** with a physical YubiKey; a browser's virtual
+The ceremony itself cannot be unit-tested end to end: it needs a browser (portal) or the CTAP2 device
+(desktop) and an authenticator. T433 is ticked only after both ceremonies are **observed** with a
+physical YubiKey, and the desktop's native ceremonies have an observation task of their own (T539); a browser's virtual
 authenticator may add repeatable coverage but does not replace that. Desktop UI tests are updated to
 compile and are not run (S54 §3).
 
@@ -422,6 +432,7 @@ need a human decision and are not presumed here:
 | Progressive lockout (3 errors → 1 minute, +2 → 15 minutes, +2 → 1 hour, by address first) | `LoginAttemptTracker` allows four free failures and backs off from 5 seconds to 15 minutes. The new paths inherit it. Bringing it to the norm is separate work for the ESI to prioritise |
 | Audit trail on a separate instance with a database-enforced insert-only rule | Existing gap, see residual risk |
 | Whether a password alone may register a first key (`enrolmentProof`), and whether an administrator on a password may register keys for others | Recommended: `code`, and `requireHardwareFactorForAdmins` on. The ESI's call |
+| T446 moved origin binding into the desktop, types the key's PIN into NetRisk and needs an elevated NetRisk on Windows (native cases 23 to 26) | ESI review before the native ceremony reaches production; the `webauthn.dll` follow-up removes the elevation |
 
 Each release that ships part of this milestone carries the change document the norm requires
 (`documento-de-mudanca`), produced in T445.
@@ -439,8 +450,9 @@ the identity provider holds.
 2. The ticket is 256 random bits, kept only as its SHA-256, **single use** (any presentation spends
    it, a bad challenge or redirect included), valid **2 minutes**, bound to the account and to the
    client registration that minted the SAML request.
-3. The desktop starts the usual PKCE + loopback ceremony with the ticket
-   (`POST /Authentication/key/signin`, `SecondFactorTicket`). The request is **bound**: its options
+3. The desktop starts its key ceremony with the ticket: since T446 the native one
+   (`POST /Authentication/key/native/signin`, `SecondFactorTicket`), which spends the ticket and refuses
+   it unless the starting `ClientId` is the one the ticket was issued to. The request is **bound**: its options
    list only that account's keys (a proof ceremony, user verification required), an assertion by any
    other account's key is refused and counted against the bound account, and re-asking for options is
    counted with the assertions (three).
@@ -492,11 +504,135 @@ The rules for a federated account:
 Each claim above was observed failing with its rule removed. Not observed: the flow with a real
 identity provider, browser and key.
 
+## Native desktop ceremony (T446)
+
+The desktop no longer opens a browser for a security key. It speaks CTAP2 to the key over USB HID in
+its own process, shows its own dialog for the PIN, the touch and the errors, and builds the WebAuthn
+messages a browser would have built. The server-side verification is unchanged code: Fido2NetLib
+checks what the desktop sends exactly as it checked what the page sent
+(`NativeClientMessagesFido2Test` runs the desktop's own message code through it).
+
+### What changes, and why it needs its own threat model
+
+In a browser, the browser writes `clientDataJSON` and the origin in it is the page's: a phishing site
+cannot obtain an assertion that names NetRisk's origin (threat case 6). A native client writes
+`clientDataJSON` itself. The origin in it now proves only **which address an honest client connected
+to**, not which software asked. Any program running as the user can speak CTAP2 to a plugged-in key and
+write any origin. The controls below rebuild what the browser gave for the honest client, and bind the
+result to the request so the native routes cannot be used as a relay; cases 23 and 24 state what no
+control here can stop.
+
+### Decisions
+
+| # | Decision | Reason |
+|---|---|---|
+| D12 | The desktop runs **both ceremonies itself** (sign-in, including the SAML second factor, and enrolment). The ceremony page stays, for the risk portal only | The product owner's decision for T446: no browser round trip, one in-app dialog |
+| D13 | The origin the desktop writes is the **origin of the address its REST calls go to** (`Server` in its configuration), serialized as a browser would; never one a server names. The relying-party id the server asks for must be **that host or a domain above it**, or the key is not asked; plain http only to loopback | This is the browser's rule. It is what stops a server the desktop is pointed at from making the key sign for another site's relying party (case 17) |
+| D14 | A native request is **bound to the approved `ClientId` that started it and to its PKCE challenge**. The assertion and the verifier arrive together, the verifier and the `ClientId` are checked **before** the assertion is spent, the code never leaves the server, and a request takes **one** assertion | The redirect bound the page's code to the machine holding the verifier (D5). With no redirect, the verifier and the registration bind the request to the process that started it |
+| D15 | Page requests and native requests **never advance each other's**, in both directions; a native enrolment ticket is advanced only through an **authenticated** route, by the account that asked for it from the session that asked, and the page refuses it. Any misuse spends the ticket | A native request id or ticket sent to a victim's browser must be useless there (case 16, which is case 1 again) |
+| D16 | The desktop **refuses to run a ceremony when TLS validation is off** (`Server:AllowInvalidCertificate`) | D13 trusts the configured host only because TLS authenticates it; without that, whoever answers can relay the real server's challenge |
+| D17 | The transport is **Yubico.YubiKey 1.18.2** (Apache-2.0, maintained by Yubico; Windows, macOS, Linux). It drives **YubiKeys only**, and raw FIDO HID on **Windows needs an elevated process** | See "Library" below. Rejected: libfido2 (vendor-neutral, but no maintained .NET binding on NuGet and a native library to build, ship and sign per platform) and a CTAP2-over-HID stack of our own (vendor-neutral, but a protocol implementation that cannot be verified here without hardware) |
+
+D1, D2, D3 and D6 to D11 hold unchanged. The native sign-in options are usernameless and require user
+verification (`NativeKeySignInTest.TheNativeOptionsAreUsernamelessAndRequireUserVerification`). The
+desktop verifies the key's PIN before every operation and does not post an answer without the UV flag
+(`NativeSecurityKeySignInTest.AnAssertionWithoutUserVerificationIsNotPosted`,
+`NativeSecurityKeyEnrolmentTest.ARegistrationWithoutUserVerificationIsNotPosted`), and the server still
+refuses one (`KeySignInCodeFlowTest.AnUnverifiedUserIsRefusedUniformly`). Registration goes through the
+same `WebAuthnService.CompleteRegistrationAsync` (device-bound, pending until confirmed), and a native
+ticket runs the confirmation stage before the account switches
+(`NativeEnrolmentTicketTest.TheRequestersSessionRegistersAndConfirmsAKeyAndTheAccountSwitches`,
+`NativeClientMessagesFido2Test.TheDesktopsRegistrationAndConfirmationPassFido2AndSwitchTheAccount`).
+D10 narrows **on the desktop only**: the server policy still accepts any FIDO2 key, the portal still
+does, and the desktop drives YubiKeys alone (D17).
+
+### Flow
+
+```
+POST /Authentication/key/native/signin         anonymous, approved ClientId  { codeChallenge, secondFactorTicket? }
+        → { requestId, optionsJson, expiresInSeconds }
+POST /Authentication/key/native/signin/assert  anonymous, approved ClientId  { requestId, assertion, codeVerifier }
+        → the JWT, or 401 with the uniform sentence
+POST /WebAuthn/enrolment-tickets               session   { …, native: true }           → { ticket, expiresInSeconds }
+POST /WebAuthn/enrolment-tickets/advance       session   { ticket, response?, name? }  → the next stage and its options
+```
+
+1. Sign-in: the desktop makes a verifier, sends its challenge (and the SAML ticket, T495), and receives
+   the assertion options. It checks the relying-party id against its own host (D13), builds
+   `clientDataJSON` with its own origin, asks the key (PIN, then touch), checks that the answer names
+   that relying party and is user-verified, and posts the assertion with the verifier (D14).
+2. Enrolment: the desktop asks for a native ticket with the proof the S60 table requires, then advances
+   it stage by stage: the requester's own key proves who asks (key requesters), the user swaps to the
+   new key, the new key registers, then answers one confirmation assertion. The server ends the ticket
+   on any refusal and deletes the pending key.
+
+### Threat model (native)
+
+| # | Case | Answer | Test |
+|---|---|---|---|
+| 16 | A request id or a native ticket reaches a victim's browser (a link, a log) | The page refuses native requests and native tickets, and spends the ticket | `NativeKeySignInTest.ThePageCannotAdvanceANativeRequest`, `NativeEnrolmentTicketTest.ThePageRefusesANativeTicketAndSpendsIt` |
+| 17 | The victim's genuine desktop is pointed at an attacker's server (a configuration change, a DNS answer) that relays the real server's options | The desktop writes the origin of the address it connects to, and refuses a relying-party id that is not that host or above it: the key is never asked. A server that rewrites the options gains nothing either: the origin the desktop writes is still its own, which the real server does not list | `NativeClientOriginTest.AnotherSitesRelyingPartyIsRefused`, `NativeSecurityKeySignInTest.AServerThatNamesAnotherSitesRelyingPartyNeverReachesTheKey`, `NativeSecurityKeyEnrolmentTest.CreationOptionsForAnotherRelyingPartyNeverReachTheKey`, `NativeKeySignInTest.AnOriginOutsideTheConfiguredListIsRefused`, `NativeClientMessagesFido2Test.AnOriginTheServerDoesNotListIsRefused` |
+| 18 | TLS interception relays the challenge while the desktop believes it talks to the real host | TLS validation is what binds the configured host to the server; with it off the desktop refuses the ceremony (D16) | `NativeSecurityKeySignInTest.AnInstallationThatAcceptsInvalidCertificatesNeverStarts`, `NativeSecurityKeyEnrolmentTest.AnInstallationThatAcceptsInvalidCertificatesNeverAdvancesTheTicket` |
+| 19 | Someone who observed a request id or an assertion finishes the sign-in | The finisher needs the starter's verifier and `ClientId`, checked before the assertion is spent; a request takes one assertion; no code is ever returned. The `ClientId` is an identifier, not a secret: the verifier is what only the starting process holds | `NativeKeySignInTest.AWrongVerifierIsRefusedBeforeTheAssertionIsSpentAndEndsTheRequest`, `NativeKeySignInTest.AnotherClientRegistrationCannotFinishTheRequest`, `NativeKeySignInTest.ANativeRequestTakesOneAssertion`, `NativeKeySignInTest.AVerifiedKeySignsInWithTheVerifierAndNoCodeIsLeftInFlight`, `SecurityKeyCeremonyControllerTest.OnlyAnApprovedClientMayStartOrFinishANativeSignIn` |
+| 20 | A leaked native enrolment ticket is used by another signed-in account or another session | Only the requesting account, from the requesting session, may advance it; any other presenter spends it and the pending key is deleted | `NativeEnrolmentTicketTest.AnotherAccountCannotAdvanceTheTicketAndThePendingKeyIsDeleted`, `NativeEnrolmentTicketTest.AnotherSessionOfTheSameAccountCannotAdvanceTheTicket`, `SecurityKeyAdminRoutesTest.TheAdvanceRouteNamesTheCallerAndTheirSession` |
+| 21 | A SAML second-factor ticket is used from another client registration | The native start spends it and refuses it unless the `ClientId` is the one it was issued to; only the bound account's keys answer | `NativeKeySignInTest.ASecondFactorTicketFromAnotherRegistrationIsRefusedAndSpent`, `NativeKeySignInTest.ASecondFactorIsAnsweredByTheBoundAccountOnly` |
+| 22 | A `clientDataJSON` that claims a cross-origin frame | Refused by Fido2NetLib, which NetRisk does not configure to allow cross-origin requests | `NativeKeySignInTest.ACrossOriginClientDataIsRefused` |
+| 23 | **Malware or a look-alike "NetRisk" running as the user** asks the key to sign for NetRisk's relying party with any origin it likes | **Not prevented.** Any process of the user can speak CTAP2 to a plugged-in key, and on Windows `webauthn.dll` lets any program name any relying party. What stands between it and the account is the key's PIN typed into that program and a touch, as it was when such a program could drive the browser. The server cannot tell a genuine desktop from any program holding an approved `ClientId`: there is no client attestation. Residual, like case 2 | none: stated, not testable |
+| 24 | **Remote desktop.** The user works through RDP, VNC or Citrix | The desktop finds only keys plugged into the machine NetRisk runs on. Windows' WebAuthn redirection over RDP goes through `webauthn.dll`, which this transport does not use, so a key at the user's own machine is not found unless USB is redirected at device level, which also exposes the key to everything on the remote host. Nothing on screen tells the user which process on that host asked for the touch | none: a limit, stated |
+| 25 | The PIN is typed into NetRisk instead of an operating-system dialog | It is handed once to the SDK as UTF-8 bytes that are zeroed after use, and never logged; the .NET string cannot be wiped and lives until collected. A keylogger on the machine sees it, as it would in a browser | `SecurityKeyPromptStateTest.ASubmittedPinIsHandedOverOnceAndTheBoxIsCleared` |
+| 26 | Windows: raw FIDO HID needs an **elevated** NetRisk | The desktop refuses before touching the device and tells the user to start NetRisk as administrator. Running elevated enlarges what a compromise of the NetRisk process can do on that machine: a real cost, accepted with D17, and the reason a `webauthn.dll` backend is the first follow-up | `NativeSecurityKeySignInTest.AKeyFailureIsItsOwnOutcomeAndNothingIsPosted` (the outcome and its message); the elevation probe itself needs Windows and was not run |
+
+### What the server checks now that no browser does
+
+| Check | Where | Test |
+|---|---|---|
+| The origin in `clientDataJSON` is listed in `authentication:webauthn:origins`. **Operators must list the address desktops connect to** (their `Server` setting) | Fido2NetLib, configured by `WebAuthnService.OriginsOf` | `NativeKeySignInTest.AnOriginOutsideTheConfiguredListIsRefused` |
+| `crossOrigin` refused; challenge, type, relying-party hash, UV and signature as before | Fido2NetLib | `NativeKeySignInTest.ACrossOriginClientDataIsRefused`, `KeySignInCodeFlowTest` |
+| An approved `ClientId` at start and at assertion, and the request bound to it | `SecurityKeyCeremonyController`, `KeySignInService.AssertNativeAsync` | `SecurityKeyCeremonyControllerTest.OnlyAnApprovedClientMayStartOrFinishANativeSignIn`, `NativeKeySignInTest.AnotherClientRegistrationCannotFinishTheRequest` |
+| The verifier before the assertion is spent; one assertion per request | `KeySignInService.AssertNativeAsync` | `NativeKeySignInTest.AWrongVerifierIsRefusedBeforeTheAssertionIsSpentAndEndsTheRequest`, `NativeKeySignInTest.ANativeRequestTakesOneAssertion` |
+| Page and native requests and tickets never cross | `KeySignInService`, `EnrolmentTicketService.Misuse` | `NativeKeySignInTest.ThePageCannotAdvanceANativeRequest`, `NativeKeySignInTest.TheNativeRouteCannotFinishAPageRequest`, `NativeKeySignInTest.APageStartCannotClaimTheNativeRedirectEvenWhenAnOperatorListsIt`, `NativeEnrolmentTicketTest.TheNativeRouteRefusesAPageTicketAndSpendsIt` |
+| The new anonymous routes carry their reason; the ticket route needs a session and is allowed during enrolment and as third-line self-service | `SecurityKeyCeremonyController`, `WebAuthnController` | `ControllerAuthorizationInventoryTest`, `EnrolmentOnlyInventoryTest`, `ThirdLineReadOnlyInventoryTest` |
+
+The regression tests marked [R] in `NativeKeySignInTest` and `NativeEnrolmentTicketTest` were observed
+failing with their rule removed (the page/native checks, the early `ClientId` check, the ticket's
+presenter checks).
+
+### Library
+
+`Yubico.YubiKey` 1.18.2 (`src/Directory.Packages.props`), Apache-2.0, depends on `Yubico.Core` and the
+native `Yubico.NativeShims` (glibc 2.28+ on Linux). It asks for `System.Formats.Cbor` 10.0.15, which
+carries a high-severity advisory (GHSA-jhxf-6qff-p2jg); the desktop references 11.0.1 directly, and
+`dotnet list package --vulnerable --include-transitive` reports nothing for `GUIClient`. The adapter is
+`GUIClient/Tools/SecurityKeys/Ctap/YubicoSecurityKeyAuthenticator.cs`; everything that decides what the
+key signs is in the Avalonia-free files beside it, behind `ISecurityKeyAuthenticator`.
+
+Platform notes, none observed with a physical key:
+
+- **Windows**: raw FIDO HID needs an elevated process (Windows 10 1903 and later). Unelevated, the
+  dialog says so (`SecurityKeyElevationRequiredMSG`) and nothing touches the device.
+- **Linux**: the user needs read and write access to the key's `/dev/hidraw*` node (the udev rules most
+  distributions ship for FIDO keys). The snap plugs `u2f-devices`. The Flatpak sandbox has no grant
+  narrower than `--device=all`, which the manifest deliberately withholds, so a Flatpak install needs a
+  per-machine `flatpak override --device=all` or reports that no key was found.
+- **macOS**: the bundle is not sandboxed, so IOKit HID needs no entitlement; the Yubico native library
+  is re-signed with the bundle.
+
+### Known limits (T446)
+
+- Not observed with a physical key, on Windows or on Linux (T539).
+
+- A key holding several NetRisk accounts answers with the first; a browser would ask which.
+- Enrolment asks for the PIN twice: registration and confirmation are separate device sessions.
+- A ceremony that fails on the key's side leaves its ticket to expire (five minutes), when the pending
+  key is deleted; the same key can be registered again at once with a new ticket.
+- The forced-enrolment screen no longer notices an administrator lifting the requirement while it is
+  open (the browser flow's poll did); signing out and in again does.
+
 ## Out of scope
 
-- A native ceremony inside the desktop window with no browser (Windows `webauthn.dll`, `libfido2`):
-  backlog T446. It removes the browser round trip and moves origin binding into the client, which
-  needs its own threat model.
+- A Windows `webauthn.dll` backend (no elevation, Windows' own PIN dialog, remote-desktop redirection,
+  T540) and a vendor-neutral CTAP2 transport for non-YubiKey keys on the desktop (T541): follow-ups of
+  T446.
 - Platform passkeys (Windows Hello, Touch ID, phone passkeys). Keys for federated accounts are now a
   second factor only (T495); they never replace the identity provider's credential.
 - Recording in the session how it was authenticated, and requiring a key for a single sensitive

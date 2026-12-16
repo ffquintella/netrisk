@@ -15,4 +15,10 @@ public partial class AssessmentRunAnswer
     public int? EntityId { get; set; }
 
     public virtual Entity? Entity { get; set; }
+
+    /// <summary>
+    /// Not stored (S71 D16): set on a read when the answer names an entity outside the reader's scope, whose id and label
+    /// were then withheld. The question is answered; the reader may not see with what.
+    /// </summary>
+    public bool EntityRedacted { get; set; }
 }

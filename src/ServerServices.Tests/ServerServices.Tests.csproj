@@ -17,6 +17,15 @@
     <!-- Reads text back out of the rendered report PDFs (Track8/*Report*Test, Reports/PdfText). -->
     <PackageReference Include="PdfPig" />
     <PackageReference Include="xunit.v3" />
+    <!-- T446: the desktop's WebAuthn message code below writes the attestation object with it. -->
+    <PackageReference Include="System.Formats.Cbor" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- T446: the desktop builds clientDataJSON and the credential JSON itself. These three Avalonia-free GUIClient files
+         are compiled in so NativeClientMessagesFido2Test runs what the desktop sends through the real Fido2NetLib checks. -->
+    <Compile Include="..\GUIClient\Tools\SecurityKeys\ISecurityKeyAuthenticator.cs" LinkBase="DesktopSecurityKeys" />
+    <Compile Include="..\GUIClient\Tools\SecurityKeys\NativeClientOrigin.cs" LinkBase="DesktopSecurityKeys" />
+    <Compile Include="..\GUIClient\Tools\SecurityKeys\WebAuthnMessages.cs" LinkBase="DesktopSecurityKeys" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\API\API.csproj" />

@@ -174,7 +174,8 @@ public class SnapcraftRecipeTest
             .Values.Cast<Dictionary<object, object>>().Single();
         var plugs = ((List<object>)app["plugs"]).Select(p => (string)p).ToList();
 
-        foreach (var expected in new[] { "desktop", "wayland", "x11", "opengl", "network", "camera" })
+        // u2f-devices: the native security-key ceremony (T446) reaches the key over hidraw.
+        foreach (var expected in new[] { "desktop", "wayland", "x11", "opengl", "network", "camera", "u2f-devices" })
             Assert.Contains(expected, plugs);
 
         // A client never listens, so it must not ask to bind a port.

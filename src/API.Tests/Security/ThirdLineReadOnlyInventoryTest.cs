@@ -63,6 +63,8 @@ public class ThirdLineReadOnlyInventoryTest
         ["UsersController.ChangePassword"] = "The caller's own password; the route id must be the caller (TL-API4).",
         ["WebAuthnController.CreateEnrolmentTicket"] =
             "Opens the ceremony page to register a security key on the caller's own account (S60 T436).",
+        ["WebAuthnController.AdvanceEnrolmentTicket"] =
+            "Runs the desktop's ceremonies behind a ticket the caller's own session was issued (T446).",
         ["WebAuthnController.RenameMine"] = "Renames one of the caller's own security keys.",
         ["WebAuthnController.RemoveMine"] = "Removes one of the caller's own security keys; the last one is refused.",
         ["AuthenticationController.ApproveSamlSignIn"] = "Approves the caller's own SAML sign-in of the desktop client.",

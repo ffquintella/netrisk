@@ -88,14 +88,16 @@ public class NativeKeySignInTest : SecurityKeyTestBase
     public async Task AnotherClientRegistrationCannotFinishTheRequest()
     {
         var (key, _) = await EnrolAsync(Pat);
+        var counter = Keys(Pat).Single().SignCount;
         var started = await StartAsync();
         ClearEvents();
 
         Assert.Null(await SignIn().AssertNativeAsync(started.RequestId, key.Assert(started.OptionsJson, Pat),
             started.Verifier, "desktop-2", Address));
 
-        Assert.Contains("another client registration", Assert.Single(EventsOf()).Detail);
+        Assert.Equal("native: another client registration", Assert.Single(EventsOf()).Detail);
         Assert.Empty(SignInStore.Requests);
+        Assert.Equal(counter, Keys(Pat).Single().SignCount);
     }
 
     [Theory]

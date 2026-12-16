@@ -127,6 +127,10 @@
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="11.0.0" />
     <PackageVersion Include="Testcontainers.MariaDb" Version="4.17.0" />
     <PackageVersion Include="Tmds.DBus.Protocol" Version="0.95.2" />
+    <!-- T446: the desktop's native security-key ceremony (CTAP2 over USB HID, Windows/macOS/Linux). Apache-2.0, maintained
+         by Yubico. It drives YubiKeys only, and raw FIDO HID on Windows needs an elevated process. It pulls
+         System.Formats.Cbor 10.0.15 (GHSA-jhxf-6qff-p2jg), so GUIClient references System.Formats.Cbor above directly. -->
+    <PackageVersion Include="Yubico.YubiKey" Version="1.18.2" />
     <!-- GUIClient (T390, S55): the parser that proves a Codex config.toml edit touched the netrisk table alone. Only
          its parser is used; NetRisk splices the file as text and never serializes TOML through it. -->
     <PackageVersion Include="Tomlyn" Version="2.11.1" />

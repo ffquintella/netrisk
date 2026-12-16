@@ -199,10 +199,7 @@ public interface IAssessmentsService
     /// <returns>The list of draft answers or null on error</returns>
     Task<List<AssessmentRunAnswer>?> GetDraftAnswersAsync(int runId);
 
-    /// <summary>
-    /// Saves (upserts) a single draft answer for a question in a run. Used by the
-    /// viewer's auto-save.
-    /// </summary>
+    /// <summary>Saves (upserts) a single draft answer for a question in a run. Used by the viewer's auto-save.</summary>
     /// <param name="runId">The assessment run id</param>
     /// <param name="questionId">The question id being answered</param>
     /// <param name="answerContentJson">The answer content, JSON-encoded</param>

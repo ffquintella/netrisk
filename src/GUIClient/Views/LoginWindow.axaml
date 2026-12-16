@@ -72,18 +72,10 @@
                         <Button Name="BtSecurityKey" Classes="dialog2 dialogIcon"
                                 ToolTip.Tip="{Binding StrSecurityKeySignIn}"
                                 IsEnabled="{Binding IsAccepted}"
-                                IsVisible="{Binding !IsSecurityKeySignInRunning}"
                                 Margin="5 0"
                                 Command="{Binding BtSecurityKeyClicked}"
                                 CommandParameter="{Binding ElementName=Login}">
                             <material:MaterialIcon Kind="Key" Height="16" Width="16"/>
-                        </Button>
-                        <Button Name="BtCancelSecurityKey" Classes="dialog2 dialogIcon"
-                                ToolTip.Tip="{Binding StrCancel}"
-                                IsVisible="{Binding IsSecurityKeySignInRunning}"
-                                Margin="5 0"
-                                Command="{Binding BtCancelSecurityKeyClicked}">
-                            <material:MaterialIcon Kind="Close" Height="16" Width="16"/>
                         </Button>
                         <Button Name="BtEnrolmentCode" Classes="dialog2 dialogIcon"
                                 ToolTip.Tip="{Binding StrEnrolmentCodeSignIn}"
@@ -120,8 +112,6 @@
                             <material:MaterialIcon Kind="ExitToApp" Height="16" Width="16"/>
                         </Button>
                     </StackPanel>
-                    <TextBlock Classes="hint" Margin="10 6" TextWrapping="Wrap" IsVisible="{Binding IsSecurityKeySignInRunning}"
-                               Text="{Binding StrSecurityKeyWaiting}" />
                     <ProgressBar Name="Progress" Margin="10" IsVisible="{Binding ProgressBarVisibility,  Mode=TwoWay}" Maximum="{Binding ProgressBarMaxValue}" Value="{Binding ProgressBarValue}"/>
                 </StackPanel>
             </DockPanel>

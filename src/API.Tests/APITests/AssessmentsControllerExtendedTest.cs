@@ -127,7 +127,7 @@ public class AssessmentsControllerExtendedTest : BaseControllerTest
         _assessmentsService.Delete(Arg.Is<Assessment>(a => a.Id == DeleteFailsId)).Returns(-1);
 
         // Draft answers and paged questions
-        _assessmentsService.SaveDraftAnswerAsync(OkId, Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>())
+        _assessmentsService.SaveDraftAnswerAsync(OkId, Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>())
             .Returns(new AssessmentRunAnswer
             {
                 Id = 1,
@@ -135,7 +135,7 @@ public class AssessmentsControllerExtendedTest : BaseControllerTest
                 AssessmentQuestionId = 1,
                 AnswerContentJson = "{\"value\":true}"
             });
-        _assessmentsService.SaveDraftAnswerAsync(ErrorId, Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>())
+        _assessmentsService.SaveDraftAnswerAsync(ErrorId, Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>())
             .Returns<Task<AssessmentRunAnswer>>(_ => throw new Exception("boom"));
 
         _assessmentsService.GetDraftAnswersAsync(OkId).Returns(new List<AssessmentRunAnswer>
@@ -662,7 +662,7 @@ public class AssessmentsControllerExtendedTest : BaseControllerTest
             QuestionId = 3, AnswerContentJson = "\"A2\"", AssessmentAnswerId = 2
         });
 
-        await _assessmentsService.Received(1).SaveDraftAnswerAsync(OkId, 3, "\"A2\"", 2);
+        await _assessmentsService.Received(1).SaveDraftAnswerAsync(OkId, 3, "\"A2\"", 2, null);
     }
 
     /// <summary>M58, T280: an option that is not the question's is the caller's error, and an unknown run is a 404.</summary>
@@ -670,9 +670,9 @@ public class AssessmentsControllerExtendedTest : BaseControllerTest
     public async Task TestSaveDraftAnswerRefusesAForeignOptionAndAnUnknownRun()
     {
         var service = Substitute.For<IAssessmentsService>();
-        service.SaveDraftAnswerAsync(OkId, Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>())
+        service.SaveDraftAnswerAsync(OkId, Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>())
             .Returns<Task<AssessmentRunAnswer>>(_ => throw new Model.Exceptions.InvalidParameterException("assessmentAnswerId", "no"));
-        service.SaveDraftAnswerAsync(NotFoundId, Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>())
+        service.SaveDraftAnswerAsync(NotFoundId, Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>())
             .Returns<Task<AssessmentRunAnswer>>(_ => throw new Model.Exceptions.DataNotFoundException("AssessmentRuns", "999"));
         var controller = Build(service);
 

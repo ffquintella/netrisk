@@ -1,0 +1,44 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:material="using:Material.Icons.Avalonia"
+        mc:Ignorable="d" d:DesignWidth="420" d:DesignHeight="220"
+        xmlns:vm="using:GUIClient.ViewModels" x:DataType="vm:SecurityKeyCeremonyViewModel"
+        x:Class="GUIClient.Views.SecurityKeyCeremonyWindow"
+        Title="{Binding StrTitle}"
+        Width="420" SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+
+    <!-- T446: the security-key ceremony runs in this process; this dialog is its only UI (PIN, touch, key swap). -->
+    <StackPanel Margin="20" Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <material:MaterialIcon Kind="Key" Height="20" Width="20" />
+            <TextBlock Classes="header" Text="{Binding StrTitle}" />
+        </StackPanel>
+
+        <TextBlock Name="TxtMessage" Classes="form_long_text" TextWrapping="Wrap" Text="{Binding StrMessage}" />
+
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding State.IsPinRequested}">
+            <TextBlock Grid.Column="0" Classes="form_label" VerticalAlignment="Center" Text="{Binding StrPin}" />
+            <TextBox Grid.Column="1" Name="TxtPin" PasswordChar="*" MaxLength="63" Text="{Binding State.Pin}" />
+        </Grid>
+
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding State.IsTouchRequested}" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+            <Button Name="BtSubmitPin" Classes="dialog1" IsDefault="True" IsVisible="{Binding State.IsPinRequested}"
+                    Command="{Binding BtSubmitPinClicked}">
+                <TextBlock Text="{Binding StrSubmitPin}" />
+            </Button>
+            <Button Name="BtContinue" Classes="dialog1" IsVisible="{Binding State.IsKeySwapRequested}"
+                    Command="{Binding BtContinueClicked}">
+                <TextBlock Text="{Binding StrContinue}" />
+            </Button>
+            <Button Name="BtCancel" Classes="dialog2" IsCancel="True" Command="{Binding BtCancelClicked}">
+                <TextBlock Text="{Binding StrCancel}" />
+            </Button>
+        </StackPanel>
+    </StackPanel>
+</Window>

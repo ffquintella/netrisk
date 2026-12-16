@@ -208,9 +208,7 @@ public interface IAssessmentsService
     /// <paramref name="assessmentAnswerId"/> names — which must be one of the question's — or, when a client sends none,
     /// to the one option whose text the content carries; it stays unlinked when none or several do.
     /// </summary>
-    /// <remarks>M85 (S71 D3–D10): the value must be of the question's type — text within its length, an ISO date, an
-    /// invariant decimal within the question's range, no value for a file question, and for an entity question
-    /// <paramref name="entityId"/> naming an entity inside the question's filter and the caller's scope.</remarks>
+    /// <remarks>M85 (S71 D3–D10): the value must be of the question's type; see docs/features/assessment-answer-types.md.</remarks>
     /// <exception cref="Model.Exceptions.DataNotFoundException">The run or the question does not exist.</exception>
     /// <exception cref="Model.Exceptions.InvalidParameterException">The question is not the run's assessment's, the
     /// option is not the question's, or the value is not of the question's type.</exception>
