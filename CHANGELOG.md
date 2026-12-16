@@ -12,6 +12,17 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.79.0] - 2026-12-16
+
+### Added
+
+- Add the "=", ">" and "<" operators to an assessment question's show/hide rule, comparing the answer to the value as numbers (T533)
+- Pick the entity types of an entity question's filter from the entity configuration's definitions and check the filter with a Validate button in the assessment builder (T535, S71)
+
+### Fixed
+
+- Move an assessment question across pages with the builder's up/down buttons at a page edge and show a heading for each page in the question list (T533)
+
 ## [2.78.0] - 2026-12-16
 
 ### Added

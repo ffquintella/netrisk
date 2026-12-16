@@ -30,6 +30,7 @@ public static class AssessmentAnswerTypeChoices
     public const string ControlsConditionKey = "QuestionControlsConditionMSG";
     public const string FilterPreviewCountKey = "EntityFilterPreviewCountMSG";
     public const string FilterInvalidKey = "EntityFilterInvalidMSG";
+    public const string FilterValidKey = "EntityFilterValidMSG";
     public const string FilterPreviewFailedKey = "EntityFilterPreviewFailedMSG";
     public const string NumberRangeKey = "NumberRangeMSG";
     public const string NumberMinKey = "NumberMinMSG";
@@ -41,7 +42,7 @@ public static class AssessmentAnswerTypeChoices
     /// </summary>
     public static IEnumerable<string> MessageKeys =>
         Types.Select(t => t.LabelKey).Concat([
-            NumberRangeInvalidKey, ControlsConditionKey, FilterPreviewCountKey, FilterInvalidKey, FilterPreviewFailedKey,
+            NumberRangeInvalidKey, ControlsConditionKey, FilterPreviewCountKey, FilterInvalidKey, FilterValidKey, FilterPreviewFailedKey,
             NumberRangeKey, NumberMinKey, NumberMaxKey
         ]);
 

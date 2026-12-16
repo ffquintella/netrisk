@@ -10367,7 +10367,16 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
         <value>Incluir a própria entidade</value>
     </data>
     <data name="EntityFilterTypes" xml:space="preserve">
-        <value>Tipos de entidade (separados por vírgula, vazio para todos)</value>
+        <value>Tipos de entidade (vazio para todos)</value>
+    </data>
+    <data name="EntityFilterTypesAdd" xml:space="preserve">
+        <value>Adicionar tipo de entidade</value>
+    </data>
+    <data name="EntityFilterValidate" xml:space="preserve">
+        <value>Validar</value>
+    </data>
+    <data name="EntityFilterValidMSG" xml:space="preserve">
+        <value>O filtro de entidades é válido.</value>
     </data>
     <data name="EntityFilterExpression" xml:space="preserve">
         <value>Filtro avançado</value>

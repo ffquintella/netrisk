@@ -10304,7 +10304,16 @@ The override is recorded in the audit trail with your name and justification, an
         <value>Include the entity itself</value>
     </data>
     <data name="EntityFilterTypes" xml:space="preserve">
-        <value>Entity types (comma separated, empty for all)</value>
+        <value>Entity types (empty for all)</value>
+    </data>
+    <data name="EntityFilterTypesAdd" xml:space="preserve">
+        <value>Add an entity type</value>
+    </data>
+    <data name="EntityFilterValidate" xml:space="preserve">
+        <value>Validate</value>
+    </data>
+    <data name="EntityFilterValidMSG" xml:space="preserve">
+        <value>The entity filter is valid.</value>
     </data>
     <data name="EntityFilterExpression" xml:space="preserve">
         <value>Advanced filter</value>

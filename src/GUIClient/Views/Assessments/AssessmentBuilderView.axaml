@@ -49,6 +49,9 @@
                 <ItemsControl ItemsSource="{Binding Questions}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="assessments:AssessmentQuestionCardViewModel">
+                            <StackPanel>
+                            <TextBlock Text="{Binding PageHeader}" IsVisible="{Binding IsFirstOnPage}"
+                                       Classes="hint" FontWeight="Bold" FontSize="12" Margin="2 10 0 4"/>
                             <Border Classes="card outline" BorderThickness="1" CornerRadius="6"
                                     Padding="10" Margin="0 0 0 2">
                               <StackPanel>
@@ -155,12 +158,38 @@
                                                       Content="{Binding #BuilderRoot.DataContext.StrEntityFilterIncludeRoot}"/>
                                         </Grid>
                                         <TextBlock Text="{Binding #BuilderRoot.DataContext.StrEntityFilterTypes}"/>
-                                        <TextBox Text="{Binding FilterTypesText, Mode=TwoWay}" MaxLength="2000"/>
+                                        <ComboBox HorizontalAlignment="Stretch"
+                                                  ItemsSource="{Binding TypeChoices}"
+                                                  SelectedItem="{Binding TypeToAdd, Mode=TwoWay}"
+                                                  PlaceholderText="{Binding #BuilderRoot.DataContext.StrEntityFilterTypesAdd}"/>
+                                        <ItemsControl ItemsSource="{Binding FilterTypes}" IsVisible="{Binding HasFilterTypes}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <Button Classes="type2" Margin="0 0 6 4"
+                                                            Command="{Binding $parent[ItemsControl].((assessments:AssessmentQuestionCardViewModel)DataContext).RemoveFilterTypeCommand}"
+                                                            CommandParameter="{Binding}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <TextBlock Text="{Binding}"/>
+                                                            <avalonia:MaterialIcon Kind="Close" Width="12" Height="12"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                         <TextBlock Text="{Binding #BuilderRoot.DataContext.StrEntityFilterExpression}"/>
                                         <TextBox Text="{Binding FilterText, Mode=TwoWay}" MaxLength="1000"/>
                                         <TextBlock Classes="hint" TextWrapping="Wrap"
                                                    Text="{Binding #BuilderRoot.DataContext.StrEntityFilterExpressionHelp}"/>
                                         <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Classes="type2" Command="{Binding ValidateFilterCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <avalonia:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16"/>
+                                                    <TextBlock Text="{Binding #BuilderRoot.DataContext.StrEntityFilterValidate}"/>
+                                                </StackPanel>
+                                            </Button>
                                             <Button Classes="type2" Command="{Binding PreviewFilterCommand}">
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                                     <avalonia:MaterialIcon Kind="EyeOutline" Width="16" Height="16"/>
@@ -269,6 +298,7 @@
                                 </StackPanel>
                               </StackPanel>
                             </Border>
+                            </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

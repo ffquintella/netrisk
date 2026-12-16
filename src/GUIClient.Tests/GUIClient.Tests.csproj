@@ -128,6 +128,8 @@
     <!-- The assessment builder's type picker and the run viewer's typed answers (M85, S71): labels, stored forms of a
          date and a number, when a question counts as answered, the entity filter form. -->
     <Compile Include="..\GUIClient\Tools\AssessmentAnswerTypeChoices.cs" LinkBase="Tools" />
+    <!-- The builder's up/down rule: swap on a page, cross to the adjacent page at its edge. -->
+    <Compile Include="..\GUIClient\Tools\AssessmentQuestionReorder.cs" LinkBase="Tools" />
     <!-- The continuity screens' pure half (Stage 9.3, S43 §7): durations, the computed keys, the threat
          headline, the parameter form's validation and who sees what. The parameter bounds are compiled in
          from Tools so the form and the server share one definition. -->

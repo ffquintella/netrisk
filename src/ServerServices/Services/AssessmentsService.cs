@@ -817,6 +817,10 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
                     if (ansValue == null || condition.Value == null) return false;
                     var allowedValues = condition.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                     return allowedValues.Contains(ansValue, StringComparer.OrdinalIgnoreCase);
+                case "gt":
+                    return TryCompareNumbers(ansValue, condition.Value, out var greater) && greater > 0;
+                case "lt":
+                    return TryCompareNumbers(ansValue, condition.Value, out var smaller) && smaller < 0;
                 default:
                     return false;
             }
@@ -826,6 +830,28 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
             Logger.Error(ex, "Error evaluating conditional logic for question {QuestionId}", question.Id);
             return true; // safe fallback
         }
+    }
+
+    /// <summary>
+    /// The numeric comparison behind the "&gt;" and "&lt;" rules: both sides must read as numbers (a comma is accepted as the
+    /// decimal mark), otherwise the rule is not met. Returns the sign of answer minus value.
+    /// </summary>
+    private static bool TryCompareNumbers(string? answer, string? value, out int comparison)
+    {
+        comparison = 0;
+        if (!TryParseNumber(answer, out var a) || !TryParseNumber(value, out var v)) return false;
+        comparison = a.CompareTo(v);
+        return true;
+    }
+
+    private static bool TryParseNumber(string? text, out decimal number)
+    {
+        number = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var normalized = text.Trim();
+        if (normalized.Contains(',') && !normalized.Contains('.')) normalized = normalized.Replace(',', '.');
+        return decimal.TryParse(normalized, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out number);
     }
 
     /// <summary>

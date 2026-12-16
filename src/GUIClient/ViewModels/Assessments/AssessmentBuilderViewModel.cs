@@ -52,6 +52,8 @@ public class AssessmentBuilderViewModel : ViewModelBase
     public string StrEntityFilterExpression => Localizer["EntityFilterExpression"];
     public string StrEntityFilterExpressionHelp => Localizer["EntityFilterExpressionHelpMSG"];
     public string StrEntityFilterPreview => Localizer["EntityFilterPreview"];
+    public string StrEntityFilterValidate => Localizer["EntityFilterValidate"];
+    public string StrEntityFilterTypesAdd => Localizer["EntityFilterTypesAdd"];
     public string StrConditionSourceChoiceOnly => Localizer["ConditionSourceChoiceOnlyMSG"];
     #endregion
 
@@ -65,6 +67,7 @@ public class AssessmentBuilderViewModel : ViewModelBase
 
     // The entity map for the entity filter's subtree picker, read once when the first entity card is edited.
     private List<EntityRefItem>? _entityChoices;
+    private List<string>? _entityTypeChoices;
 
     private readonly Assessment _assessment;
 
@@ -142,6 +145,7 @@ public class AssessmentBuilderViewModel : ViewModelBase
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 Questions = new ObservableCollection<AssessmentQuestionCardViewModel>(cards);
+                ResortInMemory();
                 this.RaisePropertyChanged(nameof(HasQuestions));
             });
         }
@@ -179,7 +183,14 @@ public class AssessmentBuilderViewModel : ViewModelBase
                     e.EntitiesProperties.FirstOrDefault(p => string.Equals(p.Type, "name", StringComparison.OrdinalIgnoreCase))?.Value)))
                 .OrderBy(e => e.Label, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
-            await Dispatcher.UIThread.InvokeAsync(() => card.SetFilterRootChoices(_entityChoices));
+            _entityTypeChoices ??= (await EntitiesService.GetEntitiesConfigurationAsync()).Definitions.Keys
+                .OrderBy(k => k, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                card.SetFilterRootChoices(_entityChoices);
+                card.SetTypeChoices(_entityTypeChoices);
+            });
         }
         catch (Exception ex)
         {
@@ -209,6 +220,35 @@ public class AssessmentBuilderViewModel : ViewModelBase
         catch (Exception ex)
         {
             Logger.Error("Error previewing an entity filter: {Error}", ex.GetType().Name);
+            card.FilterPreviewText = Localizer[AssessmentAnswerTypeChoices.FilterPreviewFailedKey];
+        }
+    }
+
+    /// <summary>
+    /// Checks the card's advanced filter without offering a count: the structural rules here, then the server's own
+    /// check of the fields and operators through the preview endpoint (M85, S71 D11).
+    /// </summary>
+    public async Task ValidateEntityFilterAsync(AssessmentQuestionCardViewModel card)
+    {
+        var json = card.BuildEntityFilterJson(out var error);
+        if (error is not null)
+        {
+            card.FilterPreviewText = string.Format(Localizer[AssessmentAnswerTypeChoices.FilterInvalidKey], error);
+            return;
+        }
+
+        try
+        {
+            await AssessmentsService.PreviewEntityFilterAsync(json);
+            card.FilterPreviewText = Localizer[AssessmentAnswerTypeChoices.FilterValidKey];
+        }
+        catch (Model.Exceptions.InvalidParameterException ex)
+        {
+            card.FilterPreviewText = string.Format(Localizer[AssessmentAnswerTypeChoices.FilterInvalidKey], ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Error validating an entity filter: {Error}", ex.GetType().Name);
             card.FilterPreviewText = Localizer[AssessmentAnswerTypeChoices.FilterPreviewFailedKey];
         }
     }
@@ -401,24 +441,8 @@ public class AssessmentBuilderViewModel : ViewModelBase
 
     private void Move(AssessmentQuestionCardViewModel card, int direction)
     {
-        var samePage = Questions.Where(q => q.Page == card.Page)
-            .OrderBy(q => q.Order).ToList();
-        var idx = samePage.IndexOf(card);
-        var target = idx + direction;
-        if (idx < 0 || target < 0 || target >= samePage.Count) return;
-
-        (samePage[idx], samePage[target]) = (samePage[target], samePage[idx]);
-
-        // Renumber the page 0..n and persist the questions whose order changed.
-        var changed = new List<AssessmentQuestionCardViewModel>();
-        for (var i = 0; i < samePage.Count; i++)
-        {
-            if (samePage[i].Order != i)
-            {
-                samePage[i].Order = i;
-                if (samePage[i].Id > 0) changed.Add(samePage[i]);
-            }
-        }
+        // Swap on the page, or cross to the adjacent page at its edge (AssessmentQuestionReorder).
+        var changed = AssessmentQuestionReorder.Move(Questions, card, direction).ToList();
 
         ResortInMemory();
 
@@ -428,12 +452,13 @@ public class AssessmentBuilderViewModel : ViewModelBase
         {
             try
             {
-                foreach (var c in changed)
+                foreach (var c in changed.Where(c => c.Id > 0))
                 {
                     // Since S71 D15 an update writes every field, so the reorder sends the question as saved.
                     var dto = new AssessmentQuestionDto();
                     ToQuestion(c).Adapt(dto);
-                    AssessmentsService.UpdateQuestion(_assessment.Id, dto);
+                    var result = AssessmentsService.UpdateQuestion(_assessment.Id, dto);
+                    if (result.Item1 != 0) Logger.Error("Reordering question {0} was refused by the server", c.Id);
                 }
             }
             catch (Exception ex)
@@ -450,6 +475,8 @@ public class AssessmentBuilderViewModel : ViewModelBase
     private void ResortInMemory()
     {
         var ordered = Questions.OrderBy(q => q.Page).ThenBy(q => q.Order).ToList();
+        for (var i = 0; i < ordered.Count; i++)
+            ordered[i].IsFirstOnPage = i == 0 || ordered[i - 1].Page != ordered[i].Page;
         Questions = new ObservableCollection<AssessmentQuestionCardViewModel>(ordered);
     }
 

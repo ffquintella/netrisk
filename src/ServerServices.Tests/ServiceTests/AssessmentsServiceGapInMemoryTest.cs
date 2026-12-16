@@ -210,6 +210,38 @@ public class AssessmentsServiceGapInMemoryTest : InMemoryServiceTestBase
         Assert.Equal("{\"value\": \"No\"}", list[0].AnswerContentJson);
     }
 
+    [Theory]
+    [InlineData("10", true, false)]
+    [InlineData("2", false, true)]
+    [InlineData("5", false, false)]
+    [InlineData("7,5", true, false)]
+    [InlineData("many", false, false)]
+    public async Task TestGetVisibleQuestionsForPageAsync_GreaterAndSmallerThanCompareNumbers(string answer, bool greaterShown, bool smallerShown)
+    {
+        Seed(ctx =>
+        {
+            ctx.Assessments.Add(NewAssessment(1));
+            ctx.AssessmentRuns.Add(new AssessmentRun { Id = 20, AssessmentId = 1, EntityId = 1, Status = 0 });
+            ctx.AssessmentQuestions.Add(new AssessmentQuestion { Id = 301, AssessmentId = 1, Question = "Source", PageNumber = 1, Order = 1 });
+            ctx.AssessmentQuestions.Add(new AssessmentQuestion
+            {
+                Id = 302, AssessmentId = 1, Question = "Greater", PageNumber = 2, Order = 1,
+                ConditionJson = "{\"QuestionId\": 301, \"Operator\": \"gt\", \"Value\": \"5\"}"
+            });
+            ctx.AssessmentQuestions.Add(new AssessmentQuestion
+            {
+                Id = 303, AssessmentId = 1, Question = "Smaller", PageNumber = 2, Order = 2,
+                ConditionJson = "{\"QuestionId\": 301, \"Operator\": \"lt\", \"Value\": \"5\"}"
+            });
+        });
+
+        await _svc.SaveDraftAnswerAsync(20, 301, answer);
+        var visible = (await _svc.GetVisibleQuestionsForPageAsync(20, 2)).Select(q => q.Id).ToList();
+
+        Assert.Equal(greaterShown, visible.Contains(302));
+        Assert.Equal(smallerShown, visible.Contains(303));
+    }
+
     [Fact]
     public async Task TestGetVisibleQuestionsForPageAsync_ConditionalLogic()
     {

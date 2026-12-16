@@ -19,7 +19,7 @@ namespace GUIClient.ViewModels.Assessments;
 /// collapsed and an in-place editor (text, page, order, rich-text explanation, answer
 /// options and a structured show/hide rule) when expanded — no modal dialog.
 /// </summary>
-public class AssessmentQuestionCardViewModel : ReactiveObject
+public class AssessmentQuestionCardViewModel : ReactiveObject, IPlacedQuestion
 {
     private readonly AssessmentBuilderViewModel _parent;
 
@@ -36,6 +36,13 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
                             ?? answerTypeOptions[0];
         StoredAnswerType = question?.AnswerType ?? AssessmentAnswerType.MultipleChoice;
         PreviewFilterCommand = ReactiveCommand.CreateFromTask(() => _parent.PreviewEntityFilterAsync(this));
+        ValidateFilterCommand = ReactiveCommand.CreateFromTask(() => _parent.ValidateEntityFilterAsync(this));
+        RemoveFilterTypeCommand = ReactiveCommand.Create<string>(RemoveFilterType);
+        FilterTypes.CollectionChanged += (_, _) =>
+        {
+            this.RaisePropertyChanged(nameof(FilterTypesText));
+            this.RaisePropertyChanged(nameof(HasFilterTypes));
+        };
 
         EditCommand = ReactiveCommand.Create(() => _parent.BeginEdit(this));
         SaveCommand = ReactiveCommand.CreateFromTask(() => _parent.SaveCardAsync(this));
@@ -55,8 +62,11 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
             _explanation = question.ExplanationMarkdown ?? string.Empty;
             _minValue = question.MinValue;
             _maxValue = question.MaxValue;
-            (_pendingFilterRootId, _filterIncludeRoot, _filterTypesText, _filterText) =
+            string storedTypes;
+            (_pendingFilterRootId, _filterIncludeRoot, storedTypes, _filterText) =
                 AssessmentAnswerTypeChoices.EntityFilterFields(question.EntityFilterJson);
+            foreach (var t in storedTypes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                FilterTypes.Add(t);
         }
 
         LoadCondition(question?.ConditionJson);
@@ -79,6 +89,10 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
     public ReactiveCommand<RxVoid, RxVoid> AddOptionCommand { get; }
     public ReactiveCommand<AssessmentAnswerEditViewModel, RxVoid> RemoveOptionCommand { get; }
     public ReactiveCommand<RxVoid, RxVoid> PreviewFilterCommand { get; }
+
+    public ReactiveCommand<RxVoid, RxVoid> ValidateFilterCommand { get; }
+
+    public ReactiveCommand<string, RxVoid> RemoveFilterTypeCommand { get; }
 
     #endregion
 
@@ -161,11 +175,47 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
         set => this.RaiseAndSetIfChanged(ref _filterIncludeRoot, value);
     }
 
-    private string _filterTypesText = string.Empty;
-    public string FilterTypesText
+    /// <summary>The entity types the combobox offers (the definitions of the entity configuration, filled by the builder).</summary>
+    public ObservableCollection<string> TypeChoices { get; } = new();
+
+    /// <summary>The types the answer is limited to; empty for every type.</summary>
+    public ObservableCollection<string> FilterTypes { get; } = new();
+
+    /// <summary>The stored form of <see cref="FilterTypes"/>: names joined by commas.</summary>
+    public string FilterTypesText => string.Join(", ", FilterTypes);
+
+    private string? _typeToAdd;
+    /// <summary>The combobox's selection: choosing a type adds it to <see cref="FilterTypes"/> and clears the box.</summary>
+    public string? TypeToAdd
     {
-        get => _filterTypesText;
-        set => this.RaiseAndSetIfChanged(ref _filterTypesText, value);
+        get => _typeToAdd;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            AddFilterType(value);
+            this.RaiseAndSetIfChanged(ref _typeToAdd, value);
+            // Back to empty so the same type can be chosen again after it is removed.
+            _typeToAdd = null;
+            this.RaisePropertyChanged(nameof(TypeToAdd));
+        }
+    }
+
+    public bool HasFilterTypes => FilterTypes.Count > 0;
+
+    public void AddFilterType(string type)
+    {
+        type = type.Trim();
+        if (type.Length == 0 || FilterTypes.Any(t => string.Equals(t, type, StringComparison.OrdinalIgnoreCase))) return;
+        FilterTypes.Add(type);
+    }
+
+    public void RemoveFilterType(string type) => FilterTypes.Remove(type);
+
+    /// <summary>Fills the type combobox, keeping the types already chosen.</summary>
+    public void SetTypeChoices(IEnumerable<string> types)
+    {
+        TypeChoices.Clear();
+        foreach (var t in types) TypeChoices.Add(t);
     }
 
     private string _filterText = string.Empty;
@@ -228,8 +278,19 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
         {
             this.RaiseAndSetIfChanged(ref _page, value < 1 ? 1 : value);
             this.RaisePropertyChanged(nameof(PageBadge));
+            this.RaisePropertyChanged(nameof(PageHeader));
         }
     }
+
+    private bool _isFirstOnPage;
+    /// <summary>True for the first question of a page: the list shows the page's heading above it.</summary>
+    public bool IsFirstOnPage
+    {
+        get => _isFirstOnPage;
+        set => this.RaiseAndSetIfChanged(ref _isFirstOnPage, value);
+    }
+
+    public string PageHeader => $"{_parent.StrPage} {Page}";
 
     private int _order;
     public int Order
@@ -280,7 +341,9 @@ public class AssessmentQuestionCardViewModel : ReactiveObject
 
     public ObservableCollection<ConditionOperatorOption> Operators { get; } = new()
     {
-        new ConditionOperatorOption("equals", "equals"),
+        new ConditionOperatorOption("equals", "="),
+        new ConditionOperatorOption("gt", ">"),
+        new ConditionOperatorOption("lt", "<"),
         new ConditionOperatorOption("in", "is one of (comma separated)"),
         new ConditionOperatorOption("notempty", "is answered")
     };
