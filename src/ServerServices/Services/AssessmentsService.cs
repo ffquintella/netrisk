@@ -797,62 +797,7 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
     /// The wizard's pages and the submission score (T280) both use this, so the score counts what the assessor saw.
     /// </summary>
     private bool IsVisible(AssessmentQuestion question, IReadOnlyDictionary<int, string?> contentByQuestion)
-    {
-        if (string.IsNullOrEmpty(question.ConditionJson)) return true;
-
-        try
-        {
-            var condition = JsonSerializer.Deserialize<QuestionCondition>(question.ConditionJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (condition == null) return true;
-
-            var ansValue = contentByQuestion.GetValueOrDefault(condition.QuestionId)?.Trim('"');
-
-            switch (condition.Operator.ToLowerInvariant())
-            {
-                case "equals":
-                    return ansValue != null && ansValue.Equals(condition.Value, StringComparison.OrdinalIgnoreCase);
-                case "notempty":
-                    return !string.IsNullOrEmpty(ansValue);
-                case "in":
-                    if (ansValue == null || condition.Value == null) return false;
-                    var allowedValues = condition.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                    return allowedValues.Contains(ansValue, StringComparer.OrdinalIgnoreCase);
-                case "gt":
-                    return TryCompareNumbers(ansValue, condition.Value, out var greater) && greater > 0;
-                case "lt":
-                    return TryCompareNumbers(ansValue, condition.Value, out var smaller) && smaller < 0;
-                default:
-                    return false;
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.Error(ex, "Error evaluating conditional logic for question {QuestionId}", question.Id);
-            return true; // safe fallback
-        }
-    }
-
-    /// <summary>
-    /// The numeric comparison behind the "&gt;" and "&lt;" rules: both sides must read as numbers (a comma is accepted as the
-    /// decimal mark), otherwise the rule is not met. Returns the sign of answer minus value.
-    /// </summary>
-    private static bool TryCompareNumbers(string? answer, string? value, out int comparison)
-    {
-        comparison = 0;
-        if (!TryParseNumber(answer, out var a) || !TryParseNumber(value, out var v)) return false;
-        comparison = a.CompareTo(v);
-        return true;
-    }
-
-    private static bool TryParseNumber(string? text, out decimal number)
-    {
-        number = 0;
-        if (string.IsNullOrWhiteSpace(text)) return false;
-        var normalized = text.Trim();
-        if (normalized.Contains(',') && !normalized.Contains('.')) normalized = normalized.Replace(',', '.');
-        return decimal.TryParse(normalized, System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out number);
-    }
+        => AssessmentQuestionVisibility.IsVisible(question.ConditionJson, id => contentByQuestion.GetValueOrDefault(id));
 
     /// <summary>
     /// M58, T280 (S39 §3.1, D-16): the score of a run being submitted — <see cref="AssessmentRunScore"/> over the questions

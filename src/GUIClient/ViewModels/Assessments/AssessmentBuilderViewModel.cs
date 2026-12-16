@@ -280,6 +280,8 @@ public class AssessmentBuilderViewModel : ViewModelBase
         Questions.Add(card);
         ResortInMemory();
         card.RefreshConditionSources(Questions);
+        // A new card opens already in edit, so it needs the entity and type choices BeginEdit would have loaded.
+        _ = LoadEntityChoicesAsync(card);
         this.RaisePropertyChanged(nameof(HasQuestions));
     }
 

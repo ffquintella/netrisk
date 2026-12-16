@@ -373,12 +373,15 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
 
     private async Task LoadQuestionsForPageAsync(int pageNumber)
     {
-        // In preview there is no run to evaluate server-side conditional visibility against, so
-        // fall back to the full local question set for the page.
+        // In preview there is no run to evaluate server-side conditional visibility against, so the same rule is
+        // evaluated here on the answers given so far in the preview.
         var visible = (IsPreview || _run is null
                           ? null
                           : await AssessmentsService.GetVisibleQuestionsForPageAsync(_run.Id, pageNumber))
-                      ?? _allQuestions.Where(q => q.PageNumber == pageNumber).OrderBy(q => q.Order).ToList();
+                      ?? _allQuestions.Where(q => q.PageNumber == pageNumber)
+                          .Where(q => AssessmentQuestionVisibility.IsVisible(q.ConditionJson,
+                              id => _selectedAnswerText.GetValueOrDefault(id)))
+                          .OrderBy(q => q.Order).ToList();
 
         var items = new ObservableCollection<AssessmentRunQuestionViewModel>();
         foreach (var question in visible)
@@ -583,8 +586,13 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
 
         RecalculateProgress();
 
-        // Preview tracks answers locally so progress/review work, but never persists.
-        if (IsPreview) return;
+        // Preview tracks answers locally so progress/review work, but never persists. It does re-evaluate which
+        // questions the answer shows or hides on the current page.
+        if (IsPreview)
+        {
+            ReloadCurrentPageIfGated();
+            return;
+        }
 
         lock (_pendingLock)
         {
@@ -693,6 +701,20 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
                 }
             }
         });
+    }
+
+    private void ReloadCurrentPageIfGated()
+    {
+        var current = _currentIndex >= 0 && _currentIndex < Pages.Count ? Pages[_currentIndex] : null;
+        if (current is not { IsReview: false }) return;
+
+        var shouldShow = _allQuestions
+            .Where(q => q.PageNumber == current.PageNumber &&
+                        AssessmentQuestionVisibility.IsVisible(q.ConditionJson, id => _selectedAnswerText.GetValueOrDefault(id)))
+            .Select(q => q.Id).ToHashSet();
+        if (shouldShow.SetEquals(CurrentQuestions.Select(i => i.QuestionId))) return;
+
+        Dispatcher.UIThread.Post(async () => await LoadQuestionsForPageAsync(current.PageNumber));
     }
 
     private void RecalculateProgress()

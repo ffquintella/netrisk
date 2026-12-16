@@ -12,6 +12,13 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.79.1] - 2026-12-16
+
+### Fixed
+
+- Hide a question whose show/hide rule is not met in the assessment preview, re-evaluating it as the previewed answers change (T533)
+- Fill the entity types and subtree choices of an entity question added in the assessment builder, which came up empty until it was edited again (T533)
+
 ## [2.79.0] - 2026-12-16
 
 ### Added
