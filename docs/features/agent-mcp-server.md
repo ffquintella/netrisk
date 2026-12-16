@@ -107,7 +107,7 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Risks | search, get, history, reviews, mitigations | create/update risk, add comment, plan mitigation draft |
 | Vulnerabilities & findings | search, get, lifecycle | update status/assignment, add note |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
-| Assessments | runs, answers, evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554 in part) |
+| Assessments | runs, answers, evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554) |
 | Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79) |
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
@@ -122,7 +122,7 @@ classification, closure, response-plan and technique tools to the Risks row abov
 each always confirmed ([Incident response plans through an agent (M78)](#incident-response-plans-through-an-agent-m78)).
 M79 removes *delete* from that list for exactly one tool, `delete_entity`, always confirmed with acknowledgement boxes;
 every other delete, and every bulk delete, stays never exposed ([Entity structure through an agent (M79)](#entity-structure-through-an-agent-m79)).
-M87 (built, S73; T554 in part) adds two more reviewed deletions, `delete_assessment_question` and `delete_assessment_option`, each
+M87 (built, S73) adds two more reviewed deletions, `delete_assessment_question` and `delete_assessment_option`, each
 always confirmed with acknowledgement boxes and one target per approval ([Assessment structure through an agent (M87)](#assessment-structure-through-an-agent-m87)).
 T521 added the first tool that makes NetRisk **read a file from the user's disk**; since the owner's decision of 2026-12-14
 (T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
@@ -2015,7 +2015,7 @@ the session). To keep the first design's bare names, also set `NETRISK_AGENT_INT
 
 ## Assessment structure through an agent (M87)
 
-Status: **built 2026-12-16 (T551–T553; T554 in part), not yet released.** Nine tools, specified in
+Status: **built 2026-12-16 (T549–T554), not yet released.** Nine tools, specified in
 [agent-assessment-structure-tools.md](agent-assessment-structure-tools.md) (S73): one read, `get_assessment_structure`
 (pages, questions, answer types, options, rules, entity filters, usage counts and a structure `version`), and eight edits —
 `update_assessment`, `create_assessment_questions` (a batch, one approval), `update_assessment_question`,
@@ -2038,9 +2038,19 @@ Where the code differs from S73:
 - `add_assessment_options` answers `created_partially` (from a read-back) when the server saved some of the options only.
 - D10 compares every count the dialog showed, the run totals included: a run started while the dialog was open refuses
   the write as `stale`.
-- T554 is done in part: the dialog strings (three `Localization*.resx`) and a notice-only highlight screen for kind
-  `assessment` (`AgentHighlightScreens.AssessmentBuilder`). The builder's presence, card refresh and refusal to save over an
-  agent change are not built; a creation's dialog header reads "New Assessment (not created yet)" with the batch as its label.
+- A creation's dialog header reads "New Assessment (not created yet)" with the batch as its label.
+- **Builder co-work (T554).** The dialog strings are in the three `Localization*.resx`. The builder shows presence on the
+  assessment (`AgentItemWatcher`, kind `assessment`); when an agent's write lands it rebuilds its cards from the server but
+  keeps a card being added or one with unsaved edits as typed, and lights the card of every question a dialog row names
+  (`AssessmentBuilderCowork.ChangedQuestions`; an option's row through its question) plus the questions a batch created
+  while it was open — the rows name a batch's questions by position, so a builder opened later names them in the notice
+  only. It refuses a card's save, a reorder and a deletion — nothing sent — whose copy predates an agent's landed write to
+  the assessment (one version for the whole structure, S73 D5), and any of them while an approved agent write to it is
+  being applied: the dispatcher marks the item from the tool's last re-read until presence records what landed
+  (`AgentPresence.BeginWrite`/`WriteInFlight`), which closes, for builder saves, the one-request window S73's residuals
+  name. The reverse — an agent's request landing over a builder save already in flight — is still a one-request window
+  (S73 residual "not the reverse"). Tests: `AssessmentBuilderCoworkTest`, `AgentEditToolTest.AssessmentBuilder`,
+  `AgentScreenGuardTest.TestTheBuilderSendsACardAReorderOrADeletionOnlyBehindTheAgentGuard`; UI tests not run (S54 §3).
 
 ## Out of scope (first release)
 

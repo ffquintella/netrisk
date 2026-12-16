@@ -168,8 +168,9 @@ public static class AgentHighlightScreens
         new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentEntityDocumentTools.Fields);
 
     /// <summary>
-    /// M87 (T554): the assessment builder. Its cards bind no agent highlights yet, so every row the structure tools write —
-    /// the name, a question's, a batch item's, an option's, a rule's and the impact rows — is named in the notice only.
+    /// M87 (T554): the assessment builder. Its rows name questions and options by id, so no fixed control map fits: the
+    /// notice names every row, and the builder lights the card of each question a row names
+    /// (<see cref="AssessmentBuilderCowork.ChangedQuestions"/>) and the questions a batch created while it was open.
     /// </summary>
     public static AgentHighlightScreen AssessmentBuilder { get; } = new("assessment_builder", AgentItemKinds.Assessment,
         new Dictionary<string, string>(StringComparer.Ordinal), new[] { McpDispatcher.BatchCreatedField },

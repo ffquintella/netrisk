@@ -9872,6 +9872,24 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentAckAssessmentOptionTextChangeMSG" xml:space="preserve">
         <value>Entendo que as regras e as respostas que usam o texto antigo desta opção não são reescritas.</value>
     </data>
+    <data name="AssessmentBuilderAgentConflictMSG" xml:space="preserve">
+        <value>Não salvo: o agente {0} alterou esta avaliação depois que este cartão foi carregado ({1}). Nada foi gravado, e a alteração do agente foi mantida. Suas edições continuam no cartão: copie o que precisar, recarregue o cartão para ver a versão do agente e refaça a sua alteração.</value>
+    </data>
+    <data name="AssessmentBuilderAgentReorderConflictMSG" xml:space="preserve">
+        <value>Não movida: o agente {0} alterou esta avaliação depois que estas perguntas foram carregadas ({1}). Nada foi gravado; a lista agora mostra a alteração do agente. Mova a pergunta novamente.</value>
+    </data>
+    <data name="AssessmentBuilderAgentWritingMSG" xml:space="preserve">
+        <value>Não salvo: o agente {0} está gravando uma alteração nesta avaliação agora. Nada foi gravado; espere a alteração aparecer aqui e tente novamente.</value>
+    </data>
+    <data name="AssessmentBuilderCardStaleMSG" xml:space="preserve">
+        <value>O agente {0} alterou esta avaliação depois que este cartão foi carregado. Suas edições continuam aqui, mas salvá-las é recusado para não sobrescrever a alteração do agente: copie o que precisar e recarregue o cartão.</value>
+    </data>
+    <data name="AssessmentBuilderReloadCard" xml:space="preserve">
+        <value>Descartar minhas edições e recarregar o cartão</value>
+    </data>
+    <data name="AssessmentRenameAgentConflictMSG" xml:space="preserve">
+        <value>Não renomeada: o agente {0} alterou esta avaliação depois que você começou a renomeá-la ({1}). Nada foi gravado, e a alteração do agente foi mantida. Cancele e edite o nome novamente para partir do nome atual.</value>
+    </data>
     <data name="EntityHistoryTip" xml:space="preserve">
         <value>Histórico de alterações da entidade selecionada</value>
     </data>

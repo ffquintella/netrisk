@@ -449,6 +449,13 @@ public sealed class McpDispatcher
         // A sign-out, another user, a lost permission, or an ended or paused lease while the dialog was open stops it here.
         if (Refusal(agent, tool, call.Lease, _currentUser(), "before the write") is { } stopped) return (stopped, null);
 
+        // M87 (T554): from the tool's last re-read until presence records what landed (the end of this method), a screen's
+        // copy of the item is older than this write though ChangedSince cannot know it yet; the assessment builder refuses
+        // to save meanwhile. An append that leaves the record as it was, and a new item (id 0), mark nothing.
+        using var writing = plan.MovesVersion && plan.Item.Id > 0
+            ? _presence.BeginWrite(plan.Item, agent.Name, fields, _time.GetUtcNow())
+            : null;
+
         string? version;
         try
         {
@@ -460,6 +467,10 @@ public sealed class McpDispatcher
         }
         catch (Exception ex)
         {
+            // M87 (T554, review #6): part of the write may have landed and could not be read back. Recorded as a change,
+            // so a screen's copy read before it is refused like after a landed write; a clean failure records nothing.
+            if (writing is not null && ex is AgentToolException { MayHaveLanded: true })
+                OutsideAgentScope(() => _presence.RecordChange(plan.Item, agent.Name, fields, _time.GetUtcNow()));
             return (Failed(agent, tool, ex), null);
         }
 

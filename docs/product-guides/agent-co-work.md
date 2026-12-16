@@ -133,6 +133,13 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   ones before it stay and the agent is told exactly which. A **deletion is permanent** (NetRisk keeps no copy): the dialog
   lists the entity and every entity under it, asks you to tick that you understand, and an entity with children is only
   deleted if the agent asked for the whole subtree. A person's record is never created, moved or deleted by an agent.
+- **Assessment structure** (if you hold `assessments`): the agent can read how an assessment is built — pages, questions,
+  answer types, options, show/hide rules, entity filters — and how many runs and answers use each question and option.
+  With **Read and edit**, and unless you are in the third line, it can rename the assessment, add questions (up to 50 in
+  one approval), change, arrange and delete questions, add, change and delete options, and set rules. **Every one of these
+  always asks you**, whatever you chose for confirmations, and the dialog shows how many runs and answers the change
+  touches. A deletion that removes answers is permanent: the agent must state how many answers it removes, and you tick
+  two boxes before **Approve** arms. The agent never creates, copies, imports or deletes a whole assessment.
 
 The agent sees the edit tools you are allowed to use even before you grant anything, because AI clients read the tool
 list once when they connect and do not ask again. Seeing them gives it nothing: under a read grant, or with no grant, an
@@ -164,6 +171,16 @@ if you were editing the same item, your save is refused so nothing is overwritte
 changed stays **highlighted** — underlined on a coloured background, with a tooltip naming the agent — and the notice above
 names every changed field, until you click **Mark as seen** or edit and save the item yourself.
 
+**In the assessment builder** the notice above the questions says when an agent is reading or editing the assessment and
+names what it changed. When its change lands, the cards reload, and the card of every question it changed — the question,
+one of its options or its rule, and the questions it added while the builder was open — is underlined with a robot icon
+and a tooltip naming the agent, until you click **Mark as seen** or save that card. A card you were editing and had not
+saved is **not** reloaded: your text stays, the card says that an agent changed the assessment, and saving it is refused
+so the agent's change is not overwritten. Copy what you need, then click **Discard my edits and reload the card** and
+make your change again. The same refusal applies to moving a question up or down, to deleting one and to renaming the
+assessment, and nothing you do in the builder is saved while an approved agent change to that assessment is still being
+written.
+
 ## Revoking and stopping
 
 - **End access** (status bar, Activity, or the Agents window): the current access ends now; the agent keeps its
@@ -175,7 +192,7 @@ names every changed field, until you click **Mark as seen** or edit and save the
 ## What an agent can never do
 
 - Anything **you** cannot do: every call goes through your own session and the server decides.
-- Delete anything but an entity you approve deleting (above), approve, sign off, accept a risk, vote, decide a gate, change roles, permissions, settings, plugins,
+- Delete anything but an entity, an assessment question or an assessment option you approve deleting (above), approve, sign off, accept a risk, vote, decide a gate, change roles, permissions, settings, plugins,
   integrations or backups — the agent can prepare, you decide.
 - Read a stored credential: credential fields, vault references and keys are not part of any tool's answer.
 - Use your session token **through NetRisk**: it holds its own key, which is useless without access you granted.

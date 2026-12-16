@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.80.1] - 2026-12-16
+
+### Added
+
+- Show agent presence in the assessment builder, reload its cards and highlight the questions an agent changed, and refuse to save, move, delete or rename over an agent's change, landed or still being applied (T554, S73)
+
 ## [2.80.0] - 2026-12-16
 
 ### Added

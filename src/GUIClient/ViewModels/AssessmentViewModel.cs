@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using DAL.Entities;
 using ClientServices.Interfaces;
+using GUIClient.Agents;
 using GUIClient.Models;
 using GUIClient.Tools;
 using GUIClient.Navigation;
@@ -45,6 +46,10 @@ public class AssessmentViewModel: ViewModelBase, ISelectableModule
     #region PROPERTIES
 
     private bool _isInitialized = false;
+
+    // M87 (T554, review #3): when the assessment list was read, and the copy the rename bar holds of the name.
+    private DateTimeOffset _listLoadedAt = DateTimeOffset.MinValue;
+    private AssessmentBuilderCopy _renameCopy;
 
     /// <summary>The first load, started as the module is built or the user signs in; a link's selection waits for it.</summary>
     private Task? _firstLoad;
@@ -118,7 +123,13 @@ public class AssessmentViewModel: ViewModelBase, ISelectableModule
     public AssessmentBuilderViewModel AssessmentBuilderViewModel
     {
         get => _assessmentBuilderViewModel;
-        set => this.RaiseAndSetIfChanged(ref _assessmentBuilderViewModel, value);
+        set
+        {
+            var old = _assessmentBuilderViewModel;
+            this.RaiseAndSetIfChanged(ref _assessmentBuilderViewModel, value);
+            // M87 (T554): the replaced builder stops following agent presence (and reloading on every agent change).
+            if (!ReferenceEquals(old, value)) old.Dispose();
+        }
     }
 
     private AssessmentQuestion? _selectedAssessmentQuestion;
@@ -201,9 +212,11 @@ public class AssessmentViewModel: ViewModelBase, ISelectableModule
     {
         var assessment = await RecordNavigation.FindAfterLoadAsync(_firstLoad, () => Assessments, a => a.Id == id, async () =>
         {
+            var loadedAt = DateTimeOffset.UtcNow;
             var all = await _assessmentsService.GetAssessmentsAsync();
             if (all is null) return null;
             Assessments = new ObservableCollection<Assessment>(all);
+            _listLoadedAt = loadedAt;
             _isInitialized = true;
             return all;
         }, ex => Logger.Warning("Assessment {Id} could not be opened: {Message}", id, ex.Message));
@@ -234,7 +247,7 @@ public class AssessmentViewModel: ViewModelBase, ISelectableModule
         StrSubject = Localizer["Subject"];
         
         BtAddAssessmentClicked = ReactiveCommand.Create(ExecuteAddAssessment);
-        BtEditAssessmentClicked = ReactiveCommand.Create(ExecuteEditAssessment);
+        BtEditAssessmentClicked = ReactiveCommand.CreateFromTask(ExecuteEditAssessmentAsync);
         BtCancelAddAssessmentClicked = ReactiveCommand.Create(ExecuteCancelAddAssessment);
         BtSaveAssessmentClicked = ReactiveCommand.Create<bool>(ExecuteSaveAssessment);
         BtDeleteAssessmentClicked = ReactiveCommand.Create(ExecuteDeleteAssessment);
@@ -297,10 +310,32 @@ public class AssessmentViewModel: ViewModelBase, ISelectableModule
         AssessmentAddEditBarVisible = true;
     }
     
-    private void ExecuteEditAssessment()
+    /// <summary>
+    /// Opens the rename bar on the name the server holds now. M87 (T554, review #3): an agent may rename the assessment
+    /// (<c>update_assessment</c>), so the bar remembers when it read the name, and its save is refused when an agent's change
+    /// to the assessment landed since (or one is being written). A name it could not re-read counts from the list's load.
+    /// </summary>
+    private async Task ExecuteEditAssessmentAsync()
     {
+        if (SelectedAssessment is not { } assessment) return;
+        var openedAt = DateTimeOffset.UtcNow;
+        var name = assessment.Name;
+        try
+        {
+            if ((await _assessmentsService.GetAssessmentsAsync())?.FirstOrDefault(a => a.Id == assessment.Id) is { } current)
+                name = assessment.Name = current.Name;
+            else
+                openedAt = _listLoadedAt;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("Assessment {Id} could not be read again before renaming: {Error}", assessment.Id, ex.GetType().Name);
+            openedAt = _listLoadedAt;
+        }
+
+        _renameCopy = new AssessmentBuilderCopy(openedAt);
         UpdateOperation = true; // edit
-        TxtAssessmentValue = SelectedAssessment!.Name;
+        TxtAssessmentValue = name;
         AssessmentAddEditBarVisible = true;
     }
     
@@ -447,10 +482,27 @@ public class AssessmentViewModel: ViewModelBase, ISelectableModule
         {
             var updatedAssessment = SelectedAssessment!.DeepCopy();
             updatedAssessment!.Name = TxtAssessmentValue;
-            
-            var result = await _assessmentsService.UpdateAsync(updatedAssessment);
 
-            if (result == 0)
+            // T554 (review #3): never sent over an agent's change to the assessment made since the bar read the name.
+            var cowork = new AssessmentBuilderCowork(AssessmentBuilderViewModel.AgentPresenceOrNull(), updatedAssessment.Id);
+            var outcome = await cowork.SaveAsync(new[] { _renameCopy }, async () => await _assessmentsService.UpdateAsync(updatedAssessment) == 0);
+            if (outcome.Status == AssessmentBuilderSaveStatus.Refused)
+            {
+                var conflict = outcome.Conflict!;
+                await MessageBoxManager.GetMessageBoxStandard(new MessageBoxStandardParams
+                {
+                    ContentTitle = Localizer["Warning"],
+                    ContentMessage = conflict.InFlight
+                        ? string.Format(Localizer["AssessmentBuilderAgentWritingMSG"], conflict.Change.AgentName)
+                        : string.Format(Localizer["AssessmentRenameAgentConflictMSG"], conflict.Change.AgentName,
+                            AssessmentBuilderCowork.Summary(conflict.Change.Fields)),
+                    Icon = Icon.Warning,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner
+                }).ShowAsync();
+                return;
+            }
+
+            if (outcome.Status == AssessmentBuilderSaveStatus.Saved)
             {
                 SelectedAssessment!.Name = TxtAssessmentValue;
                 
@@ -496,6 +548,7 @@ public class AssessmentViewModel: ViewModelBase, ISelectableModule
         {
             _isInitialized = true;
 
+            var loadedAt = DateTimeOffset.UtcNow;
             var assessments = await _assessmentsService.GetAssessmentsAsync();
             if (assessments == null)
             {
@@ -503,7 +556,7 @@ public class AssessmentViewModel: ViewModelBase, ISelectableModule
                 throw new RestComunicationException("Error getting assessments");
             }
             Assessments = new ObservableCollection<Assessment>(assessments);
-            
+            _listLoadedAt = loadedAt;
         }
     }
 

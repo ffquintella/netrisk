@@ -390,7 +390,7 @@ public static partial class AgentAssessmentStructureTools
     private static AgentToolException OutcomeUnknown(string what, string done) =>
         new(AgentToolErrors.ServerError,
             $"NetRisk did not confirm the {what} and the structure could not be read back, so some may have {done}. Read " +
-            "get_assessment_structure again before anything else, and tell the user.");
+            "get_assessment_structure again before anything else, and tell the user.") { MayHaveLanded = true };
 
     private static AgentToolException RefusedByRule(string message) =>
         new(AgentToolErrors.RefusedByRule, message + " Nothing was written.");

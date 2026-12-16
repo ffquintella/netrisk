@@ -9865,6 +9865,24 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentAckAssessmentOptionTextChangeMSG" xml:space="preserve">
         <value>I understand the rules and the answers that use this option's old text are not rewritten.</value>
     </data>
+    <data name="AssessmentBuilderAgentConflictMSG" xml:space="preserve">
+        <value>Not saved: agent {0} changed this assessment after this card was loaded ({1}). Nothing was written, so the agent's change is kept. Your edits stay in the card: copy what you need, reload the card to see the agent's version, then make your change again.</value>
+    </data>
+    <data name="AssessmentBuilderAgentReorderConflictMSG" xml:space="preserve">
+        <value>Not moved: agent {0} changed this assessment after these questions were loaded ({1}). Nothing was written; the list now shows the agent's change. Move the question again.</value>
+    </data>
+    <data name="AssessmentBuilderAgentWritingMSG" xml:space="preserve">
+        <value>Not saved: agent {0} is writing a change to this assessment right now. Nothing was written; wait until the change appears here, then try again.</value>
+    </data>
+    <data name="AssessmentBuilderCardStaleMSG" xml:space="preserve">
+        <value>Agent {0} changed this assessment after this card was loaded. Your edits are kept here, but saving them is refused so the agent's change is not overwritten: copy what you need, then reload the card.</value>
+    </data>
+    <data name="AssessmentBuilderReloadCard" xml:space="preserve">
+        <value>Discard my edits and reload the card</value>
+    </data>
+    <data name="AssessmentRenameAgentConflictMSG" xml:space="preserve">
+        <value>Not renamed: agent {0} changed this assessment after you started renaming it ({1}). Nothing was written, so the agent's change is kept. Cancel, then edit the name again to start from the current one.</value>
+    </data>
     <data name="EntityHistoryTip" xml:space="preserve">
         <value>Change history of the selected entity</value>
     </data>

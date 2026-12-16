@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using DAL.Entities;
 using DAL.Enums;
+using GUIClient.Agents;
 using GUIClient.Tools;
 using Model.Assessments;
 using ReactiveUI;
@@ -52,6 +53,7 @@ public class AssessmentQuestionCardViewModel : ReactiveObject, IPlacedQuestion
         MoveDownCommand = ReactiveCommand.Create(() => _parent.MoveDown(this));
         AddOptionCommand = ReactiveCommand.Create(AddOption);
         RemoveOptionCommand = ReactiveCommand.Create<AssessmentAnswerEditViewModel>(RemoveOption);
+        ReloadCommand = ReactiveCommand.CreateFromTask(() => _parent.ReloadCardAsync(this));
 
         if (question is not null)
         {
@@ -76,7 +78,90 @@ public class AssessmentQuestionCardViewModel : ReactiveObject, IPlacedQuestion
                 Options.Add(new AssessmentAnswerEditViewModel(a));
 
         Options.CollectionChanged += (_, _) => this.RaisePropertyChanged(nameof(HasOptions));
+        _baseline = new AssessmentCardBaseline(RowFingerprint(), OptionsFingerprint());
     }
+
+    #region AGENT CO-WORK (M87, T554)
+
+    /// <summary>When the server copy this card was built from was read: an agent's change after it makes its write refused.</summary>
+    public DateTimeOffset CopyLoadedAt { get; init; }
+
+    // The editable values as built from the server — question row and options apart — to tell unsaved edits.
+    private readonly AssessmentCardBaseline _baseline;
+
+    /// <summary>Whether the user changed anything the server does not hold (an agent's refresh then keeps the card as it is).</summary>
+    public bool IsDirty => Id == 0 || _baseline.IsDirty(RowFingerprint(), OptionsFingerprint(), RemovedOptions.Count);
+
+    /// <summary>Review #2: the server took this card's question row as it stands (a saved reorder sends it whole).</summary>
+    public void AcceptRowAsSaved() => _baseline.AcceptRow(RowFingerprint());
+
+    private string RowFingerprint() => AssessmentBuilderCowork.Fingerprint(QuestionText, Page, Order, Explanation, (int)AnswerType,
+        MinValue, MaxValue, ConditionEnabled, ConditionSourceId, ConditionOperator?.Token, ConditionValue,
+        FilterRoot?.Id ?? (FilterRootChoices.Count == 0 ? _pendingFilterRootId : null), FilterIncludeRoot, FilterTypesText,
+        FilterText);
+
+    private string OptionsFingerprint() =>
+        string.Join('\u001e', Options.Select(o => AssessmentBuilderCowork.Fingerprint(o.Id, o.Answer, o.Risk, o.Subject)));
+
+    private bool _isAgentChanged;
+    /// <summary>An agent changed this question, one of its options or its rule, and the user has not marked it as seen.</summary>
+    public bool IsAgentChanged
+    {
+        get => _isAgentChanged;
+        private set => this.RaiseAndSetIfChanged(ref _isAgentChanged, value);
+    }
+
+    private string? _agentChangedTip;
+    /// <summary>The tooltip naming the agent, on a lit card only.</summary>
+    public string? AgentChangedTip
+    {
+        get => _agentChangedTip;
+        private set => this.RaiseAndSetIfChanged(ref _agentChangedTip, value);
+    }
+
+    public void SetAgentHighlight(bool lit, string? tip)
+    {
+        IsAgentChanged = lit;
+        AgentChangedTip = lit ? tip : null;
+    }
+
+    private AgentItemChange? _agentStaleBy;
+    /// <summary>
+    /// The agent change after which this card's copy was read, once known: its save, deletion and any reorder moving it are
+    /// refused until it is reloaded — even after presence is cleared (review #1). Only a reload (a new card) ends it.
+    /// </summary>
+    public AgentItemChange? AgentStaleBy
+    {
+        get => _agentStaleBy;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _agentStaleBy, value);
+            this.RaisePropertyChanged(nameof(IsAgentStale));
+        }
+    }
+
+    public bool IsAgentStale => AgentStaleBy is not null;
+
+    /// <summary>The server copy a write of this card would send, as the agent guard weighs it.</summary>
+    public AssessmentBuilderCopy Copy => new(CopyLoadedAt, AgentStaleBy);
+
+    private string _agentStaleNotice = string.Empty;
+    public string AgentStaleNotice
+    {
+        get => _agentStaleNotice;
+        private set => this.RaiseAndSetIfChanged(ref _agentStaleNotice, value);
+    }
+
+    public void MarkAgentStale(AgentItemChange change, string notice)
+    {
+        AgentStaleNotice = notice;
+        AgentStaleBy = change;
+    }
+
+    /// <summary>Discards this card's edits and rebuilds it from the server (the agent's version).</summary>
+    public ReactiveCommand<RxVoid, RxVoid> ReloadCommand { get; }
+
+    #endregion
 
     #region COMMANDS
 

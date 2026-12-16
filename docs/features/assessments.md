@@ -65,6 +65,35 @@ and the security tests of the entity type in [assessment-answer-types.md](assess
 `PATCH /Assessments/runs/{runId}/answers` takes `entityId` for an entity question and refuses a value of the wrong
 kind with 400 `invalid_parameter`.
 
+### Structure through an agent and the builder (M87)
+
+An agent working beside the user (S55) can read an assessment's structure and, under a read-and-edit lease, rename it and
+add, change, arrange and delete its questions and options — every write approved on screen with its impact on runs and
+answers (S73, [agent-assessment-structure-tools.md](agent-assessment-structure-tools.md)). `GET
+/Assessments/{id}/structure/usage` (counts only) backs the impact rows.
+
+The builder works beside it (T554,
+[`AssessmentBuilderCowork`](../../src/GUIClient/Agents/Core/AssessmentBuilderCowork.cs)):
+
+- **Presence.** The notice above the questions says when an agent is reading or editing the assessment, or what it changed
+  (`AgentItemWatcher`, kind `assessment`), with **Mark as seen**.
+- **Refresh and highlight.** When an agent's write lands, the cards are rebuilt from the server, except a card being added
+  or one with unsaved edits, which stays as typed. The card of each question a dialog row names (`question_<id>.…`,
+  `rule_of_question_<id>`, `option_<id>.…` through the option's question) is lit — `agentChanged` class, a robot icon and a
+  tooltip naming the agent — as are the questions an agent's batch created while the builder was open, until the user
+  marks them as seen or saves that card.
+- **No save over an agent change.** A card's save, a reorder and a deletion are refused, and nothing is sent, when a copy
+  they would send was read before an agent's write to the assessment landed — one structure version per assessment (S73
+  D5), so any agent change makes every older copy stale — and while an approved agent write to the assessment is being
+  applied (`AgentPresence.BeginWrite`, set by the dispatcher from the tool's last re-read until presence records what
+  landed, and also for a write whose outcome is unknown). A kept card says so — and stays refused even after presence is
+  cleared by a sign-out or user switch — and offers **Discard my edits and reload the card**; a refused reorder puts the
+  positions back and reloads; a saved reorder is no longer an unsaved edit of the moved cards. The rename bar re-reads the
+  name when it opens and is refused the same way over an agent's later change. Tests: `AssessmentBuilderCoworkTest` (the decisions),
+  `AgentEditToolTest.TestABuilderCopyIsRefusedWhileAnApprovedStructureWriteIsAppliedAndAfterItLands` (through the
+  dispatcher), `AgentScreenGuardTest.TestTheBuilderSendsACardAReorderOrADeletionOnlyBehindTheAgentGuard` (every builder
+  write goes through the guard; source check, as `GUIClient.Tests` loads no Avalonia).
+
 ## Client
 
 [`AssessmentsRestService`](../../src/ClientServices/Services/AssessmentsRestService.cs);
@@ -86,6 +115,8 @@ the comment and evidence of each answer.
 - Answer types: `AssessmentAnswerTypesInMemoryTest`, `AssessmentEntityAnswerInMemoryTest`,
   `ImportsServiceAnswerTypesInMemoryTest` (ServerServices.Tests); `AssessmentsControllerAnswerTypesTest` (API.Tests);
   `AssessmentsRestServiceAnswerTypesTest` (ClientServices.Tests); `AssessmentAnswerTypeChoicesTest` (GUIClient.Tests)
+- Agent structure tools and builder co-work (M87): `AgentEditToolTest.AssessmentStructure`,
+  `AgentEditToolTest.AssessmentBuilder`, `AssessmentBuilderCoworkTest`, `AgentScreenGuardTest` (GUIClient.Tests)
 - Comment and evidence: `AssessmentRunEvidenceControllerTest`, `FilesControllerAssessmentEvidenceTest`
   (API.Tests); `AssessmentRunEvidenceServiceInMemoryTest`, `AssessmentEvidenceFilesTest`
   (ServerServices.Tests); `AssessmentEvidenceRestServiceTest` (ClientServices.Tests);

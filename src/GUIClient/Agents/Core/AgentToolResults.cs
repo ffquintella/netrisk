@@ -18,6 +18,12 @@ public sealed class AgentToolException : Exception
     public AgentToolException(string status, string message) : base(message) => Status = status;
 
     public string Status { get; }
+
+    /// <summary>
+    /// M87 (T554, review #6): the write failed after a request that may have landed, and what landed could not be read
+    /// back. The dispatcher then records a change on the item, so a screen's older copy is not saved over it.
+    /// </summary>
+    public bool MayHaveLanded { get; init; }
 }
 
 /// <summary>What a failed tool call answers: a status and a fixed message. Never data, never a server's own text.</summary>

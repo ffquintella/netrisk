@@ -102,6 +102,7 @@ public class AgentScreenGuardTest
     [InlineData("ViewModels/VulnerabilitiesViewModel.cs", "Views/VulnerabilitiesView.axaml", "Finding")]
     [InlineData("ViewModels/HostsViewModel.cs", "Views/HostsView.axaml", "Host")]
     [InlineData("ViewModels/Entities/EntityFormViewModel.cs", "Views/EntityForm.axaml", "Entity")]
+    [InlineData("ViewModels/Assessments/AssessmentBuilderViewModel.cs", "Views/Assessments/AssessmentBuilderView.axaml", "Assessment")]
     public void TestTheScreenWatchesAgentPresenceAndShowsTheNotice(string viewModel, string view, string kind)
     {
         Assert.Matches(new Regex(@"new GUIClient\.ViewModels\.Agents\.AgentItemWatcher\(GUIClient\.Agents\.AgentItemKinds\." + kind + @"\b"),
@@ -277,6 +278,117 @@ public class AgentScreenGuardTest
         Assert.Equal("Comments", AgentHighlightScreens.AssessmentRunDialog.Controls["comments"]);
     }
 
+    // ---- M87 (T554): the assessment builder ----------------------------------------------------------------------
+
+    /// <summary>The builder's calls that write the structure; each may run only behind the agent guard.</summary>
+    private static readonly string[] BuilderWrites =
+    {
+        "AssessmentsService.CreateQuestion(", "AssessmentsService.UpdateQuestion(", "AssessmentsService.DeleteQuestion(",
+        "AssessmentsService.CreateAnswers(", "AssessmentsService.UpdateAnswers(", "AssessmentsService.DeleteAnswers("
+    };
+
+    /// <summary>The builder's own write methods: entered only from inside <c>_cowork.SaveAsync(</c>, or from each other.</summary>
+    private static readonly string[] BuilderPersistMethods = { "PersistCard", "PersistOptions", "PersistPositions" };
+
+    [Fact]
+    public void TestTheBuilderSendsACardAReorderOrADeletionOnlyBehindTheAgentGuard()
+    {
+        var source = Read("ViewModels/Assessments/AssessmentBuilderViewModel.cs");
+        var lines = source.Split('\n');
+
+        // Every structure write is inside one of the builder's write methods, or on the guard's own line.
+        foreach (var write in BuilderWrites)
+            foreach (var at in Occurrences(source, write))
+            {
+                var method = MethodName(source, at);
+                var line = LineAt(source, at);
+                Assert.True(BuilderPersistMethods.Contains(method) || line.Contains("_cowork.SaveAsync(", StringComparison.Ordinal),
+                    $"'{write}' in {method} runs outside the agent guard: {line.Trim()}");
+            }
+
+        // Each write method is entered only from the guard's save, or from another write method (the card's options).
+        foreach (var persist in BuilderPersistMethods)
+        {
+            var calls = Occurrences(source, persist + "(").Where(at => !IsDeclaration(source, at)).ToList();
+            Assert.NotEmpty(calls);
+            foreach (var at in calls)
+            {
+                var line = LineAt(source, at);
+                Assert.True(line.Contains("_cowork.SaveAsync(", StringComparison.Ordinal) ||
+                            BuilderPersistMethods.Contains(MethodName(source, at)),
+                    $"{persist} is entered outside the agent guard: {line.Trim()}");
+            }
+        }
+
+        // The card's save, the reorder and the deletion each go through it, with the cards' copies — their load time and,
+        // review #1, the change that made a card stale, which still refuses after presence is cleared.
+        var guarded = Occurrences(source, "await _cowork.SaveAsync(").Select(at => LineAt(source, at)).ToList();
+        Assert.Equal(3, guarded.Count);
+        Assert.All(guarded, line => Assert.True(line.Contains("CopiesOf(card)", StringComparison.Ordinal) ||
+                                                line.Contains("moved.Select(c => c.Copy)", StringComparison.Ordinal), line.Trim()));
+        Assert.Contains("card.Id > 0 ? new[] { card.Copy }", source);
+        Assert.Contains("public AssessmentBuilderCopy Copy => new(CopyLoadedAt, AgentStaleBy);",
+            Read("ViewModels/Assessments/AssessmentQuestionCardViewModel.cs"));
+        // Review #2: a reorder the server took is no longer an unsaved edit of the moved cards.
+        var move = source[source.IndexOf("private async Task MoveAsync(", StringComparison.Ordinal)..];
+        move = move[..move.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        Assert.Contains("foreach (var c in moved) c.AcceptRowAsSaved();", move);
+        // Review #4: the load and the refresh each drop a result a newer one superseded, before touching the cards.
+        Assert.Equal(2, Occurrences(source, "var generation = _loads.Begin();").Count());
+        Assert.Equal(2, Occurrences(source, "if (!_loads.IsCurrent(generation)) return;").Count());
+        Assert.Contains("CopyLoadedAt", source);
+        Assert.Contains("new AssessmentBuilderCowork(", source);
+        Assert.DoesNotContain(lines, l => l.Contains("Task.Run(() => PersistCard(card))", StringComparison.Ordinal) &&
+                                         !l.Contains("_cowork.SaveAsync(", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Review #3: the assessment's rename bar writes <c>assessments.name</c>, which <c>update_assessment</c> writes too. It
+    /// reads the name when it opens and records that moment; its save runs only behind the agent guard.
+    /// </summary>
+    [Fact]
+    public void TestTheRenameBarSendsTheNameOnlyBehindTheAgentGuard()
+    {
+        var source = Read("ViewModels/AssessmentViewModel.cs");
+
+        var updates = Occurrences(source, "_assessmentsService.UpdateAsync(").ToList();
+        var update = Assert.Single(updates);
+        var line = LineAt(source, update);
+        Assert.Contains("await cowork.SaveAsync(new[] { _renameCopy }", line);
+        Assert.Contains("new AssessmentBuilderCowork(", source[MethodStart(source, update)..update]);
+
+        var open = source[source.IndexOf("private async Task ExecuteEditAssessmentAsync(", StringComparison.Ordinal)..];
+        open = open[..open.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        var openedAt = open.IndexOf("var openedAt = DateTimeOffset.UtcNow;", StringComparison.Ordinal);
+        var read = open.IndexOf("await _assessmentsService.GetAssessmentsAsync()", StringComparison.Ordinal);
+        Assert.True(openedAt >= 0 && read > openedAt, "the bar's moment must be taken before it reads the current name");
+        Assert.Contains("_renameCopy = new AssessmentBuilderCopy(openedAt);", open);
+        Assert.Contains("openedAt = _listLoadedAt;", open); // a name it could not re-read counts from the list's load
+        Assert.Contains(@"""AssessmentRenameAgentConflictMSG""", source);
+    }
+
+    [Fact]
+    public void TestTheBuilderLightsTheCardsAnAgentChangedAndOffersToReloadAStaleOne()
+    {
+        var view = Read("Views/Assessments/AssessmentBuilderView.axaml");
+        // The summary and the editor of a card both carry the highlight, with the tooltip naming the agent.
+        Assert.Equal(2, Occurrences(view, @"Classes.agentChanged=""{Binding IsAgentChanged}"" ToolTip.Tip=""{Binding AgentChangedTip}""").Count());
+        Assert.Contains("IsVisible=\"{Binding IsAgentChanged}\"", view); // an icon too: colour is never the only signal
+        Assert.Contains("IsVisible=\"{Binding IsAgentStale}\"", view);
+        Assert.Contains("{Binding AgentStaleNotice}", view);
+        Assert.Contains("Command=\"{Binding ReloadCommand}\"", view);
+        Assert.Contains("{Binding AgentWatch.BtAcknowledgeClicked}", view);
+        Assert.Contains("{Binding AgentWatch.HasHighlights, FallbackValue=False}", view);
+
+        var builder = Read("ViewModels/Assessments/AssessmentBuilderViewModel.cs");
+        Assert.Contains("AssessmentBuilderCowork.ChangedQuestions(", builder);
+        Assert.Contains("AssessmentBuilderCowork.PlanRefresh(", builder);
+        Assert.Contains("AgentWatch?.UserEdited(", builder); // a saved card ends its own highlight
+        Assert.Contains(@"Localizer[""AgentChangedFieldTip""]", Read("ViewModels/Agents/AgentItemWatcher.cs"));
+        // The screen that replaces the builder disposes the old one, so it stops reloading on agent changes.
+        Assert.Contains("old.Dispose();", Read("ViewModels/AssessmentViewModel.cs"));
+    }
+
     [Fact]
     public void TestTheHighlightIsAStyleClassOfThemeTokensAndNeverColourAlone()
     {
@@ -394,6 +506,25 @@ public class AgentScreenGuardTest
     {
         for (var at = text.IndexOf(value, StringComparison.Ordinal); at >= 0; at = text.IndexOf(value, at + 1, StringComparison.Ordinal))
             yield return at;
+    }
+
+    /// <summary>The name of the member declared at class-level indentation that encloses <paramref name="at"/>.</summary>
+    private static string MethodName(string source, int at)
+    {
+        var start = MethodStart(source, at);
+        var header = source[start..source.IndexOf('(', start)];
+        return header[(header.LastIndexOf(' ') + 1)..];
+    }
+
+    /// <summary>Whether <paramref name="at"/> is the method's own declaration (a class-level member header).</summary>
+    private static bool IsDeclaration(string source, int at) =>
+        Regex.IsMatch(LineAt(source, at), @"^    (private|public|protected|internal)\b");
+
+    private static string LineAt(string source, int at)
+    {
+        var start = source.LastIndexOf('\n', at) + 1;
+        var end = source.IndexOf('\n', at);
+        return source[start..(end < 0 ? source.Length : end)];
     }
 
     /// <summary>The start of the member declaration enclosing <paramref name="at"/> (class-level indentation).</summary>

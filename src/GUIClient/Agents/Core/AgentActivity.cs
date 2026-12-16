@@ -68,6 +68,9 @@ public sealed class AgentPresence
     // screen until then. A union over the agent's writes; no time limit.
     private readonly Dictionary<AgentItemRef, AgentItemChange> _unacknowledged = new();
 
+    // M87 (T554): approved writes being applied now, per item (BeginWrite). Not presence state: Clear leaves it.
+    private readonly Dictionary<AgentItemRef, List<AgentItemChange>> _inFlight = new();
+
     /// <summary>Raised after an item was touched or changed.</summary>
     public event Action? Changed;
 
@@ -165,6 +168,47 @@ public sealed class AgentPresence
     {
         lock (_gate)
             return _changes.TryGetValue(item, out var change) && change.At > since ? change : null;
+    }
+
+    /// <summary>
+    /// M87 (T554): an agent's approved write to <paramref name="item"/> is being applied, from just before the tool's last
+    /// re-read until the returned scope is disposed — after <see cref="RecordChange"/>. Meanwhile a screen's copy is already
+    /// older than the write though <see cref="ChangedSince"/> cannot know it yet, so the assessment builder refuses to save
+    /// (<see cref="WriteInFlight"/>). <see cref="Clear"/> leaves it: the write runs on.
+    /// </summary>
+    public IDisposable BeginWrite(AgentItemRef item, string agentName, IReadOnlyList<string> fields, DateTimeOffset at)
+    {
+        var write = new AgentItemChange(item, agentName, at, fields.ToList());
+        lock (_gate)
+        {
+            if (!_inFlight.TryGetValue(item, out var writes)) _inFlight[item] = writes = new List<AgentItemChange>();
+            writes.Add(write);
+        }
+        return new WriteScope(this, write);
+    }
+
+    /// <summary>M87 (T554): the latest approved write to <paramref name="item"/> still being applied, or null.</summary>
+    public AgentItemChange? WriteInFlight(AgentItemRef item)
+    {
+        lock (_gate) return _inFlight.TryGetValue(item, out var writes) && writes.Count > 0 ? writes[^1] : null;
+    }
+
+    private void EndWrite(AgentItemChange write)
+    {
+        lock (_gate)
+        {
+            if (!_inFlight.TryGetValue(write.Item, out var writes)) return;
+            writes.RemoveAll(w => ReferenceEquals(w, write));
+            if (writes.Count == 0) _inFlight.Remove(write.Item);
+        }
+    }
+
+    /// <summary>Ends its own write once, however often it is disposed.</summary>
+    private sealed class WriteScope(AgentPresence presence, AgentItemChange write) : IDisposable
+    {
+        private AgentPresence? _presence = presence;
+
+        public void Dispose() => System.Threading.Interlocked.Exchange(ref _presence, null)?.EndWrite(write);
     }
 
     public void Clear()

@@ -14,7 +14,7 @@
         <assessments:AssessmentBuilderViewModel/>
     </Design.DataContext>
 
-    <Grid RowDefinitions="Auto,*">
+    <Grid RowDefinitions="Auto,Auto,*">
         <!-- Toolbar -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="6">
             <Button Classes="dialog1" Command="{Binding AddQuestionCommand}">
@@ -40,7 +40,20 @@
                          IsVisible="{Binding IsBusy}"/>
         </StackPanel>
 
-        <ScrollViewer Grid.Row="1">
+        <!-- M87 (T554): an agent is reading or editing this assessment, or changed it; the cards it changed are lit. -->
+        <Border Grid.Row="1" Classes="formCard caution" Margin="6 0 6 6"
+                IsVisible="{Binding AgentWatch.HasNotice, FallbackValue=False}">
+            <StackPanel>
+                <TextBlock Text="{Binding AgentWatch.Notice}" Classes="notice" TextWrapping="Wrap"/>
+                <Button Classes="type2" HorizontalAlignment="Left" Margin="0 4 0 0"
+                        IsVisible="{Binding AgentWatch.HasHighlights, FallbackValue=False}"
+                        Command="{Binding AgentWatch.BtAcknowledgeClicked}">
+                    <TextBlock Text="{Binding AgentWatch.StrAcknowledge}"/>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="2">
             <StackPanel Margin="6" Spacing="8">
                 <TextBlock Text="{Binding StrNoQuestionsMSG}" Foreground="Gray"
                            Margin="4" TextWrapping="Wrap"
@@ -56,6 +69,18 @@
                                     Padding="10" Margin="0 0 0 2">
                               <StackPanel>
 
+                                <!-- M87 (T554): an agent changed the assessment after this card's unsaved edits began;
+                                     its save is refused until it is reloaded. -->
+                                <Border Classes="formCard caution" Margin="0 0 0 6" IsVisible="{Binding IsAgentStale}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding AgentStaleNotice}" Classes="notice" TextWrapping="Wrap"/>
+                                        <Button Classes="type2" HorizontalAlignment="Left" Margin="0 4 0 0"
+                                                Command="{Binding ReloadCommand}">
+                                            <TextBlock Text="{Binding #BuilderRoot.DataContext.StrReloadCard}"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+
                                 <!-- COLLAPSED SUMMARY -->
                                 <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding !IsEditing}">
                                     <Border Grid.Column="0" Classes="badge"
@@ -63,8 +88,12 @@
                                         <TextBlock Text="{Binding PageBadge}" FontWeight="Bold" FontSize="11"/>
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" FontWeight="SemiBold"
+                                                   Classes.agentChanged="{Binding IsAgentChanged}" ToolTip.Tip="{Binding AgentChangedTip}"/>
                                         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0 2 0 0">
+                                            <avalonia:MaterialIcon Kind="Robot" Classes="warning" Width="14" Height="14"
+                                                                   IsVisible="{Binding IsAgentChanged}"
+                                                                   ToolTip.Tip="{Binding AgentChangedTip}"/>
                                             <TextBlock Text="{Binding TypeLabel}" Classes="hint" FontSize="11"/>
                                             <avalonia:MaterialIcon Kind="TextBoxOutline" Width="14" Height="14"
                                                                    Foreground="Gray" IsVisible="{Binding HasExplanation}"
@@ -96,7 +125,8 @@
                                 <StackPanel Spacing="8" IsVisible="{Binding IsEditing}">
                                     <TextBox Text="{Binding QuestionText, Mode=TwoWay}"
                                              AcceptsReturn="True" TextWrapping="Wrap"
-                                             PlaceholderText="{Binding #BuilderRoot.DataContext.StrQuestion}"/>
+                                             PlaceholderText="{Binding #BuilderRoot.DataContext.StrQuestion}"
+                                             Classes.agentChanged="{Binding IsAgentChanged}" ToolTip.Tip="{Binding AgentChangedTip}"/>
 
                                     <Grid ColumnDefinitions="Auto,Auto,*">
                                         <StackPanel Grid.Column="0" Margin="0 0 12 0">
