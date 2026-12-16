@@ -24,7 +24,7 @@ namespace ClientServices.Tests.Services;
 /// runs, questions, answers, run answers, the run-viewer draft endpoints and template import.
 /// </summary>
 [TestSubject(typeof(AssessmentsRestService))]
-public class AssessmentsRestServiceTest : BaseServiceTest
+public partial class AssessmentsRestServiceTest : BaseServiceTest
 {
     private static readonly DateTime FixedDate = new(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc);
 

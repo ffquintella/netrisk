@@ -332,6 +332,23 @@ public class AssessmentRunQuestionViewModel : ReactiveObject
     /// <summary>Opens the file picker and attaches the chosen file; a no-op until the viewer configures it.</summary>
     public ReactiveCommand<RxVoid, RxVoid> AttachEvidenceCommand { get; private set; }
 
+    private GUIClient.Tools.AssessmentRiskLinks.AssessmentRiskLinksPanelViewModel? _risks;
+    /// <summary>
+    /// M86 (T546, S72): the answer's "Risks" row, kept by the viewer per question so it survives page changes. Null in
+    /// a preview and when the run's links could not be read (the run's own panel says so).
+    /// </summary>
+    public GUIClient.Tools.AssessmentRiskLinks.AssessmentRiskLinksPanelViewModel? Risks
+    {
+        get => _risks;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _risks, value);
+            this.RaisePropertyChanged(nameof(HasRisks));
+        }
+    }
+
+    public bool HasRisks => _risks is not null;
+
     public AssessmentRunQuestionViewModel(AssessmentQuestion question, ObservableCollection<AssessmentAnswer> availableAnswers)
     {
         Question = question;

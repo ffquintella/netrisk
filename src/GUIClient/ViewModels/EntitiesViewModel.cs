@@ -119,6 +119,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
     /// <summary>S68 (T514): History needs a selected entity and either entity permission; the server applies the scope.</summary>
     public bool CanOpenHistory => SelectedNode is not null && EntityAccess.CanReadHistory(AuthenticationService.AuthenticatedUserInfo);
     public string StrTrack9Workspace => Localizer["Track9Workspace"];
+    public string StrDetailsBlock => Localizer["EntityDetailsBlock"];
 
     /// <summary>Stage 9.3 (S43 §7): continuity for processes and IT services.</summary>
     public ContinuityPanelViewModel ContinuityPanelViewModel { get; } = new();

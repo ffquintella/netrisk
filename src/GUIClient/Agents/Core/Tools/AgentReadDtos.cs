@@ -170,11 +170,23 @@ public sealed record AgentAssessmentAnswer(int QuestionId, string? Question, int
 /// invariant number), the option or the entity it names. A file question's answer is its evidence (list_assessment_evidence).
 /// </summary>
 public sealed record AgentAssessmentResponse(int QuestionId, string? Question, string AnswerType, string? Value,
-    int? OptionId, int? EntityId, bool EntityRedacted = false);
+    int? OptionId, int? EntityId, bool EntityRedacted = false, AgentRiskLinks? RiskLinks = null);
 
-/// <summary><c>Responses</c> (M85, S71) is additive: the viewer's answers, which the legacy <c>Answers</c> never held.</summary>
+/// <summary>A risk an assessment run or answer is linked to (M86, S72 D8), within the signed-in user's risk scope.</summary>
+public sealed record AgentLinkedRisk(int Id, string? Subject);
+
+/// <summary>
+/// The risk links of a run or of one answer (M86, S72 D8): the risks the user may see, and how many others the server
+/// withheld — never their id or subject. Read-only: no agent tool writes a link.
+/// </summary>
+public sealed record AgentRiskLinks(AgentCappedList<AgentLinkedRisk> Risks, int HiddenCount);
+
+/// <summary>
+/// <c>Responses</c> (M85, S71) is additive: the viewer's answers, which the legacy <c>Answers</c> never held.
+/// <c>RiskLinks</c> (M86, S72 D8) is additive too: the run's own risk links; each response carries its answer's.
+/// </summary>
 public sealed record AgentAssessmentRunAnswers(int AssessmentId, int RunId, AgentPage<AgentAssessmentAnswer> Answers,
-    AgentCappedList<AgentAssessmentResponse>? Responses = null);
+    AgentCappedList<AgentAssessmentResponse>? Responses = null, AgentRiskLinks? RiskLinks = null);
 
 public sealed record AgentAssessmentEvidence(int QuestionId, string Name, string? ContentType, int Size, DateTime UploadedAt);
 

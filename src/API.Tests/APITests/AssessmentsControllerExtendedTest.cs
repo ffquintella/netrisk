@@ -592,12 +592,12 @@ public class AssessmentsControllerExtendedTest : BaseControllerTest
         Assert.Equal("Answer not found", notFound.Value);
     }
 
+    /// <summary>M87 (T550, S73): a failed delete is a 500 — it used to be 200 "Error", which clients read as done.</summary>
     [Fact]
     public void TestDeleteAssessmentAnswerReportsAFailedDeletion()
     {
         var result = _controller.DeleteAssessmentAnswer(OkId, 1, 2);
-        var ok = Assert.IsType<OkObjectResult>(result.Result);
-        Assert.Equal("Error", ok.Value);
+        AssertServerError(result.Result);
     }
 
     [Fact]
@@ -624,12 +624,12 @@ public class AssessmentsControllerExtendedTest : BaseControllerTest
         Assert.Equal("Question not found", notFound.Value);
     }
 
+    /// <summary>M87 (T550, S73): a failed delete is a 500 — it used to be 200 "Error", which clients read as done.</summary>
     [Fact]
     public void TestDeleteAssessmentQuestionReportsAFailedDeletion()
     {
         var result = _controller.DeleteAssessmentQuestion(OkId, 2);
-        var ok = Assert.IsType<OkObjectResult>(result.Result);
-        Assert.Equal("Error", ok.Value);
+        AssertServerError(result.Result);
     }
 
     [Fact]

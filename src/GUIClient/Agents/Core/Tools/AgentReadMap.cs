@@ -129,17 +129,27 @@ public static class AgentReadMap
     /// M85 (S71): a viewer answer. An entity answer carries the entity's id only — its stored label is the entity's
     /// name, which the agent reads through get_entity under the data policy, never here.
     /// </summary>
-    public static AgentAssessmentResponse Response(AssessmentRunAnswer a, AssessmentQuestion? q)
+    public static AgentAssessmentResponse Response(AssessmentRunAnswer a, AssessmentQuestion? q,
+        AssessmentRiskLinkList? riskLinks = null)
     {
         var type = q?.AnswerType ?? DAL.Enums.AssessmentAnswerType.MultipleChoice;
+        var links = riskLinks is null ? null : RiskLinks(riskLinks);
         // S71 D16: an entity the server withheld from this user stays withheld — whatever else the row still carries.
         if (a.EntityRedacted)
             return new AgentAssessmentResponse(a.AssessmentQuestionId, Text(q?.Question), AssessmentAnswerTypeRules.WireName(type),
-                null, null, null, EntityRedacted: true);
+                null, null, null, EntityRedacted: true, RiskLinks: links);
         var value = type == DAL.Enums.AssessmentAnswerType.Entity ? null : AssessmentAnswerLink.DecodeText(a.AnswerContentJson);
         return new AgentAssessmentResponse(a.AssessmentQuestionId, Text(q?.Question), AssessmentAnswerTypeRules.WireName(type),
-            string.IsNullOrEmpty(value) ? null : Text(value), a.AssessmentAnswerId, a.EntityId);
+            string.IsNullOrEmpty(value) ? null : Text(value), a.AssessmentAnswerId, a.EntityId, RiskLinks: links);
     }
+
+    /// <summary>
+    /// M86 (S72 D8): the risk links the server returned, already narrowed to the user's risk scope. The hidden ones were
+    /// never sent, so only their count can reach the agent.
+    /// </summary>
+    public static AgentRiskLinks RiskLinks(AssessmentRiskLinkList links) => new(
+        AgentCappedList<AgentLinkedRisk>.Of(links.Risks, r => new AgentLinkedRisk(r.RiskId, Text(r.Subject))),
+        Math.Max(0, links.HiddenCount));
 
     public static AgentAssessmentEvidence Evidence(AssessmentAnswerEvidence e) => new(e.QuestionId, Required(e.Name),
         Title(e.Type), e.Size, e.Timestamp);

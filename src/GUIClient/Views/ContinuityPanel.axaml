@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -13,7 +13,7 @@
 
     <!-- Stage 9.3 (S43 §7): the continuity block of a business process or IT service. Every state is
          text, never colour; the buttons follow the caller flags the server computes. -->
-    <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+    <ScrollViewer VerticalScrollBarVisibility="Disabled">
         <StackPanel Margin="5">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                 <TextBlock Grid.Column="0" Classes="header2" Text="{Binding StrContinuity}" HorizontalAlignment="Stretch"/>

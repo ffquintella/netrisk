@@ -4202,6 +4202,7 @@ Save anyway?</value>
         <value>Unchanged — version already applied</value>
     </data>
   <data name="Track9Workspace" xml:space="preserve"><value>Risk governance</value></data>
+  <data name="EntityDetailsBlock" xml:space="preserve"><value>Continuity and documents</value></data>
   <data name="Track9TopRisks" xml:space="preserve"><value>Top risks</value></data>
   <data name="Track9FlaggedRegister" xml:space="preserve"><value>Flagged risks</value></data>
   <data name="Track9TreatmentPortfolio" xml:space="preserve"><value>Treatment portfolio</value></data>
@@ -10376,5 +10377,107 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="SecurityKeyRegistrationRefusedMSG" xml:space="preserve"><value>The server did not accept the key.</value></data>
     <data name="EntityAnswerRedactedMSG" xml:space="preserve">
         <value>Answered with an entity outside your entity scope.</value>
+    </data>
+    <data name="AssessmentRunRisksTitle" xml:space="preserve">
+        <value>Risks of this run</value>
+    </data>
+    <data name="AssessmentRiskLinkAction" xml:space="preserve">
+        <value>Link risk</value>
+    </data>
+    <data name="AssessmentRiskCreateAction" xml:space="preserve">
+        <value>Create risk</value>
+    </data>
+    <data name="AssessmentRiskLinkConfirm" xml:space="preserve">
+        <value>Link the chosen risk</value>
+    </data>
+    <data name="AssessmentRiskUnlinkAction" xml:space="preserve">
+        <value>Unlink risk</value>
+    </data>
+    <data name="AssessmentRiskSearchWatermark" xml:space="preserve">
+        <value>Search risks by subject or id</value>
+    </data>
+    <data name="AssessmentRiskLinksNone" xml:space="preserve">
+        <value>No linked risks.</value>
+    </data>
+    <data name="AssessmentRiskLinksHiddenOneMSG" xml:space="preserve">
+        <value>1 more risk you cannot see.</value>
+    </data>
+    <data name="AssessmentRiskLinksHiddenManyMSG" xml:space="preserve">
+        <value>{0} more risks you cannot see.</value>
+    </data>
+    <data name="AssessmentRiskLinksNeedsAnswerMSG" xml:space="preserve">
+        <value>Answer this question, comment on it or attach a file to link a risk to it.</value>
+    </data>
+    <data name="AssessmentRiskLinksLoadFailedMSG" xml:space="preserve">
+        <value>The linked risks could not be read.</value>
+    </data>
+    <data name="AssessmentRiskNotLinkableMSG" xml:space="preserve">
+        <value>The risk does not exist or is outside your scope.</value>
+    </data>
+    <data name="AssessmentRiskOutsideScopeMSG" xml:space="preserve">
+        <value>The risk is outside your scope.</value>
+    </data>
+    <data name="AssessmentRiskLinkNotFoundMSG" xml:space="preserve">
+        <value>The run, the answer or the link no longer exists. Reopen the run to refresh it.</value>
+    </data>
+    <data name="AssessmentRiskLinkForbiddenMSG" xml:space="preserve">
+        <value>You do not have permission to change the risk links.</value>
+    </data>
+    <data name="AssessmentRiskCreateInvalidMSG" xml:space="preserve">
+        <value>The risk was not created: check the subject (at most 1000 characters), the category and the source.</value>
+    </data>
+    <data name="AssessmentRiskLinkFailedMSG" xml:space="preserve">
+        <value>The risk link could not be saved. Try again.</value>
+    </data>
+    <data name="AssessmentRiskUnlinkConfirmMSG" xml:space="preserve">
+        <value>Unlink risk {0}? The risk itself is kept.</value>
+    </data>
+    <data name="RiskAssessmentCitationsTitle" xml:space="preserve">
+        <value>Assessments citing this risk</value>
+    </data>
+    <data name="RiskAssessmentCitationsNone" xml:space="preserve">
+        <value>No assessment run cites this risk.</value>
+    </data>
+    <data name="RiskAssessmentCitationsLoadFailedMSG" xml:space="preserve">
+        <value>The assessments citing this risk could not be read.</value>
+    </data>
+    <data name="RiskAssessmentOpenRun" xml:space="preserve">
+        <value>Open the run</value>
+    </data>
+    <data name="RiskAssessmentOpenRunFailedMSG" xml:space="preserve">
+        <value>The run could not be opened.</value>
+    </data>
+    <data name="RiskAssessmentCitedByLabel" xml:space="preserve">
+        <value>Cited by</value>
+    </data>
+    <data name="RiskAssessmentCitedByRun" xml:space="preserve">
+        <value>Run</value>
+    </data>
+    <data name="RiskAssessmentCitedByOneAnswer" xml:space="preserve">
+        <value>1 answer</value>
+    </data>
+    <data name="RiskAssessmentCitedByAnswersMSG" xml:space="preserve">
+        <value>{0} answers</value>
+    </data>
+    <data name="RiskAssessmentCitationsHiddenOneMSG" xml:space="preserve">
+        <value>1 more run you cannot see.</value>
+    </data>
+    <data name="RiskAssessmentCitationsHiddenManyMSG" xml:space="preserve">
+        <value>{0} more runs you cannot see.</value>
+    </data>
+    <data name="RiskAssessmentCitationEntityOutsideScope" xml:space="preserve">
+        <value>An entity outside your scope</value>
+    </data>
+    <data name="AssessmentRiskCreatedNotLinkedMSG" xml:space="preserve">
+        <value>Risk #{0} was created but could not be linked to this answer. Link it with Link risk instead of creating it again.</value>
+    </data>
+    <data name="AssessmentRunStatusOpen" xml:space="preserve">
+        <value>Open</value>
+    </data>
+    <data name="AssessmentRunStatusSubmitted" xml:space="preserve">
+        <value>Submitted</value>
+    </data>
+    <data name="AssessmentRunStatusCancelled" xml:space="preserve">
+        <value>Cancelled</value>
     </data>
 </root>

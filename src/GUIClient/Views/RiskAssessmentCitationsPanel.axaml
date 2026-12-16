@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:viewModels="clr-namespace:GUIClient.ViewModels"
+             xmlns:riskLinks="clr-namespace:GUIClient.Tools.AssessmentRiskLinks"
+             mc:Ignorable="d" d:DesignWidth="500" d:DesignHeight="200"
+             x:DataType="viewModels:RiskAssessmentCitationsPanelViewModel"
+             x:Class="GUIClient.Views.RiskAssessmentCitationsPanel">
+    <Design.DataContext>
+        <viewModels:RiskAssessmentCitationsPanelViewModel/>
+    </Design.DataContext>
+
+    <!-- M86 (T547, S72 D7): the assessment runs citing the selected risk, read-only; the runs the reader may not see
+         are a count (D6). Opening a run shows it in the run viewer. Hidden outside RequireRiskmanagement. -->
+    <StackPanel IsVisible="{Binding IsVisible}" Margin="0 5 0 0">
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Classes="header2" Text="{Binding StrTitle}" HorizontalAlignment="Stretch"/>
+            <Button Grid.Column="1" Classes="operation" Margin="5 0 0 0"
+                    Command="{Binding BtOpenRunClicked}" IsEnabled="{Binding IsOpenRunEnabled}"
+                    ToolTip.Tip="{Binding StrOpenRun}">
+                <material:MaterialIcon Kind="OpenInNew"/>
+            </Button>
+        </Grid>
+
+        <TextBlock Classes="header_detail" Text="{Binding StrNone}" IsVisible="{Binding IsEmpty}"/>
+        <Grid ColumnDefinitions="3*,1.2*,2*,1.2*,1.5*" Margin="4 2 4 0" IsVisible="{Binding Items.Count}">
+            <TextBlock Grid.Column="0" Classes="label" Text="{Binding StrAssessment}"/>
+            <TextBlock Grid.Column="1" Classes="label" Text="{Binding StrDate}"/>
+            <TextBlock Grid.Column="2" Classes="label" Text="{Binding StrEntity}"/>
+            <TextBlock Grid.Column="3" Classes="label" Text="{Binding StrStatus}"/>
+            <TextBlock Grid.Column="4" Classes="label" Text="{Binding StrCitedBy}"/>
+        </Grid>
+        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                 IsVisible="{Binding Items.Count}" MaxHeight="160">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="riskLinks:AssessmentRunCitationRow">
+                    <Grid ColumnDefinitions="3*,1.2*,2*,1.2*,1.5*">
+                        <TextBlock Grid.Column="0" TextWrapping="Wrap" Text="{Binding AssessmentText}"/>
+                        <TextBlock Grid.Column="1" Text="{Binding RunDateText}"/>
+                        <TextBlock Grid.Column="2" TextWrapping="Wrap" Text="{Binding EntityText}"/>
+                        <TextBlock Grid.Column="3" Text="{Binding StatusText}"/>
+                        <TextBlock Grid.Column="4" TextWrapping="Wrap" Text="{Binding CitedByText}"/>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding HiddenText}" IsVisible="{Binding HasHidden}"/>
+        <TextBlock Classes="errorText" TextWrapping="Wrap" Text="{Binding ErrorText}" IsVisible="{Binding HasError}"/>
+    </StackPanel>
+</UserControl>

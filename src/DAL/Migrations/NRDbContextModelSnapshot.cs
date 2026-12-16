@@ -883,6 +883,88 @@ namespace DAL.Migrations
                     b.ToTable("assessment_run_answers", (string)null);
                 });
 
+            modelBuilder.Entity("DAL.Entities.AssessmentRunAnswerRisk", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssessmentRunAnswerId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("assessment_run_answer_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<int>("RiskId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("risk_id");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "CreatedById" }, "idx_assessment_run_answer_risks_created_by_id");
+
+                    b.HasIndex(new[] { "RiskId" }, "idx_assessment_run_answer_risks_risk_id");
+
+                    b.HasIndex(new[] { "AssessmentRunAnswerId", "RiskId" }, "uq_assessment_run_answer_risks_assessment_run_answer_id_risk_id")
+                        .IsUnique();
+
+                    b.ToTable("assessment_run_answer_risks");
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
+            modelBuilder.Entity("DAL.Entities.AssessmentRunRisk", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssessmentRunId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("assessment_run_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<int>("RiskId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("risk_id");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "CreatedById" }, "idx_assessment_run_risks_created_by_id");
+
+                    b.HasIndex(new[] { "RiskId" }, "idx_assessment_run_risks_risk_id");
+
+                    b.HasIndex(new[] { "AssessmentRunId", "RiskId" }, "uq_assessment_run_risks_assessment_run_id_risk_id")
+                        .IsUnique();
+
+                    b.ToTable("assessment_run_risks");
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
             modelBuilder.Entity("DAL.Entities.AssessmentRunsAnswer", b =>
                 {
                     b.Property<int>("Id")
@@ -14559,6 +14641,64 @@ namespace DAL.Migrations
                     b.Navigation("AssessmentRun");
 
                     b.Navigation("Entity");
+                });
+
+            modelBuilder.Entity("DAL.Entities.AssessmentRunAnswerRisk", b =>
+                {
+                    b.HasOne("DAL.Entities.AssessmentRunAnswer", "AssessmentRunAnswer")
+                        .WithMany()
+                        .HasForeignKey("AssessmentRunAnswerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_assessment_run_answer_risks_assessment_run_answer_id");
+
+                    b.HasOne("DAL.Entities.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_assessment_run_answer_risks_created_by_id");
+
+                    b.HasOne("DAL.Entities.Risk", "Risk")
+                        .WithMany()
+                        .HasForeignKey("RiskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_assessment_run_answer_risks_risk_id");
+
+                    b.Navigation("AssessmentRunAnswer");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Risk");
+                });
+
+            modelBuilder.Entity("DAL.Entities.AssessmentRunRisk", b =>
+                {
+                    b.HasOne("DAL.Entities.AssessmentRun", "AssessmentRun")
+                        .WithMany()
+                        .HasForeignKey("AssessmentRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_assessment_run_risks_assessment_run_id");
+
+                    b.HasOne("DAL.Entities.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_assessment_run_risks_created_by_id");
+
+                    b.HasOne("DAL.Entities.Risk", "Risk")
+                        .WithMany()
+                        .HasForeignKey("RiskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_assessment_run_risks_risk_id");
+
+                    b.Navigation("AssessmentRun");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Risk");
                 });
 
             modelBuilder.Entity("DAL.Entities.AssessmentRunsAnswer", b =>

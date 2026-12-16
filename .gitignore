@@ -360,3 +360,6 @@ graphify-out/.graphify_*.json
 
 # Claude Code local settings, agents and session state
 .claude/
+
+# Local proposal drafts that stay out of git
+docs/security/proposta-assessment-pentest-execucao-externa.md

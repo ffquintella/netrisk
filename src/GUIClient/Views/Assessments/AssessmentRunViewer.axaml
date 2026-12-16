@@ -8,6 +8,7 @@
         xmlns:controls="clr-namespace:GUIClient.Controls"
         xmlns:converters="clr-namespace:GUIClient.Converters"
         xmlns:modelAssessments="clr-namespace:Model.Assessments;assembly=Model"
+        xmlns:assessmentViews="clr-namespace:GUIClient.Views.Assessments"
         mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="650"
         x:DataType="assessments:AssessmentRunViewerViewModel"
         x:Class="GUIClient.Views.Assessments.AssessmentRunViewer"
@@ -61,11 +62,20 @@
 
             <!-- Main content -->
             <Border Grid.Column="1" Classes="outline" Padding="10">
-                <Grid RowDefinitions="Auto,*">
+                <Grid RowDefinitions="Auto,Auto,*">
                     <TextBlock Grid.Row="0" Classes="header2" Text="{Binding CurrentPageTitle}"/>
 
+                    <!-- M86 (T546, S72 D5): the risks linked to the run itself, on every page; editable on a
+                         submitted run too (D3), never in a preview -->
+                    <Border Grid.Row="1" Classes="outline" Padding="6" Margin="0 6 0 0" BorderThickness="0 0 0 1"
+                            IsVisible="{Binding RunRisks.IsShown, FallbackValue=False}">
+                        <ScrollViewer MaxHeight="180">
+                            <assessmentViews:AssessmentRiskLinksPanel DataContext="{Binding RunRisks}"/>
+                        </ScrollViewer>
+                    </Border>
+
                     <!-- Question list (non-review pages) -->
-                    <ScrollViewer Grid.Row="1" IsVisible="{Binding !IsReviewPage}">
+                    <ScrollViewer Grid.Row="2" IsVisible="{Binding !IsReviewPage}">
                         <ItemsControl ItemsSource="{Binding CurrentQuestions}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="assessments:AssessmentRunQuestionViewModel">
@@ -211,6 +221,11 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
+
+                                            <!-- M86 (T546, S72): the risks linked to this answer -->
+                                            <Panel Margin="0 6 0 0" IsVisible="{Binding HasRisks}">
+                                                <assessmentViews:AssessmentRiskLinksPanel DataContext="{Binding Risks}"/>
+                                            </Panel>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
@@ -219,7 +234,7 @@
                     </ScrollViewer>
 
                     <!-- Review page -->
-                    <ScrollViewer Grid.Row="1" IsVisible="{Binding IsReviewPage}">
+                    <ScrollViewer Grid.Row="2" IsVisible="{Binding IsReviewPage}">
                         <StackPanel Spacing="6">
                             <TextBlock Text="{Binding StrAllAnswered}" TextWrapping="Wrap"
                                        IsVisible="{Binding !ReviewItems.Count}"/>

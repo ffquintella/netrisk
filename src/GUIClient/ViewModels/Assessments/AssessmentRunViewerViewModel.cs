@@ -1,4 +1,5 @@
 ﻿using GUIClient.Tools;
+using GUIClient.Tools.AssessmentRiskLinks;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -61,11 +62,42 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     public string StrFileAnswerHint => Localizer["FileAnswerHintMSG"];
     private string StrEntityAnswerRedacted => Localizer["EntityAnswerRedactedMSG"];
 
+    /// <summary>M86 (T546, S72): every string of the run's and the answers' risk-link panels.</summary>
+    private static AssessmentRiskLinkStrings RiskLinkStrings() => new()
+    {
+        RunRisks = Localizer["AssessmentRunRisksTitle"],
+        Risks = Localizer["Risks"],
+        LinkRisk = Localizer["AssessmentRiskLinkAction"],
+        CreateRisk = Localizer["AssessmentRiskCreateAction"],
+        ConfirmLink = Localizer["AssessmentRiskLinkConfirm"],
+        Unlink = Localizer["AssessmentRiskUnlinkAction"],
+        SearchWatermark = Localizer["AssessmentRiskSearchWatermark"],
+        None = Localizer["AssessmentRiskLinksNone"],
+        HiddenOne = Localizer["AssessmentRiskLinksHiddenOneMSG"],
+        HiddenManyFormat = Localizer["AssessmentRiskLinksHiddenManyMSG"],
+        NeedsAnswer = Localizer["AssessmentRiskLinksNeedsAnswerMSG"],
+        Subject = Localizer["Subject"],
+        Category = Localizer["Category"],
+        Source = Localizer["Source"],
+        Create = Localizer["Create"],
+        Cancel = Localizer["Cancel"],
+        LoadFailed = Localizer["AssessmentRiskLinksLoadFailedMSG"],
+        NotLinkable = Localizer["AssessmentRiskNotLinkableMSG"],
+        OutsideScope = Localizer["AssessmentRiskOutsideScopeMSG"],
+        NotFound = Localizer["AssessmentRiskLinkNotFoundMSG"],
+        Forbidden = Localizer["AssessmentRiskLinkForbiddenMSG"],
+        InvalidCreate = Localizer["AssessmentRiskCreateInvalidMSG"],
+        Failed = Localizer["AssessmentRiskLinkFailedMSG"],
+        CreatedNotLinkedFormat = Localizer["AssessmentRiskCreatedNotLinkedMSG"]
+    };
+
     #endregion
 
     #region SERVICES
 
     private IAssessmentsService AssessmentsService { get; } = GetService<IAssessmentsService>();
+    private IRisksService RisksService { get; } = GetService<IRisksService>();
+    private IDialogService DialogService { get; } = GetService<IDialogService>();
     private IVulnerabilitiesService VulnerabilitiesService { get; } = GetService<IVulnerabilitiesService>();
     private IAssessmentEvidenceService EvidenceService { get; } = GetService<IAssessmentEvidenceService>();
     private IFilesService FilesService { get; } = GetService<IFilesService>();
@@ -158,6 +190,14 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         set => this.RaiseAndSetIfChanged(ref _isPreview, value);
     }
 
+    private AssessmentRiskLinksPanelViewModel? _runRisks;
+    /// <summary>M86 (T546, S72 D5): the run's own risk links; null in a preview, where there is no run.</summary>
+    public AssessmentRiskLinksPanelViewModel? RunRisks
+    {
+        get => _runRisks;
+        private set => this.RaiseAndSetIfChanged(ref _runRisks, value);
+    }
+
     /// <summary>True only on the Review page of an editable (non-preview, non-submitted) run.</summary>
     private bool _isSubmitVisible;
     public bool IsSubmitVisible
@@ -209,6 +249,17 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
 
     private int _currentIndex;
     private bool _runChanged;
+
+    // M86 (T546, S72): the risk links. The answer panels are kept per question because the question rows are rebuilt
+    // on every page change; an answer is written to by its run answer id, known once a row exists for the question.
+    private AssessmentRiskLinkContext? _riskLinkContext;
+    private bool _riskLinksLoaded;
+    private readonly Dictionary<int, AssessmentRiskLinkList> _answerRiskLinks = new();       // questionId -> links
+    private readonly Dictionary<int, AssessmentRiskLinksPanelViewModel> _answerRiskPanels = new(); // questionId -> panel
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> _runAnswerIds = new(); // questionId -> run answer id
+    // Read once per viewer; a failed read is read again on the next use (RetryOnFailureCache).
+    private RetryOnFailureCache<IReadOnlyList<AssessmentRiskCandidate>>? _riskCatalogue;
+    private RetryOnFailureCache<AssessmentRiskLookups>? _riskLookups;
 
     #endregion
 
@@ -272,6 +323,9 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
             var drafts = await AssessmentsService.GetDraftAnswersAsync(_run!.Id) ?? new List<AssessmentRunAnswer>();
             foreach (var draft in drafts)
             {
+                // Any row — an answer, a comment or a file — is what an answer's risk link is written to (S72 D10).
+                RecordRunAnswerId(draft.AssessmentQuestionId, draft.Id);
+
                 // A row may carry only a comment or evidence (S44 D3): restore the comment, but such a
                 // row is not an answer.
                 if (!string.IsNullOrEmpty(draft.Comment)) _commentByQuestion[draft.AssessmentQuestionId] = draft.Comment;
@@ -293,11 +347,15 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
             }
 
             await LoadEvidenceAsync();
+            foreach (var file in _evidenceByQuestion.Values.SelectMany(files => files))
+                RecordRunAnswerId(file.QuestionId, file.AssessmentRunAnswerId);
 
             // M85 (S71 D7): a file question is answered by its attached files.
             foreach (var question in _allQuestions.Where(q => AssessmentAnswerTypeRules.IsFile(q.AnswerType)))
                 if (_evidenceByQuestion.TryGetValue(question.Id, out var files) && files.Count > 0)
                     _answeredQuestions.Add(question.Id);
+
+            await LoadRiskLinksAsync();
         }
 
         BuildPages();
@@ -419,6 +477,9 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
             if (_evidenceByQuestion.TryGetValue(question.Id, out var evidence))
                 foreach (var file in evidence)
                     item.Evidence.Add(NewEvidenceItem(file));
+
+            // M86 (T546, S72): the answer's risk links — editable on a submitted run too (D3).
+            item.Risks = AnswerRiskPanel(question);
 
             item.AnswerChanged += OnAnswerChanged;
             item.CommentChanged += OnCommentChanged;
@@ -630,7 +691,8 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         {
             try
             {
-                await EvidenceService.SaveCommentAsync(_run!.Id, questionId, comment);
+                var saved = await EvidenceService.SaveCommentAsync(_run!.Id, questionId, comment);
+                RecordRunAnswerId(questionId, saved?.Id ?? 0);
                 anySaved = true;
             }
             catch (Exception ex)
@@ -663,7 +725,11 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         foreach (var (questionId, (content, optionId, entityId)) in toSave)
         {
             var result = await AssessmentsService.SaveDraftAnswerAsync(_run!.Id, questionId, content, optionId, entityId);
-            if (result != null) anySaved = true;
+            if (result != null)
+            {
+                anySaved = true;
+                RecordRunAnswerId(questionId, result.Id);
+            }
         }
 
         var anyCommentSaved = comments.Count > 0 && await FlushCommentsAsync(comments);
@@ -849,6 +915,7 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         try
         {
             var created = await EvidenceService.UploadEvidenceAsync(_run.Id, question.QuestionId, path);
+            RecordRunAnswerId(question.QuestionId, created.AssessmentRunAnswerId);
 
             if (!_evidenceByQuestion.TryGetValue(question.QuestionId, out var list))
                 _evidenceByQuestion[question.QuestionId] = list = new List<AssessmentAnswerEvidence>();
@@ -960,6 +1027,141 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
                 Icon = Icon.Error,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             }).ShowAsync();
+    }
+
+    #endregion
+
+    #region RISK LINKS
+
+    /// <summary>
+    /// M86 (T546, S72): the run's links and every answer's in one read (D10), and what this user may do with them (D9,
+    /// mirrored by <see cref="AssessmentRiskLinkAccess"/> only to hide buttons the server would refuse). Not on a preview.
+    /// A failed read is said on the run's panel; the answers then show no panel rather than "no linked risks".
+    /// </summary>
+    private async Task LoadRiskLinksAsync()
+    {
+        if (IsPreview || _run is null) return;
+
+        var user = AuthenticationService.AuthenticatedUserInfo;
+        var catalogue = _riskCatalogue ??= new RetryOnFailureCache<IReadOnlyList<AssessmentRiskCandidate>>(ReadRiskCatalogueAsync);
+        var lookups = _riskLookups ??= new RetryOnFailureCache<AssessmentRiskLookups>(ReadRiskLookupsAsync);
+        _riskLinkContext = new AssessmentRiskLinkContext
+        {
+            Service = AssessmentsService,
+            RunId = _run.Id,
+            Strings = RiskLinkStrings(),
+            CanLink = AssessmentRiskLinkAccess.CanLink(user),
+            CanCreateFromAnswer = AssessmentRiskLinkAccess.CanCreateFromAnswer(user),
+            CanCreateForRun = AssessmentRiskLinkAccess.CanCreateForRun(user),
+            RiskCatalogue = _ => catalogue.GetAsync(),
+            Lookups = lookups.GetAsync,
+            RiskCreated = catalogue.Invalidate,
+            ConfirmUnlink = row => ConfirmationDialog.ConfirmAsync(Localizer["Warning"],
+                string.Format(CultureInfo.CurrentCulture, Localizer["AssessmentRiskUnlinkConfirmMSG"], row.Label)),
+            CreateForRun = CreateRiskForRunAsync
+        };
+
+        AssessmentRunRiskLinks? links = null;
+        try
+        {
+            links = await AssessmentsService.GetRunRiskLinksAsync(_run.Id);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Error loading the risk links of assessment run {RunId}: {Error}", _run.Id, ex.GetType().Name);
+        }
+
+        _riskLinksLoaded = links is not null;
+        _answerRiskLinks.Clear();
+        _answerRiskPanels.Clear();
+        foreach (var answer in links?.Answers ?? [])
+        {
+            _answerRiskLinks[answer.QuestionId] = answer;
+            RecordRunAnswerId(answer.QuestionId, answer.AnswerId);
+        }
+
+        var panel = new AssessmentRiskLinksPanelViewModel(_riskLinkContext, AssessmentRiskLinkTarget.Run);
+        panel.Load(links?.Run);
+        RunRisks = panel;
+    }
+
+    /// <summary>The answer's panel, made once per question and kept across page changes; null without a link read.</summary>
+    private AssessmentRiskLinksPanelViewModel? AnswerRiskPanel(AssessmentQuestion question)
+    {
+        if (_riskLinkContext is null || !_riskLinksLoaded) return null;
+        if (_answerRiskPanels.TryGetValue(question.Id, out var existing)) return existing;
+
+        var panel = new AssessmentRiskLinksPanelViewModel(_riskLinkContext, AssessmentRiskLinkTarget.Answer,
+            _runAnswerIds.TryGetValue(question.Id, out var answerId) ? answerId : null, question.Id, question.Question);
+        panel.Load(_answerRiskLinks.GetValueOrDefault(question.Id) ?? new AssessmentRiskLinkList());
+        _answerRiskPanels[question.Id] = panel;
+        return panel;
+    }
+
+    /// <summary>
+    /// A row now exists for the question (an answer, a comment or a file was saved): its risk panel can write to it.
+    /// Called from the debounced save too, so the panel is told on the UI thread.
+    /// </summary>
+    private void RecordRunAnswerId(int questionId, int runAnswerId)
+    {
+        if (runAnswerId <= 0) return;
+        _runAnswerIds[questionId] = runAnswerId;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_answerRiskPanels.TryGetValue(questionId, out var panel)) panel.SetAnswerId(runAnswerId);
+        });
+    }
+
+    /// <summary>
+    /// The risks "Link risk" searches: those the server lets this user read (it applies the risk scope), closed ones
+    /// included, read once per viewer. A failure is logged and raised: the cache forgets it, so the next search reads
+    /// again, and the panel shows the failed search as an empty list.
+    /// </summary>
+    private async Task<IReadOnlyList<AssessmentRiskCandidate>> ReadRiskCatalogueAsync()
+    {
+        try
+        {
+            var risks = await RisksService.GetAllRisksAsync(includeClosed: true);
+            return risks.Select(r => new AssessmentRiskCandidate(r.Id, r.Subject)).OrderByDescending(c => c.Id).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("Could not read the risks to link: {Error}", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>The categories and sources the answer's "Create risk" form offers — the risk editor's own lists.</summary>
+    private async Task<AssessmentRiskLookups> ReadRiskLookupsAsync()
+    {
+        try
+        {
+            var categories = await RisksService.GetRiskCategoriesAsync();
+            var sources = RisksService.GetRiskSourcesAsync() is { } pending ? await pending : null;
+            return new AssessmentRiskLookups(
+                categories.Select(c => new AssessmentRiskChoice(c.Value, c.Name)).OrderBy(c => c.Name).ToList(),
+                (sources ?? []).Select(s => new AssessmentRiskChoice(s.Value, s.Name)).OrderBy(s => s.Name).ToList());
+        }
+        catch (Exception ex)
+        {
+            // Raised: the cache forgets the failure, so the next "Create risk" reads again.
+            Logger.Warning("Could not read the risk categories and sources: {Error}", ex.GetType().Name);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The run's "Create risk": the risk screen's own editor (the existing creation path, S72 D4), whose saved risk the
+    /// panel then links to the run. Null when the editor is cancelled.
+    /// </summary>
+    private async Task<int?> CreateRiskForRunAsync()
+    {
+        var result = await DialogService.ShowDialogAsync<RiskDialogResult, RiskDialogParameter>(
+            nameof(EditRiskViewModel), new RiskDialogParameter { Operation = GUIClient.Models.OperationType.Create });
+        if (result?.Action != ResultActions.Ok || result.SavedRisk is null) return null;
+
+        _riskCatalogue?.Invalidate(); // the new risk joins the search
+        return result.SavedRisk.Id;
     }
 
     #endregion

@@ -108,6 +108,9 @@ public partial class NRDbContext
         // filters; the entity an answer names is checked against the caller's scope by the service.
         ConfigureAssessmentAnswerTypes(modelBuilder);
 
+        // M86 (S72) — risk links of a run and of each run answer. Their filters, below, follow the run or the answer.
+        ConfigureAssessmentRiskLinks(modelBuilder);
+
         // T504 — documentation files of a business process. The files carry their own entity_id (the process), so
         // the existing nr_files filter scopes them; no new filter.
         ConfigureEntityDocuments(modelBuilder);
@@ -488,6 +491,14 @@ public partial class NRDbContext
 
         modelBuilder.Entity<AssessmentRunsAnswer>().HasQueryFilter(e =>
             ScopeIsUnrestricted || AssessmentRuns.Any(r => r.Id == e.RunId));
+
+        // M86 (S72 D6): a risk link is visible when its run or answer is. The risk is not in the filter on purpose — the
+        // service partitions every read by Risks (filtered), naming the visible ones and only counting the rest.
+        modelBuilder.Entity<AssessmentRunRisk>().HasQueryFilter(e =>
+            ScopeIsUnrestricted || AssessmentRuns.Any(r => r.Id == e.AssessmentRunId));
+
+        modelBuilder.Entity<AssessmentRunAnswerRisk>().HasQueryFilter(e =>
+            ScopeIsUnrestricted || AssessmentRunAnswers.Any(a => a.Id == e.AssessmentRunAnswerId));
 
         // Track 3 (ASPM). Risk acceptances and scan imports carry their own entity_id; the rest
         // inherit visibility from the finding or acceptance they hang off. Without these a scoped

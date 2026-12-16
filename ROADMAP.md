@@ -330,6 +330,23 @@ GRC core features, incident workflows, and data output templates. Detailed speci
 - [x] T543 Refuse the legacy answer deletes on a submitted run, and refuse every write over an answer whose entity is withheld from the caller with 409 `entity_outside_scope` (S71)
   - note: S71 D17/D18; guarded: draft PATCH (overwrite and clear), legacy POST, both legacy DELETEs, comment PUT, evidence POST and DELETE; the refusal is the same whether the hidden entity exists or only its label is left; deleting the whole run is unchanged
 
+### [M86] Risk links for assessment runs and answers
+> outcome: An assessment run, and each of its answers, can be linked to the risks it produced — an existing risk or one created from the answer — and a risk lists the runs that cite it, everything optional and bounded by the caller's risk scope.
+> spec: S72, S71, S44
+> version: 2.80.0
+> depends-on: M85
+
+- [x] T544 Add the optional run-to-risk and answer-to-risk links with their tables, entities and mapping (S72)
+  - note: db_version 134; the numbered SQL was checked by the idempotence, table-reference and schema tests, not applied to MariaDB
+- [x] T545 Add the link, unlink, list and create-from-answer services and endpoints, scoped to the caller's risk scope and allowed on a submitted run (S72)
+  - note: S72 D9–D12 added: link/unlink also need RequireRiskmanagement and create RequireSubmitRisk; one extra read, GET runs/{runId}/risk-links; create writes no score (the risk screen's scoring endpoint does)
+- [x] T546 Add the Risks panel and per-answer link and create actions to the run viewer (S72)
+  - note: the run's "Create risk" opens the risk screen's own editor (not pre-filled) and links what it saves — there is no create-for-run endpoint; an answer can be linked once it has a saved row (answer, comment or file), and the row says so until then; the search filters the caller's register (closed risks included) read once per viewer; not seen running, UI tests not run (S54 §3)
+- [x] T547 List the assessment runs that cite a risk on the risk screen and expose the links read-only to the agent tools (S72)
+  - note: server side and agent tool delivered with T545; the risk screen block lists assessment, run date, entity, status and how the run cites the risk, and opens the run in the run viewer; not seen running
+- [ ] T548 Make the third application of the "PENTEST - EXECUÇÃO EXTERNA" assessment appear with three applications, and re-shape it as proposed (S72)
+  - note: content change to a production assessment, applied by importing a template, not by code
+
 ## Track 3 — Vulnerability Aggregation & Finding Lifecycle (ASPM)
 
 Bridges GRC with Application Security Posture Management: ingest, deduplicate, and triage automated
@@ -1642,6 +1659,19 @@ grants, shortens or refuses it. Design, trust model and threat table:
   - note: PENDING — an independent review of the new surface (the path rules, the real-path resolution, the no-oracle answer and the budget), and the PDF check's adversarial review that T521 left pending; what holds is the per-file approval showing the real path, the PDF and 10 MiB limits, the lease budget, the switch and the user's permission
   - note: not observed running; `GUIClient.UiTests` were not run (UI tests not run, S54 §3)
 
+### [M87] Agent-assisted assessment structure
+> outcome: With a read lease an agent can read how an assessment is built — pages, questions, answer types, options, show/hide rules, entity filters and how many runs and answers use each — and with a read-and-edit lease it can rename the assessment, add, change, arrange and delete questions and options and set their rules, each write approved on screen with its impact on runs and answers, a deletion that removes answers only after the agent states their count and the user ticks a reinforced acknowledgement, under the signed-in user's `assessments` claim and never the third line.
+> spec: S73, S55, S71
+> depends-on: M63, M85
+
+- [ ] T549 Add the structure usage read `GET /Assessments/{id}/structure/usage` — counts only, per question (answers, runs, submitted runs, evidence files, risk links) and per option (answers that chose it, runs, submitted runs, pending risks), plus run totals by status — and awaited `IAssessmentsService` structure calls that surface the server's `invalid_parameter`, `question_has_no_options`, 404 and 409 and treat a `200 "Error"` body as a failure, with ServerServices, API (the authorization inventory included) and ClientServices tests (S73)
+- [ ] T550 Bind every assessment structure write to its route — `PUT /Assessments/{id}/questions` refuses a question of another assessment, `PUT …/questions/{qid}/answers` and `DELETE …/answers/{answerId}` refuse an option of another question, and a failed question or option delete answers 500 instead of `200 "Error"` — each with a regression test that fails on today's code (S73)
+- [ ] T551 Add the `get_assessment_structure` read tool and the structure `version` (`AgentVersions.AssessmentStructure`: every returned field, a withheld filter root replaced by a constant, usage left out), with the shared condition graph in `Model.Assessments` (unreadable rule, missing or non-choice source, self-reference, cycle, a value no option of the source has), and their inventory, escalation, classification and version tests (S73)
+- [ ] T552 Add `update_assessment` (name only), `create_assessment_questions` (1–50 questions with options and rules, one approval, `already_exists` by text, `created_partially` by position), `update_assessment_question` (text, explanation, type, range, entity filter, rule) and `arrange_assessment_questions` (pages kept 1..n), every write always confirmed with its run impact, S71's rules, the condition graph and question ownership checked before the user is asked, and the version checked at prepare and at the write, with a test for each guard (S73)
+- [ ] T553 Add `add_assessment_options`, `update_assessment_option` (the whole stored row written back with only the named fields changed), `delete_assessment_question` and `delete_assessment_option` — a deletion refused while a rule names its target or a question is nested under it, the agent passing `expected_answer_count`, the dialog naming the answers, runs, submitted runs, files and links removed with a second acknowledgement box, the usage re-read at the write so nothing answered while the dialog was open is deleted, the result trusted from a read-back and never from the status — and amend the reviewed-deletion list from `delete_entity` alone to these three, with a test for each guard (S73)
+- [ ] T554 Bring the assessment builder into co-work — presence on the assessment an agent reads or edits, refresh and highlight of the cards it changes (`AgentHighlightScreen` for the builder), and the builder's refusal to save a card or a reorder over an agent change — with the dialog strings in the three `Localization*.resx`, the user guide and S55's tool surface updated (S73)
+  - note: `GUIClient.UiTests` are not to be run for this task (S54 §3)
+
 ## Track 12 — Platform Currency
 
 Keeps the codebase on a supported .NET release. A platform upgrade touches every tier and the
@@ -1747,6 +1777,8 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 
 ## Backlog
 
+- [x] T557 Make the entity screen's bottom block (risk governance, continuity, process documentation) resizable with a splitter and collapsible under one header
+  - note: height is kept across collapse and expand, a collapsed block takes only its header, and the block hides when no panel applies; the Expander's stretch inside the sized row was not seen running, UI tests not run (S54 §3)
 - [ ] T502 Make an incident response plan's executions workable through the API: `IncidentResponsePlansService.GetTaskExecutionsByIdAsync` filters by the execution's `Id` where its callers pass a task id, `GET /{id}/Tasks/{taskId}/Executions/{executionId}` answers a list where its client reads one object, no route or screen moves a plan execution to `Active` although the task-execution `POST` and `PUT` require it, `IncidentResponsePlansRestService.CreateExecutionAsync` and `CreateTaskExecutionAsync` expect `201` where the controller answers `200`, `POST /{id}/Executions` names the plan's newest activating incident rather than the one the caller means, and `GET /{id}` ignores `includeTasks` (so `get_response_plan` lists no tasks) (S55)
   - note: found while building M78 (T501); each blocks or misleads an agent tool over task executions, so none was built
 - [ ] T503 Enforce the plan permissions on every incident-response-plan write: `PUT /IncidentResponsePlans/{id}` adapts the whole body onto the plan with no `irp-approve`, `irp-review`, `irp-test` or `irp-exercise` check (so `incident-response-plans` alone can mark a plan approved), and `DELETE /{id}/Tasks/{taskId}` and `DELETE /{id}/Executions/{execId}` need no `irp-delete` while the plan and task-execution deletes do (S55)
@@ -1754,6 +1786,12 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 - [ ] T509 Give an entity deletion an impact read and an atomic subtree delete on the server: a `GET /Entities/{id}/DeletionImpact` counting what `DELETE /Entities/{id}` removes or unlinks (descendants, risks, findings, hosts, incidents, assessment runs, response-plan tasks, scope grants), and a subtree delete in one transaction, so the Entities screen and `delete_entity` can show every count and never stop halfway (S55)
   - note: found while building M79 (T508); today the client counts descendants and, for a user who may read them, risks, and states the rest from the schema's foreign keys; an incident naming the entity as reporting or impacted makes the server refuse the deletion with a 500
   - note: also from the M79 review: the server should refuse `DELETE /Entities/{id}` while the entity has children (today `fk_parent` cascades, so a child created between `delete_entity`'s re-read and its request goes unapproved); a unique key or a server-side check on type, name and parent would close the race between two `create_entities` calls; and a creation matching a withheld entity answers `withheld`, an existence oracle the client cannot hide
+
+- [ ] T555 Enforce the assessment structure rules on the server for every client, not only the agent tools: refuse a show/hide rule that closes a cycle, names its own question or tests a value no option of its source has; refuse deleting a question another question's rule names or one with a nested question; delete a question with its options in one transaction; give `pending_risks.assessment_answer_id` a foreign key with `ON DELETE SET NULL`; and stop the builder's option save from resetting `order`, `submit_risk`, `assessment_scoring_id` and `risk_owner` (S73)
+  - note: found while designing M87 (by reading the code, not by a run); the M87 tools refuse or work around each, the builder and the template import do not, so a cyclic rule or a deleted rule source leaves questions that are never shown
+
+- [ ] T556 Replace the run viewer's whole-register "Link risk" search with a paged, scoped server-side risk search by subject or id, so the viewer no longer reads every risk the caller can see, closed ones included, through `GET /Risks?includeClosed=true` (S72)
+  - note: found by the M86 review; today the list is read once per viewer and filtered on the client, which grows with the register — the proposed endpoint and its bounds are in S72's "Not covered"
 
 - [x] T500 Refuse `POST /Mitigations` for a closed risk and for a risk that already has a mitigation — call `RiskWorkflowService.EnsureTransitionAllowedAsync` (or refuse Closed outright) in `MitigationsService.Create`, refuse a second row, and make `mitigations.risk_id` unique — so `plan_mitigations` alone can neither reopen a risk nor add a second plan that drives its residual (S67)
   - note: found by the M77 review (S67 Residuals): `ServerServices/Services/MitigationsService.cs` `Create` (lines 88–100) sets `Mitigation Planned` on a closed risk and leaves its `CloseId` set; a second mitigation is accepted, `RiskCalculationService.CalculateResidualRiskAsync` (lines 184–187) computes the residual from the newest by `LastUpdate` while `GET /Risks/{id}/Mitigation` (`MitigationsService.GetByRiskId`, line 44) answers an unordered `FirstOrDefault`, so a second mitigation at 100% can drive the residual to about 0 unseen on the risk screen; the agent tools already refuse both cases; the fix needs a numbered schema upgrade for the unique index and a plan for existing duplicates
@@ -1925,3 +1963,5 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S69 | Findings filter helper: chips, quick filters, field-aware popover, query mode and saved views | docs/features/findings-filter-helper.md |
 | S70 | Hosts affected by one vulnerability: the plugin, CVE or title key, the scoped endpoint and the Findings dialog | docs/features/findings-affected-hosts.md |
 | S71 | Answer types for assessment questions: multiple choice, drop-down, text, date, number, file and scoped entity | docs/features/assessment-answer-types.md |
+| S72 | Risk links for assessment runs and answers | docs/features/assessment-risk-links.md |
+| S73 | Agent tools for the structure of an assessment: read, change and arrange questions, options and rules with the run impact shown and approved | docs/features/agent-assessment-structure-tools.md |

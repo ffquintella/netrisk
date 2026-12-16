@@ -1330,4 +1330,27 @@ public class RisksRestService(
             throw new RestComunicationException("Error getting filtered risks", ex);
         }
     }
+
+    public async Task<Model.Assessments.AssessmentRunCitationList?> GetAssessmentRunsCitingRiskAsync(int riskId)
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest($"/Risks/{riskId}/assessment-runs");
+
+        try
+        {
+            var response = await client.ExecuteGetAsync<Model.Assessments.AssessmentRunCitationList>(request);
+            if (response.IsSuccessful) return response.Data;
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Error getting the assessment runs citing risk {RiskId}: {Status}", riskId, response.StatusCode);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            if (ex is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
+                authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Error getting the assessment runs citing risk {RiskId}: {Error}", riskId, ex.GetType().Name);
+            return null;
+        }
+    }
 }

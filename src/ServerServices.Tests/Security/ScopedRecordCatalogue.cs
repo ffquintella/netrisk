@@ -59,6 +59,10 @@ internal sealed class ScopedRecordCatalogue(DbContext context)
         [typeof(AssessmentAnswer)] = [("AssessmentId", typeof(Assessment))],
         [typeof(AssessmentRunAnswer)] = [("AssessmentRunId", typeof(AssessmentRun))],
         [typeof(AssessmentRunsAnswer)] = [("RunId", typeof(AssessmentRun))],
+        // M86 (S72 D6): filtered through the run or the answer only; the risk is planted at the same entity so the row is
+        // well formed, and the service judges it by the reader's risk scope on every read.
+        [typeof(AssessmentRunRisk)] = [("AssessmentRunId", typeof(AssessmentRun)), ("RiskId", typeof(Risk))],
+        [typeof(AssessmentRunAnswerRisk)] = [("AssessmentRunAnswerId", typeof(AssessmentRunAnswer)), ("RiskId", typeof(Risk))],
         [typeof(FixRequest)] = [("VulnerabilityId", typeof(Vulnerability))],
         [typeof(VulnerabilityAttackTechnique)] = [("VulnerabilityId", typeof(Vulnerability))],
         [typeof(FindingStatusHistory)] = [("VulnerabilityId", typeof(Vulnerability))],

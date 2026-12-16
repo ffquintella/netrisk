@@ -16,7 +16,7 @@ using ReliableRestClient.Exceptions;
 
 namespace ClientServices.Services;
 
-public class AssessmentsRestService: RestServiceBase, IAssessmentsService
+public partial class AssessmentsRestService: RestServiceBase, IAssessmentsService
 {
     public  AssessmentsRestService(IRestService restService) : base(restService)
     {
@@ -567,7 +567,9 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
         try
         {
             var response = client.Delete(request);
-            if(response.IsSuccessful && response.StatusCode == System.Net.HttpStatusCode.OK)
+            // M87 (T549, S73): a 200 "Error" — how a failed delete was answered before T550 — is not a deletion.
+            if(response.IsSuccessful && response.StatusCode == System.Net.HttpStatusCode.OK &&
+               !IsStructureErrorBody(response.Content))
             {
                 return 0;
             }
@@ -667,6 +669,180 @@ public class AssessmentsRestService: RestServiceBase, IAssessmentsService
         catch (Exception ex)
         {
             Logger.Error("Error getting draft answers for run {0}: {1}", runId, ex.Message);
+            return null;
+        }
+    }
+
+    public async Task<AssessmentRunRiskLinks?> GetRunRiskLinksAsync(int runId)
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest($"/Assessments/runs/{runId}/risk-links");
+
+        try
+        {
+            var response = await client.ExecuteGetAsync<AssessmentRunRiskLinks>(request);
+            if (response.IsSuccessful) return response.Data;
+
+            Logger.Error("Error getting the risk links of run {0}: {1}", runId, response.StatusCode);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Error getting the risk links of run {0}: {1}", runId, ex.Message);
+            return null;
+        }
+    }
+
+    public Task<AssessmentRiskLinkList?> GetRunRisksAsync(int runId) =>
+        GetRiskLinkListAsync($"/Assessments/runs/{runId}/risks", runId);
+
+    public Task<AssessmentRiskLinkList?> GetAnswerRisksAsync(int runId, int answerId) =>
+        GetRiskLinkListAsync($"/Assessments/runs/{runId}/answers/{answerId}/risks", runId);
+
+    private async Task<AssessmentRiskLinkList?> GetRiskLinkListAsync(string route, int runId)
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest(route);
+
+        try
+        {
+            var response = await client.ExecuteGetAsync<AssessmentRiskLinkList>(request);
+            if (response.IsSuccessful) return response.Data;
+
+            Logger.Error("Error getting the risk links of run {RunId}: {Status}", runId, response.StatusCode);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Error getting the risk links of run {RunId}: {Error}", runId, ex.GetType().Name);
+            return null;
+        }
+    }
+
+    public Task<AssessmentLinkedRisk> LinkRunRiskAsync(int runId, int riskId) =>
+        SendRiskLinkAsync($"/Assessments/runs/{runId}/risks/{riskId}", null,
+            "Error linking a risk to the assessment run");
+
+    public Task UnlinkRunRiskAsync(int runId, int riskId) =>
+        DeleteRiskLinkAsync($"/Assessments/runs/{runId}/risks/{riskId}",
+            "Error unlinking a risk from the assessment run");
+
+    public Task<AssessmentLinkedRisk> LinkAnswerRiskAsync(int runId, int answerId, int riskId) =>
+        SendRiskLinkAsync($"/Assessments/runs/{runId}/answers/{answerId}/risks/{riskId}", null,
+            "Error linking a risk to the assessment answer");
+
+    public Task UnlinkAnswerRiskAsync(int runId, int answerId, int riskId) =>
+        DeleteRiskLinkAsync($"/Assessments/runs/{runId}/answers/{answerId}/risks/{riskId}",
+            "Error unlinking a risk from the assessment answer");
+
+    public Task<AssessmentLinkedRisk> CreateRiskFromAnswerAsync(int runId, int answerId,
+        AssessmentRiskFromAnswerRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return SendRiskLinkAsync($"/Assessments/runs/{runId}/answers/{answerId}/risks/create", request,
+            "Error creating a risk from the assessment answer");
+    }
+
+    /// <summary>A risk-link POST (S72 D10): the link the server answers with, or the refusal raised.</summary>
+    private async Task<AssessmentLinkedRisk> SendRiskLinkAsync(string route, object? body, string failure)
+    {
+        var request = new RestRequest(route, Method.Post);
+        if (body is not null) request.AddJsonBody(body);
+
+        var response = await ExecuteRiskLinkAsync(request, route, failure);
+        try
+        {
+            var linked = string.IsNullOrWhiteSpace(response.Content)
+                ? null
+                : JsonSerializer.Deserialize<AssessmentLinkedRisk>(response.Content, RiskLinkJson);
+            return linked ?? throw new RestComunicationException(failure);
+        }
+        catch (JsonException ex)
+        {
+            Logger.Error("POST {Route} answered a body that is not a risk link", route);
+            throw new RestComunicationException(failure, ex);
+        }
+    }
+
+    private static readonly JsonSerializerOptions RiskLinkJson = new() { PropertyNameCaseInsensitive = true };
+
+    /// <summary>A risk-link DELETE (S72 D10): nothing on success, the refusal raised otherwise.</summary>
+    private async Task DeleteRiskLinkAsync(string route, string failure) =>
+        await ExecuteRiskLinkAsync(new RestRequest(route, Method.Delete), route, failure);
+
+    /// <summary>
+    /// One risk-link write (M86, S72 D10): the plain, non-retrying client — a write is sent once — reporting error
+    /// responses, so a refusal reaches the run viewer as the exception its message is chosen by. The server's English
+    /// text stays in the exception for the log; the screen shows its own localized sentence.
+    /// </summary>
+    private async Task<RestResponse> ExecuteRiskLinkAsync(RestRequest request, string route, string failure)
+    {
+        using var client = MutatingClient(reportErrorResponses: true);
+        var method = request.Method.ToString().ToUpperInvariant();
+
+        RestResponse response;
+        try
+        {
+            response = await client.ExecuteAsync(request);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("{Method} {Route} failed: {Error}", method, route, ex.GetType().Name);
+            throw new RestComunicationException(failure, ex);
+        }
+
+        switch (response.StatusCode)
+        {
+            case HttpStatusCode.BadRequest:
+            {
+                var refusal = ReadRiskLinkRefusal(response.Content);
+                Logger.Warning("{Method} {Route} refused: invalid {Parameter}", method, route, refusal?.ParameterName);
+                throw new InvalidParameterException(refusal?.ParameterName ?? "request",
+                    string.IsNullOrWhiteSpace(refusal?.Message) ? failure : refusal.Message);
+            }
+            case HttpStatusCode.NotFound:
+                Logger.Warning("{Method} {Route} refused: not found", method, route);
+                throw new DataNotFoundException("assessment_risk_link", route);
+            case HttpStatusCode.Conflict:
+            {
+                var refusal = ReadRiskLinkRefusal(response.Content);
+                Logger.Warning("{Method} {Route} refused: {Rule}", method, route, refusal?.Error);
+
+                // S72 D11: the risk exists, unlinked — its own refusal, carrying the id, so the screen never invites a
+                // second create. Without a usable id it stays the plain rule refusal.
+                if (refusal is { Error: AssessmentRiskLinkRules.RiskCreatedNotLinkedRule, RiskId: > 0 })
+                    throw new AssessmentRiskCreatedNotLinkedException(refusal.RiskId.Value);
+
+                throw new RuleBrokenException(string.IsNullOrWhiteSpace(refusal?.Message) ? failure : refusal.Message,
+                    refusal?.Error ?? string.Empty);
+            }
+        }
+
+        ThrowIfRefused(response, route, method, failure);
+        return response;
+    }
+
+    /// <summary>
+    /// The <c>{ error, parameterName, message }</c> body the risk-link endpoints refuse with; <c>riskId</c> on a
+    /// <c>risk_created_not_linked</c> (S72 D11).
+    /// </summary>
+    private sealed class RiskLinkRefusal
+    {
+        public string? Error { get; set; }
+        public string? ParameterName { get; set; }
+        public string? Message { get; set; }
+        public int? RiskId { get; set; }
+    }
+
+    private static RiskLinkRefusal? ReadRiskLinkRefusal(string? content)
+    {
+        if (string.IsNullOrWhiteSpace(content)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<RiskLinkRefusal>(content, RiskLinkJson);
+        }
+        catch (JsonException)
+        {
             return null;
         }
     }

@@ -4265,6 +4265,7 @@ Salvar mesmo assim?</value>
         <value>Sem alteração — versão já aplicada</value>
     </data>
   <data name="Track9Workspace" xml:space="preserve"><value>Governança de riscos</value></data>
+  <data name="EntityDetailsBlock" xml:space="preserve"><value>Continuidade e documentação</value></data>
   <data name="Track9TopRisks" xml:space="preserve"><value>Principais riscos</value></data>
   <data name="Track9FlaggedRegister" xml:space="preserve"><value>Riscos sinalizados</value></data>
   <data name="Track9TreatmentPortfolio" xml:space="preserve"><value>Carteira de tratamentos</value></data>
@@ -10439,5 +10440,107 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="SecurityKeyRegistrationRefusedMSG" xml:space="preserve"><value>O servidor não aceitou a chave.</value></data>
     <data name="EntityAnswerRedactedMSG" xml:space="preserve">
         <value>Respondida com uma entidade fora do seu escopo de entidades.</value>
+    </data>
+    <data name="AssessmentRunRisksTitle" xml:space="preserve">
+        <value>Riscos desta execução</value>
+    </data>
+    <data name="AssessmentRiskLinkAction" xml:space="preserve">
+        <value>Vincular risco</value>
+    </data>
+    <data name="AssessmentRiskCreateAction" xml:space="preserve">
+        <value>Criar risco</value>
+    </data>
+    <data name="AssessmentRiskLinkConfirm" xml:space="preserve">
+        <value>Vincular o risco escolhido</value>
+    </data>
+    <data name="AssessmentRiskUnlinkAction" xml:space="preserve">
+        <value>Desvincular risco</value>
+    </data>
+    <data name="AssessmentRiskSearchWatermark" xml:space="preserve">
+        <value>Buscar riscos por assunto ou id</value>
+    </data>
+    <data name="AssessmentRiskLinksNone" xml:space="preserve">
+        <value>Nenhum risco vinculado.</value>
+    </data>
+    <data name="AssessmentRiskLinksHiddenOneMSG" xml:space="preserve">
+        <value>Mais 1 risco que você não pode ver.</value>
+    </data>
+    <data name="AssessmentRiskLinksHiddenManyMSG" xml:space="preserve">
+        <value>Mais {0} riscos que você não pode ver.</value>
+    </data>
+    <data name="AssessmentRiskLinksNeedsAnswerMSG" xml:space="preserve">
+        <value>Responda esta pergunta, comente-a ou anexe um arquivo para vincular um risco a ela.</value>
+    </data>
+    <data name="AssessmentRiskLinksLoadFailedMSG" xml:space="preserve">
+        <value>Não foi possível ler os riscos vinculados.</value>
+    </data>
+    <data name="AssessmentRiskNotLinkableMSG" xml:space="preserve">
+        <value>O risco não existe ou está fora do seu escopo.</value>
+    </data>
+    <data name="AssessmentRiskOutsideScopeMSG" xml:space="preserve">
+        <value>O risco está fora do seu escopo.</value>
+    </data>
+    <data name="AssessmentRiskLinkNotFoundMSG" xml:space="preserve">
+        <value>A execução, a resposta ou o vínculo não existe mais. Reabra a execução para atualizá-la.</value>
+    </data>
+    <data name="AssessmentRiskLinkForbiddenMSG" xml:space="preserve">
+        <value>Você não tem permissão para alterar os vínculos de risco.</value>
+    </data>
+    <data name="AssessmentRiskCreateInvalidMSG" xml:space="preserve">
+        <value>O risco não foi criado: verifique o assunto (no máximo 1000 caracteres), a categoria e a origem.</value>
+    </data>
+    <data name="AssessmentRiskLinkFailedMSG" xml:space="preserve">
+        <value>Não foi possível salvar o vínculo do risco. Tente novamente.</value>
+    </data>
+    <data name="AssessmentRiskUnlinkConfirmMSG" xml:space="preserve">
+        <value>Desvincular o risco {0}? O risco em si é mantido.</value>
+    </data>
+    <data name="RiskAssessmentCitationsTitle" xml:space="preserve">
+        <value>Avaliações que citam este risco</value>
+    </data>
+    <data name="RiskAssessmentCitationsNone" xml:space="preserve">
+        <value>Nenhuma execução de avaliação cita este risco.</value>
+    </data>
+    <data name="RiskAssessmentCitationsLoadFailedMSG" xml:space="preserve">
+        <value>Não foi possível ler as avaliações que citam este risco.</value>
+    </data>
+    <data name="RiskAssessmentOpenRun" xml:space="preserve">
+        <value>Abrir a execução</value>
+    </data>
+    <data name="RiskAssessmentOpenRunFailedMSG" xml:space="preserve">
+        <value>Não foi possível abrir a execução.</value>
+    </data>
+    <data name="RiskAssessmentCitedByLabel" xml:space="preserve">
+        <value>Citado por</value>
+    </data>
+    <data name="RiskAssessmentCitedByRun" xml:space="preserve">
+        <value>Execução</value>
+    </data>
+    <data name="RiskAssessmentCitedByOneAnswer" xml:space="preserve">
+        <value>1 resposta</value>
+    </data>
+    <data name="RiskAssessmentCitedByAnswersMSG" xml:space="preserve">
+        <value>{0} respostas</value>
+    </data>
+    <data name="RiskAssessmentCitationsHiddenOneMSG" xml:space="preserve">
+        <value>Mais 1 execução que você não pode ver.</value>
+    </data>
+    <data name="RiskAssessmentCitationsHiddenManyMSG" xml:space="preserve">
+        <value>Mais {0} execuções que você não pode ver.</value>
+    </data>
+    <data name="RiskAssessmentCitationEntityOutsideScope" xml:space="preserve">
+        <value>Uma entidade fora do seu escopo</value>
+    </data>
+    <data name="AssessmentRiskCreatedNotLinkedMSG" xml:space="preserve">
+        <value>O risco #{0} foi criado, mas não pôde ser vinculado a esta resposta. Vincule-o com Vincular risco em vez de criá-lo novamente.</value>
+    </data>
+    <data name="AssessmentRunStatusOpen" xml:space="preserve">
+        <value>Aberta</value>
+    </data>
+    <data name="AssessmentRunStatusSubmitted" xml:space="preserve">
+        <value>Enviada</value>
+    </data>
+    <data name="AssessmentRunStatusCancelled" xml:space="preserve">
+        <value>Cancelada</value>
     </data>
 </root>

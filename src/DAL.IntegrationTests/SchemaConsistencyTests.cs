@@ -116,6 +116,48 @@ public class SchemaConsistencyTests
     }
 
     /// <summary>
+    /// M86 (S72 D1): both risk-link tables are snake_case, unique on their pair, and cascade from the run or answer and
+    /// from the risk onto the link row only; a deleted user leaves the link unattributed.
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(Entities.AssessmentRunRisk), "assessment_run_risks", nameof(Entities.AssessmentRunRisk.AssessmentRunId),
+        "assessment_run_id", typeof(Entities.AssessmentRun))]
+    [InlineData(typeof(Entities.AssessmentRunAnswerRisk), "assessment_run_answer_risks",
+        nameof(Entities.AssessmentRunAnswerRisk.AssessmentRunAnswerId), "assessment_run_answer_id",
+        typeof(Entities.AssessmentRunAnswer))]
+    public void AssessmentRiskLinksFollowTheTrack6Convention(Type type, string table, string parentProperty,
+        string parentColumn, Type parent)
+    {
+        var options = new DbContextOptionsBuilder<NRDbContext>()
+            .UseMySql("server=unused;database=netrisk;user=x;password=y", ServerVersion.Parse("10.11.0-mariadb"))
+            .Options;
+        using var ctx = new NRDbContext(options);
+
+        var link = ctx.Model.FindEntityType(type)!;
+        Assert.Equal(table, link.GetTableName());
+        Assert.Equal(parentColumn, link.FindProperty(parentProperty)!.GetColumnName());
+        Assert.Equal("created_at", link.FindProperty("CreatedAt")!.GetColumnName());
+        Assert.Equal("datetime", link.FindProperty("CreatedAt")!.GetColumnType());
+
+        ForeignKey(parentProperty, parent, DeleteBehavior.Cascade, $"fk_{table}_{parentColumn}");
+        ForeignKey("RiskId", typeof(Entities.Risk), DeleteBehavior.Cascade, $"fk_{table}_risk_id");
+        ForeignKey("CreatedById", typeof(Entities.User), DeleteBehavior.SetNull, $"fk_{table}_created_by_id");
+
+        var unique = link.GetIndexes().Single(i => i.GetDatabaseName() == $"uq_{table}_{parentColumn}_risk_id");
+        Assert.True(unique.IsUnique);
+        Assert.Contains(link.GetIndexes(), i => i.GetDatabaseName() == $"idx_{table}_risk_id");
+        return;
+
+        void ForeignKey(string property, Type principal, DeleteBehavior behavior, string name)
+        {
+            var fk = link.GetForeignKeys().Single(k => k.Properties.Select(p => p.Name).SequenceEqual([property]));
+            Assert.Equal(principal, fk.PrincipalEntityType.ClrType);
+            Assert.Equal(behavior, fk.DeleteBehavior);
+            Assert.Equal(name, fk.GetConstraintName());
+        }
+    }
+
+    /// <summary>
     /// The model must match the snapshot of the latest migration. Before the <c>AddUserEntityRoles</c>
     /// fix this returned <c>true</c> (entities like <c>UserEntityRole</c> were in the model but not the
     /// snapshot), which is exactly what let the <c>user_entity_roles</c> table ship without schema.

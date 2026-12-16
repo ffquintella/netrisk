@@ -88,6 +88,14 @@
         <Setter Property="ResizeDirection" Value="Columns" />
     </Style>
     
+    <!-- Drag handle between a view's main area and a resizable block below it. -->
+    <Style Selector="GridSplitter.verticalSplitter">
+        <Setter Property="Background" Value="{DynamicResource NrSurfaceSplitter}" />
+        <Setter Property="ResizeDirection" Value="Rows" />
+        <Setter Property="Height" Value="5" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
     <!-- TextBlock -->
     <Style Selector="TextBlock.warning">
         <Setter Property="Margin" Value="30 5 0 0"/>

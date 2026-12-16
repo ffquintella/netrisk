@@ -107,7 +107,7 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Risks | search, get, history, reviews, mitigations | create/update risk, add comment, plan mitigation draft |
 | Vulnerabilities & findings | search, get, lifecycle | update status/assignment, add note |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
-| Assessments | runs, answers, evidence | answer/comment, attach reference |
+| Assessments | runs, answers, evidence; structure with usage (M87, planned) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87, planned) |
 | Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79) |
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
@@ -122,6 +122,8 @@ classification, closure, response-plan and technique tools to the Risks row abov
 each always confirmed ([Incident response plans through an agent (M78)](#incident-response-plans-through-an-agent-m78)).
 M79 removes *delete* from that list for exactly one tool, `delete_entity`, always confirmed with acknowledgement boxes;
 every other delete, and every bulk delete, stays never exposed ([Entity structure through an agent (M79)](#entity-structure-through-an-agent-m79)).
+M87 (planned, S73) would add two more reviewed deletions, `delete_assessment_question` and `delete_assessment_option`, each
+always confirmed with acknowledgement boxes and one target per approval ([Assessment structure through an agent (M87)](#assessment-structure-through-an-agent-m87)).
 T521 added the first tool that makes NetRisk **read a file from the user's disk**; since the owner's decision of 2026-12-14
 (T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
 ([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)). Reading any other kind
@@ -2010,6 +2012,21 @@ the session). To keep the first design's bare names, also set `NETRISK_AGENT_INT
 
 1. **Product owner and ESI** — D13 as a whole: the first agent tool that reads the user's disk (S55 "never exposed").
 2. **DPO** — a process document may carry personal data; the tool attaches only what the user put in the folder and approves.
+
+## Assessment structure through an agent (M87)
+
+Status: **designed 2026-12-16, not built.** Nine tools, specified in
+[agent-assessment-structure-tools.md](agent-assessment-structure-tools.md) (S73): one read, `get_assessment_structure`
+(pages, questions, answer types, options, rules, entity filters, usage counts and a structure `version`), and eight edits —
+`update_assessment`, `create_assessment_questions` (a batch, one approval), `update_assessment_question`,
+`arrange_assessment_questions`, `delete_assessment_question`, `add_assessment_options`, `update_assessment_option` and
+`delete_assessment_option`. They take the existing `assessments` claim and refuse the third line (no new permission); every
+write always confirms, whether or not the lease asks for it; an assessment that has runs may be edited, but every dialog shows how many runs and
+answers the change touches, and a deletion that removes answers needs the agent to state their count and the user to tick a
+second box. The version covers the whole structure and is checked at prepare and at the write; the usage counts are
+re-read at the write, so nothing answered while the dialog was open is deleted. It adds a counts-only server read
+(`GET /Assessments/{id}/structure/usage`) and binds the structure routes to their ids (T550). Assessment creation, copy,
+import and deletion, and changing an assessment's entity, stay out of scope.
 
 ## Out of scope (first release)
 

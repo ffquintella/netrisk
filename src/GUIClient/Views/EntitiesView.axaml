@@ -147,33 +147,45 @@
         <GridSplitter Grid.Column="1" Classes="horizontalSplitter"/>
         
         <!-- RIGHT SIDE AREA -->
-        <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto,Auto,Auto" ColumnDefinitions="*">
+        <Grid Grid.Column="2" Name="RightGrid" RowDefinitions="Auto,*,Auto,Auto" ColumnDefinitions="*">
             <TextBlock Grid.Row="0" Classes="header2" Text="{Binding StrEntity}" HorizontalAlignment="Stretch"/>
             <!-- Entity Data -->
             <Panel Grid.Row="1" Name="EntityPanel" Margin="5"/>
 
-            <Expander Grid.Row="3" Header="{Binding StrTrack9Workspace}" IsVisible="{Binding CanReadTrack9}">
-                <ScrollViewer MaxHeight="420">
-                    <StackPanel Spacing="8">
-                        <Panel IsVisible="{Binding CanReadTrack9ThirdParties}">
-                            <track9:EntityThirdPartiesBlock DataContext="{Binding Track9ThirdParties}"/>
+            <!-- The bottom block is resizable (drag the splitter) and collapsible (the expander header);
+                 its height is driven from EntitiesView.axaml.cs so a collapsed block takes only its header. -->
+            <GridSplitter Grid.Row="2" Name="BottomSplitter" Classes="verticalSplitter" ResizeDirection="Rows"
+                          ResizeBehavior="PreviousAndNext"/>
+            <Expander Grid.Row="3" Name="BottomExpander" Header="{Binding StrDetailsBlock}" IsExpanded="True"
+                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="4">
+                        <Expander Header="{Binding StrTrack9Workspace}" IsVisible="{Binding CanReadTrack9}">
+                            <ScrollViewer MaxHeight="420">
+                                <StackPanel Spacing="8">
+                                    <Panel IsVisible="{Binding CanReadTrack9ThirdParties}">
+                                        <track9:EntityThirdPartiesBlock DataContext="{Binding Track9ThirdParties}"/>
+                                    </Panel>
+                                    <Panel IsVisible="{Binding ShowTrack9DataCatalogue}">
+                                        <track9:DataCatalogueRecordBlock DataContext="{Binding Track9DataCatalogue}"/>
+                                    </Panel>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Expander>
+
+                        <!-- Stage 9.3 (S43 §7): the continuity block, for processes and IT services only. -->
+                        <Panel IsVisible="{Binding ContinuityPanelViewModel.IsVisible}">
+                            <views:ContinuityPanel DataContext="{Binding ContinuityPanelViewModel}"/>
                         </Panel>
-                        <Panel IsVisible="{Binding ShowTrack9DataCatalogue}">
-                            <track9:DataCatalogueRecordBlock DataContext="{Binding Track9DataCatalogue}"/>
+
+                        <!-- T504: a business process's documentation, for business processes only. -->
+                        <Panel IsVisible="{Binding EntityDocumentsPanelViewModel.IsVisible}">
+                            <views:EntityDocumentsPanel DataContext="{Binding EntityDocumentsPanelViewModel}"/>
                         </Panel>
                     </StackPanel>
                 </ScrollViewer>
             </Expander>
-
-            <!-- Stage 9.3 (S43 §7): the continuity block, for processes and IT services only. -->
-            <Panel Grid.Row="2" IsVisible="{Binding ContinuityPanelViewModel.IsVisible}">
-                <views:ContinuityPanel DataContext="{Binding ContinuityPanelViewModel}"/>
-            </Panel>
-
-            <!-- T504: a business process's documentation, for business processes only. -->
-            <Panel Grid.Row="4" IsVisible="{Binding EntityDocumentsPanelViewModel.IsVisible}">
-                <views:EntityDocumentsPanel DataContext="{Binding EntityDocumentsPanelViewModel}"/>
-            </Panel>
         </Grid>
 
     </Grid>

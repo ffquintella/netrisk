@@ -586,6 +586,10 @@
                              view-model; hidden for anyone outside RequireRiskmanagement and on a failed read. -->
                         <views:AttackTechniquesPanel DataContext="{Binding RiskTechniques}"/>
 
+                        <!-- M86 (T547, S72 D7): the assessment runs citing this risk — read-only, opening the run;
+                             hidden outside RequireRiskmanagement. -->
+                        <views:RiskAssessmentCitationsPanel DataContext="{Binding RiskAssessmentCitations}"/>
+
                         <!-- FILES -->
                         <StackPanel Orientation="Vertical" >
                             <TextBlock Text="{Binding StrFiles}" Classes="label"/>

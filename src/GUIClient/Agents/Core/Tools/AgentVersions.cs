@@ -95,6 +95,48 @@ public static class AgentVersions
         AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.AssessmentRun, r.Id), r.Status, r.Comments, r.AnalystId,
             r.ProgressPercentage, r.RunDate);
 
+    /// <summary>
+    /// M87 (S73 D5): one version for the whole structure of an assessment — its name and entity, every question's returned
+    /// fields and every option's, by id. Usage is not in it (D6); nor are an option's submit_risk, scoring id and risk owner,
+    /// which no tool returns. A filter root in <paramref name="withheldRoots"/> is digested as a constant, never its id.
+    /// </summary>
+    public static string AssessmentStructure(Assessment a, IEnumerable<AssessmentQuestion> questions,
+        IReadOnlySet<int> withheldRoots)
+    {
+        var ordered = questions.OrderBy(q => q.Id).ToList();
+        var parts = new List<object?> { "structure", a.Name, a.EntityId };
+        foreach (var q in ordered)
+        {
+            parts.AddRange(new object?[]
+            {
+                "q", q.Id, q.Question, q.Order, q.PageNumber, q.ParentQuestionId, q.ConditionJson, q.ExplanationMarkdown,
+                (int)q.AnswerType, q.MinValue, q.MaxValue
+            });
+            parts.AddRange(EntityFilterParts(q.EntityFilterJson, withheldRoots));
+        }
+        foreach (var o in ordered.SelectMany(q => (q.AssessmentAnswers ?? new List<AssessmentAnswer>()).Where(o => o.QuestionId == q.Id))
+                     .OrderBy(o => o.Id))
+            parts.AddRange(new object?[]
+            {
+                "o", o.Id, o.QuestionId, o.Answer, o.RiskScore,
+                o.RiskSubject is { Length: > 0 } subject ? System.Text.Encoding.UTF8.GetString(subject) : "", o.Order
+            });
+        return AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Assessment, a.Id), parts.ToArray());
+    }
+
+    /// <summary>A question's entity filter as the read tool returns it; a withheld or unreadable root is a constant.</summary>
+    private static object?[] EntityFilterParts(string? json, IReadOnlySet<int> withheldRoots)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new object?[] { "filter", null };
+        var filter = Model.Assessments.AssessmentEntityFilter.Parse(json, out _);
+        if (filter is null) return new object?[] { "filter", "unreadable" };
+        object? root = filter.RootEntityId is { } id && withheldRoots.Contains(id) ? "withheld" : filter.RootEntityId;
+        return new object?[]
+        {
+            "filter", root, filter.IncludeRoot, string.Join("\u001f", filter.Types ?? new List<string>()), filter.Filter
+        };
+    }
+
     /// <summary>The entity's own stamp, status and parent, and only the properties the data policy lets an agent see.</summary>
     public static string Entity(Entity e)
     {

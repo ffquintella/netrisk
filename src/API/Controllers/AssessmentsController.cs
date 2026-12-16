@@ -637,12 +637,14 @@ public class AssessmentsController : ApiBaseController
             
             // Now we know it exists let´s check if the question we are tring to create already exists
             Logger.Debug("Searching for question with id {0}", question.Id);
-            
+
             var dbQuestion = _assessmentsService.GetQuestionById(question.Id);
 
-            if (dbQuestion is  null)
+            // M87 (T550, S73): the stored question must be the route's assessment's — the body's AssessmentId alone let a
+            // question of another visible assessment be rewritten through this route.
+            if (dbQuestion is null || dbQuestion.AssessmentId != assessmentId)
             {
-                Logger.Error("The question pointed does not exists on the database");
+                Logger.Error("Question {QuestionId} is not a question of assessment {AssessmentId}", question.Id, assessmentId);
                 return NotFound("Question not found");
             }
 
@@ -712,7 +714,7 @@ public class AssessmentsController : ApiBaseController
                 Logger.Warning("Refused options for question {QuestionId}, which has none", questionId);
                 return BadRequest(new
                 {
-                    error = "question_has_no_options",
+                    error = AssessmentStructureRules.QuestionHasNoOptionsRule,
                     message = $"Question {questionId} is not a multiple-choice or drop-down question."
                 });
             }
@@ -801,7 +803,7 @@ public class AssessmentsController : ApiBaseController
                 Logger.Warning("Refused options for question {QuestionId}, which has none", questionId);
                 return BadRequest(new
                 {
-                    error = "question_has_no_options",
+                    error = AssessmentStructureRules.QuestionHasNoOptionsRule,
                     message = $"Question {questionId} is not a multiple-choice or drop-down question."
                 });
             }
@@ -827,6 +829,14 @@ public class AssessmentsController : ApiBaseController
                 {
                     Logger.Error("A answer with the same text already exists for {assessmentId} & {questionId}", assessmentId, questionId);
                     return Conflict("One of the answers already exists");
+                }
+
+                // M87 (T550, S73): the stored option must be the route's question's — saving the body's QuestionId over an
+                // option of another question moved it here.
+                if (dbAnswer.QuestionId != questionId)
+                {
+                    Logger.Error("Option {OptionId} is not an option of question {QuestionId}", answer.Id, questionId);
+                    return NotFound("Answer not found");
                 }
             }
 
@@ -877,19 +887,26 @@ public class AssessmentsController : ApiBaseController
                 return NotFound("Question not found");
             }
             
-            //Now let's find the answer 
+            //Now let's find the answer
             var dbAnswer = _assessmentsService.GetAnswerById(answerId);
 
-            if (dbAnswer is null)
+            // M87 (T550, S73): only an option of the route's question is deleted through this route.
+            if (dbAnswer is null || dbAnswer.QuestionId != questionId)
             {
-                Logger.Error("A answer could not be found for deletion {answerId}", answerId);
+                Logger.Error("Option {OptionId} is not an option of question {QuestionId}", answerId, questionId);
                 return NotFound("Answer not found");
             }
-            
+
             var resAnswer = _assessmentsService.DeleteAnswer(dbAnswer);
-            
-            var result = resAnswer == 0 ? "Ok" : "Error";
-            return Ok(result);
+
+            // M87 (T550, S73): a failed delete is a 500, never 200 "Error" — a client reading the status took it as done.
+            if (resAnswer != 0)
+            {
+                Logger.Error("Error deleting option {OptionId} of question {QuestionId}", answerId, questionId);
+                return StatusCode(500, "Error deleting assessment answer");
+            }
+
+            return Ok("Ok");
         }
         catch (Exception ex)
         {
@@ -929,9 +946,16 @@ public class AssessmentsController : ApiBaseController
             
             
             var resAnswer = _assessmentsService.DeleteQuestion(question);
-            
-            var result = resAnswer == 0 ? "Ok" : "Error";
-            return Ok(result);
+
+            // M87 (T550, S73): a failed delete — a question with a nested one, an option that would not go — is a 500,
+            // never 200 "Error", which the builder reported as a deletion that did not happen.
+            if (resAnswer != 0)
+            {
+                Logger.Error("Error deleting question {QuestionId} of assessment {AssessmentId}", questionId, assessmentId);
+                return StatusCode(500, "Error deleting assessment question");
+            }
+
+            return Ok("Ok");
         }
         catch (Exception ex)
         {
@@ -994,6 +1018,38 @@ public class AssessmentsController : ApiBaseController
         {
             Logger.Error(ex, "Error retrieving draft answers for run {RunId}", runId);
             return StatusCode(500, "Error retrieving draft answers");
+        }
+    }
+
+    /// <summary>
+    /// M87 (T549, S73 D6): how much the assessment's structure is in use — per question its answers, runs, submitted runs,
+    /// evidence files and risk links, per option the answers that chose it, their runs and pending risks, and the runs by
+    /// status. Counts only, read through the caller's scope: an assessment outside it is 404.
+    /// </summary>
+    [HttpGet]
+    [Route("{assessmentId}/structure/usage")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(AssessmentStructureUsage))]
+    [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(string))]
+    public async Task<ActionResult<AssessmentStructureUsage>> GetStructureUsage(int assessmentId)
+    {
+        var user = GetUser();
+
+        try
+        {
+            var usage = await _assessmentsService.GetStructureUsageAsync(assessmentId);
+            Logger.Information("User:{UserValue} read the structure usage of assessment {AssessmentId}", user.Value,
+                assessmentId);
+            return Ok(usage);
+        }
+        catch (DataNotFoundException)
+        {
+            Logger.Warning("Assessment {AssessmentId} not found for a structure usage read", assessmentId);
+            return NotFound("Assessment not found");
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Error reading the structure usage of assessment {AssessmentId}", assessmentId);
+            return StatusCode(500, "Error reading the structure usage");
         }
     }
 

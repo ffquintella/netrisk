@@ -493,6 +493,24 @@ public sealed class AgentEditArgs
         return items;
     }
 
+    /// <summary>
+    /// M87: an optional nested object, screened by the same rules as a whole call against <paramref name="schema"/> (no
+    /// undeclared or credential-like name), or null when absent. A problem inside it is refused naming the object.
+    /// </summary>
+    public AgentEditArgs? Object(string name, JsonObject schema)
+    {
+        if (!Has(name)) return null;
+        if (_arguments[name] is not JsonObject value) throw Invalid(name, "must be an object");
+        try
+        {
+            return new AgentEditArgs(value, schema);
+        }
+        catch (AgentToolException ex)
+        {
+            throw new AgentToolException(ex.Status, $"In '{name}': {ex.Message}");
+        }
+    }
+
     /// <summary>T521: a string as sent, at most <paramref name="maxLength"/> long, unscreened (its own rules check it).</summary>
     public string? Raw(string name, int maxLength)
     {

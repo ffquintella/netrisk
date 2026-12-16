@@ -751,6 +751,12 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
         return newAnswer;
     }
 
+    public async Task<AssessmentStructureUsage> GetStructureUsageAsync(int assessmentId)
+    {
+        await using var dbContext = DalService.GetContext();
+        return await AssessmentStructureUsageQuery.ReadAsync(dbContext, assessmentId);
+    }
+
     public async Task<List<AssessmentRunAnswer>> GetDraftAnswersAsync(int runId)
     {
         using var dbContext = DalService.GetContext();

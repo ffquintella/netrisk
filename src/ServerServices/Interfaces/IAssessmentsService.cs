@@ -236,6 +236,13 @@ public interface IAssessmentsService
     Task<List<Model.Assessments.AssessmentAnswerLinkGap>> GetUnlinkedAnswersAsync();
 
     /// <summary>
+    /// M87 (T549, S73 D6): how much the assessment's structure is in use — per question and per option, counts only, and
+    /// the runs by status — read through the caller's scope.
+    /// </summary>
+    /// <exception cref="Model.Exceptions.DataNotFoundException">The assessment does not exist or is outside the caller's scope.</exception>
+    Task<Model.Assessments.AssessmentStructureUsage> GetStructureUsageAsync(int assessmentId);
+
+    /// <summary>
     /// Retrieves all draft answers for a specific assessment run.
     /// </summary>
     Task<List<AssessmentRunAnswer>> GetDraftAnswersAsync(int runId);

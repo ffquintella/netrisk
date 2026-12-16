@@ -394,7 +394,8 @@ public static class AgentReadToolCatalog
             });
 
         yield return new AgentReadTool<AgentAssessmentRunAnswers>("get_assessment_run_answers",
-            "The answers given in one assessment run: each question and the answer chosen, a page at a time.",
+            "The answers given in one assessment run: each question and the answer chosen, a page at a time, and the risks " +
+            "the run and each answer are linked to (read-only; risks outside your scope are only counted).",
             assessments,
             AgentSchema.Object(AgentSchema.Id("assessment_id", "The assessment id."), AgentSchema.Id("run_id", "The run id."),
                 NestedPage("page", "answers"), ItemsPerPage),
@@ -405,11 +406,17 @@ public static class AgentReadToolCatalog
                 var page = NestedPageOf(args, "page");
                 await EnsureRunVisibleAsync(s, call, assessmentId, runId, ct);
                 var answers = s.Assessments.GetAssessmentRunAnsers(assessmentId, runId) ?? throw AgentToolErrors.NoAnswerError();
+                // M86 (S72 D8): the risk links, read-only and already narrowed by the server to the user's risk scope.
+                // A failure to read them leaves them out rather than failing the answers.
+                var riskLinks = await s.Assessments.GetRunRiskLinksAsync(runId);
+                var answerLinks = (riskLinks?.Answers ?? []).GroupBy(l => l.AnswerId)
+                    .ToDictionary(g => g.Key, g => (Model.Assessments.AssessmentRiskLinkList)g.First());
                 // M85 (S71): the answers the run viewer saved, of every type, additive to the legacy rows above. A
-                // failure to read them leaves the list empty rather than failing the legacy answers.
+                // failure to read them leaves the list empty rather than failing the legacy answers. An answer with
+                // nothing but risk links is listed too, so its links reach the agent.
                 var responses = (await s.Assessments.GetDraftAnswersAsync(runId) ?? [])
                     .Where(a => !string.IsNullOrEmpty(Model.Assessments.AssessmentAnswerLink.DecodeText(a.AnswerContentJson)) ||
-                                a.EntityId != null || a.EntityRedacted)
+                                a.EntityId != null || a.EntityRedacted || answerLinks.ContainsKey(a.Id))
                     .ToList();
                 var questions = responses.Count == 0
                     ? new Dictionary<int, DAL.Entities.AssessmentQuestion>()
@@ -418,7 +425,9 @@ public static class AgentReadToolCatalog
                     answers.OrderBy(a => a.QuestionId).ThenBy(a => a.Id), page, ItemsPerPageOf(args),
                     AgentReadMap.RunAnswer),
                     AgentCappedList<AgentAssessmentResponse>.Of(responses.OrderBy(a => a.AssessmentQuestionId),
-                        a => AgentReadMap.Response(a, questions.GetValueOrDefault(a.AssessmentQuestionId))));
+                        a => AgentReadMap.Response(a, questions.GetValueOrDefault(a.AssessmentQuestionId),
+                            answerLinks.GetValueOrDefault(a.Id))),
+                    riskLinks is null ? null : AgentReadMap.RiskLinks(riskLinks.Run));
             });
 
         yield return new AgentReadTool<AgentAssessmentEvidenceList>("list_assessment_evidence",

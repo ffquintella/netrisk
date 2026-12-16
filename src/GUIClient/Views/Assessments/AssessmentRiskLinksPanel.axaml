@@ -1,0 +1,138 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:avalonia="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:riskLinks="clr-namespace:GUIClient.Tools.AssessmentRiskLinks"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="160"
+             x:DataType="riskLinks:AssessmentRiskLinksPanelViewModel"
+             x:Class="GUIClient.Views.Assessments.AssessmentRiskLinksPanel">
+
+    <!-- M86 (T546, S72): the risks linked to an assessment run or to one of its answers. Within the reader's scope
+         only; the others are a count (D6). Link / Create show only to a user the server would let (D9), and stay on a
+         submitted run (D3). A refusal leaves the list as it was and is said below it. -->
+    <StackPanel Spacing="4" IsVisible="{Binding IsShown}">
+        <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding StrTitle}"/>
+            <Button Grid.Column="1" Classes="type2"
+                    Command="{Binding BtLinkClicked}"
+                    IsVisible="{Binding CanLink}"
+                    IsEnabled="{Binding !IsBusy}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <avalonia:MaterialIcon Kind="LinkVariant"/>
+                    <TextBlock Text="{Binding StrLinkRisk}"/>
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Classes="type2" Margin="10 0 0 0"
+                    Command="{Binding BtCreateClicked}"
+                    IsVisible="{Binding CanCreate}"
+                    IsEnabled="{Binding !IsBusy}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <avalonia:MaterialIcon Kind="Plus"/>
+                    <TextBlock Text="{Binding StrCreateRisk}"/>
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <TextBlock Classes="hint" Text="{Binding StrNone}" IsVisible="{Binding IsEmpty}"/>
+        <ItemsControl ItemsSource="{Binding Risks}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="riskLinks:AssessmentRiskLinkRow">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0 2">
+                        <avalonia:MaterialIcon Grid.Column="0" Width="15" Height="15" VerticalAlignment="Center"
+                                               Kind="AlertOutline"/>
+                        <TextBlock Grid.Column="1" Margin="5 0 0 0" VerticalAlignment="Center" TextWrapping="Wrap"
+                                   Text="{Binding Label}"/>
+                        <TextBlock Grid.Column="2" Classes="hint" Margin="8 0 0 0" VerticalAlignment="Center"
+                                   Text="{Binding Status}" IsVisible="{Binding HasStatus}"/>
+                        <Button Grid.Column="3" Classes="subButton" Margin="5 0 0 0" VerticalAlignment="Center"
+                                Command="{Binding $parent[ItemsControl].DataContext.BtUnlinkClicked}"
+                                CommandParameter="{Binding}"
+                                IsVisible="{Binding $parent[ItemsControl].DataContext.CanUnlink}"
+                                ToolTip.Tip="{Binding $parent[ItemsControl].DataContext.StrUnlink}">
+                            <avalonia:MaterialIcon Kind="LinkVariantOff"/>
+                        </Button>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding HiddenText}" IsVisible="{Binding HasHidden}"/>
+        <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding StrNeedsAnswer}" IsVisible="{Binding NeedsAnswer}"/>
+
+        <!-- Link risk: search the caller's risks by subject or id; only the chosen risk's id is sent -->
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsLinking}">
+            <AutoCompleteBox MinWidth="320" FilterMode="None" MaxLength="200"
+                             MinimumPrefixLength="1"
+                             Text="{Binding SearchText, Mode=TwoWay}"
+                             SelectedItem="{Binding SelectedCandidate, Mode=TwoWay}"
+                             AsyncPopulator="{Binding SearchPopulator}"
+                             MinimumPopulateDelay="{Binding SearchDelay}"
+                             Watermark="{Binding StrSearchWatermark}">
+                <AutoCompleteBox.ItemTemplate>
+                    <DataTemplate x:DataType="riskLinks:AssessmentRiskCandidate">
+                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap"/>
+                    </DataTemplate>
+                </AutoCompleteBox.ItemTemplate>
+            </AutoCompleteBox>
+            <Button Classes="subButton" VerticalAlignment="Center"
+                    Command="{Binding BtConfirmLinkClicked}"
+                    IsEnabled="{Binding IsConfirmLinkEnabled}"
+                    ToolTip.Tip="{Binding StrConfirmLink}">
+                <avalonia:MaterialIcon Kind="Check"/>
+            </Button>
+        </StackPanel>
+
+        <!-- Create risk (an answer): subject from the question, category and source from the risk editor's lists -->
+        <Border Classes="outline" Padding="6" IsVisible="{Binding IsCreating}">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                <TextBlock Grid.Row="0" Grid.Column="0" Classes="form_label" VerticalAlignment="Center"
+                           Text="{Binding StrSubject}"/>
+                <TextBox Grid.Row="0" Grid.Column="1" Margin="0 2"
+                         Text="{Binding CreateSubject, Mode=TwoWay}"
+                         MaxLength="{Binding SubjectMaxLength}" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Classes="form_label" VerticalAlignment="Center"
+                           Text="{Binding StrCategory}"/>
+                <ComboBox Grid.Row="1" Grid.Column="1" Margin="0 2" MinWidth="240" HorizontalAlignment="Left"
+                          ItemsSource="{Binding Categories}"
+                          SelectedItem="{Binding SelectedCategory, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="riskLinks:AssessmentRiskChoice">
+                            <TextBlock Text="{Binding Name}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Grid.Row="2" Grid.Column="0" Classes="form_label" VerticalAlignment="Center"
+                           Text="{Binding StrSource}"/>
+                <ComboBox Grid.Row="2" Grid.Column="1" Margin="0 2" MinWidth="240" HorizontalAlignment="Left"
+                          ItemsSource="{Binding Sources}"
+                          SelectedItem="{Binding SelectedSource, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="riskLinks:AssessmentRiskChoice">
+                            <TextBlock Text="{Binding Name}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+                            HorizontalAlignment="Center" Margin="10 10 0 0">
+                    <Button Classes="dialog1"
+                            Command="{Binding BtConfirmCreateClicked}"
+                            IsEnabled="{Binding IsConfirmCreateEnabled}">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <avalonia:MaterialIcon Kind="ContentSave"/>
+                            <TextBlock Text="{Binding StrCreate}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="dialog2" Margin="10 0 0 0"
+                            Command="{Binding BtCancelCreateClicked}">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <avalonia:MaterialIcon Kind="Cancel"/>
+                            <TextBlock Text="{Binding StrCancel}"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <TextBlock Classes="errorText" TextWrapping="Wrap" Text="{Binding ErrorText}" IsVisible="{Binding HasError}"/>
+    </StackPanel>
+</UserControl>

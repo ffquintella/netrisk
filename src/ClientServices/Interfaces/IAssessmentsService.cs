@@ -8,7 +8,7 @@ using Model.DTO;
 
 namespace ClientServices.Interfaces;
 
-public interface IAssessmentsService
+public partial interface IAssessmentsService
 {
     
     /// <summary>
@@ -198,6 +198,41 @@ public interface IAssessmentsService
     /// <param name="runId">The assessment run id</param>
     /// <returns>The list of draft answers or null on error</returns>
     Task<List<AssessmentRunAnswer>?> GetDraftAnswersAsync(int runId);
+
+    /// <summary>
+    /// M86 (S72 D5, D8): every risk link of a run — its own and each answer's — within the caller's risk scope, with how
+    /// many links name a risk outside it. Null on error.
+    /// </summary>
+    Task<AssessmentRunRiskLinks?> GetRunRiskLinksAsync(int runId);
+
+    /// <summary>M86 (S72 D5): the run's own risk links within the caller's risk scope. Null on error.</summary>
+    Task<AssessmentRiskLinkList?> GetRunRisksAsync(int runId);
+
+    /// <summary>M86 (S72 D5): the risk links of one run answer (<c>assessment_run_answers.id</c>). Null on error.</summary>
+    Task<AssessmentRiskLinkList?> GetAnswerRisksAsync(int runId, int answerId);
+
+    /// <summary>
+    /// M86 (S72 D3, D10): links an existing risk to the run (idempotent, allowed on a submitted run). Every risk-link
+    /// write refuses with: InvalidParameterException (400, naming the parameter), DataNotFoundException (404),
+    /// RuleBrokenException with the rule (409 <c>risk_outside_scope</c>), InvalidHttpRequestException with the status
+    /// (403), RestComunicationException (unreachable or 5xx).
+    /// </summary>
+    Task<AssessmentLinkedRisk> LinkRunRiskAsync(int runId, int riskId);
+
+    /// <summary>M86 (S72 D10): removes the run's link to a risk. Refusals as <see cref="LinkRunRiskAsync"/>.</summary>
+    Task UnlinkRunRiskAsync(int runId, int riskId);
+
+    /// <summary>M86 (S72 D5, D10): links an existing risk to one run answer. Refusals as <see cref="LinkRunRiskAsync"/>.</summary>
+    Task<AssessmentLinkedRisk> LinkAnswerRiskAsync(int runId, int answerId, int riskId);
+
+    /// <summary>M86 (S72 D10): removes one run answer's link to a risk. Refusals as <see cref="LinkRunRiskAsync"/>.</summary>
+    Task UnlinkAnswerRiskAsync(int runId, int answerId, int riskId);
+
+    /// <summary>
+    /// M86 (S72 D4, D11): creates a risk from one run answer through the risk creation service and links it to the
+    /// answer. Refusals as <see cref="LinkRunRiskAsync"/>; a 400 names categoryId, sourceId or subject.
+    /// </summary>
+    Task<AssessmentLinkedRisk> CreateRiskFromAnswerAsync(int runId, int answerId, AssessmentRiskFromAnswerRequest request);
 
     /// <summary>Saves (upserts) a single draft answer for a question in a run. Used by the viewer's auto-save.</summary>
     /// <param name="runId">The assessment run id</param>

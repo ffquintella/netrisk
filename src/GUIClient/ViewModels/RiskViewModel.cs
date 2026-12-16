@@ -374,6 +374,7 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
                 if (!IsCurrentRiskSelection(generation, riskId)) return;
                 _ = LoadSelectedRiskAsync(value, generation);
                 _ = RiskTechniques.LoadAsync(riskId);
+                _ = RiskAssessmentCitations.LoadAsync(riskId);
                 _ = LoadTrack9RiskAsync(riskId);
             });
             this.RaisePropertyChanged(nameof(ScenarioCauseSummary));
@@ -665,6 +666,9 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
     /// own view-model, loaded on selection and hidden for anyone outside <c>RequireRiskmanagement</c>.
     /// </summary>
     public AttackTechniquesPanelViewModel RiskTechniques { get; } = new(AttackTechniqueTarget.Risk);
+
+    /// <summary>M86 (T547, S72 D7): the assessment runs citing the selected risk, read-only, opening the run.</summary>
+    public RiskAssessmentCitationsPanelViewModel RiskAssessmentCitations { get; } = new();
     
     private IReadOnlyDictionary<int, RiskScorePair> _scoreSummaries =
         new Dictionary<int, RiskScorePair>();

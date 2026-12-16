@@ -366,6 +366,9 @@ internal sealed class AgentReadFixtures
 
     public List<AssessmentQuestion> Questions { get; } = new();
 
+    /// <summary>M86 (S72 D8): the risk links of run 1 as the server returns them (already scoped); none unless set.</summary>
+    public AssessmentRunRiskLinks? RiskLinks { get; set; }
+
     public const string Email = "payroll-team@example.test";
     public const string Phone = "+55 21 5555-0101";
 
@@ -524,6 +527,7 @@ internal sealed class AgentReadFixtures
 
         assessments.GetDraftAnswersAsync(1).Returns(_ => Task.FromResult<List<AssessmentRunAnswer>?>(DraftAnswers.ToList()));
         assessments.GetAssessmentQuestions(1).Returns(_ => Questions.ToList());
+        assessments.GetRunRiskLinksAsync(1).Returns(_ => Task.FromResult(RiskLinks));
 
         var evidence = Substitute.For<IAssessmentEvidenceService>();
         evidence.GetRunEvidenceAsync(1).Returns(new List<AssessmentAnswerEvidence>

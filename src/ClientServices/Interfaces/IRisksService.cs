@@ -213,4 +213,10 @@ public interface IRisksService
     public Task UnlinkIncidentResponsePlanAsync(int riskId);
 
     Task<List<Risk>> GetFilteredAsync(string? filter = null);
+
+    /// <summary>
+    /// M86 (T547, S72 D7, D10): the assessment runs citing the risk (<c>GET /Risks/{riskId}/assessment-runs</c>) that
+    /// the caller may see, newest first, with how many others cite it. Null when the server refuses or cannot be reached.
+    /// </summary>
+    Task<Model.Assessments.AssessmentRunCitationList?> GetAssessmentRunsCitingRiskAsync(int riskId);
 }

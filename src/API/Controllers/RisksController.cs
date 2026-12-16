@@ -424,9 +424,42 @@ public class RisksController : ApiBaseController
             return StatusCode(500);
         }
 
-        
+
     }
-    
+
+    /// <summary>
+    /// The assessment runs citing the risk, through the run or its answers (M86, T547, S72 D7): those the caller may see,
+    /// newest first, and how many others do. A risk outside the caller's scope is 404, as on <c>GET /Risks/{id}</c>.
+    /// The answer is assessment data, so the assessments policy is required too — both policies must pass (S72 D14) — and
+    /// a run's entity outside the caller's scope comes back redacted.
+    /// </summary>
+    [HttpGet]
+    [Authorize(Policy = "RequireRiskmanagement")]
+    [Authorize(Policy = "RequireAssessmentAccess")]
+    [Route("{riskId:int}/assessment-runs")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(Model.Assessments.AssessmentRunCitationList))]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<Model.Assessments.AssessmentRunCitationList>> GetAssessmentRunsCitingRisk(int riskId,
+        [FromServices] IAssessmentRiskLinksService assessmentRiskLinks)
+    {
+        var user = GetUser();
+        Logger.Information("User:{UserValue} listed the assessment runs citing risk {RiskId}", user.Value, riskId);
+
+        try
+        {
+            return Ok(await assessmentRiskLinks.GetRunsCitingRiskAsync(riskId));
+        }
+        catch (DataNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Internal error listing the assessment runs citing risk {RiskId}", riskId);
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
     [HttpGet]
     [Authorize(Policy = "RequireRiskmanagement")]
     [Route("{id}/IncidentResponsePlan")]

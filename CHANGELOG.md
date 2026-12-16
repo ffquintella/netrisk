@@ -12,6 +12,23 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Resize the entity screen's bottom block with a splitter and collapse it under a single header, covering risk governance, continuity and process documentation (T557)
+- Store optional, many-to-many risk links for an assessment run and for each of its answers, removed with the run, the answer or the risk without touching the other side (T544, S72)
+- Link and unlink an existing risk to an assessment run or to one of its answers, also on a submitted run, listing only the risks inside the caller's scope and counting the others (T545, S72)
+- Create a risk from an assessment answer through the risk creation service, pre-filled with the question, the answer's comment and the run's entity, and link it to the answer (T545, S72)
+- List the assessment runs that cite a risk at `GET /Risks/{riskId}/assessment-runs`, and show the run's and each answer's risk links read-only to the agents' `get_assessment_run_answers` tool (T547, S72)
+- Show a Risks panel for the run and a Risks row under each answer in the assessment run viewer, with Link risk (search by subject or id) and Create risk for users the server allows, also on a submitted run (T546, S72)
+- List the assessment runs citing a risk on the risk screen, with assessment, run date, entity and status, and open the run from it (T547, S72)
+
+### Fixed
+
+- Answer the existing link, not a 500, when two identical requests link the same risk to an assessment run or answer at once (T545, S72)
+- Require the assessments permission as well as the risk permission to list the assessment runs citing a risk, withhold a run's entity outside the reader's scope as "an entity outside your scope", and hide the risk screen's citing-runs panel from anyone without both permissions (T547, S72)
+- Answer 409 `risk_created_not_linked` with the new risk's id, never a 404 or 500, when creating a risk from an assessment answer fails after the risk exists, and have the run viewer say the risk was created but not linked and read the answer's links again (T545, T546, S72)
+- Read the run viewer's risk list and risk categories and sources again after a failed read, instead of keeping the failure for as long as the viewer is open (T546, S72)
+
 ## [2.79.1] - 2026-12-16
 
 ### Fixed
