@@ -83,8 +83,12 @@ public class WebAuthnController(
 
         return await RunKeyAsync(async () =>
         {
-            var (ticket, expires) = await tickets.IssueAsync(requester, request ?? new EnrolmentTicketRequest(),
-                ClientAddress, Aborted);
+            var body = request ?? new EnrolmentTicketRequest();
+            var (ticket, expires) = await tickets.IssueAsync(requester, body, ClientAddress, Aborted);
+
+            // T446: a native ticket is the desktop's to run, so it gets the ticket and no page address.
+            if (body.Native) return new EnrolmentTicketResponse { Ticket = ticket, ExpiresInSeconds = expires };
+
             var origin = WebAuthnService.ConfiguredPageOrigin(configuration) ?? $"{http!.Request.Scheme}://{http.Request.Host}";
             return new EnrolmentTicketResponse
             {
@@ -92,6 +96,27 @@ public class WebAuthnController(
                 ExpiresInSeconds = expires
             };
         }, "issuing an enrolment ticket");
+    }
+
+    /// <summary>
+    /// T446: advances a native enrolment ticket, one ceremony at a time, for the desktop that runs them. Only the account
+    /// that asked for the ticket, from the session that asked, may present it; anything else spends it.
+    /// </summary>
+    [HttpPost]
+    [Route("enrolment-tickets/advance")]
+    [RequestSizeLimit(64 * 1024)]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(SecurityKeyTicketStep))]
+    [AllowedDuringSecurityKeyEnrolment("Enrolling is all an enrolment-only session may do; this runs its ceremonies.")]
+    [ThirdLineSelfService("Registers a security key behind a ticket the caller's own session was issued.")]
+    public async Task<ActionResult<SecurityKeyTicketStep>> AdvanceEnrolmentTicket(
+        [FromBody] EnrolmentTicketAdvanceRequest? request)
+    {
+        var user = GetUser();
+        var presenter = new TicketPresenter(user.Value, SessionTokens.ReadBearer(_httpContextAccessor.HttpContext)?.Jti);
+
+        var step = await tickets.AdvanceNativeAsync(request?.Ticket, request?.Response, request?.Name, presenter,
+            ClientAddress, Aborted);
+        return Ok(KeyPageTicketStep.From(step).ToContract());
     }
 
     /// <summary>Renames one of the caller's own keys.</summary>

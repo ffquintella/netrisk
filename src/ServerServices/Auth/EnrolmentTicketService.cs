@@ -21,6 +21,9 @@ namespace ServerServices.Auth;
 /// <param name="Session">The bearer session that asked, revoked when the requester's own key is confirmed.</param>
 public sealed record TicketRequester(int UserId, bool IsAdministrator, bool IsEnrolmentOnly, RequesterSession? Session);
 
+/// <summary>T446: who presents a native ticket: the authenticated account and the bearer session's jti, when there is one.</summary>
+public sealed record TicketPresenter(int UserId, string? SessionJti);
+
 /// <summary>The stages of a ticket, in order. Any failure ends it: a ticket is single-use.</summary>
 public enum EnrolmentTicketStage
 {
@@ -59,9 +62,19 @@ public interface IEnrolmentTicketService
     Task<(string Ticket, int ExpiresInSeconds)> IssueAsync(TicketRequester requester, EnrolmentTicketRequest request,
         string? clientAddress, CancellationToken cancellationToken = default);
 
-    /// <summary>Advances a ticket: no response asks for the current stage's options, a response answers them.</summary>
+    /// <summary>
+    /// Advances a page ticket: no response asks for the current stage's options, a response answers them. A native ticket
+    /// presented here fails and is spent (T446).
+    /// </summary>
     Task<EnrolmentTicketStep> AdvanceAsync(string? ticket, string? response, string? keyName, string? clientAddress,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// T446: advances a native ticket, which only the account that asked for it, from the session that asked, may present.
+    /// Anything else (a page ticket, another account, another session) fails the ticket and spends it.
+    /// </summary>
+    Task<EnrolmentTicketStep> AdvanceNativeAsync(string? ticket, string? response, string? keyName,
+        TicketPresenter presenter, string? clientAddress, CancellationToken cancellationToken = default);
 
     /// <summary>Ends expired tickets and deletes their pending keys, plus pending keys orphaned by a restart.</summary>
     Task PruneAsync(CancellationToken cancellationToken = default);
@@ -81,6 +94,10 @@ public sealed class EnrolmentTicketStore
         public EnrolmentTicketStage Stage { get; set; }
         public string? CeremonyId { get; set; }
         public int? PendingCredentialRowId { get; set; }
+
+        /// <summary>T446: the desktop runs this ticket's ceremonies itself; the page refuses it.</summary>
+        public bool Native { get; init; }
+
         public SemaphoreSlim Lock { get; } = new(1, 1);
         public bool OnBehalf => Requester.UserId != TargetUserId;
     }
@@ -150,7 +167,8 @@ public sealed class EnrolmentTicketService(
             Requester = SecurityKeyActor.ForUser(requesterUser),
             RequesterSession = requester.Session,
             ExpiresAt = time.GetUtcNow().Add(Lifetime),
-            Stage = needsKeyProof ? EnrolmentTicketStage.Proof : EnrolmentTicketStage.Register
+            Stage = needsKeyProof ? EnrolmentTicketStage.Proof : EnrolmentTicketStage.Register,
+            Native = request.Native
         };
 
         logger.Warning("Enrolment ticket issued for user {Target} to {Requester} (proof: {Proof})", target.Value,
@@ -221,8 +239,33 @@ public sealed class EnrolmentTicketService(
         }
     }
 
-    public async Task<EnrolmentTicketStep> AdvanceAsync(string? ticket, string? response, string? keyName,
-        string? clientAddress, CancellationToken cancellationToken = default)
+    public Task<EnrolmentTicketStep> AdvanceAsync(string? ticket, string? response, string? keyName,
+        string? clientAddress, CancellationToken cancellationToken = default) =>
+        AdvanceCoreAsync(ticket, response, keyName, null, clientAddress, cancellationToken);
+
+    public Task<EnrolmentTicketStep> AdvanceNativeAsync(string? ticket, string? response, string? keyName,
+        TicketPresenter presenter, string? clientAddress, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(presenter);
+        return AdvanceCoreAsync(ticket, response, keyName, presenter, clientAddress, cancellationToken);
+    }
+
+    /// <summary>Why a ticket may not be advanced by whoever presents it; null when it may.</summary>
+    private static string? Misuse(EnrolmentTicketStore.Ticket state, TicketPresenter? presenter)
+    {
+        if (presenter == null) return state.Native ? "a desktop ticket was presented on the page" : null;
+        if (!state.Native) return "a page ticket was presented by the desktop";
+        if (presenter.UserId != state.Requester.UserId) return "the ticket was presented by another account";
+
+        // A ticket asked for from a bearer session is that session's: another session of the same account does not hold it.
+        var expected = state.RequesterSession?.Jti;
+        return expected == null || FixedEquals(presenter.SessionJti ?? string.Empty, expected)
+            ? null
+            : "the ticket was presented by another session";
+    }
+
+    private async Task<EnrolmentTicketStep> AdvanceCoreAsync(string? ticket, string? response, string? keyName,
+        TicketPresenter? presenter, string? clientAddress, CancellationToken cancellationToken)
     {
         await PruneAsync(cancellationToken);
 
@@ -234,6 +277,9 @@ public sealed class EnrolmentTicketService(
         {
             if (state.ExpiresAt <= time.GetUtcNow() || state.Stage is EnrolmentTicketStage.Done or EnrolmentTicketStage.Failed)
                 return await FailAsync(ticket, state, "the ticket expired or was already used");
+
+            // T446: checked before any ceremony runs, and fatal: a ticket shown to the wrong party has leaked.
+            if (Misuse(state, presenter) is { } misuse) return await FailAsync(ticket, state, misuse);
 
             var hasResponse = !string.IsNullOrWhiteSpace(response);
 
@@ -353,4 +399,8 @@ public sealed class EnrolmentTicketService(
     }
 
     private static string Key(string ticket) => HashTool.CreateSha256(ticket);
+
+    private static bool FixedEquals(string a, string b) =>
+        System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(a),
+            System.Text.Encoding.UTF8.GetBytes(b));
 }

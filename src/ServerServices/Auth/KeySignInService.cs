@@ -32,6 +32,9 @@ public sealed record KeySignInGrant(User User, bool MustEnrol);
 /// <summary>T495: the single-use ticket a SAML sign-in answers with instead of a session, when the account holds a key.</summary>
 public sealed record KeySecondFactorTicket(string Ticket, int ExpiresInSeconds);
 
+/// <summary>T446: a started native sign-in: the request id and the assertion options the desktop's own ceremony answers.</summary>
+public sealed record KeyNativeSignInStart(string RequestId, string OptionsJson, int ExpiresInSeconds);
+
 /// <summary>
 /// The anonymous start refused because the caller's address, or the whole process, already holds the most pending
 /// sign-ins it may (S60 review finding 4). The API answers 429, as its rate limiter does.
@@ -88,6 +91,21 @@ public interface IKeySignInService
     /// <summary>Redeems an enrolment code for an enrolment-only session; null for every failure.</summary>
     Task<KeySignInGrant?> RedeemEnrolmentCodeAsync(string? login, string? code, string? clientAddress,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// T446: starts a sign-in the desktop answers with its own CTAP2 ceremony and returns the options at once. Bound to
+    /// <paramref name="clientId"/>, never served to the page; a second-factor ticket is spent first and must name the same
+    /// registration. 400 for a bad challenge, client or ticket, 429 at the cap, null when throttled.
+    /// </summary>
+    Task<KeyNativeSignInStart?> StartNativeAsync(string? codeChallenge, string? secondFactorTicket, string? clientId,
+        string? clientAddress, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// T446: verifies a native request's verifier, client registration and assertion, then runs the exchange's own checks.
+    /// One assertion per request: any refusal ends it. Null for every failure, the cause in <c>security_key_events</c>.
+    /// </summary>
+    Task<KeySignInGrant?> AssertNativeAsync(string? requestId, string? assertionJson, string? codeVerifier,
+        string? clientId, string? clientAddress, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -146,8 +164,17 @@ public sealed class KeySignInStore
         /// <summary>T495: the account a second-factor request is for; null for the usernameless sign-in.</summary>
         public int? BoundUserId { get; init; }
 
-        /// <summary>T495: the client registration the second-factor ticket was issued to.</summary>
+        /// <summary>
+        /// The client registration the request belongs to: the one a second-factor ticket was issued to (T495), and for a
+        /// native request (T446) the one that started it. Null for a page request with no ticket.
+        /// </summary>
         public string? BoundClientId { get; init; }
+
+        /// <summary>
+        /// T446: the desktop runs this ceremony itself. Only the native routes advance it, the page's never, and the page's
+        /// requests are never advanced by the native routes.
+        /// </summary>
+        public bool Native { get; init; }
 
         /// <summary>Sets the request's ceremony and returns the one it replaces, atomically.</summary>
         public string? SwapCeremony(string? ceremonyId) => Interlocked.Exchange(ref _ceremonyId, ceremonyId);
@@ -262,8 +289,48 @@ public sealed class KeySignInService(
     /// <summary>Who an anonymous step is recorded as, before a credential names an account.</summary>
     private static readonly SecurityKeyActor Anonymous = new(null, "key sign-in");
 
+    /// <summary>
+    /// T446: the redirect a native request and its code are bound to. Not a URI any browser can follow, and refused by the
+    /// page's start whatever <c>app:allowedRedirectUris</c> lists, so a page request can never carry it.
+    /// </summary>
+    public const string NativeRedirect = "urn:netrisk:native-client";
+
     public KeySignInStart Start(string? codeChallenge, string? redirectUri, string? clientAddress = null) =>
-        StartRequest(codeChallenge, redirectUri, clientAddress, null, null);
+        StartRequest(codeChallenge, redirectUri, clientAddress, null, null, native: false).Start;
+
+    public async Task<KeyNativeSignInStart?> StartNativeAsync(string? codeChallenge, string? secondFactorTicket,
+        string? clientId, string? clientAddress, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(clientId) || clientId.Length > 255)
+            throw new InvalidParameterException("clientId", "A native sign-in needs the approved client registration.");
+
+        int? boundUserId = null;
+        if (!string.IsNullOrEmpty(secondFactorTicket))
+        {
+            var ticket = SpendSecondFactorTicket(secondFactorTicket, clientAddress);
+
+            // T495 + T446: the session the ticket buys goes to the registration that started the SAML sign-in. Checking it
+            // here, as well as at the exchange, stops another registration from even holding the account's challenge.
+            if (!FixedEquals(clientId, ticket.ClientId))
+            {
+                logger.Warning("A native second-factor start from {Address} came from another client registration",
+                    clientAddress ?? string.Empty);
+                throw new InvalidParameterException("secondFactorTicket",
+                    "secondFactorTicket is unknown, expired or already used: sign in at the identity provider again.");
+            }
+
+            boundUserId = ticket.UserId;
+        }
+
+        var (started, request) = StartRequest(codeChallenge, NativeRedirect, clientAddress, boundUserId, clientId,
+            native: true);
+
+        var options = await OptionsForAsync(request, started.RequestId, clientAddress, cancellationToken);
+        if (options.Ok) return new KeyNativeSignInStart(started.RequestId, options.OptionsJson!, started.ExpiresInSeconds);
+
+        store.RemoveRequest(Key(started.RequestId));
+        return null;
+    }
 
     public KeySecondFactorTicket IssueSecondFactorTicket(User user, string clientId)
     {
@@ -288,10 +355,16 @@ public sealed class KeySignInService(
     public KeySignInStart StartSecondFactor(string? codeChallenge, string? redirectUri, string? secondFactorTicket,
         string? clientAddress = null)
     {
+        var ticket = SpendSecondFactorTicket(secondFactorTicket, clientAddress);
+        return StartRequest(codeChallenge, redirectUri, clientAddress, ticket.UserId, ticket.ClientId, native: false).Start;
+    }
+
+    /// <summary>Single use: removed before anything else is looked at, so a bad challenge or redirect also spends it.</summary>
+    private KeySignInStore.SecondFactorTicket SpendSecondFactorTicket(string? secondFactorTicket, string? clientAddress)
+    {
         var now = time.GetUtcNow();
         store.PruneIfDue(now);
 
-        // Single use: removed before anything else is looked at, so a bad challenge or redirect also spends it.
         if (string.IsNullOrEmpty(secondFactorTicket) || secondFactorTicket.Length > 128
             || !store.SecondFactorTickets.TryRemove(Key(secondFactorTicket), out var ticket) || ticket.ExpiresAt <= now)
         {
@@ -301,17 +374,19 @@ public sealed class KeySignInService(
                 "secondFactorTicket is unknown, expired or already used: sign in at the identity provider again.");
         }
 
-        return StartRequest(codeChallenge, redirectUri, clientAddress, ticket.UserId, ticket.ClientId);
+        return ticket;
     }
 
-    private KeySignInStart StartRequest(string? codeChallenge, string? redirectUri, string? clientAddress,
-        int? boundUserId, string? boundClientId)
+    private (KeySignInStart Start, KeySignInStore.Request Request) StartRequest(string? codeChallenge, string? redirectUri,
+        string? clientAddress, int? boundUserId, string? boundClientId, bool native)
     {
         if (!KeySignInPkce.IsWellFormedChallenge(codeChallenge))
             throw new InvalidParameterException("codeChallenge",
                 "codeChallenge must be the unpadded base64url SHA-256 of the verifier (43 characters).");
 
-        if (!KeySignInRedirectPolicy.IsAllowed(redirectUri, SecurityKeyPolicy.From(configuration)))
+        // T446: the native redirect is the native routes' alone, whatever the operator listed.
+        if (!native && (string.Equals(redirectUri, NativeRedirect, StringComparison.OrdinalIgnoreCase)
+                        || !KeySignInRedirectPolicy.IsAllowed(redirectUri, SecurityKeyPolicy.From(configuration))))
             throw new InvalidParameterException("redirectUri",
                 "redirectUri must be http://127.0.0.1:{port}/… or an entry of app:allowedRedirectUris.");
 
@@ -319,23 +394,24 @@ public sealed class KeySignInService(
         var address = clientAddress ?? string.Empty;
 
         var requestId = RandomGenerator.RandomToken(32);
-        var added = store.TryAddRequest(Key(requestId), new KeySignInStore.Request
+        var request = new KeySignInStore.Request
         {
             CodeChallenge = codeChallenge!,
             RedirectUri = redirectUri!,
             ExpiresAt = now.Add(RequestLifetime),
             Address = address,
             BoundUserId = boundUserId,
-            BoundClientId = boundClientId
-        }, now);
+            BoundClientId = boundClientId,
+            Native = native
+        };
 
-        if (!added)
+        if (!store.TryAddRequest(Key(requestId), request, now))
         {
             logger.Warning("Key sign-in start refused from {Address}: too many pending sign-in requests", address);
             throw new KeySignInCapacityException();
         }
 
-        return new KeySignInStart(requestId, (int)RequestLifetime.TotalSeconds);
+        return (new KeySignInStart(requestId, (int)RequestLifetime.TotalSeconds), request);
     }
 
     public async Task<KeySignInStep> GetOptionsAsync(string? requestId, string? clientAddress,
@@ -344,6 +420,16 @@ public sealed class KeySignInService(
         var request = FindRequest(requestId);
         if (request == null) return KeySignInStep.Refused;
 
+        // T446: a native request's challenge belongs to the desktop that started it; the page never sees it.
+        if (request.Native)
+            return await RefuseAsync(null, null, clientAddress, "a desktop sign-in request was presented to the page", true);
+
+        return await OptionsForAsync(request, requestId!, clientAddress, cancellationToken);
+    }
+
+    private async Task<KeySignInStep> OptionsForAsync(KeySignInStore.Request request, string requestId,
+        string? clientAddress, CancellationToken cancellationToken)
+    {
         // Usernameless: only the address can be throttled before a credential names an account.
         if (gate.CheckAttempt(null, clientAddress).IsLockedOut) return KeySignInStep.Refused;
 
@@ -392,44 +478,96 @@ public sealed class KeySignInService(
         var request = FindRequest(requestId);
         if (request?.CeremonyId == null || string.IsNullOrWhiteSpace(assertionJson)) return KeySignInStep.Refused;
 
+        if (request.Native)
+            return await RefuseAsync(null, null, clientAddress, "a desktop sign-in request was presented to the page", true);
+
+        var (step, code) = await AssertCoreAsync(request, requestId!, assertionJson, clientAddress, cancellationToken);
+        if (code == null) return step;
+
+        var separator = request.RedirectUri.Contains('?') ? '&' : '?';
+        return new KeySignInStep(true, RedirectTo: $"{request.RedirectUri}{separator}code={Uri.EscapeDataString(code)}");
+    }
+
+    public async Task<KeySignInGrant?> AssertNativeAsync(string? requestId, string? assertionJson, string? codeVerifier,
+        string? clientId, string? clientAddress, CancellationToken cancellationToken = default)
+    {
+        var request = FindRequest(requestId);
+        if (request?.CeremonyId == null || string.IsNullOrWhiteSpace(assertionJson)) return null;
+
+        if (!request.Native)
+        {
+            await RefuseAsync(null, null, clientAddress, "a page sign-in request was presented by a desktop client", true);
+            return null;
+        }
+
+        // The finisher must be the starter: the same registration, holding the verifier of the challenge it sent. Checked
+        // before the assertion is spent, and the request ends either way: a native request takes one assertion.
+        var clientOk = FixedEquals(clientId ?? string.Empty, request.BoundClientId ?? string.Empty);
+        var verifierOk = KeySignInPkce.IsWellFormedVerifier(codeVerifier)
+                         & FixedEquals(KeySignInPkce.ChallengeFor(codeVerifier ?? string.Empty), request.CodeChallenge);
+        if (!clientOk || !verifierOk)
+        {
+            store.RemoveRequest(Key(requestId!));
+            webAuthn.CancelSignInCeremony(request.SwapCeremony(null));
+            await RefuseAsync(null, null, clientAddress,
+                !clientOk ? "native: another client registration" : "native: wrong verifier", true);
+            return null;
+        }
+
+        var (_, code) = await AssertCoreAsync(request, requestId!, assertionJson, clientAddress, cancellationToken);
+        store.RemoveRequest(Key(requestId!));
+        if (code == null) return null;
+
+        // The code never leaves the server: it is exchanged here, so the exchange's checks (key still live, gate asked
+        // again, the success event) are the same ones the page's code gets.
+        return await ExchangeAsync(code, codeVerifier, NativeRedirect, clientAddress, clientId, cancellationToken);
+    }
+
+    /// <summary>Verifies an assertion for a request and runs the gate; on success the request ends and a code is minted.</summary>
+    private async Task<(KeySignInStep Step, string? Code)> AssertCoreAsync(KeySignInStore.Request request,
+        string requestId, string assertionJson, string? clientAddress, CancellationToken cancellationToken)
+    {
         if (gate.CheckAttempt(null, clientAddress).IsLockedOut)
-            return await RefuseAsync(null, null, clientAddress, "throttled before verification (address)", false);
+            return (await RefuseAsync(null, null, clientAddress, "throttled before verification (address)", false), null);
 
         if (++request.Attempts > MaxAttemptsPerRequest)
         {
             store.RemoveRequest(Key(requestId!));
-            return await RefuseAsync(null, null, clientAddress, "too many assertions for one sign-in request", false);
+            return (await RefuseAsync(null, null, clientAddress, "too many assertions for one sign-in request", false), null);
         }
 
         var ceremonyId = request.SwapCeremony(null);
-        if (ceremonyId == null) return KeySignInStep.Refused;
+        if (ceremonyId == null) return (KeySignInStep.Refused, null);
 
         var result = await webAuthn.CompleteAssertionAsync(ceremonyId, assertionJson, clientAddress);
 
         if (result.UserId == null)
-            return await RefuseAsync(null, null, clientAddress, $"assertion refused: {result.Failure}", true);
+            return (await RefuseAsync(null, null, clientAddress, $"assertion refused: {result.Failure}", true), null);
 
         // T495: a second factor is answered by the account the identity provider named, and by no other. Counted against
         // that account: the other account's owner did nothing.
         if (request.BoundUserId is { } expected && result.UserId != expected)
-            return await RefuseAsync(await LoadUserAsync(expected, cancellationToken), result.CredentialRowId, clientAddress,
-                $"second factor: a key of another account answered ({result.Failure})", true);
+            return (await RefuseAsync(await LoadUserAsync(expected, cancellationToken), result.CredentialRowId, clientAddress,
+                $"second factor: a key of another account answered ({result.Failure})", true), null);
 
         var user = await LoadUserAsync(result.UserId.Value, cancellationToken);
         if (user == null)
-            return await RefuseAsync(null, result.CredentialRowId, clientAddress, "the key's account no longer exists", true);
+            return (await RefuseAsync(null, result.CredentialRowId, clientAddress, "the key's account no longer exists",
+                true), null);
 
         // From here the credential names the account, so its own counter applies.
         if (gate.CheckAttempt(user.Login, clientAddress).IsLockedOut)
-            return await RefuseAsync(user, result.CredentialRowId, clientAddress, "throttled (account)", false);
+            return (await RefuseAsync(user, result.CredentialRowId, clientAddress, "throttled (account)", false), null);
 
         if (!result.Success)
-            return await RefuseAsync(user, result.CredentialRowId, clientAddress, $"assertion refused: {result.Failure}", true);
+            return (await RefuseAsync(user, result.CredentialRowId, clientAddress, $"assertion refused: {result.Failure}",
+                true), null);
 
         var path = request.BoundUserId == null ? SignInPath.SecurityKey : SignInPath.FederatedSecondFactor;
         var decision = await gate.EvaluateAsync(user, path, cancellationToken);
         if (!decision.Allowed)
-            return await RefuseAsync(user, result.CredentialRowId, clientAddress, $"gate refused: {decision.Refusal}", true);
+            return (await RefuseAsync(user, result.CredentialRowId, clientAddress, $"gate refused: {decision.Refusal}",
+                true), null);
 
         gate.RecordSuccess(user.Login, clientAddress);
         store.RemoveRequest(Key(requestId!));
@@ -438,8 +576,7 @@ public sealed class KeySignInService(
         store.Codes[Key(code)] = new KeySignInStore.Code(user.Value, result.CredentialRowId!.Value, request.CodeChallenge,
             request.RedirectUri, time.GetUtcNow().Add(CodeLifetime), path, request.BoundClientId);
 
-        var separator = request.RedirectUri.Contains('?') ? '&' : '?';
-        return new KeySignInStep(true, RedirectTo: $"{request.RedirectUri}{separator}code={Uri.EscapeDataString(code)}");
+        return (new KeySignInStep(true), code);
     }
 
     public async Task<KeySignInGrant?> ExchangeAsync(string? code, string? codeVerifier, string? redirectUri,

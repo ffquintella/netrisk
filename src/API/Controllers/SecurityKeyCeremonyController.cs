@@ -17,9 +17,9 @@ using ILogger = Serilog.ILogger;
 namespace API.Controllers;
 
 /// <summary>
-/// The security-key sign-in and its ceremony page (S60 T432, T433, T437). Every action here is anonymous because it runs
-/// before a session exists; each is on <c>ControllerAuthorizationInventoryTest</c>'s allowlist with its reason. The
-/// credential exchanges (<c>token</c>, <c>enrolment-code</c>) require an approved client, exactly as Basic does.
+/// The security-key sign-in and its ceremony page (S60 T432, T433, T437), and the desktop's native sign-in (T446). Every
+/// action here is anonymous because it runs before a session exists; each is on <c>ControllerAuthorizationInventoryTest</c>'s
+/// allowlist with its reason. The credential exchanges and the native routes require an approved client, as Basic does.
 /// </summary>
 [ApiController]
 [Route("Authentication/key")]
@@ -149,7 +149,70 @@ public class SecurityKeyCeremonyController(
         if (!await IsApprovedClientAsync()) return Unauthorized("Invalid Client");
 
         var grant = await signIn.ExchangeAsync(request?.Code, request?.CodeVerifier, request?.RedirectUri, ClientAddress,
-            Request.Headers[ApprovedClients.HeaderName].ToString(), Aborted);
+            ClientId, Aborted);
+        if (grant == null) return Unauthorized(UniformRefusal);
+
+        return Ok(SessionTokens.Issue(configuration, environment, tokenLogger, grant.User.Login).Token);
+    }
+
+    /// <summary>
+    /// T446: starts a sign-in the desktop runs with its own CTAP2 ceremony, and answers the assertion options at once.
+    /// Approved clients only; the request is bound to the <c>ClientId</c> that started it and the page never serves it.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost]
+    [Route("native/signin")]
+    [RequestSizeLimit(MaxPageBody)]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(NativeKeySignInStartResponse))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<NativeKeySignInStartResponse>> StartNativeSignIn(
+        [FromBody] NativeKeySignInStartRequest? request)
+    {
+        if (!await IsApprovedClientAsync()) return Unauthorized("Invalid Client");
+
+        try
+        {
+            var started = await signIn.StartNativeAsync(request?.CodeChallenge, request?.SecondFactorTicket, ClientId,
+                ClientAddress, Aborted);
+            if (started == null) return Unauthorized(UniformRefusal);
+
+            return Ok(new NativeKeySignInStartResponse
+            {
+                RequestId = started.RequestId,
+                OptionsJson = started.OptionsJson,
+                ExpiresInSeconds = started.ExpiresInSeconds
+            });
+        }
+        catch (InvalidParameterException ex)
+        {
+            logger.Warning("Native key sign-in refused before the ceremony: {Parameter}", ex.ParameterName);
+            return BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
+        }
+        catch (KeySignInCapacityException)
+        {
+            Response.Headers.RetryAfter = "60";
+            return StatusCode(StatusCodes.Status429TooManyRequests);
+        }
+    }
+
+    /// <summary>
+    /// T446: the desktop's assertion and PKCE verifier, exchanged in one step for a session JWT. Approved clients only, and
+    /// only the registration that started the request; every refusal is the same sentence.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost]
+    [Route("native/signin/assert")]
+    [RequestSizeLimit(MaxPageBody)]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(string))]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<string>> NativeSignInAssert([FromBody] NativeKeySignInAssertRequest? request)
+    {
+        if (!await IsApprovedClientAsync()) return Unauthorized("Invalid Client");
+
+        var grant = await signIn.AssertNativeAsync(request?.RequestId, request?.Assertion, request?.CodeVerifier, ClientId,
+            ClientAddress, Aborted);
         if (grant == null) return Unauthorized(UniformRefusal);
 
         return Ok(SessionTokens.Issue(configuration, environment, tokenLogger, grant.User.Login).Token);
@@ -190,10 +253,9 @@ public class SecurityKeyCeremonyController(
 
     private async Task<bool> IsApprovedClientAsync()
     {
-        var clientId = Request.Headers[ApprovedClients.HeaderName].ToString();
-        if (await ApprovedClients.FindAsync(dal, clientId, Aborted) != null) return true;
+        if (await ApprovedClients.FindAsync(dal, ClientId, Aborted) != null) return true;
 
-        logger.Error("Unauthorized client {clientId}", clientId);
+        logger.Error("Unauthorized client {clientId}", ClientId);
         return false;
     }
 
@@ -207,6 +269,8 @@ public class SecurityKeyCeremonyController(
     }
 
     private string? ClientAddress => HttpContext?.Connection.RemoteIpAddress?.ToString();
+
+    private string ClientId => Request.Headers[ApprovedClients.HeaderName].ToString();
 
     private CancellationToken Aborted => HttpContext?.RequestAborted ?? CancellationToken.None;
 }
@@ -247,6 +311,13 @@ public sealed class KeyPageTicketStep
     public string? OptionsJson { get; set; }
     public string? Failure { get; set; }
     public bool Switched { get; set; }
+
+    /// <summary>The same step as the desktop reads it (T446): <see cref="SecurityKeyTicketStep"/> has this exact shape.</summary>
+    public SecurityKeyTicketStep ToContract() => new()
+    {
+        Stage = Stage, AccountName = AccountName, AccountLogin = AccountLogin, RequesterName = RequesterName,
+        OnBehalf = OnBehalf, OptionsJson = OptionsJson, Failure = Failure, Switched = Switched
+    };
 
     public static KeyPageTicketStep From(EnrolmentTicketStep step) => new()
     {

@@ -62,7 +62,7 @@ public sealed class SoftwareAuthenticator : IDisposable
 
     /// <summary>Answers an assertion's options (<c>navigator.credentials.get</c>) as the user <paramref name="userId"/>.</summary>
     public string Assert(string optionsJson, int userId, bool userVerified = true, uint? signCount = null,
-        string? origin = null)
+        string? origin = null, bool crossOrigin = false)
     {
         SignCount = signCount ?? SignCount + 1;
 
@@ -70,7 +70,7 @@ public sealed class SoftwareAuthenticator : IDisposable
         if (userVerified) flags |= AuthenticatorFlags.UV;
 
         var authData = new AuthenticatorData(RpIdHash(), flags, SignCount, null, null).ToByteArray();
-        var clientData = ClientData("webauthn.get", optionsJson, origin);
+        var clientData = ClientData("webauthn.get", optionsJson, origin, crossOrigin);
         var signed = new byte[authData.Length + 32];
         authData.CopyTo(signed, 0);
         SHA256.HashData(clientData).CopyTo(signed, authData.Length);
@@ -99,13 +99,13 @@ public sealed class SoftwareAuthenticator : IDisposable
         return document.RootElement.GetProperty("challenge").GetString()!;
     }
 
-    private byte[] ClientData(string type, string optionsJson, string? origin) =>
+    private byte[] ClientData(string type, string optionsJson, string? origin, bool crossOrigin = false) =>
         JsonSerializer.SerializeToUtf8Bytes(new
         {
             type,
             challenge = ChallengeOf(optionsJson),
             origin = origin ?? Origin,
-            crossOrigin = false
+            crossOrigin
         });
 
     private byte[] RpIdHash() => SHA256.HashData(Encoding.UTF8.GetBytes(RelyingPartyId));

@@ -70,6 +70,88 @@ public class KeySignInTokenRequest
 }
 
 /// <summary>
+/// <c>POST /Authentication/key/native/signin</c> (anonymous, approved <c>ClientId</c> header required, T446): the desktop's
+/// own CTAP2 ceremony, with no browser and no redirect. The request is bound to the <c>ClientId</c> that starts it, and
+/// only that registration may finish it.
+/// </summary>
+public class NativeKeySignInStartRequest
+{
+    /// <summary>The PKCE S256 challenge of a verifier the client keeps; the verifier finishes the sign-in.</summary>
+    public string? CodeChallenge { get; set; }
+
+    /// <summary>
+    /// T495: the ticket a SAML sign-in answered with. It must have been issued to the same <c>ClientId</c>; any
+    /// presentation spends it.
+    /// </summary>
+    public string? SecondFactorTicket { get; set; }
+}
+
+/// <summary>The answer to <see cref="NativeKeySignInStartRequest"/>: the WebAuthn assertion options, as a browser gets them.</summary>
+public class NativeKeySignInStartResponse
+{
+    /// <summary>A 256-bit id the server minted; it never leaves the process that started the sign-in.</summary>
+    public string RequestId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The <c>PublicKeyCredentialRequestOptions</c> JSON: <c>challenge</c>, <c>rpId</c>, <c>allowCredentials</c> (empty for
+    /// the usernameless sign-in) and <c>userVerification: required</c>.
+    /// </summary>
+    public string OptionsJson { get; set; } = string.Empty;
+
+    public int ExpiresInSeconds { get; set; }
+}
+
+/// <summary>
+/// <c>POST /Authentication/key/native/signin/assert</c> (anonymous, approved <c>ClientId</c> header required, T446): the
+/// assertion the key signed and the PKCE verifier, exchanged in one step for a session JWT. There is no code in flight.
+/// </summary>
+public class NativeKeySignInAssertRequest
+{
+    public string? RequestId { get; set; }
+
+    /// <summary>The assertion as a browser serializes a <c>PublicKeyCredential</c>: base64url fields.</summary>
+    public string? Assertion { get; set; }
+
+    public string? CodeVerifier { get; set; }
+}
+
+/// <summary>
+/// <c>POST /WebAuthn/enrolment-tickets/advance</c> (session required, T446): one step of a desktop enrolment ticket. No
+/// response asks for the current stage's options; a response answers them.
+/// </summary>
+public class EnrolmentTicketAdvanceRequest
+{
+    public string? Ticket { get; set; }
+
+    /// <summary>The attestation or assertion JSON for the stage the last step named.</summary>
+    public string? Response { get; set; }
+
+    /// <summary>The name the new key is stored under.</summary>
+    public string? Name { get; set; }
+}
+
+/// <summary>
+/// One enrolment step as a client reads it: the stage and failure as lower-camel strings (<c>proof</c>, <c>register</c>,
+/// <c>confirm</c>, <c>done</c>, <c>failed</c>). The same shape the ceremony page reads.
+/// </summary>
+public class SecurityKeyTicketStep
+{
+    public string Stage { get; set; } = "failed";
+    public string? AccountName { get; set; }
+    public string? AccountLogin { get; set; }
+    public string? RequesterName { get; set; }
+    public bool OnBehalf { get; set; }
+
+    /// <summary>The creation or request options the stage needs next; null when the ticket is done or failed.</summary>
+    public string? OptionsJson { get; set; }
+
+    public string? Failure { get; set; }
+
+    /// <summary>The confirmation switched the account to key sign-in (its password is gone and its sessions ended).</summary>
+    public bool Switched { get; set; }
+}
+
+/// <summary>
 /// <c>POST /Authentication/key/enrolment-code</c> (anonymous, approved <c>ClientId</c> header required): an enrolment code
 /// an administrator issued, exchanged for a JWT that is enrolment-only.
 /// </summary>
@@ -98,13 +180,22 @@ public class EnrolmentTicketRequest
     /// <c>authentication:securityKey:enrolmentProof = code</c>. Consumed when the ticket is issued.
     /// </summary>
     public string? EnrolmentCode { get; set; }
+
+    /// <summary>
+    /// T446: the desktop runs the ceremony itself. The ticket is then returned bare instead of as a page address, advances
+    /// only through <c>POST /WebAuthn/enrolment-tickets/advance</c> by the requester's own session, and the page refuses it.
+    /// </summary>
+    public bool Native { get; set; }
 }
 
-/// <summary>The ticket the registration page runs on: single-use, five minutes, carried in the URL fragment.</summary>
+/// <summary>The ticket a registration runs on: single-use, five minutes.</summary>
 public class EnrolmentTicketResponse
 {
-    /// <summary>The ceremony page in registration mode, with the ticket in the fragment. Open it in the system browser.</summary>
+    /// <summary>The ceremony page in registration mode, with the ticket in the fragment; empty for a native ticket.</summary>
     public string Url { get; set; } = string.Empty;
+
+    /// <summary>T446: the ticket itself, for a native request only. A bearer capability while it lives: never logged.</summary>
+    public string? Ticket { get; set; }
 
     public int ExpiresInSeconds { get; set; }
 }
