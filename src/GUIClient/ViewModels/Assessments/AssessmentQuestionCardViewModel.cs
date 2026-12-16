@@ -72,6 +72,9 @@ public class AssessmentQuestionCardViewModel : ReactiveObject, IPlacedQuestion
         }
 
         LoadCondition(question?.ConditionJson);
+        // T558: what the server stored, to send back for the rule and filter this card never rebuilt (see CompleteRow).
+        _loadedRow = question is null ? AssessmentQuestionLoadedRow.None
+            : new AssessmentQuestionLoadedRow(question, RuleFingerprint(), FilterFingerprint());
 
         if (answers is not null)
             foreach (var a in answers.OrderBy(a => a.Order))
@@ -99,6 +102,22 @@ public class AssessmentQuestionCardViewModel : ReactiveObject, IPlacedQuestion
         MinValue, MaxValue, ConditionEnabled, ConditionSourceId, ConditionOperator?.Token, ConditionValue,
         FilterRoot?.Id ?? (FilterRootChoices.Count == 0 ? _pendingFilterRootId : null), FilterIncludeRoot, FilterTypesText,
         FilterText);
+
+    // The rule and the filter as the form fields read them. Opening a card only fills its pickers, so neither changes by it.
+    private string RuleFingerprint() =>
+        AssessmentBuilderCowork.Fingerprint(ConditionEnabled, ConditionSourceId, ConditionOperator?.Token, ConditionValue);
+
+    private string FilterFingerprint() => AssessmentBuilderCowork.Fingerprint((int)AnswerType,
+        FilterRoot?.Id ?? _pendingFilterRootId, FilterIncludeRoot, FilterTypesText, FilterText);
+
+    private readonly AssessmentQuestionLoadedRow _loadedRow;
+
+    /// <summary>
+    /// T558: the row to write for this card — <paramref name="row"/> as the builder built it from the card, with the rule
+    /// and entity filter the server stored kept wherever the user did not change them. A card never opened has no source
+    /// question picked for its rule, so built from the card alone its row carries no rule and the update would clear it.
+    /// </summary>
+    public AssessmentQuestion CompleteRow(AssessmentQuestion row) => _loadedRow.Complete(row, RuleFingerprint(), FilterFingerprint());
 
     private string OptionsFingerprint() =>
         string.Join('\u001e', Options.Select(o => AssessmentBuilderCowork.Fingerprint(o.Id, o.Answer, o.Risk, o.Subject)));

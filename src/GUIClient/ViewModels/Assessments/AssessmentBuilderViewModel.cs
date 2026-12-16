@@ -545,8 +545,11 @@ public class AssessmentBuilderViewModel : ViewModelBase
         return PersistOptions(card, questionId);
     }
 
-    /// <summary>The question a card describes, every authored field included (M85, S71 D15).</summary>
-    private AssessmentQuestion ToQuestion(AssessmentQuestionCardViewModel card) => new()
+    /// <summary>
+    /// The question a card describes, every authored field included (M85, S71 D15). T558: the rule and entity filter the card
+    /// did not change are the server's, never rebuilt from a card whose pickers were not filled.
+    /// </summary>
+    private AssessmentQuestion ToQuestion(AssessmentQuestionCardViewModel card) => card.CompleteRow(new AssessmentQuestion
     {
         Id = card.Id,
         AssessmentId = _assessment.Id,
@@ -559,7 +562,7 @@ public class AssessmentBuilderViewModel : ViewModelBase
         MinValue = card.IsNumber ? card.MinValue : null,
         MaxValue = card.IsNumber ? card.MaxValue : null,
         EntityFilterJson = card.BuildEntityFilterJson(out _)
-    };
+    });
 
     private bool PersistOptions(AssessmentQuestionCardViewModel card, int questionId)
     {

@@ -130,6 +130,8 @@
     <Compile Include="..\GUIClient\Tools\AssessmentAnswerTypeChoices.cs" LinkBase="Tools" />
     <!-- The builder's up/down rule: swap on a page, cross to the adjacent page at its edge. -->
     <Compile Include="..\GUIClient\Tools\AssessmentQuestionReorder.cs" LinkBase="Tools" />
+    <!-- T558: the question row as the server held it, so a reorder never sends a rule or filter a never-opened card did not build. -->
+    <Compile Include="..\GUIClient\Tools\AssessmentQuestionLoadedRow.cs" LinkBase="Tools" />
     <!-- M86 (S72): the run viewer's risk-link panels and the risk screen's citing runs — permission mirrors, link,
          unlink, create-from-answer, refusal messages and hidden counts. ReactiveUI over IAssessmentsService, no Avalonia. -->
     <Compile Include="..\GUIClient\Tools\AssessmentRiskLinks\*.cs" LinkBase="Tools/AssessmentRiskLinks" />

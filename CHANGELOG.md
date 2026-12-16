@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.80.2] - 2026-12-16
+
+### Fixed
+
+- Keep the show/hide rule and the entity filter of a question the assessment builder moved or saved without opening it, which cleared them on the server (T558, S73)
+
 ## [2.80.1] - 2026-12-16
 
 ### Added
