@@ -316,7 +316,9 @@ internal static class AgentReadToolArguments
         ["list_risk_mitigation_options"] = "{}",
         ["get_risk_flags"] = "{\"risk_id\":1}",
         // M78: a plan's tasks, their dependencies and versions.
-        ["list_response_plan_tasks"] = "{\"plan_id\":1}"
+        ["list_response_plan_tasks"] = "{\"plan_id\":1}",
+        // M87: how assessment 1 is built.
+        ["get_assessment_structure"] = "{\"assessment_id\":1}"
     };
 
     public static IReadOnlyCollection<string> Names => Table.Keys;
@@ -528,6 +530,16 @@ internal sealed class AgentReadFixtures
         assessments.GetDraftAnswersAsync(1).Returns(_ => Task.FromResult<List<AssessmentRunAnswer>?>(DraftAnswers.ToList()));
         assessments.GetAssessmentQuestions(1).Returns(_ => Questions.ToList());
         assessments.GetRunRiskLinksAsync(1).Returns(_ => Task.FromResult(RiskLinks));
+        // M87: assessment 1's structure — item text carrying an injection and a vault reference, a rule, an entity filter.
+        var structure = new AgentStructureFake(assessments, ownsAssessmentList: false);
+        structure.Assessments[1] = new Assessment { Id = 1, Name = "ISO " + Injection };
+        structure.Questions.Add(AgentStructureFake.Question(1, 1, 1, 0, "Backups? " + Injection, DAL.Enums.AssessmentAnswerType.MultipleChoice,
+            null, AgentStructureFake.Option(1, "Yes " + Vault, 0, "Subject " + Vault), AgentStructureFake.Option(2, "No", 5)));
+        structure.Questions.Add(AgentStructureFake.Question(2, 1, 2, 0, "Which systems? " + Long, DAL.Enums.AssessmentAnswerType.Entity,
+            AgentStructureFake.Rule(1, "equals", "No")));
+        structure.QuestionOf(2).ExplanationMarkdown = "See " + Vault + " " + Long;
+        structure.QuestionOf(2).EntityFilterJson = "{\"rootEntityId\":1,\"filter\":\"name@=" + Vault + "\"}";
+        structure.Runs[1] = new Model.Assessments.AssessmentRunTotals { Total = 2, Open = 1, Submitted = 1 };
 
         var evidence = Substitute.For<IAssessmentEvidenceService>();
         evidence.GetRunEvidenceAsync(1).Returns(new List<AssessmentAnswerEvidence>
@@ -765,6 +777,12 @@ internal static class AgentReadWorstCase
         {
             Id = i, QuestionId = i, Question = Fill(new AssessmentQuestion()), Answer = Fill(new AssessmentAnswer())
         })));
+        // M87: as many questions as a structure may hold, each with as many options, every text over its clip limit.
+        var structure = new AgentStructureFake(assessments, ownsAssessmentList: false);
+        structure.Assessments[1] = Fill(new Assessment { Id = 1 });
+        structure.Questions.AddRange(Many(q => Fill(AgentStructureFake.Question(q, 1, 1 + q / 50, q, Text,
+            DAL.Enums.AssessmentAnswerType.MultipleChoice, AgentStructureFake.Rule(q == 1 ? 2 : q - 1, "equals", Text),
+            Enumerable.Range(1, 60).Select(o => AgentStructureFake.Option(q * 100 + o, Text + o, 10, Text, o)).ToArray()))));
         var evidence = Substitute.For<IAssessmentEvidenceService>();
         evidence.GetRunEvidenceAsync(Arg.Any<int>()).Returns(_ => Many(i => Fill(new AssessmentAnswerEvidence { QuestionId = i })));
 

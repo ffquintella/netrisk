@@ -9782,6 +9782,33 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentAckDeleteEntityRisksMSG" xml:space="preserve">
         <value>The risks filed under these entities stay, but lose their entity.</value>
     </data>
+    <data name="AgentAssessmentStructureSideEffectsMSG" xml:space="preserve">
+        <value>This changes how the assessment is built, for its open runs and every run started from now on. Submitted runs keep the answers and scores they were submitted with until they are reopened, and NetRisk rewrites no other question, rule or answer by itself.</value>
+    </data>
+    <data name="AgentAssessmentStructureAddSideEffectsMSG" xml:space="preserve">
+        <value>The assessment already exists: what is listed below is added to it, each new question at the end of its page and each new option after the existing ones. Open runs show the new questions unanswered; submitted runs do not change.</value>
+    </data>
+    <data name="AgentDeleteAssessmentQuestionSideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. It removes the question with its options, every answer given to it in any run (submitted runs included), the evidence files of those answers and their risk links. NetRisk deletes the options one by one before the question, so if it stops midway some options may already be gone.</value>
+    </data>
+    <data name="AgentDeleteAssessmentOptionSideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. Legacy answers that chose the option are deleted; current answers keep their text but lose the option and stop counting towards the score, submitted runs included. Pending risks raised from it keep pointing at the deleted option.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentStructurePermanentMSG" xml:space="preserve">
+        <value>I understand this deletion is permanent and NetRisk cannot restore what it removes.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentQuestionAnswersMSG" xml:space="preserve">
+        <value>I understand the answers given to this question in runs are deleted with it, submitted runs included.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentOptionAnswersMSG" xml:space="preserve">
+        <value>I understand the answers that chose this option lose it, submitted runs included: legacy answers are deleted and current ones stop scoring.</value>
+    </data>
+    <data name="AgentAckAssessmentQuestionTypeChangeMSG" xml:space="preserve">
+        <value>I understand the answers already given to this question stay as they were given under its old type.</value>
+    </data>
+    <data name="AgentAckAssessmentOptionTextChangeMSG" xml:space="preserve">
+        <value>I understand the rules and the answers that use this option's old text are not rewritten.</value>
+    </data>
     <data name="EntityHistoryTip" xml:space="preserve">
         <value>Change history of the selected entity</value>
     </data>

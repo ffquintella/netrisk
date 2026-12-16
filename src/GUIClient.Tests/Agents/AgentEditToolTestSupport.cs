@@ -461,6 +461,39 @@ internal sealed class AgentEditFixtures
     public HashSet<int> TimingOutEntityDeletes { get; } = new();
     private int _nextEntity = 100;
 
+    // ---- M87 (T551–T553): the structure of assessment 1 -------------------------------------------------------------
+
+    /// <summary>
+    /// Assessment 1's structure behind the awaited structure calls: question 10 (a choice: Sim, Não) shows question 11
+    /// when Sim; page 2 holds a number question (12) and an entity question (13) filtered under the Finance unit. Three
+    /// runs; question 12 has two answers with a file and a risk link; option 101 (Não) was chosen once.
+    /// </summary>
+    public AgentStructureFake Structure { get; private set; } = null!;
+
+    private void SeedStructure()
+    {
+        Structure = new AgentStructureFake(Assessments, WriteScopes);
+        Structure.Assessments[1] = new Assessment { Id = 1, Name = "Pentest - external", EntityId = 1, Created = new DateTime(2026, 1, 5) };
+        Structure.Questions.AddRange(new[]
+        {
+            AgentStructureFake.Question(10, 1, 1, 0, "Was a pentest done?", AssessmentAnswerType.MultipleChoice, null,
+                AgentStructureFake.Option(100, "Sim", 0, "", 0), AgentStructureFake.Option(101, "Não", 7, "No pentest done", 1)),
+            AgentStructureFake.Question(11, 1, 1, 1, "Which scope was tested?", AssessmentAnswerType.Text,
+                AgentStructureFake.Rule(10, "equals", "Sim")),
+            AgentStructureFake.Question(12, 1, 2, 0, "How many hosts were tested?", AssessmentAnswerType.Number),
+            AgentStructureFake.Question(13, 1, 2, 1, "Which systems were tested?", AssessmentAnswerType.Entity)
+        });
+        Structure.QuestionOf(12).MaxValue = 1000;
+        Structure.QuestionOf(12).MinValue = 0;
+        Structure.QuestionOf(13).EntityFilterJson = "{\"rootEntityId\":4,\"types\":[\"application\"]}";
+        Structure.Runs[1] = new Model.Assessments.AssessmentRunTotals { Total = 3, Open = 1, Submitted = 2 };
+        Structure.QuestionUsage[12] = new Model.Assessments.AssessmentQuestionUsage
+        {
+            QuestionId = 12, Answers = 2, Runs = 2, SubmittedRuns = 1, EvidenceFiles = 1, RiskLinks = 1
+        };
+        Structure.OptionUsage[101] = new Model.Assessments.AssessmentOptionUsage { OptionId = 101, Chosen = 1, Runs = 1, SubmittedRuns = 1 };
+    }
+
     /// <summary>A fresh entity of the map at <paramref name="id"/>'s current state, as the server would answer it.</summary>
     public Entity EntityOf(int id) => EntityMap.Single(e => e.Id == id);
 
@@ -477,6 +510,7 @@ internal sealed class AgentEditFixtures
 
     public AgentEditFixtures()
     {
+        SeedStructure();
         Risks.GetAllRisksAsync(Arg.Any<bool>()).Returns(_ =>
             Task.FromResult(new List<Risk> { Risk, OpenRisk, ClosedRisk }.Concat(CreatedRisks).ToList()));
         Risks.GetRiskCloseReasons().Returns(_ => CloseReasons.ToList());
@@ -955,6 +989,58 @@ internal sealed class AgentEditFixtures
         "attach_entity_document" => new JsonObject
         {
             ["entity_id"] = 5, ["version"] = AgentVersions.Entity(Process), ["file"] = AgentTestIntake.FileName
+        },
+        // M87: assessment 1's structure, each tool at the version get_assessment_structure hands out now — renamed; two
+        // questions added to page 2, the second shown by the first; question 11 reworded; page 2 reordered; question 12
+        // deleted (its two answers stated); an option added to question 10; option 101 renamed; and option 101 deleted.
+        "update_assessment" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["version"] = Structure.Version(1), ["name"] = "Pentest - external (2027)"
+        },
+        "create_assessment_questions" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["version"] = Structure.Version(1),
+            ["questions"] = new JsonArray(
+                new JsonObject
+                {
+                    ["ref"] = "q1", ["text"] = "Was the report delivered?", ["page_number"] = 2,
+                    ["options"] = new JsonArray(new JsonObject { ["text"] = "Sim" },
+                        new JsonObject { ["text"] = "Não", ["risk_score"] = 5, ["risk_subject"] = "Report missing" })
+                },
+                new JsonObject
+                {
+                    ["text"] = "When was it delivered?", ["answer_type"] = "date", ["page_number"] = 2,
+                    ["condition"] = new JsonObject { ["question_ref"] = "q1", ["operator"] = "equals", ["value"] = "Sim" }
+                })
+        },
+        "update_assessment_question" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["question_id"] = 11, ["version"] = Structure.Version(1),
+            ["text"] = "Which scope did the pentest cover?"
+        },
+        "arrange_assessment_questions" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["version"] = Structure.Version(1),
+            ["pages"] = new JsonArray(new JsonObject { ["page_number"] = 2, ["question_ids"] = new JsonArray(13, 12) })
+        },
+        "delete_assessment_question" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["question_id"] = 12, ["version"] = Structure.Version(1), ["expected_answer_count"] = 2
+        },
+        "add_assessment_options" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["question_id"] = 10, ["version"] = Structure.Version(1),
+            ["options"] = new JsonArray(new JsonObject { ["text"] = "Parcial", ["risk_score"] = 4 })
+        },
+        "update_assessment_option" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["question_id"] = 10, ["option_id"] = 101, ["version"] = Structure.Version(1),
+            ["text"] = "Não realizado"
+        },
+        "delete_assessment_option" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["question_id"] = 10, ["option_id"] = 101, ["version"] = Structure.Version(1),
+            ["expected_answer_count"] = 1
         },
         _ => throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };

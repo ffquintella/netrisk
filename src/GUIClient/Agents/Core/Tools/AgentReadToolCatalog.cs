@@ -62,7 +62,8 @@ public static class AgentReadToolCatalog
     public static IReadOnlyList<IAgentTool> Create(AgentReadServices s, IEnumerable<IAgentTool> moduleTools) =>
         Session().Concat(Risks(s)).Concat(EditTools.AgentRiskTechniqueTools.Reads(s))
             .Concat(EditTools.AgentRiskMitigationTools.Reads(s)).Concat(EditTools.AgentRiskFlagTools.Reads(s)).Concat(Findings(s))
-            .Concat(Incidents(s)).Concat(EditTools.AgentResponsePlanTools.Reads(s)).Concat(Assessments(s)).Concat(Inventory(s))
+            .Concat(Incidents(s)).Concat(EditTools.AgentResponsePlanTools.Reads(s)).Concat(Assessments(s))
+            .Concat(EditTools.AgentAssessmentStructureTools.Reads(s.Assessments)).Concat(Inventory(s))
             .Concat(moduleTools).ToList();
 
     private static IEnumerable<IAgentTool> Session()

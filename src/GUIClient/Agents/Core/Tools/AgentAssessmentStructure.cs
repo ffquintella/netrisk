@@ -280,12 +280,25 @@ public static partial class AgentAssessmentStructureTools
     {
         var questions = structure.Questions.Where(q => page is null || q.PageNumber == page).ToList();
         var truncated = questions.Count > MaxReadQuestions;
-        foreach (var _ in structure.WithheldRoots) call.Withheld.Add(AgentWithheldKind.Classified);
         var mapped = new List<(int Page, AgentStructureQuestion Question)>();
+        var spent = 0;
         foreach (var q in questions.Take(MaxReadQuestions))
         {
             var options = structure.OptionsOf(q.Id);
             if (options.Count > MaxReadOptions) truncated = true;
+            // The answer stays within the result cap whatever the texts are: past the budget, the agent asks by page.
+            var cost = QuestionOverhead + Clipped(q.Question, AgentResultLimits.TitleLength) +
+                       Clipped(q.ExplanationMarkdown, AgentResultLimits.TextLength) + Clipped(q.EntityFilterJson, 2 * AgentResultLimits.TitleLength) +
+                       options.Take(MaxReadOptions).Sum(o => OptionOverhead + Clipped(o.Answer, AgentResultLimits.TitleLength) +
+                                                             Clipped(AgentStructureText.Subject(o.RiskSubject), AgentResultLimits.TitleLength));
+            if (mapped.Count > 0 && spent + cost > CharacterBudget)
+            {
+                truncated = true;
+                break;
+            }
+            spent += cost;
+            if (AgentStructureText.RootOf(q.EntityFilterJson) is { } root && structure.WithheldRoots.Contains(root))
+                call.Withheld.Add(AgentWithheldKind.Classified);
             var qUsage = usage.Question(q.Id);
             AssessmentCondition.TryParse(q.ConditionJson, out var rule);
             mapped.Add((q.PageNumber, new AgentStructureQuestion(q.Id, q.Order, AgentReadMap.Title(q.Question),
@@ -312,6 +325,13 @@ public static partial class AgentAssessmentStructureTools
                 .Select(g => new AgentStructurePage(g.Key, g.Select(m => m.Question).ToList())).ToList(),
             truncated);
     }
+
+    /// <summary>The characters of item text one answer of the read tool may carry, well inside the result cap.</summary>
+    private const int CharacterBudget = AgentResultLimits.MaxResultCharacters / 3;
+    private const int QuestionOverhead = 600;
+    private const int OptionOverhead = 200;
+
+    private static int Clipped(string? value, int max) => Math.Min(value?.Length ?? 0, max + 60);
 
     private static AgentStructureEntityFilter? EntityFilter(string? json, IReadOnlySet<int> withheldRoots)
     {
@@ -355,6 +375,22 @@ public static partial class AgentAssessmentStructureTools
     /// <summary>The fresh snapshot of a step after the user's approval: a classification view of its own (S73 withheld).</summary>
     private static AgentClassificationScope FreshClassification(AgentToolCall call) =>
         new(call.ClassificationOptions, call.Withheld);
+
+    /// <summary>
+    /// "#id": how an error names a question. Errors leave through the dispatcher without the untrusted-data envelope or the
+    /// vault-reference redaction a read gets, so stored text (a question's, an option's) is never put in one; only the
+    /// dialog rows may use <see cref="AgentStructureSnapshot.Describe"/>.
+    /// </summary>
+    private static string QuestionRef(int questionId) => "#" + questionId.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A write that failed whose effect cannot be read back (S73): it may have landed in part, so the answer says the outcome
+    /// is unknown, never a plain failure the agent would retry.
+    /// </summary>
+    private static AgentToolException OutcomeUnknown(string what, string done) =>
+        new(AgentToolErrors.ServerError,
+            $"NetRisk did not confirm the {what} and the structure could not be read back, so some may have {done}. Read " +
+            "get_assessment_structure again before anything else, and tell the user.");
 
     private static AgentToolException RefusedByRule(string message) =>
         new(AgentToolErrors.RefusedByRule, message + " Nothing was written.");

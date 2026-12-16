@@ -819,6 +819,62 @@ internal sealed class ClassifiedWorld
     /// <summary>T521: the documents of a process; every upload is a write.</summary>
     public IAgentEntityDocumentStore DocumentsService { get; } = Substitute.For<IAgentEntityDocumentStore>();
 
+    /// <summary>
+    /// M87: the structures of the portal review (assessment 1, visible) and of the withheld assessment 2, whose texts carry
+    /// the marker; every structure write lands here.
+    /// </summary>
+    public AgentStructureFake Structure { get; private set; } = null!;
+
+    private void SeedStructure()
+    {
+        Structure = new AgentStructureFake(AssessmentsService, ownsAssessmentList: false);
+        Structure.Assessments[1] = AgentStructureFake.Copy(Assessments[0]);
+        Structure.Assessments[2] = AgentStructureFake.Copy(Assessments[1]);
+        foreach (var (assessment, offset, text) in new[] { (1, 10, "Portal"), (2, 20, Marker) })
+        {
+            Structure.Questions.Add(AgentStructureFake.Question(offset, assessment, 1, 0, text + " pentest done?",
+                AssessmentAnswerType.MultipleChoice, null, AgentStructureFake.Option(offset * 10, "Sim"),
+                AgentStructureFake.Option(offset * 10 + 1, text + " no", 0, "", 1)));
+            Structure.Questions.Add(AgentStructureFake.Question(offset + 1, assessment, 1, 1, text + " scope?",
+                AssessmentAnswerType.Text, AgentStructureFake.Rule(offset, "equals", "Sim")));
+            Structure.Questions.Add(AgentStructureFake.Question(offset + 2, assessment, 1, 2, text + " hosts?", AssessmentAnswerType.Number));
+        }
+    }
+
+    /// <summary>M87: arguments of a structure tool on assessment 1 (visible) or 2 (withheld), at the version read now.</summary>
+    private JsonObject StructureArguments(string tool, bool excluded)
+    {
+        var id = excluded ? 2 : 1;
+        var offset = excluded ? 20 : 10;
+        var arguments = new JsonObject { ["assessment_id"] = id, ["version"] = Structure.Version(id) };
+        switch (tool)
+        {
+            case "update_assessment": arguments["name"] = "Renamed review"; break;
+            case "create_assessment_questions":
+                arguments["questions"] = new JsonArray(new JsonObject { ["text"] = "A new question", ["answer_type"] = "text" });
+                break;
+            case "update_assessment_question": (arguments["question_id"], arguments["text"]) = (offset + 1, "Which scope now?"); break;
+            case "arrange_assessment_questions":
+                arguments["pages"] = new JsonArray(new JsonObject
+                {
+                    ["page_number"] = 1, ["question_ids"] = new JsonArray(offset + 2, offset, offset + 1)
+                });
+                break;
+            case "delete_assessment_question": (arguments["question_id"], arguments["expected_answer_count"]) = (offset + 2, 0); break;
+            case "add_assessment_options":
+                arguments["question_id"] = offset;
+                arguments["options"] = new JsonArray(new JsonObject { ["text"] = "Parcial" });
+                break;
+            case "update_assessment_option":
+                (arguments["question_id"], arguments["option_id"], arguments["text"]) = (offset, offset * 10 + 1, "Não");
+                break;
+            case "delete_assessment_option":
+                (arguments["question_id"], arguments["option_id"], arguments["expected_answer_count"]) = (offset, offset * 10 + 1, 0);
+                break;
+        }
+        return arguments;
+    }
+
     /// <summary>M77: risks the strict mitigation read answers "none" for (404), so plan_risk_mitigation may plan one.</summary>
     public HashSet<int> WithoutMitigation { get; } = new();
 
@@ -838,6 +894,7 @@ internal sealed class ClassifiedWorld
 
     public ClassifiedWorld()
     {
+        SeedStructure();
         // M72: the techniques routes and a loaded catalogue holding both techniques the edit arguments name.
         Signals.GetRiskTechniquesAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
             TechniqueLinks.GetValueOrDefault(c.Arg<int>())?.ToList() ?? new List<Model.ExploitationSignals.AttackTechniqueDto>()));
@@ -1165,6 +1222,9 @@ internal sealed class ClassifiedWorld
                 : new JsonObject { ["entity_id"] = 31, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == 31)) },
             // T521: a process under the withheld clinic application, or under the visible portal.
             "attach_entity_document" => AttachArguments(excluded ? 41 : 42, excluded ? 20 : 22),
+            "update_assessment" or "create_assessment_questions" or "update_assessment_question" or "arrange_assessment_questions"
+                or "delete_assessment_question" or "add_assessment_options" or "update_assessment_option"
+                or "delete_assessment_option" => StructureArguments(tool, excluded),
             _ => throw new Xunit.Sdk.XunitException("No arguments for " + tool)
         };
     }
@@ -1238,7 +1298,9 @@ internal sealed class ClassifiedWorld
             or nameof(IIncidentResponsePlansService.RemoveDependencyAsync) or nameof(IIncidentResponsePlansService.CreateExecutionAsync)
             or nameof(IIncidentResponsePlansService.UpdateExecutionAsync) or nameof(IIncidentResponsePlansService.CreateTaskExecutionAsync)
             or nameof(IIncidentResponsePlansService.UpdateTaskExecutionAsync)) +
-        IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IIncidentsService.AssociateIncidentResponsPlanIdsByIdAsync));
+        IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IIncidentsService.AssociateIncidentResponsPlanIdsByIdAsync)) +
+        // M87: every assessment structure write, landed or not.
+        Structure.Writes.Count;
 
     public void AssertNothingWritten() => Assert.Equal(0, Writes());
 

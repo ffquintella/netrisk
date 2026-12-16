@@ -697,4 +697,38 @@ public class AgentLeaseTest
         var response = await rig.SendAsync(AgentRig.Post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
         return JsonNode.Parse(response.Body)!["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToArray();
     }
+    [Theory]
+    [InlineData("update_assessment")]
+    [InlineData("create_assessment_questions")]
+    [InlineData("update_assessment_question")]
+    [InlineData("arrange_assessment_questions")]
+    [InlineData("delete_assessment_question")]
+    [InlineData("add_assessment_options")]
+    [InlineData("update_assessment_option")]
+    [InlineData("delete_assessment_option")]
+    public async Task TestEachAssessmentStructureToolRunsOnlyUnderAReadWriteLease(string tool)
+    {
+        // M87: a read lease (or none) refuses before the tool reads the structure; a read-write lease without
+        // confirm-each-write runs it — and the user is still asked (S73 D3).
+        var read = new AgentEditFixtures();
+        var underRead = await AgentReadRig.OverAllFixtures(mode: AgentAccessMode.Read, edits: read).CallAsync(tool);
+        Assert.Equal("read_only", underRead.Status);
+        Assert.Empty(read.Assessments.ReceivedCalls());
+
+        var none = new AgentEditFixtures();
+        var noLease = AgentReadRig.OverAllFixtures(edits: none);
+        noLease.Rig.Leases.End(noLease.Agent.Id, LeaseEndReason.EndedByUser);
+        Assert.Equal("access_expired", (await noLease.CallAsync(tool)).Status);
+        Assert.Empty(none.Assessments.ReceivedCalls());
+
+        var f = new AgentEditFixtures();
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var readWrite = AgentReadRig.OverAllFixtures(edits: f, prompter: prompter);
+        readWrite.Rig.Leases.End(readWrite.Agent.Id, LeaseEndReason.EndedByUser);
+        readWrite.Rig.Grant(readWrite.Agent, 1, AgentAccessMode.ReadWrite, confirmEachWrite: false);
+
+        Assert.Equal("ok", (await readWrite.CallAsync(tool)).Status);
+        Assert.Equal(tool, Assert.Single(prompter.WritePrompts).ToolName);
+        Assert.NotEmpty(f.Structure.Writes);
+    }
 }

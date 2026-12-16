@@ -9845,6 +9845,33 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentAckDeleteEntityRisksMSG" xml:space="preserve">
         <value>Os riscos registrados nestas entidades permanecem, mas perdem a entidade.</value>
     </data>
+    <data name="AgentAssessmentStructureSideEffectsMSG" xml:space="preserve">
+        <value>Isto muda como a avaliação é construída, para suas execuções abertas e todas as execuções iniciadas a partir de agora. Execuções enviadas mantêm as respostas e pontuações com que foram enviadas até serem reabertas, e o NetRisk não reescreve por conta própria nenhuma outra pergunta, regra ou resposta.</value>
+    </data>
+    <data name="AgentAssessmentStructureAddSideEffectsMSG" xml:space="preserve">
+        <value>A avaliação já existe: o que está listado abaixo é acrescentado a ela, cada pergunta nova no fim de sua página e cada opção nova depois das existentes. Execuções abertas mostram as perguntas novas sem resposta; execuções enviadas não mudam.</value>
+    </data>
+    <data name="AgentDeleteAssessmentQuestionSideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. Ela remove a pergunta com suas opções, todas as respostas dadas a ela em qualquer execução (inclusive execuções enviadas), os arquivos de evidência dessas respostas e seus vínculos com riscos. O NetRisk exclui as opções uma a uma antes da pergunta; se parar no meio, algumas opções podem já ter sido excluídas.</value>
+    </data>
+    <data name="AgentDeleteAssessmentOptionSideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. Respostas antigas que escolheram a opção são excluídas; respostas atuais mantêm o texto, mas perdem a opção e deixam de contar na pontuação, inclusive em execuções enviadas. Riscos pendentes gerados a partir dela continuam apontando para a opção excluída.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentStructurePermanentMSG" xml:space="preserve">
+        <value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o que remove.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentQuestionAnswersMSG" xml:space="preserve">
+        <value>Entendo que as respostas dadas a esta pergunta nas execuções são excluídas com ela, inclusive em execuções enviadas.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentOptionAnswersMSG" xml:space="preserve">
+        <value>Entendo que as respostas que escolheram esta opção a perdem, inclusive em execuções enviadas: respostas antigas são excluídas e as atuais deixam de pontuar.</value>
+    </data>
+    <data name="AgentAckAssessmentQuestionTypeChangeMSG" xml:space="preserve">
+        <value>Entendo que as respostas já dadas a esta pergunta permanecem como foram dadas sob o tipo anterior.</value>
+    </data>
+    <data name="AgentAckAssessmentOptionTextChangeMSG" xml:space="preserve">
+        <value>Entendo que as regras e as respostas que usam o texto antigo desta opção não são reescritas.</value>
+    </data>
     <data name="EntityHistoryTip" xml:space="preserve">
         <value>Histórico de alterações da entidade selecionada</value>
     </data>

@@ -209,6 +209,12 @@ public class AgentScreenGuardTest
         var uncovered = prompt.Changes.Select(c => c.Field).Where(field => !screen!.Covers(field)).ToList();
         Assert.True(uncovered.Count == 0, $"{tool} writes {string.Join(", ", uncovered)}, which screen '{screen!.Name}' neither shows nor names");
         // And what landed is what the screen will highlight (T356 reads presence).
+        if (prompt.Item.Kind == AgentItemKinds.Assessment)
+        {
+            // M87: every structure write — a batch included — lands on the assessment itself, each row it wrote named there.
+            Assert.Equal(prompt.Changes.Select(c => c.Field), rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            return;
+        }
         if (answer.Data!["items"] is System.Text.Json.Nodes.JsonArray batch)
         {
             // M79 (T506): a batch has no single item; each entity it created is named as created on its own form.

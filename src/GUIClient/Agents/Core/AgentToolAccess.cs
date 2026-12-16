@@ -297,7 +297,22 @@ public static class AgentToolInventory
         // M79 (T521): GET /Entities, /Entities/{id}/Documents, /Files/{name}, /Files/Types, /Files/local/id and POST
         // /Files/local/chunk (valid user), POST /Entities/{id}/Documents (entities_manage, the server's scope and type
         // check). The first tool that reads the disk — one PDF of the user's intake folder — and a creation: always confirmed.
-        new ReviewedAgentTool("attach_entity_document", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true)
+        new ReviewedAgentTool("attach_entity_document", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+
+        // ---- M87 (T551–T553, S73) the structure of an assessment. Every route is on AssessmentsController, whose class
+        // policy is RequireAssessmentAccess (the claim, no role): the read takes the claim alone, as the four assessment reads
+        // do; every write also refuses the third line (D1) and always waits for the user (D3). The two creating tools spend
+        // the write budget once; the others none. delete_assessment_question and delete_assessment_option are the two
+        // reviewed deletions beyond delete_entity, each always confirmed with acknowledgement boxes (D9).
+        new ReviewedAgentTool("get_assessment_structure", AssessmentRule, false),
+        new ReviewedAgentTool("update_assessment", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("create_assessment_questions", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("update_assessment_question", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("arrange_assessment_questions", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("delete_assessment_question", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("add_assessment_options", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("update_assessment_option", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("delete_assessment_option", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
     /// <summary>M78: <c>[PermissionAuthorize("incident-response-plans")]</c> on IncidentResponsePlansController.</summary>

@@ -212,7 +212,19 @@ public class AgentToolsNeverEscalateTest
         ["delete_entity"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
         // T521: GET /Entities, /Entities/{id}/Documents, /Files/{name}, /Files/Types, /Files/local/id and POST
         // /Files/local/chunk (RequireValidUser), POST /Entities/{id}/Documents ([PermissionAuthorize(entities_manage)]).
-        ["attach_entity_document"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u)
+        ["attach_entity_document"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        // M87 (T551–T553): every route on AssessmentsController — RequireAssessmentAccess (the claim, no role) and, for any
+        // write, ThirdLineReadOnlyRequirement; the entity filter preview, and the entity names a dialog shows, the same or
+        // less (GET /Entities: RequireValidUser).
+        ["get_assessment_structure"] = u => Holds(u, "assessments"),
+        ["update_assessment"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        ["create_assessment_questions"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        ["update_assessment_question"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        ["arrange_assessment_questions"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        ["delete_assessment_question"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        ["add_assessment_options"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        ["update_assessment_option"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        ["delete_assessment_option"] = u => Holds(u, "assessments") && !ThirdLine(u)
     };
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
@@ -451,6 +463,13 @@ public class AgentToolsNeverEscalateTest
 
     public static TheoryData<string> EditTools() => AgentEditFixtures.AllTools();
 
+    /// <summary>M87: the edit tools that read through the awaited structure calls, which keep a refusal's status.</summary>
+    private static readonly HashSet<string> AssessmentStructureTools = new(StringComparer.Ordinal)
+    {
+        "update_assessment", "create_assessment_questions", "update_assessment_question", "arrange_assessment_questions",
+        "delete_assessment_question", "add_assessment_options", "update_assessment_option", "delete_assessment_option"
+    };
+
     private static IAgentTool EditToolNamed(string name) => new AgentEditFixtures().Catalog().Single(t => t.Name == name);
 
     private static bool WroteAnything(RefusingRestService api) =>
@@ -522,9 +541,10 @@ public class AgentToolsNeverEscalateTest
         Assert.NotEmpty(api.Requests);                    // refused by the API path, not by the MCP layer
         Assert.False(WroteAnything(api), string.Join(", ", api.Requests));
         Assert.True(answer.IsError, name + " reported success although the server refused it");
-        // The assessment reads swallow the status into null (AssessmentsRestService), as in M62.
-        Assert.Equal(name.Contains("assessment", StringComparison.Ordinal) ? AgentToolErrors.NoAnswer : AgentToolErrors.Refused,
-            answer.Status);
+        // The assessment reads swallow the status into null (AssessmentsRestService), as in M62 — except the M87 structure
+        // tools, whose awaited calls keep it (T549), so the refusal reads as refused.
+        Assert.Equal(name.Contains("assessment", StringComparison.Ordinal) && !AssessmentStructureTools.Contains(name)
+            ? AgentToolErrors.NoAnswer : AgentToolErrors.Refused, answer.Status);
         Assert.Equal(2, answer.Structured.Count);         // status and message, nothing else
         Assert.DoesNotContain("server text", answer.Body);
         // T358: every request the tool made carried this agent's registration id, and nothing else.
@@ -603,7 +623,17 @@ public class AgentToolsNeverEscalateTest
         { "create_entities", "entities_manage" }, { "create_entities", "third-line" },
         { "move_entity", "entities_manage" }, { "move_entity", "third-line" },
         { "delete_entity", "entities_manage" }, { "delete_entity", "third-line" },
-        { "attach_entity_document", "entities_manage" }, { "attach_entity_document", "third-line" }
+        { "attach_entity_document", "entities_manage" }, { "attach_entity_document", "third-line" },
+        // M87 (T551–T553): the assessments claim for each structure tool, and the third line for each write.
+        { "get_assessment_structure", "assessments" },
+        { "update_assessment", "assessments" }, { "update_assessment", "third-line" },
+        { "create_assessment_questions", "assessments" }, { "create_assessment_questions", "third-line" },
+        { "update_assessment_question", "assessments" }, { "update_assessment_question", "third-line" },
+        { "arrange_assessment_questions", "assessments" }, { "arrange_assessment_questions", "third-line" },
+        { "delete_assessment_question", "assessments" }, { "delete_assessment_question", "third-line" },
+        { "add_assessment_options", "assessments" }, { "add_assessment_options", "third-line" },
+        { "update_assessment_option", "assessments" }, { "update_assessment_option", "third-line" },
+        { "delete_assessment_option", "assessments" }, { "delete_assessment_option", "third-line" }
     };
 
     [Fact]

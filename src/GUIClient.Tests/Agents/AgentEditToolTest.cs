@@ -102,6 +102,8 @@ public partial class AgentEditToolTest
         f.Incidents.DidNotReceive().AssociateIncidentResponsPlanIdsByIdAsync(Arg.Any<int>(), Arg.Any<List<int>>());
         Assert.Empty(f.DependencyWrites);
         Assert.Empty(f.WriteScopes);
+        // M87: no assessment structure write was even attempted.
+        Assert.Empty(f.Structure.Writes);
     }
 
     // ---- T425: listed whatever the lease (the client caches tools/list), run only under a read-write lease ---------
@@ -771,6 +773,16 @@ public partial class AgentEditToolTest
             case "move_entity" or "delete_entity": f.Billing.Updated = new DateTime(2026, 12, 1); break;
             // T521: someone renames the process while the dialog is open.
             case "attach_entity_document": f.Process.Updated = new DateTime(2026, 12, 1); break;
+            // M87 (S73 D5): any change to the assessment, a question or an option makes every structure tool stale.
+            case "update_assessment": f.Structure.Assessments[1].Name = "Renamed by someone else"; break;
+            case "create_assessment_questions" or "arrange_assessment_questions":
+                f.Structure.QuestionOf(12).ExplanationMarkdown = "Edited by someone else";
+                break;
+            case "update_assessment_question": f.Structure.QuestionOf(11).Order = 5; break;
+            case "delete_assessment_question": f.Structure.QuestionOf(12).Question = "Reworded by someone else"; break;
+            case "add_assessment_options" or "update_assessment_option" or "delete_assessment_option":
+                f.Structure.OptionOf(100).RiskScore = 9;
+                break;
             default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
         }
     }

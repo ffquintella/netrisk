@@ -107,7 +107,7 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Risks | search, get, history, reviews, mitigations | create/update risk, add comment, plan mitigation draft |
 | Vulnerabilities & findings | search, get, lifecycle | update status/assignment, add note |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
-| Assessments | runs, answers, evidence; structure with usage (M87, planned) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87, planned) |
+| Assessments | runs, answers, evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554 in part) |
 | Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79) |
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
@@ -122,7 +122,7 @@ classification, closure, response-plan and technique tools to the Risks row abov
 each always confirmed ([Incident response plans through an agent (M78)](#incident-response-plans-through-an-agent-m78)).
 M79 removes *delete* from that list for exactly one tool, `delete_entity`, always confirmed with acknowledgement boxes;
 every other delete, and every bulk delete, stays never exposed ([Entity structure through an agent (M79)](#entity-structure-through-an-agent-m79)).
-M87 (planned, S73) would add two more reviewed deletions, `delete_assessment_question` and `delete_assessment_option`, each
+M87 (built, S73; T554 in part) adds two more reviewed deletions, `delete_assessment_question` and `delete_assessment_option`, each
 always confirmed with acknowledgement boxes and one target per approval ([Assessment structure through an agent (M87)](#assessment-structure-through-an-agent-m87)).
 T521 added the first tool that makes NetRisk **read a file from the user's disk**; since the owner's decision of 2026-12-14
 (T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
@@ -2015,7 +2015,7 @@ the session). To keep the first design's bare names, also set `NETRISK_AGENT_INT
 
 ## Assessment structure through an agent (M87)
 
-Status: **designed 2026-12-16, not built.** Nine tools, specified in
+Status: **built 2026-12-16 (T551–T553; T554 in part), not yet released.** Nine tools, specified in
 [agent-assessment-structure-tools.md](agent-assessment-structure-tools.md) (S73): one read, `get_assessment_structure`
 (pages, questions, answer types, options, rules, entity filters, usage counts and a structure `version`), and eight edits —
 `update_assessment`, `create_assessment_questions` (a batch, one approval), `update_assessment_question`,
@@ -2027,6 +2027,20 @@ second box. The version covers the whole structure and is checked at prepare and
 re-read at the write, so nothing answered while the dialog was open is deleted. It adds a counts-only server read
 (`GET /Assessments/{id}/structure/usage`) and binds the structure routes to their ids (T550). Assessment creation, copy,
 import and deletion, and changing an assessment's entity, stay out of scope.
+
+Where the code differs from S73:
+
+- `condition_problem` has a sixth value, `value_not_a_number` (a `gt`/`lt` rule whose value is not a number), and a rule
+  naming its own question reads as `cycle` (`Model.Assessments.AssessmentConditionGraph`).
+- An entity filter the server's preview refuses is `invalid` with a fixed sentence: the server's own reason is not relayed.
+- `get_assessment_structure` also stops at a character budget (a third of the result cap), so long texts set `truncated`
+  before 200 questions; the agent then asks by `page_number`.
+- `add_assessment_options` answers `created_partially` (from a read-back) when the server saved some of the options only.
+- D10 compares every count the dialog showed, the run totals included: a run started while the dialog was open refuses
+  the write as `stale`.
+- T554 is done in part: the dialog strings (three `Localization*.resx`) and a notice-only highlight screen for kind
+  `assessment` (`AgentHighlightScreens.AssessmentBuilder`). The builder's presence, card refresh and refusal to save over an
+  agent change are not built; a creation's dialog header reads "New Assessment (not created yet)" with the batch as its label.
 
 ## Out of scope (first release)
 

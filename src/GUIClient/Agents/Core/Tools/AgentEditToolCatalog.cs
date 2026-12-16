@@ -233,7 +233,8 @@ public static class AgentEditToolCatalog
     public static IReadOnlyList<IAgentTool> Create(AgentEditServices s) =>
         Risks(s).Concat(AgentRiskReviewTools.Create(s)).Concat(AgentRiskTechniqueTools.Edits(s))
             .Concat(AgentRiskMitigationTools.Edits(s)).Concat(AgentRiskFlagTools.Edits(s)).Concat(Findings(s))
-            .Concat(Incidents(s)).Concat(AgentResponsePlanTools.Edits(s)).Concat(Assessments(s)).Concat(Inventory(s))
+            .Concat(Incidents(s)).Concat(AgentResponsePlanTools.Edits(s)).Concat(Assessments(s))
+            .Concat(AgentAssessmentStructureTools.Edits(s)).Concat(Inventory(s))
             .Concat(AgentEntityTools.Edits(s)).Concat(AgentEntityDocumentTools.Edits(s)).ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =

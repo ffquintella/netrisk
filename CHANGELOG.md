@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.80.0] - 2026-12-16
+
 ### Added
 
 - Resize the entity screen's bottom block with a splitter and collapse it under a single header, covering risk governance, continuity and process documentation (T557)
@@ -21,6 +23,10 @@ follow [SemVer](http://semver.org/).
 - List the assessment runs that cite a risk at `GET /Risks/{riskId}/assessment-runs`, and show the run's and each answer's risk links read-only to the agents' `get_assessment_run_answers` tool (T547, S72)
 - Show a Risks panel for the run and a Risks row under each answer in the assessment run viewer, with Link risk (search by subject or id) and Create risk for users the server allows, also on a submitted run (T546, S72)
 - List the assessment runs citing a risk on the risk screen, with assessment, run date, entity and status, and open the run from it (T547, S72)
+- Read an assessment's structure usage at `GET /Assessments/{id}/structure/usage`, counting answers, runs, evidence files, risk links and pending risks per question and option, and have the client's structure calls surface the server's refusals instead of treating `200 "Error"` as success (T549, S73)
+- Add the `get_assessment_structure` MCP tool, which reads an assessment's pages, questions, answer types, options, show/hide rules, entity filters and usage with a structure version, and check rules for cycles, self-references and missing values in a shared condition graph (T551, S73)
+- Add MCP tools to rename an assessment and to create, change and arrange its questions, always approved on screen with the impact on runs and answers (T552, S73)
+- Add MCP tools to add and change options and to delete a question or an option, each deletion approved with a second acknowledgement box and an agent-stated answer count, and add them to the reviewed deletions beside `delete_entity` (T553, S73)
 
 ### Fixed
 
@@ -28,6 +34,7 @@ follow [SemVer](http://semver.org/).
 - Require the assessments permission as well as the risk permission to list the assessment runs citing a risk, withhold a run's entity outside the reader's scope as "an entity outside your scope", and hide the risk screen's citing-runs panel from anyone without both permissions (T547, S72)
 - Answer 409 `risk_created_not_linked` with the new risk's id, never a 404 or 500, when creating a risk from an assessment answer fails after the risk exists, and have the run viewer say the risk was created but not linked and read the answer's links again (T545, T546, S72)
 - Read the run viewer's risk list and risk categories and sources again after a failed read, instead of keeping the failure for as long as the viewer is open (T546, S72)
+- Refuse an assessment question or option id that belongs to another assessment or question on the structure routes, and answer 500 instead of `200 "Error"` when a question or option delete fails (T550, S73)
 
 ## [2.79.1] - 2026-12-16
 

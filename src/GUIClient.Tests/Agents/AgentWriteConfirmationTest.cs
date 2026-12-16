@@ -436,4 +436,40 @@ public class AgentWriteConfirmationTest
         Assert.True((bool)lease["confirm_each_write"]!);
         Assert.Equal(new[] { "edit_item" }, lease["edit_tools"]!.AsArray().Select(n => (string)n!));
     }
+    [Theory]
+    [InlineData("update_assessment", false)]
+    [InlineData("create_assessment_questions", true)]
+    [InlineData("update_assessment_question", false)]
+    [InlineData("arrange_assessment_questions", false)]
+    [InlineData("delete_assessment_question", false)]
+    [InlineData("add_assessment_options", true)]
+    [InlineData("update_assessment_option", false)]
+    [InlineData("delete_assessment_option", false)]
+    public async Task TestEveryAssessmentStructureToolAsksUnderALeaseWithoutConfirmation(string tool, bool spendsBudget)
+    {
+        // M87 (S73 D3): a lease without confirm-each-write, no write made yet — every structure tool still asks; only the two
+        // creating tools spend one write of the budget, so the ordinary write that asks comes one earlier after them.
+        var f = new AgentEditFixtures();
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var rig = new AgentRig(prompter: prompter, tools: AgentAllTools.Catalog(f), user: AgentReadRig.Everything());
+        var (agent, key) = rig.RegisterApproved();
+        rig.Grant(agent, 1, AgentAccessMode.ReadWrite, confirmEachWrite: false);
+        rig.Approvals.Start();
+        async Task<JsonObject> Call(string name, JsonObject arguments)
+        {
+            arguments["agent_key"] = key;
+            var response = await rig.SendAsync(AgentRig.Post(AgentRig.ToolCall(1, name, arguments.ToJsonString())));
+            return JsonNode.Parse(response.Body)!["result"]!["structuredContent"]!.AsObject();
+        }
+
+        Assert.Equal("ok", (string?)(await Call(tool, f.ArgumentsFor(tool)))["status"]);
+        Assert.Equal(tool, Assert.Single(prompter.WritePrompts).ToolName);
+
+        var unasked = AgentWriteBudget.WritesWithoutConfirmation - (spendsBudget ? 1 : 0);
+        for (var i = 0; i < unasked; i++)
+            Assert.Equal("ok", (string?)(await Call("add_finding_note", f.ArgumentsFor("add_finding_note")))["status"]);
+        Assert.Single(prompter.WritePrompts);
+        Assert.Equal("ok", (string?)(await Call("add_finding_note", f.ArgumentsFor("add_finding_note")))["status"]);
+        Assert.Equal(2, prompter.WritePrompts.Count); // the budget, and only it, now asks
+    }
 }

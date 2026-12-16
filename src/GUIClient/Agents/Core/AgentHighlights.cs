@@ -167,8 +167,16 @@ public static class AgentHighlightScreens
     public static AgentHighlightScreen EntityDocuments { get; } = new("entity_documents", AgentItemKinds.EntityDocument,
         new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentEntityDocumentTools.Fields);
 
+    /// <summary>
+    /// M87 (T554): the assessment builder. Its cards bind no agent highlights yet, so every row the structure tools write —
+    /// the name, a question's, a batch item's, an option's, a rule's and the impact rows — is named in the notice only.
+    /// </summary>
+    public static AgentHighlightScreen AssessmentBuilder { get; } = new("assessment_builder", AgentItemKinds.Assessment,
+        new Dictionary<string, string>(StringComparer.Ordinal), new[] { McpDispatcher.BatchCreatedField },
+        EditTools.AgentAssessmentStructureTools.FieldPrefixes);
+
     public static IReadOnlyList<AgentHighlightScreen> All { get; } =
-        new[] { Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans, EntityDocuments };
+        new[] { Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans, EntityDocuments, AssessmentBuilder };
 
     /// <summary>The screen a watcher of <paramref name="kind"/> highlights on (the list screens and the entity form).</summary>
     public static AgentHighlightScreen? ForKind(string kind) => kind switch
@@ -181,6 +189,7 @@ public static class AgentHighlightScreens
         AgentItemKinds.Entity => EntityForm,
         AgentItemKinds.AssessmentRun => AssessmentRunDialog,
         AgentItemKinds.EntityDocument => EntityDocuments,
+        AgentItemKinds.Assessment => AssessmentBuilder,
         _ => null
     };
 }
