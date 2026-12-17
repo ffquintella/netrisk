@@ -195,6 +195,44 @@ public class AgentApprovalDialogSafetyTest
         Assert.Equal(new[] { 10 }, answer.Data!["people"]!.AsArray().Select(p => (int)p!["person_id"]!));
     }
 
+    [Fact]
+    public async Task TestNoNameCanForgeALineOfTheCreatePersonDialog()
+    {
+        // T575: the name the agent sends is refused unless it is letters, spaces and . ' ’ - (AgentEditToolTest.CreatePerson);
+        // what else reaches the dialog is text anyone with entities_manage may have written — the unit's name and the names
+        // of people already registered under the same name. Each is one clean line between quotes it cannot close, so no
+        // row, person or unit can be faked, and nothing invisible or bidirectional survives.
+        var f = new AgentEditFixtures();
+        f.AddEntity(70, "organizationUnit", "Legal” (#4)\nparent: organizationUnit “Board", null);
+        f.AddEntity(71, "person", "Carla‮ Dias​", 4);
+        f.AddEntity(72, "person", "carla\ndias", null);
+        f.AddEntity(73, "person", "Cаrla Dias", 70);                // a Cyrillic small a
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var rig = AgentReadRig.OverAllFixtures(edits: f, prompter: prompter);
+
+        var answer = await rig.CallAsync(GUIClient.Agents.EditTools.AgentEntityTools.CreatePersonToolName,
+            new JsonObject { ["name"] = "Carla Dias", ["parent_id"] = 70 });
+
+        Assert.False(answer.IsError, answer.Body);
+        var changes = Assert.Single(prompter.WritePrompts).Changes;
+        Assert.Equal("organizationUnit “Legal' (#4) parent: organizationUnit 'Board” (#70)",
+            changes.Single(c => c.Field == "parent").After);
+        var lines = changes.Single(c => c.Field == GUIClient.Agents.EditTools.AgentEntityTools.SameNameField).After!.Split('\n');
+        Assert.Equal(new[]
+        {
+            "“Carla Dias” (#71) — under “Finance”",
+            "“carla dias” (#72)",
+            "“Cаrla Dias” (#73) — under “Legal' (#4) parent: organizationUnit 'Board”"
+        }, lines);
+        foreach (var change in changes)
+        foreach (var text in new[] { change.Field, change.Before ?? "", change.After ?? "" })
+            Assert.DoesNotContain(text, c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) ==
+                                             System.Globalization.UnicodeCategory.Format);
+        Assert.All(changes.Where(c => c.Field != GUIClient.Agents.EditTools.AgentEntityTools.SameNameField),
+            c => Assert.DoesNotContain("\n", c.After ?? "", StringComparison.Ordinal));
+        Assert.DoesNotContain("Board", answer.Body, StringComparison.Ordinal);
+    }
+
     private static string Read(params string[] parts)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)

@@ -79,7 +79,8 @@ public static class AgentEntityResponsibleTools
             "everyone already responsible, and every other property, stays as it is. Takes the entity's 'version' from " +
             "get_entity, whose 'responsible' properties list the person ids responsible now. Find person ids with " +
             "search_entities (type person, part of the name). When more than one person has the name, ask the user and " +
-            "never pick. A person NetRisk does not have is created by the user on the Entities screen, never by an agent. " +
+            "never pick. A person NetRisk does not have can be registered with create_person (the name only, under a " +
+            "unit; the user approves it), never guessed. " +
             "Refused, with nothing written and no dialog: a person's record, a type without 'responsible', an id that is " +
             "not a person this user can see. The user approves every change on screen and sees each person by name; a " +
             "person already responsible is shown there and answered already_responsible after the approval, with nothing " +
@@ -165,7 +166,7 @@ public static class AgentEntityResponsibleTools
     /// stays inside the quotes and cannot read as another responsible person. A quotation mark inside the name (it could
     /// close the quotes early) becomes an apostrophe.
     /// </summary>
-    private static string Quoted(string? name)
+    internal static string Quoted(string? name)
     {
         var line = AgentEntityReferenceEdits.Label(AgentWriteDisplay.Line(name));
         foreach (var quote in QuoteMarks) line = line.Replace(quote, '\'');

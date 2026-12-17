@@ -4,7 +4,8 @@
 > and reuses the T559 link engine ("Application links through an agent (M79, T559)") · depends on S52/T362 (data-class
 > exclusion) and S68 ([entity-history.md](entity-history.md)) · status: **implemented in code and tests on 2026-12-17, not
 > committed, not seen running; see [Delivery notes](#delivery-notes-2026-12-17). The DPO and ESI reviews (O5–O8) have not
-> been done yet.**
+> been done yet.** **Amended on 2026-12-17 (T575):** an agent may now also *create* a person's record, by name only — see
+> [Amendment: creating a person (T575)](#amendment-creating-a-person-t575). D4's "never by the agent" no longer holds.
 
 ## Problem
 
@@ -56,7 +57,7 @@ The rest of this section is what the code shows:
 | D1 | **Two tools with add/remove semantics: `assign_entity_responsible` and `unassign_entity_responsible`.** Assign adds the people named. People already responsible stay. Unassign removes only the people named, each of whom must be responsible now. Replacing a unit's head therefore takes two calls and two approvals. | **`set_entity_responsible` / `clear_entity_responsible` (replace the whole list).** `responsible` is multi-valued, so a replacement silently drops co-responsibles the agent did not name. A "clear" leaves a unit with nobody accountable in one click. Both also depart from the reviewed T559 engine (D13). The names `remove_…`/`delete_…` are refused by the forbidden-name rule (`AgentToolInventoryTest.WordStems`). `assign`/`unassign` pass it, and no argument carries the forbidden stem `assign`. |
 | D2 | **Ids in, ids out.** The tool takes `person_ids`. The agent finds them with the existing `search_entities` (`type: "person"`, `query`: part of the name), which returns id, type, name, status, parent id and update time. It never returns e-mail, phone or link data. **No new read tool.** | **A `person_name` argument resolved inside the tool.** Homonyms would be resolved by a guess inside a write, and the tool's arguments (which the activity panel shows) would carry personal data. **A new `find_people` read.** It would duplicate `search_entities`, which has been reviewed since M62 (S55 M64 notes: "`person` entities carry no S52 class … their names are returned"). |
 | D3 | **Only `responsible`, found in the configuration the server answers.** The entity's type must declare a property keyed exactly `responsible`, multi-valued, typed `Definition(person)`, and on both `AgentDataPolicy.SafeEntityProperties` and `EntityReferenceProperties`. That way `get_entity` shows it and the entity's `version` covers it. Anything else is `refused_by_rule`. The types then follow the configuration: the five listed above in 2.10. | **A generic tool over every `Definition(person)` property.** It would reach `members`, `leader` and `technicalOwner`, which the request does not need (the T559 D14-a reasoning). **Matching "the one multi-valued `Definition(person)` property".** On a `team` that property is `members`. **A client-side list of types.** It drifts from the configuration (T559 D14-a). Whether the first release should be narrower is O4. |
-| D4 | **Only person records that already exist** in the user's entity map, of type `person`, and not withheld by the data-class policy. The tool never creates, edits or reads a person beyond its name (D8). A person missing from NetRisk is reported to the user, who creates the record on the Entities screen. | **The agent creating the missing person.** `ProtectedDefinitions` forbids it, and a directory filled from document text fills up with duplicates. The Jira import already refuses to do this, for the same reason (`JiraIntegrationService.Assets.cs:540–551`). **Requiring the person to be inside the caller's entity scope.** The screen does not, and `responsible` grants nothing. The ESI may still ask for it (O8). |
+| D4 | **Amended by T575 (see the amendment below).** **Only person records that already exist** in the user's entity map, of type `person`, and not withheld by the data-class policy. The tool never creates, edits or reads a person beyond its name (D8). A person missing from NetRisk is reported to the user, who creates the record on the Entities screen. | **The agent creating the missing person.** `ProtectedDefinitions` forbids it, and a directory filled from document text fills up with duplicates. The Jira import already refuses to do this, for the same reason (`JiraIntegrationService.Assets.cs:540–551`). **Requiring the person to be inside the caller's entity scope.** The screen does not, and `responsible` grants nothing. The ESI may still ask for it (O8). |
 | D5 | **1–5 people, one entity per call** (`MaxPerCall = 5`), one dialog row each. | **T559's 20.** People are not applications: a unit has one to three responsible people, and a short dialog is the approval-fatigue answer. **One call over several entities.** One `PUT` per entity with no transaction would need partial-failure semantics for a seven-unit job that takes seven short approvals anyway. |
 | D6 | **Every write always waits for the user, and spends none of the 20-write budget.** `AlwaysConfirms` is pinned by name in `AgentToolInventory`, as `link_entity_applications` is. The registry enforces the budget side: a tool that always confirms and creates nothing must not count (`AgentToolRegistry`, `AgentToolAccess.cs:382–385`). *Why always confirmed:* the field records accountability, and the value is a person, so a human must see each change. *Why outside the budget:* the budget bounds unconfirmed writes. A write that always asks cannot be the one that tips a lease into confirm-each-write, and an agent looping on it cannot use the budget up to reach a state where a cheaper tool runs unconfirmed (M72 D1). | **Following the lease, like `update_entity_fields`.** Under a lease without confirm-each-write, 20 accountability changes would land unseen. **Counting against the budget.** The registry refuses that combination for a tool that creates nothing. |
 | D7 | **The permission is the screen's:** `AgentWritePermissions.Entity`, reviewed as `"permission entities_manage and not the third line"`. It mirrors `[PermissionAuthorize(entities_manage)]` on `PUT /Entities/{id}`, plus the third line's read-only rule. The server still decides `entities_manage` and the entity's subtree scope (`EntitiesService.AuthorizeEntityWrite`). | **A stricter, agent-only rule** (an Administrator, or `data_catalogue_manage`). That would give "may name a responsible" two meanings. Naming a unit's head is governance, not the LGPD catalogue. |
@@ -94,7 +95,8 @@ All three arguments are required. `version` is bounded by `AgentEditLimits.Versi
 > entity configuration gives a `responsible`). Only those people are added. Everyone already responsible, and every
 > other property, stays as it is. Takes the entity's `version` from `get_entity`. Find person ids with `search_entities`
 > (type `person`, part of the name). When more than one person has the name, ask the user and never pick. A person NetRisk
-> does not have is created by the user on the Entities screen, never by an agent. Refused, with nothing written and no
+> does not have can be registered with `create_person` (the name only, under a unit; the user approves it), never guessed
+> (wording since T575; before it: "is created by the user on the Entities screen, never by an agent"). Refused, with nothing written and no
 > dialog: a person's record, a type without `responsible`, an id that is not a person this user can see. The user
 > approves every change on screen and sees each person by name.
 
@@ -222,8 +224,9 @@ No e-mail, phone, `linkType`, `linkStatus` or `leftAt` is read for this tool, sh
   the API, and an API refusal comes back as a clean error with no data (`AgentToolsNeverEscalateTest`).
 - **Classification (T362).** `TestNoEditToolTouchesAnExcludedItem` and `TestAnEditToolStillWritesAnIncludedItem`
   enumerate every edit tool, so the new tools need fixture arguments: a withheld person, and a visible one.
-- **Protected definitions.** `ProtectedDefinitions` is unchanged. A person's record is never the entity written, never
-  created and never edited. Only a reference to it is stored on another entity.
+- **Protected definitions.** `ProtectedDefinitions` is unchanged. A person's record is never the entity written and never
+  edited. Only a reference to it is stored on another entity. (Since T575 one tool, `create_person`, creates one — by name
+  only; every generic entity tool still refuses a person.)
 - **Result shape.** The ids-only record is checked when the registry is composed (`AgentToolResultShapeTest`).
 - **Rows removed.** `unassign_entity_responsible` removes property rows (an association, not a record), so it joins
   `TestOnlyTheUnlinkToolsDeleteAnyRow`'s allowed list by name.
@@ -354,9 +357,10 @@ No API, ServerServices, ClientServices, DAL or schema change.
 ## Human gates
 
 1. **Product owner:** O1–O4, and D12 (the third amendment). The build waits for these.
-2. **DPO:** O5–O7. The build waits for these.
-3. **ESI:** the new write surface before production (NRM: security verification before production), O8, and the
-   pre-existing audit-trail point above.
+2. **DPO:** O5–O7. The build waits for these. Since T575 also: an agent registering a person's record (purpose, legal
+   basis, the name-only rule A2), not reviewed; the owner went ahead without it on 2026-12-17.
+3. **ESI:** the new write surface before production (NRM: security verification before production), `create_person`'s
+   included, O8, and the pre-existing audit-trail point above.
 
 ## Delivery notes (2026-12-17)
 
@@ -388,6 +392,55 @@ What was built, against this spec:
 - **Deviation:** `unassign_entity_responsible` is *not* on `TestOnlyTheUnlinkToolsDeleteAnyRow`'s list. That test sees only
   deleting client calls; the tool removes a row through `SaveEntityAsync`, as `unlink_entity_applications` does (also absent).
 - No change document under `docs/security/changes/` and no version bump: both wait for the release.
+
+## Amendment: creating a person (T575)
+
+**Decided by the product owner on 2026-12-17:** an MCP agent may create a person's record. This reverses D4's "the agent
+creating the missing person" (rejected above) and the line in the `assign_entity_responsible` description that a missing
+person "is created by the user on the Entities screen, never by an agent". **The DPO and ESI reviews have not been done**
+(neither for S75 O5–O8 nor for this amendment); the owner decided to go ahead without them, and they stay open before
+production (gates 2 and 3 below now cover this tool too). The reason: some of the unit heads a published catalogue names
+are people NetRisk does not have yet.
+
+### Decisions
+
+| # | Decision | Rejected alternative |
+|---|---|---|
+| A1 | **A tool of its own, `create_person`**, with exactly two arguments: `name` and `parent_id`. `create_entity`, `create_entities`, `update_entity_fields`, `move_entity`, `delete_entity` and the reference tools keep refusing a person (`ProtectedDefinitions` is unchanged); `create_entity`'s refusal now points at `create_person`. | **An exception for `person` inside `create_entity`.** That tool takes `description`, `objective` and `technology`, has a batch twin of 200 items and spends one approval on a whole tree. Every one of those would have needed its own person-shaped exception, and the schema would still say more than a name may be sent. |
+| A2 | **The name and nothing else.** The schema declares no other field, and `AgentEditArgs` refuses an undeclared argument (e-mail, phone, `linkType`, `linkStatus`, `leftAt`, a document, `definition`, `status`) before anything is read. The name itself must be letters of any script (at most 3 combining marks each), spaces and `. ' ’ -`, with at least one letter. Any `Default_Ignorable_Code_Point` (Hangul fillers U+115F, U+1160, U+3164, U+FFA0, variation selectors, U+034F, U+17B4 and the rest of the Unicode property, listed in `DefaultIgnorableRanges`) is refused, because it draws as a blank and would let "Carla Dias" + a filler pass as a different name. So no `@`, no digit (phone, CPF, registration number), no line break, quote, bracket, `#` or `;` can ride inside it. The name is stored with single spaces and composed (NFC). | **Free text, as for an entity name.** An agent extracting heads from a PDF would carry "Ana Lima — ana@example.test — ext. 4471" straight into the directory. |
+| A3 | **Under an existing parent whose type the configuration lets hold a person** (`allowedChildren` contains `person`: `organization`, `organizationUnit`, `subOrganizationUnit` and `team` in 2.10), visible to the agent (T362), and never at the root. The configuration decides, as S75 D3 and T559 D14-a do. | **A hard-coded list of unit types.** It drifts from the configuration. **The root** (`person` is `isRoot` in 2.10): a person filed under nothing, and a root needs global scope. |
+| A4 | **Always shown to the user first**, as every creation is (`CreatesItems`), whatever the lease. **It spends one write of the 20-write budget, as every creation does.** | **Outside the budget, as the always-confirmed reference tools are.** The registry refuses a creating tool that does not count (T359 review #6, `AgentToolRegistry`), and `AgentToolInventoryTest` requires every `create_*` tool to create. Counting is the stricter side: it only makes later unconfirmed writes start asking sooner. This deviates from the brief, which asked for "outside the budget". |
+| A5 | **Idempotent on name and parent.** The same name (compared normalised) under the same parent answers `already_exists` with that person's id and version, with no dialog and nothing written, as `create_entity` does. Two such people: `invalid`, "ask the user". | Creating a second record. Idempotence is the client's: `POST /Entities` enforces no uniqueness, so a race between the re-read and the write (another client creating the same name in that window) can still produce a duplicate. |
+| A6 | **People of the same name elsewhere are the user's call.** A `same name` row is in **every** dialog. It says `none`, or lists each person whose name reads the same — compared on S75's homonym key (case, accents, spacing, invisible characters and Cyrillic or Greek look-alikes folded) — as `“Name” (#id) — under “Unit”`, at most 5 and the rest counted. When there is one, the side-effect line becomes a warning (`AgentCreatePersonSameNameSideEffectsMSG`), and Approve waits for a box the user ticks (`AgentAckCreatePersonSameNameMSG`). The agent has no argument to pick or reuse one. Its answer is byte-identical with or without people of the same name, because the row's field name is always there. | Telling the agent about homonyms. It is an oracle about other people's records, and `search_entities` already lets the agent find them by name. |
+| A7 | **Ids out.** The answer is the standard `AgentEditResult` (`created`, `entity`, the id, the version, the five field names). The local audit is `create_person: entity <id> fields definition,name,parent,defaults,same name`. No name is in either. | Echoing the name "for confirmation". |
+| A8 | **The type's required properties are filled as the Entities screen fills them** (`EntitiesViewModel.ExecuteAddEntity`, the same `Defaults` as `create_entity`). In 2.10 a person requires only `name`, so nothing else is sent. A required property only the user can set is refused before the dialog. | Sending `linkStatus: active`: it is nullable, so the screen sends nothing. |
+| A9 | **What the user saw is what is written.** After the approval the map is read again with a fresh classification view. The write is refused (`stale`) when the parent's version moved, when a person of that name appeared under the parent, or when the people of the same name changed. It is refused (`withheld`) when the parent became withheld. | Trusting the prepare-time read. The re-read narrows the window but does not close it: the server does not enforce uniqueness (see A5), so a creation landing between the re-read and the write can duplicate. |
+| A10 | **The permission is the screen's:** `entities_manage` and not the third line, as for `create_entity` (`POST /Entities`). The server still checks the parent's subtree scope. | A stricter, agent-only rule. |
+
+### Personal data (LGPD) for this tool
+
+| Where | What about the new person | Who sees it |
+|---|---|---|
+| Tool arguments, activity panel | the name, the parent id | agent, user |
+| Dialog | the name, the unit's name, the names, ids and units of people of the same name | user only |
+| `POST /Entities` | `definition: person`, `status: active`, the parent, the one `name` row (plus any property the configuration makes required) | API |
+| `audit_logs` (S68) | the creation as one change set, actor `"<login> via agent <id>"` | `/Entities/{id}/History` readers |
+| Answer, refusals, local audit | ids, versions, field names, statuses | agent (and its model provider) |
+
+Purpose (identifying the people a unit's `responsible` names) and legal basis are the DPO's to state, not this spec's.
+The name is the minimum that purpose needs. Since the agent extracted it from a document, the agent and its model
+provider have already seen it.
+
+### Tests
+
+`GUIClient.Tests/Agents/AgentEditToolTest.CreatePerson.cs` (happy path, NFC and spacing, names people have, required
+properties, the name guard, undeclared arguments, generic tools still refusing a person, parent guards, idempotence, the
+same name, no oracle, the five-name cap, stale and withheld after approval, declined, time-out, no queue, no or read
+lease, the registry's gate, the budget, the schema, the three `.resx` files) and
+`AgentApprovalDialogSafetyTest.TestNoNameCanForgeALineOfTheCreatePersonDialog`. The shared tests that enumerate every
+tool gained the tool (listed in [agent-mcp-server.md](agent-mcp-server.md#creating-a-person-through-an-agent-m79-t575)). The name guard, the parent-type rule, the
+same-name re-check, the fresh classification view and the prepare-time parent visibility were each removed once
+(2026-12-17), and each made its tests fail.
 
 ## FGV conformance (a proposal; my interpretation where the norm is silent)
 

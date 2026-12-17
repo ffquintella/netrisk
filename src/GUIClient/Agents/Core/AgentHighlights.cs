@@ -150,7 +150,8 @@ public static class AgentHighlightScreens
     // M79 (T506–T508): the type, the parent, the values NetRisk sets on a new entity, a batch's tree and its items, and a
     // deletion's entities and risk count are named in the notice; the form has no control that lights for them. T559: nor an
     // application link (one row per application), since the form's multi-select lights nothing. T573: nor a responsible
-    // person (one row each), nor the "responsible now" row that only shows who holds the field before the change.
+    // person (one row each), nor the "responsible now" row that only shows who holds the field before the change. T575: nor
+    // create_person's "same name" row, which only lists who else is registered under the name.
     public static AgentHighlightScreen EntityForm { get; } = new("entity_form", AgentItemKinds.Entity, Map(
         ("name", "name"), ("description", "description"), ("objective", "objective"), ("technology", "technology")),
         new[]
@@ -158,7 +159,7 @@ public static class AgentHighlightScreens
             EditTools.AgentEntityTools.DefinitionField, EditTools.AgentEntityTools.ParentField,
             EditTools.AgentEntityTools.DefaultsField, EditTools.AgentEntityTools.TreeField,
             EditTools.AgentEntityTools.RisksFiledUnderField, McpDispatcher.BatchCreatedField,
-            EditTools.AgentEntityResponsibleTools.CurrentField
+            EditTools.AgentEntityResponsibleTools.CurrentField, EditTools.AgentEntityTools.SameNameField
         },
         new[] { EditTools.AgentEntityTools.BatchItemFieldPrefix, EditTools.AgentEntityTools.DeletedEntityFieldPrefix }
             .Concat(EditTools.AgentEntityLinkTools.FieldPrefixes).Concat(EditTools.AgentEntityResponsibleTools.FieldPrefixes)

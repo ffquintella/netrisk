@@ -9959,6 +9959,15 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentAssignEntityResponsibleSideEffectsMSG" xml:space="preserve">
         <value>O NetRisk acrescenta estas pessoas ao campo Responsável da entidade, como faz a tela de Entidades, e grava as demais propriedades como estão. Os cadastros das pessoas não mudam. O NetRisk registra esta alteração, com o seu nome e o do agente, no histórico da entidade (ids das pessoas, não nomes).</value>
     </data>
+    <data name="AgentCreatePersonSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk cria o cadastro desta pessoa como ativo, sob a unidade indicada, somente com o nome: e-mail, telefone e vínculo ficam vazios, para você preencher na tela de Entidades se necessário. Quem pode vê-lo e alterá-lo segue o ramo da unidade. O NetRisk registra a criação, com o seu nome e o do agente, no histórico da entidade.</value>
+    </data>
+    <data name="AgentCreatePersonSameNameSideEffectsMSG" xml:space="preserve">
+        <value>Já há alguém com o mesmo nome cadastrado no NetRisk (listado em same name). Aprove somente se for outra pessoa; se for uma delas, recuse e use aquele cadastro. O NetRisk cria o cadastro desta pessoa como ativo, sob a unidade indicada, somente com o nome, e registra a criação, com o seu nome e o do agente, no histórico da entidade.</value>
+    </data>
+    <data name="AgentAckCreatePersonSameNameMSG" xml:space="preserve">
+        <value>Conferi que esta não é nenhuma das pessoas já cadastradas com o mesmo nome.</value>
+    </data>
     <data name="AgentAssignEntityResponsibleAlreadyMSG" xml:space="preserve">
         <value>Todas as pessoas listadas já são responsáveis por esta entidade. Nada será enviado: o NetRisk só informa ao agente que elas já são responsáveis.</value>
     </data>

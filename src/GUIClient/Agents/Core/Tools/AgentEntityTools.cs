@@ -31,7 +31,7 @@ public sealed record AgentEntityBatchResult(string Outcome, int Requested, int C
 /// (T241/T292), the parent cycle and the risk-context rule. The Entities screen's rules are mirrored first, so the user is
 /// never asked to approve what the screen or the server would refuse. Every write waits for the user, whatever the lease.
 /// </summary>
-public static class AgentEntityTools
+public static partial class AgentEntityTools
 {
     /// <summary>The most entities one <c>create_entities</c> call may hold: one approval, every item listed.</summary>
     public const int MaxBatchItems = 200;
@@ -75,8 +75,9 @@ public static class AgentEntityTools
             "Create one entity of a type from NetRisk's entity configuration (e.g. organizationUnit, businessProcess, " +
             "subProcess, activity, application) under an existing parent the type is allowed under, with a name and, where the type " +
             "has them, a description, objective or technology. NetRisk fills the type's required properties as the " +
-            "Entities screen does. A person's record, risk context (criticality, exposure, classification), people and " +
-            "links stay with the user (application links: link_entity_applications, once the entity exists). An entity " +
+            "Entities screen does. A person's record is never created here (create_person takes the name alone); risk " +
+            "context (criticality, exposure, classification), people and links stay with the user (application links: " +
+            "link_entity_applications, once the entity exists). An entity " +
             "with the same type, name and parent that already exists is not created " +
             "again (outcome already_exists). The user approves every new entity on screen first.",
             AgentWritePermissions.CreateEntity,
@@ -126,6 +127,9 @@ public static class AgentEntityTools
                 var planned = await PlanAsync(call, world, items, ct);
                 return BatchPlan(call, s, world, planned);
             }, createsItems: true, resultType: typeof(AgentEntityBatchResult));
+
+        // T575 (S75 amendment): a person's record, by name only, under a unit — the one creation of a person an agent may ask.
+        yield return CreatePerson(s);
 
         yield return new AgentEditTool("move_entity",
             "Move one entity, with everything under it, to another existing parent its type is allowed under (as the " +
@@ -394,7 +398,8 @@ public static class AgentEntityTools
             if (!world.Configuration.Definitions.TryGetValue(item.Definition, out var definition))
                 throw Problem(AgentToolErrors.Invalid, "NetRisk's entity configuration has no such type.");
             if (AgentEditToolCatalog.ProtectedDefinitions.Contains(item.Definition))
-                throw Problem(AgentToolErrors.Refused, "A person's record is personal data and is created only by the user.");
+                throw Problem(AgentToolErrors.Refused,
+                    "A person's record is personal data: it is created only with create_person, which takes the name alone.");
             if (!definition.Properties.TryGetValue("name", out var nameProperty))
                 throw Problem(AgentToolErrors.Invalid, "This type has no name property.");
 
@@ -550,8 +555,10 @@ public static class AgentEntityTools
     }
 
     /// <summary>What NetRisk sets on the new entity besides the agent's values: its status and the filled required properties.</summary>
-    private static string DefaultsText(PlannedEntity item, string? parentLabel) =>
-        string.Join("\n", new[] { "status: active" }.Concat(item.Defaults.Select(d => d.Key + ": " +
+    private static string DefaultsText(PlannedEntity item, string? parentLabel) => DefaultsText(item.Defaults, parentLabel);
+
+    private static string DefaultsText(IReadOnlyList<(string Key, string Value)> defaults, string? parentLabel) =>
+        string.Join("\n", new[] { "status: active" }.Concat(defaults.Select(d => d.Key + ": " +
             (d.Value == ParentIdMarker ? parentLabel ?? "the parent's id" : d.Value.Length == 0 ? "(empty)" : AgentWriteDisplay.Line(d.Value)))));
 
     private static AgentEditPlan BatchPlan(AgentToolCall call, AgentEditServices s, World world, IReadOnlyList<PlannedEntity> planned)

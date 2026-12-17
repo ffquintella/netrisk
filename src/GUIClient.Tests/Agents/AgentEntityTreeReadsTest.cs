@@ -65,6 +65,7 @@ public class AgentEntityTreeReadsTest
     [InlineData("unlink_entity_applications", 1, 3)]
     [InlineData("assign_entity_responsible", 1, 3)]    // T573: the T559 engine, read for read
     [InlineData("unassign_entity_responsible", 1, 3)]
+    [InlineData("create_person", 1, 3)]                // T575: prepare; the re-read after approval; the read-back
     public async Task TestAnEntityEditDownloadsTheTreeOnceBeforeTheDialog(string tool, int beforeDialog, int total)
     {
         var world = new ClassifiedWorld();

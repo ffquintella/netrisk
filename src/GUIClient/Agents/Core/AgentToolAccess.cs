@@ -319,6 +319,9 @@ public static class AgentToolInventory
         // write waits for the user whatever the lease, and spends no write budget (M72 D1).
         new ReviewedAgentTool("assign_entity_responsible", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
         new ReviewedAgentTool("unassign_entity_responsible", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        // T575 (S75 amendment): create_entity's routes (GET /Entities, /Entities/Configuration, POST /Entities: entities_manage,
+        // the server's subtree scope). A person's record by name only: a creation, so always confirmed and it spends the budget.
+        new ReviewedAgentTool("create_person", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
 
         // ---- M87 (T551–T553, S73) the structure of an assessment. Every route is on AssessmentsController, whose class
         // policy is RequireAssessmentAccess (the claim, no role): the read takes the claim alone, as the four assessment reads

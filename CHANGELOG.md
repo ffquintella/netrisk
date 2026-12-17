@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Let an agent register a person NetRisk does not have yet by name only, under an existing unit, with every new person approved on screen, people of the same name shown to the user with a box to tick, and only the new id and version returned to the agent (T575, S75)
+
 ## [2.82.0] - 2026-12-17
 
 ### Added

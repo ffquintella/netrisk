@@ -199,6 +199,10 @@ public static class AgentWritePermissions
     // ([PermissionAuthorize(entities_manage)]); the server re-checks the entity's subtree scope. The screen's own rule.
     public static AgentToolPermission EntityResponsible { get; } = Entity;
 
+    // T575 (S75 amendment): create_entity's routes — GET /Entities and /Entities/Configuration (valid user) and POST /Entities
+    // ([PermissionAuthorize(entities_manage)]); the server checks the parent's subtree scope. The Entities screen's own rule.
+    public static AgentToolPermission CreatePerson { get; } = Entity;
+
     // Class [PermissionAuthorize("hosts")] + PUT /Hosts/{id} [PermissionAuthorize("hosts_create")].
     public static AgentToolPermission Host { get; } = AgentToolPermission.Granted("hosts")
         .And(AgentToolPermission.Granted("hosts_create")).And(AgentToolPermission.NotThirdLine);
@@ -221,7 +225,10 @@ public static class AgentEditToolCatalog
             ["technology"] = AgentEditLimits.TitleLength
         };
 
-    /// <summary>Entity definitions an agent may not edit at all: a person's record is personal data (LGPD).</summary>
+    /// <summary>
+    /// Entity definitions no generic entity tool creates, edits, moves, deletes or links from: a person's record is personal
+    /// data (LGPD). T575: <c>create_person</c> is the one tool that creates one — its name only, approved on screen.
+    /// </summary>
     public static readonly IReadOnlySet<string> ProtectedDefinitions = new HashSet<string>(StringComparer.Ordinal) { "person" };
 
     public static IReadOnlyList<IAgentTool> Create(IServiceProvider services) =>

@@ -108,7 +108,7 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Vulnerabilities & findings | search, get, lifecycle | update status/assignment, add note |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
 | Assessments | runs, answers (with the answers version, M88), evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554); open a run, answer up to 50 questions of every type per approval, attach a local PDF as evidence (M88; run viewer co-work T566) |
-| Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79); link and unlink existing applications (T559); name or remove an entity's responsible people, existing person records only (T573) |
+| Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79); link and unlink existing applications (T559); name or remove an entity's responsible people (T573); register a person's record by name only, under a unit (T575) |
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
 
@@ -1791,7 +1791,8 @@ as one clean line (`AgentWriteDisplay.Line`).
 
 1. **Product owner** — D12-e (reversing "never exposed: delete" for `delete_entity`) and D12-b (a non-atomic batch).
 2. **ESI** — the new write and delete surface before production; T509 for an atomic subtree delete and an impact read.
-3. **DPO** — none new: a person's record is never created, moved or deleted by these tools.
+3. **DPO** — none new: a person's record is never created, moved or deleted by these tools (T575 later added one tool of
+   its own that creates one, by name only: [Creating a person through an agent (M79, T575)](#creating-a-person-through-an-agent-m79-t575)).
 
 ## Process documents through an agent (M79, T521)
 
@@ -2224,6 +2225,62 @@ were each removed once (2026-12-17) and each made its tests fail.
 - `unassign_entity_responsible` removes a row through the screen's PUT, not a deleting call, so — like
   `unlink_entity_applications` — it is not on `TestOnlyTheUnlinkToolsDeleteAnyRow`'s list (S75 said it would join it; the
   test only sees deleting client calls).
+
+## Creating a person through an agent (M79, T575)
+
+Status: **implemented in code and tests on 2026-12-17 (T575); not committed, not seen running.** It amends S75 D4, on
+the product owner's decision of 2026-12-17. Decisions A1–A10, the LGPD table and the tests are in
+[agent-entity-responsible-tool.md](agent-entity-responsible-tool.md#amendment-creating-a-person-t575). **The DPO and ESI
+reviews have not been done**; the owner decided to go ahead, and they remain open before production. `GUIClient.UiTests`
+were not run (S54 §3). Code: `GUIClient/Agents/Core/Tools/AgentEntityTools.Person.cs`. No API, ServerServices,
+ClientServices, DAL or schema change: the write is the Entities screen's own `POST /Entities`.
+
+| Tool | Kind | Routes it calls | Rule | Confirmation |
+|---|---|---|---|---|
+| `create_person` | edit, creates | `GET /Entities`, `GET /Entities/Configuration`, `POST /Entities` | `entities_manage`, not the third line | always; it counts against the 20-write budget like every creation |
+
+Arguments: `name` (required; letters, spaces and `. ' ’ -` only, one line) and `parent_id` (required; an entity whose type
+the configuration lets hold a person). Nothing else is declared, so an e-mail, phone, link or document is refused as an
+undeclared argument, and the name guard refuses one hidden inside the name. The same name under the same parent answers
+`already_exists` with no dialog. Every dialog has a `same name` row (`none`, or the people whose name reads the same, each
+with where the record sits). When there is one, the warning side-effect line and a box to tick are added. The answer is
+`AgentEditResult`: ids, version and field names only, byte-identical whether or not someone else has the name.
+
+**`ProtectedDefinitions` is unchanged.** `create_entity` and `create_entities` still refuse `person` (now naming
+`create_person`). Editing, moving, deleting or linking from a person's record stays with the user, the record
+`create_person` made included.
+
+### Security: what establishes each claim
+
+- **Name only.** `AgentEditToolTest.TestCreatePersonRefusesANameThatIsNotJustANameWithoutADialog` (e-mail, phone, CPF,
+  registration number, line breaks, separators, bidi, zero-width, quotes, `#`, `;`, URL, stacked marks, no letter),
+  `TestCreatePersonTakesNoArgumentButTheNameAndTheParent` (refused before any read) and the POST body asserted to hold the
+  one `name` row in `TestCreatePersonRegistersTheNameOnlyUnderTheUnitThroughTheScreensPost`.
+- **Another type never passes.** The `definition` argument is refused, and the POST's `DefinitionName` is always `person`.
+  `TestTheGenericEntityToolsStillRefuseToCreateOrChangeAPerson` covers the generic tools.
+- **Approval gate and lease.** `TestCreatePersonDeclinedWritesNothing`, `…NotConfirmedInTimeWritesNothing`,
+  `…WaitsForTheUserEvenWhenTheLeaseDoesNotAsk`, `…WithoutAReadWriteLeaseIsRefusedBeforeAnyRead`,
+  `TestTheRegistryRefusesCreatePersonWithoutTheApprovalGate`, `TestACreatedPersonSpendsTheWriteBudgetAsEveryCreationDoes`,
+  and `AgentToolInventoryTest` (the creating set, the pinned `parent_id`).
+- **No escalation.** `AgentToolsNeverEscalateTest` (`ServerAdmits`, the `entities_manage` and `third-line` cases).
+- **Classification (T362).** `AgentDataClassExclusionTest` (`create_person` under a withheld unit: `withheld`, nothing
+  written) and `TestCreatePersonRefusesAUnitThatBecameWithheldWhileTheDialogWasOpen`.
+- **No oracle, no forged line.** `TestTheAgentLearnsNothingAboutPeopleOfTheSameName` and
+  `AgentApprovalDialogSafetyTest.TestNoNameCanForgeALineOfTheCreatePersonDialog`.
+- **Audit.** The POST carries `X-NetRisk-Agent` (`WriteScopes`). The server's history (S68) records the creation, and the
+  local `ToolEdited` line carries no name.
+
+The name guard, the parent-type rule, the same-name re-check, the fresh classification view and the prepare-time parent
+visibility were each removed once (2026-12-17), and each made its tests fail.
+
+### Known residuals (recorded, not fixed here)
+
+- **Homonyms are the user's call.** A user who ticks the box without reading can still register a second record for the
+  same person. Merging two person records stays a manual job.
+- **The server checks no person-specific rule.** `POST /Entities` accepts whatever properties another client sends. The
+  name-only rule lives in the agent tool, not in the API.
+- **No length floor or script check** beyond the character classes. A one-letter name, or a Latin–Cyrillic mix with no
+  existing homonym, is accepted.
 
 ## Assessment structure through an agent (M87)
 

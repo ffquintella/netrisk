@@ -1096,8 +1096,8 @@ internal sealed class ClassifiedWorld
         {
             Type = "Definition(application)", Multiple = true, Nullable = true, MaxSize = 250
         };
-        // T573: an organisation unit's responsible people, multi-valued as in configuration 2.10.
-        var unit = Type();
+        // T573: an organisation unit's responsible people, multi-valued as in configuration 2.10. T575: and its people.
+        var unit = Type("person");
         unit.Properties["responsible"] = new EntityType { Type = "Definition(person)", Multiple = true, Nullable = true, MaxSize = 250 };
         return new EntitiesConfiguration
         {
@@ -1278,6 +1278,9 @@ internal sealed class ClassifiedWorld
             // application (51, withheld by inheritance) named or removed as its responsible.
             "assign_entity_responsible" => ResponsibleArguments(45, excluded ? 51 : 50, responsibleNow: false),
             "unassign_entity_responsible" => ResponsibleArguments(46, excluded ? 51 : 50, responsibleNow: true),
+            // T575: a person registered under a unit filed under the withheld clinic application (47, withheld by
+            // inheritance), or under a visible unit of the organisation (48).
+            "create_person" => PersonArguments(excluded ? 47 : 48),
             "update_assessment" or "create_assessment_questions" or "update_assessment_question" or "arrange_assessment_questions"
                 or "delete_assessment_question" or "add_assessment_options" or "update_assessment_option"
                 or "delete_assessment_option" => StructureArguments(tool, excluded),
@@ -1321,6 +1324,16 @@ internal sealed class ClassifiedWorld
             ["entity_id"] = unitId, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == unitId)),
             ["person_ids"] = new JsonArray(personId)
         };
+    }
+
+    /// <summary>T575: Carla Dias under unit <paramref name="unitId"/> — 47 under the withheld clinic application, 48 under the organisation.</summary>
+    private JsonObject PersonArguments(int unitId)
+    {
+        if (Entities.All(e => e.Id != unitId))
+            Entities.Add(unitId == 47
+                ? AgentDataClassExclusionTest.Entity(47, "organizationUnit", Marker + " unit", 20)
+                : AgentDataClassExclusionTest.Entity(unitId, "organizationUnit", "Unit " + unitId, 10));
+        return new JsonObject { ["name"] = "Carla Dias", ["parent_id"] = unitId };
     }
 
     private JsonObject AttachArguments(int processId, int parentId)

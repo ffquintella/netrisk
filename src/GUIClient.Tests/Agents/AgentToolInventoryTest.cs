@@ -105,8 +105,8 @@ public class AgentToolInventoryTest
         // create_entity, create_entities, move_entity and delete_entity. T521: plus attach_entity_document. M87 (T552, T553):
         // plus the eight assessment structure tools. T559: plus link_entity_applications and unlink_entity_applications.
         // M88: plus create_assessment_run (T563), answer_assessment_questions (T564) and attach_assessment_evidence (T565).
-        // T573: plus assign_entity_responsible and unassign_entity_responsible.
-        Assert.Equal(46, edits.Count);
+        // T573: plus assign_entity_responsible and unassign_entity_responsible. T575: plus create_person.
+        Assert.Equal(47, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -125,9 +125,10 @@ public class AgentToolInventoryTest
         // and each call spends the write budget once.
         // M88 (T563, S74 O3): create_assessment_run opens a run — always confirmed, and it spends the write budget once.
         // M88 (T565, S74 D9): attach_assessment_evidence adds a file — always confirmed, one write per attempt that reads one.
+        // T575 (S75 amendment): create_person registers a person's record by name — always confirmed, and it spends the budget.
         Assert.Equal(new[] { "add_assessment_options", "attach_assessment_evidence", "attach_entity_document",
             "create_assessment_questions", "create_assessment_run", "create_entities", "create_entity", "create_incident",
-            "create_response_plan", "create_risk" }, creating);
+            "create_person", "create_response_plan", "create_risk" }, creating);
         Assert.All(Catalog().Where(t => t.Name.StartsWith("create_", StringComparison.Ordinal)),
             t => Assert.True(((IAgentEditTool)t).CreatesItems, t.Name));
     }
@@ -239,7 +240,10 @@ public class AgentToolInventoryTest
             // against the entity map, the type and the classification policy, each shown to the user by name; pinned
             // although no stem forbids it, so it can never turn into free text (a name) or lose AlwaysConfirms.
             ["assign_entity_responsible"] = new[] { new DecisionArgument("person_ids", "array", true) },
-            ["unassign_entity_responsible"] = new[] { new DecisionArgument("person_ids", "array", true) }
+            ["unassign_entity_responsible"] = new[] { new DecisionArgument("person_ids", "array", true) },
+            // T575 (S75 amendment): where a new person's record sits — an integer id from the entity map, checked against the
+            // parent type's allowed children and the classification policy, shown by name; on a creation the user approves whole.
+            ["create_person"] = new[] { new DecisionArgument("parent_id", "integer", true, CreatesItems: true) }
         };
 
     /// <summary>M72 D1: the risk-review tools, each always confirmed and outside the write budget (T464).</summary>

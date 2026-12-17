@@ -455,7 +455,8 @@ internal sealed class AgentEditFixtures
         {
             ["organizationUnit"] = new()
             {
-                AllowedChildren = new List<string> { "businessProcess", "application" },
+                // T575: a person's record goes under a unit, as in configuration 2.10.
+                AllowedChildren = new List<string> { "businessProcess", "application", "person" },
                 Properties = new Dictionary<string, EntityType>
                 {
                     ["name"] = Text(false),
@@ -1193,6 +1194,8 @@ internal sealed class AgentEditFixtures
         // T573: Ana (3) named responsible for the Finance unit; and, with Ana made responsible first, removed from it.
         "assign_entity_responsible" => ResponsibleArguments(responsibleNow: false),
         "unassign_entity_responsible" => ResponsibleArguments(responsibleNow: true),
+        // T575: Carla Dias, whom NetRisk does not have, registered under the Finance unit.
+        "create_person" => new JsonObject { ["name"] = "Carla Dias", ["parent_id"] = 4 },
         // M87: assessment 1's structure, each tool at the version get_assessment_structure hands out now — renamed; two
         // questions added to page 2, the second shown by the first; question 11 reworded; page 2 reordered; question 12
         // deleted (its two answers stated); an option added to question 10; option 101 renamed; and option 101 deleted.

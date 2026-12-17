@@ -93,8 +93,11 @@ public sealed class AgentEditPlan
     /// T354: a new item of <paramref name="kind"/> (id 0 until created). Every change is a new value; the user approves it
     /// as a whole "new item", and the dispatcher reports the id <paramref name="create"/> returns.
     /// </summary>
+    /// <param name="acknowledgementKeys">T575: boxes the user ticks before Approve arms (<see cref="AcknowledgementKeys"/>);
+    /// a creating tool always confirms, so the dispatcher admits them.</param>
     public static AgentEditPlan NewItem(string kind, string itemLabel, IReadOnlyList<AgentFieldChange> changes,
-        Func<CancellationToken, Task<AgentCreatedItem>> create, string? sideEffectsKey = null)
+        Func<CancellationToken, Task<AgentCreatedItem>> create, string? sideEffectsKey = null,
+        IReadOnlyList<string>? acknowledgementKeys = null)
     {
         AgentEditPlan? plan = null;
         plan = new AgentEditPlan(new AgentItemRef(kind, 0), itemLabel,
@@ -103,7 +106,11 @@ public sealed class AgentEditPlan
                 var created = await create(ct).ConfigureAwait(false);
                 plan!.Created = created;
                 return created.Version;
-            }) { CreatesItem = true, SideEffectsKey = sideEffectsKey };
+            })
+        {
+            CreatesItem = true, SideEffectsKey = sideEffectsKey,
+            AcknowledgementKeys = acknowledgementKeys ?? Array.Empty<string>()
+        };
         return plan;
     }
 

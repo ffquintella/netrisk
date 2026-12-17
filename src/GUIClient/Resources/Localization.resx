@@ -9952,6 +9952,15 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentAssignEntityResponsibleSideEffectsMSG" xml:space="preserve">
         <value>NetRisk adds these people to the entity's Responsible field, as the Entities screen does, and saves its other properties as they are. The people's records do not change. NetRisk records this change, with your name and the agent's, in the entity's history (person ids, not names).</value>
     </data>
+    <data name="AgentCreatePersonSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk creates this person's record as active, under the unit shown, with the name only: e-mail, phone and the employment link stay empty, for you to fill in on the Entities screen if needed. Who can see and change it follows the unit's branch. NetRisk records the creation, with your name and the agent's, in the entity's history.</value>
+    </data>
+    <data name="AgentCreatePersonSameNameSideEffectsMSG" xml:space="preserve">
+        <value>Someone with the same name is already registered in NetRisk (listed under same name). Approve only if this is a different person; if it is one of them, decline and use that record. NetRisk creates this person's record as active, under the unit shown, with the name only, and records the creation, with your name and the agent's, in the entity's history.</value>
+    </data>
+    <data name="AgentAckCreatePersonSameNameMSG" xml:space="preserve">
+        <value>I checked that this is not one of the people already registered with the same name.</value>
+    </data>
     <data name="AgentAssignEntityResponsibleAlreadyMSG" xml:space="preserve">
         <value>Every person listed is already responsible for this entity. Nothing will be sent: NetRisk only tells the agent they are already responsible.</value>
     </data>
