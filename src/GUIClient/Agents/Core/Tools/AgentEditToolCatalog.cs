@@ -877,8 +877,8 @@ public static class AgentEditToolCatalog
                     {
                         // Review M63 #2: the PUT carries the complete property set, so it is built from a copy read now,
                         // and only if the entity has not changed since the plan was made (Updated moves on every save).
-                        var fresh = (await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError())
-                                    .FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("entity");
+                        // T572: this one entity from the API, not the whole map.
+                        var fresh = await s.Entities.GetByIdFromServerAsync(id) ?? throw AgentToolErrors.NotFoundError("entity");
                         if (AgentVersions.Entity(fresh) != version) throw AgentEditArgs.ChangedSincePrepared("get_entity");
                         var current = (fresh.EntitiesProperties ?? new List<EntitiesProperty>()).ToList();
                         var dto = new EntityDto
@@ -898,7 +898,7 @@ public static class AgentEditToolCatalog
                             });
                         if (await s.Entities.SaveEntityAsync(dto) is null) throw AgentToolErrors.NoAnswerError();
                         return await TryVersion(async () => AgentVersions.Entity(
-                            (await s.Entities.GetAllFromServerAsync()).First(e => e.Id == id)));
+                            await s.Entities.GetByIdFromServerAsync(id) ?? throw AgentToolErrors.NotFoundError("entity")));
                     }, version);
             });
 

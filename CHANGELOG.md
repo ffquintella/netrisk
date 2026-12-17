@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.81.2] - 2026-12-17
+
+### Fixed
+
+- Read one entity by id through `GET /Entities/{id}`, which now answers 404 for a missing entity instead of 500, where the desktop's agent tools and agent-change refresh downloaded the whole entity map to pick it out, and let concurrent reads of the entity list share one request, so several agents working at once no longer drive the desktop client to many gigabytes of memory (T572)
+
 ## [2.81.1] - 2026-12-17
 
 ### Fixed

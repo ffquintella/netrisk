@@ -70,6 +70,10 @@ public partial class AgentEditToolTest
         // The people list is read from the API every time, never from the GUI's process-wide cache.
         await f.Users.Received().GetAllAsync(true);
         await f.Users.DidNotReceive().GetAllAsync(false);
+        // T572: the new and the old entity are read by id; the whole entity map is never downloaded for them.
+        await f.Entities.Received().GetByIdFromServerAsync(2);
+        await f.Entities.Received().GetByIdFromServerAsync(1);
+        await f.Entities.DidNotReceive().GetAllFromServerAsync(Arg.Any<bool>());
     }
 
     public static TheoryData<string, JsonNode?, string> ClassificationRefusals() => new()

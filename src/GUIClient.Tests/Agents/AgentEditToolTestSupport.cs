@@ -918,6 +918,8 @@ internal sealed class AgentEditFixtures
             return Task.FromResult(document);
         });
         Entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(EntityMap.ToList()));
+        // T572: GET /Entities/{id} answers from the same map, null (404) for an id it does not hold.
+        Entities.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => EntityMap.FirstOrDefault(e => e.Id == c.Arg<int>()));
         Entities.GetEntitiesConfigurationAsync().Returns(_ => Task.FromResult(Configuration));
         // M79: POST /Entities files the entity as the server does (its id, the parent, the properties sent).
         Entities.CreateEntityAsync(Arg.Any<EntityDto>()).Returns(c =>

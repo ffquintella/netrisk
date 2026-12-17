@@ -51,8 +51,18 @@ public interface IEntitiesService
     /// <summary>
     /// Every entity, always read from the API with the current session: neither reads nor writes the cache. For callers
     /// that must not be answered from data an earlier read (or an earlier session) left behind — the agent tools (S55).
+    /// The whole map is hundreds of megabytes: to read one entity use <see cref="GetByIdFromServerAsync"/>. Concurrent
+    /// callers of the same agent share one request sent after each of their calls, never one already in flight (T572);
+    /// each gets a list of its own over entities it may share, so treat them as read-only.
     /// </summary>
     public Task<List<Entity>> GetAllFromServerAsync(bool loadProperties = true);
+
+    /// <summary>
+    /// T572: one entity with its properties, always read from the API with the current session
+    /// (<c>GET /Entities/{id}</c>): neither reads nor writes the cache. Null when the server has no such entity (404).
+    /// </summary>
+    /// <exception cref="RestComunicationException">Refused (the status in an inner <c>HttpRequestException</c>) or unanswered.</exception>
+    public Task<Entity?> GetByIdFromServerAsync(int entityId);
     
     /// <summary>
     /// Creates a new entity

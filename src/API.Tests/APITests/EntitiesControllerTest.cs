@@ -196,12 +196,24 @@ public class EntitiesControllerTest : BaseControllerTest
     }
 
     [Fact]
-    public void TestGetOneReturns500OnError()
+    public void TestGetOneReturns404WhenTheEntityIsMissing()
     {
+        // T572: was a 500, so a client could not tell "no such entity" from a failure and read the whole map instead.
         _entitiesService.GetEntity(999)
             .Returns<Entity>(_ => throw new DataNotFoundException("entities", "999"));
 
         var result = _controller.GetOne(999);
+
+        var statusResult = Assert.IsType<StatusCodeResult>(result.Result);
+        Assert.Equal(StatusCodes.Status404NotFound, statusResult.StatusCode);
+    }
+
+    [Fact]
+    public void TestGetOneReturns500OnError()
+    {
+        _entitiesService.GetEntity(998).Returns<Entity>(_ => throw new Exception("boom"));
+
+        var result = _controller.GetOne(998);
 
         var statusResult = Assert.IsType<StatusCodeResult>(result.Result);
         Assert.Equal(StatusCodes.Status500InternalServerError, statusResult.StatusCode);

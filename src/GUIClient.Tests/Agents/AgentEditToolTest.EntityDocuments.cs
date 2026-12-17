@@ -89,6 +89,7 @@ public partial class AgentEditToolTest
         Assert.Contains(AgentIntakeFolder.DisabledVariable, (string?)answer.Structured["message"]);
         Assert.Empty(prompter.WritePrompts);
         await f.Entities.DidNotReceive().GetAllFromServerAsync(Arg.Any<bool>());
+        await f.Entities.DidNotReceive().GetByIdFromServerAsync(Arg.Any<int>());
         AssertNothingWritten(f);
     }
 

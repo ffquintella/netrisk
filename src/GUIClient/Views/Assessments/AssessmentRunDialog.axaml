@@ -20,31 +20,31 @@
                    Text="{Binding StrTitle}"/>
         <TextBlock Grid.Row="1" Classes="header2" 
                    Text="{Binding StrMetadata}"/>
-        <StackPanel Grid.Row="2" Orientation="Vertical" HorizontalAlignment="Left">
-            <TextBlock Classes="label" 
-                       Text="{Binding StrEntity}" Margin="5 10 5 0"/>
-            <AutoCompleteBox TabIndex="1"  MinWidth="300" Margin="10 5 0 5"
+        <StackPanel Grid.Row="2" Orientation="Vertical" Margin="15 5 15 0">
+            <TextBlock Classes="label" Text="{Binding StrEntity}" Margin="0 10 0 5"/>
+            <AutoCompleteBox TabIndex="1" HorizontalAlignment="Stretch"
                               SelectedItem="{Binding SelectedEntityName}"
                               ItemsSource="{Binding EntityNames}"/>
         </StackPanel>
-        <StackPanel Grid.Row="3" Orientation="Vertical" HorizontalAlignment="Left">
-            <TextBlock Classes="label" 
-                       Text="{Binding StrHost}" Margin="5 10 5 0"/>
-            <AutoCompleteBox TabIndex="2"  MinWidth="300" Margin="10 5 0 5"
+        <StackPanel Grid.Row="3" Orientation="Vertical" Margin="15 5 15 0">
+            <TextBlock Classes="label" Text="{Binding StrHost}" Margin="0 10 0 5"/>
+            <AutoCompleteBox TabIndex="2" HorizontalAlignment="Stretch"
                               SelectedItem="{Binding SelectedHostName}"
                               ItemsSource="{Binding HostNames}"/>
         </StackPanel>
-        <StackPanel Grid.Row="4" Orientation="Vertical" HorizontalAlignment="Left">
-            <TextBlock Classes="label"
-                       Text="{Binding StrComments}" Margin="5 10 5 0"/>
-            <TextBox TabIndex="3" MinWidth="700" Height="80" AcceptsReturn="True" Margin="10 5 5 10"
+        <Grid Grid.Row="4" RowDefinitions="Auto,*" Margin="15 5 15 0">
+            <TextBlock Grid.Row="0" Classes="label" Text="{Binding StrComments}" Margin="0 10 0 5"/>
+            <TextBox Grid.Row="1" TabIndex="3" MinHeight="120"
+                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                     VerticalContentAlignment="Top"
+                     AcceptsReturn="True" TextWrapping="Wrap"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
                      Text="{Binding Comments, Mode=TwoWay}"
                      Classes.agentChanged="{Binding CommentsAgentChanged}"
                      ToolTip.Tip="{Binding CommentsAgentTip}"/>
+        </Grid>
 
-        </StackPanel>
-
-        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Center" Margin="10 10 0 0">
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Center" Margin="10 10 0 15">
             <Button TabIndex="4" Classes="dialog1" Margin="15 25 10 5"
                     IsEnabled="{Binding IsSaveEnabled}"
                         ToolTip.Tip="{Binding ValidationContext.Text}"

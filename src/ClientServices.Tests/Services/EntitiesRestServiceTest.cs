@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
+using ClientServices.Http;
 using ClientServices.Interfaces;
 using ClientServices.Services;
 using ClientServices.Tests.DI;
@@ -406,6 +407,202 @@ public class EntitiesRestServiceTest : BaseServiceTest
         _backend.OnStatus(Method.Get, "/Entities/7", HttpStatusCode.InternalServerError);
 
         Assert.Throws<RestComunicationException>(() => _service.GetEntity(7));
+    }
+
+    // ---------------------------------------------------------------- GetByIdFromServerAsync (T572)
+
+    private IEntitiesService ProductionLikeService(StubRestBackend backend, FakeMemoryCache cache) =>
+        ServiceRegistration.GetServiceProvider(s =>
+            {
+                s.AddSingleton<IRestService>(backend);
+                s.AddSingleton<IMemoryCacheService>(cache);
+                s.AddSingleton(_authentication);
+            })
+            .GetRequiredService<IEntitiesService>();
+
+    [Fact]
+    public async Task TestGetByIdFromServerReadsOneEntityAndLeavesTheCacheAlone()
+    {
+        _cache.Set<List<Entity>>("All", [NamedEntity(5, "Cached from an earlier session")]);
+        _backend.OnGet("/Entities/5", NamedEntity(5, "Epsilon"));
+
+        var entity = await _service.GetByIdFromServerAsync(5);
+
+        Assert.Equal("Epsilon", entity!.EntitiesProperties.Single(p => p.Type == "name").Value);
+        Assert.Equal("GET /Entities/5", Assert.Single(_backend.Requests).ToString()); // never the whole map
+        Assert.Equal("Cached from an earlier session",
+            Assert.Single(_cache.Get<List<Entity>>("All")!).EntitiesProperties.Single().Value);
+        Assert.Empty(_cache.Removals);
+    }
+
+    [Fact]
+    public async Task TestGetByIdFromServerCreatesNoListCache()
+    {
+        _backend.OnGet("/Entities/5", NamedEntity(5, "Epsilon"));
+
+        await _service.GetByIdFromServerAsync(5);
+
+        Assert.False(_cache.HasCache<List<Entity>>("All"));
+        Assert.False(_cache.HasCache<List<Entity>>("Server"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the production client raises every non-2xx; the 404 must still read as "no such entity"
+    public async Task TestGetByIdFromServerAnswersNullForAMissingEntity(bool throwsOnErrorResponses)
+    {
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = throwsOnErrorResponses };
+        backend.OnStatus(Method.Get, "/Entities/7", HttpStatusCode.NotFound);
+
+        Assert.Null(await ProductionLikeService(backend, new FakeMemoryCache()).GetByIdFromServerAsync(7));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task TestGetByIdFromServerThrowsWithTheStatusWhenRefused(HttpStatusCode status)
+    {
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
+        backend.OnStatus(Method.Get, "/Entities/7", status);
+
+        var thrown = await Assert.ThrowsAsync<RestComunicationException>(
+            () => ProductionLikeService(backend, new FakeMemoryCache()).GetByIdFromServerAsync(7));
+
+        Assert.Equal(status, (thrown.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
+        _authentication.DidNotReceive().DiscardAuthenticationToken();
+    }
+
+    [Fact]
+    public async Task TestGetByIdFromServerDiscardsTheTokenOn401()
+    {
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
+        backend.OnStatus(Method.Get, "/Entities/7", HttpStatusCode.Unauthorized);
+
+        await Assert.ThrowsAsync<RestComunicationException>(
+            () => ProductionLikeService(backend, new FakeMemoryCache()).GetByIdFromServerAsync(7));
+
+        _authentication.Received(1).DiscardAuthenticationToken();
+    }
+
+    [Fact]
+    public async Task TestGetByIdFromServerWrapsATransportFailure()
+    {
+        _backend.OnTransportFailure(Method.Get, "/Entities/7");
+
+        var thrown = await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetByIdFromServerAsync(7));
+
+        Assert.Null((thrown.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
+    }
+
+    // ---------------------------------------------------------------- shared list requests (T572)
+
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+
+    private static string NameOf(Entity e) => e.EntitiesProperties.First(p => p.Type == "name").Value;
+
+    [Fact]
+    public async Task TestConcurrentCacheMissesShareOneRequest()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _backend.OnGet("/Entities", new List<Entity> { NamedEntity(2, "Beta"), NamedEntity(1, "Alpha") })
+            .HoldUntil(Method.Get, "/Entities", release.Task);
+
+        var callers = Enumerable.Range(0, 6).Select(_ => _service.GetAllAsync()).ToList();
+        Assert.True(await _backend.RequestsArrivedAsync(1, Patience));
+        release.SetResult();
+        var answers = await Task.WhenAll(callers);
+
+        Assert.Single(_backend.Requests); // six screens opening at once: one download, not six
+        Assert.All(answers, a => Assert.Equal(new[] { "Alpha", "Beta" }, a.Select(NameOf)));
+        Assert.Equal(6, answers.Distinct().Count()); // each caller its own list
+        Assert.Equal(2, _cache.Get<List<Entity>>("All")!.Count);
+    }
+
+    [Fact]
+    public async Task TestAFailedCacheFillIsNotServedToTheNextCaller()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _backend.OnStatus(Method.Get, "/Entities", HttpStatusCode.InternalServerError)
+            .HoldUntil(Method.Get, "/Entities", release.Task);
+
+        var callers = Enumerable.Range(0, 3).Select(_ => _service.GetAllAsync()).ToList();
+        Assert.True(await _backend.RequestsArrivedAsync(1, Patience));
+        release.SetResult();
+        foreach (var caller in callers) await Assert.ThrowsAsync<RestComunicationException>(() => caller);
+        Assert.Single(_backend.Requests);
+
+        _backend.OnGet("/Entities", new List<Entity> { NamedEntity(1, "Alpha") });
+        var later = await _service.GetAllAsync();
+
+        Assert.Equal(1, Assert.Single(later).Id);
+        Assert.Equal(2, _backend.Requests.Count);
+    }
+
+    [Fact]
+    public async Task TestConcurrentFreshReadsShareOneRequestSentAfterTheirCalls()
+    {
+        // One read in flight (the map before a change); every caller arriving meanwhile shares one request sent after it,
+        // so none is answered with the map as it was before its call, and only one download runs at a time.
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _backend.OnGet("/Entities", new List<Entity> { NamedEntity(1, "Before") })
+            .HoldUntil(Method.Get, "/Entities", release.Task);
+        var first = _service.GetAllFromServerAsync();
+        Assert.True(await _backend.RequestsArrivedAsync(1, Patience));
+
+        _backend.OnGet("/Entities", new List<Entity> { NamedEntity(1, "After") });
+        var later = Enumerable.Range(0, 6).Select(_ => _service.GetAllFromServerAsync()).ToList();
+        await Task.Delay(50);
+        Assert.Single(_backend.Requests); // nothing more goes out while the first is in flight
+        release.SetResult();
+
+        Assert.Equal("Before", NameOf(Assert.Single(await first)));
+        Assert.All(await Task.WhenAll(later), a => Assert.Equal("After", NameOf(Assert.Single(a))));
+        Assert.Equal(2, _backend.Requests.Count); // seven callers, two downloads, never at once
+        Assert.Equal(1, _backend.MaxInFlight);
+        Assert.False(_cache.HasCache<List<Entity>>("All"));
+    }
+
+    [Fact]
+    public async Task TestAFreshReadAfterTheAnswerAsksTheServerAgain()
+    {
+        _backend.OnGet("/Entities", new List<Entity> { NamedEntity(1, "Alpha") });
+
+        await _service.GetAllFromServerAsync();
+        await _service.GetAllFromServerAsync();
+
+        Assert.Equal(2, _backend.Requests.Count);
+    }
+
+    [Fact]
+    public async Task TestAFailedFreshReadIsNotServedToTheNextCaller()
+    {
+        var refusing = new StubRestBackend { ThrowsOnErrorResponses = true };
+        refusing.OnStatus(Method.Get, "/Entities", HttpStatusCode.ServiceUnavailable);
+        var service = ProductionLikeService(refusing, new FakeMemoryCache());
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => service.GetAllFromServerAsync());
+        refusing.OnGet("/Entities", new List<Entity> { NamedEntity(1, "Alpha") });
+
+        Assert.Equal(1, Assert.Single(await service.GetAllFromServerAsync()).Id);
+        Assert.Equal(2, refusing.Requests.Count);
+    }
+
+    [Fact]
+    public async Task TestFreshReadsOfDifferentAgentsAreNeverShared()
+    {
+        // The server logs every request with the agent it was made for (T358): one agent never reads through another's.
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _backend.OnGet("/Entities", new List<Entity> { NamedEntity(1, "Alpha") })
+            .HoldUntil(Method.Get, "/Entities", release.Task);
+
+        Task<List<Entity>> forA, forB;
+        using (AgentCallContext.Begin(new string('a', 22))) forA = _service.GetAllFromServerAsync();
+        using (AgentCallContext.Begin(new string('b', 22))) forB = _service.GetAllFromServerAsync();
+        Assert.True(await _backend.RequestsArrivedAsync(2, Patience)); // B's request went out while A's was held
+        release.SetResult();
+        await Task.WhenAll(forA, forB);
+
+        Assert.Equal(2, _backend.Requests.Count);
     }
 
     // ---------------------------------------------------------------- GetMandatoryPropertiesAsync

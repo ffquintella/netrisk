@@ -666,11 +666,13 @@ public static class AgentResponsePlanTools
                 "the others. Nothing was written; assign it first.");
         var recipients = new List<(IncidentResponsePlanTask, Entity)>();
         if (tasks.Count == 0) return recipients;
-        var entities = await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
+        // T572: each assignee read once by id, never the whole entity map.
+        var read = new Dictionary<int, Entity?>();
         foreach (var task in tasks.OrderBy(t => t.ExecutionOrder).ThenBy(t => t.Id))
         {
-            var assignee = entities.FirstOrDefault(e => e.Id == task.AssignedToId)
-                           ?? throw AgentToolErrors.NotFoundError("assignee entity of task #" + Id(task.Id));
+            if (!read.TryGetValue(task.AssignedToId, out var found))
+                read[task.AssignedToId] = found = await s.Entities.GetByIdFromServerAsync(task.AssignedToId);
+            var assignee = found ?? throw AgentToolErrors.NotFoundError("assignee entity of task #" + Id(task.Id));
             await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(assignee.Id), edit: true, ct);
             if (string.IsNullOrWhiteSpace(assignee.EntitiesProperties?.FirstOrDefault(p => p.Type == "email")?.Value))
                 throw new AgentToolException(AgentToolErrors.Invalid,
@@ -748,8 +750,7 @@ public static class AgentResponsePlanTools
     /// </summary>
     private static async Task<Entity> AssigneeAsync(AgentToolCall call, AgentEditServices s, int id, CancellationToken ct)
     {
-        var entity = (await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError())
-                     .FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("person or team entity");
+        var entity = await s.Entities.GetByIdFromServerAsync(id) ?? throw AgentToolErrors.NotFoundError("person or team entity");
         await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(id), edit: true, ct);
         if (!AssigneeDefinitions.Contains(entity.DefinitionName)) throw AgentToolErrors.NotFoundError("person or team entity");
         return entity;
@@ -760,7 +761,7 @@ public static class AgentResponsePlanTools
         if (id <= 0) return null;
         try
         {
-            var entity = (await s.Entities.GetAllFromServerAsync())?.FirstOrDefault(e => e.Id == id);
+            var entity = await s.Entities.GetByIdFromServerAsync(id);
             return entity is null ? "#" + Id(id) : EntityLabel(entity);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

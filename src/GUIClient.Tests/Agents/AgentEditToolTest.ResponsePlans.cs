@@ -394,7 +394,9 @@ public partial class AgentEditToolTest
             Id = 4, DefinitionName = "team", Status = "Active",
             EntitiesProperties = new List<EntitiesProperty> { new() { Id = 40, Type = "name", Name = "name-4", Value = "Blue team" } }
         };
-        f.Entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(new List<Entity> { f.Entity, f.Billing, f.Person, team }));
+        var map = new List<Entity> { f.Entity, f.Billing, f.Person, team }; // the team in Finance's place (id 4)
+        f.Entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(map.ToList()));
+        f.Entities.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => map.FirstOrDefault(e => e.Id == c.Arg<int>()));
         return f;
     }
 
@@ -586,6 +588,9 @@ public partial class AgentEditToolTest
         Assert.Equal(AgentVersions.Incident(f.Incident), (string?)answer.Data["version"]);
         // Never the execution routes themselves (they name another incident and their client misreads the answer).
         await f.Plans.DidNotReceive().CreateExecutionAsync(Arg.Any<IncidentResponsePlanExecution>());
+        // T572: the assignee is read by id, never by downloading the whole entity map.
+        await f.Entities.Received().GetByIdFromServerAsync(3);
+        await f.Entities.DidNotReceive().GetAllFromServerAsync(Arg.Any<bool>());
     }
 
     public static TheoryData<string, string> StartRefusals() => new()

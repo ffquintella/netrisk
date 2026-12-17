@@ -56,6 +56,12 @@ public sealed class StubRestBackend : IRestService, IDisposable
     private readonly List<RecordedRequest> _requests = new();
     private readonly HttpClient _httpClient;
 
+    // T572: requests may now arrive from several threads at once (the entity list's shared requests run on the pool).
+    private readonly object _sync = new();
+    private readonly SemaphoreSlim _arrivals = new(0);
+    private int _inFlight;
+    private int _maxInFlight;
+
     private sealed class Route
     {
         public HttpStatusCode Status = HttpStatusCode.OK;
@@ -63,6 +69,7 @@ public sealed class StubRestBackend : IRestService, IDisposable
         public string ContentType = "application/json";
         public Exception? Throws;
         public Dictionary<string, string> Headers = new(StringComparer.OrdinalIgnoreCase);
+        public Task? Hold;
     }
 
     public StubRestBackend()
@@ -113,7 +120,39 @@ public sealed class StubRestBackend : IRestService, IDisposable
     public const int ReliableClientRetries = 10;
 
     /// <summary>Every exchange performed so far, in order.</summary>
-    public IReadOnlyList<RecordedRequest> Requests => _requests;
+    public IReadOnlyList<RecordedRequest> Requests
+    {
+        get
+        {
+            lock (_sync) return _requests.ToList();
+        }
+    }
+
+    /// <summary>The most requests that were ever being answered at the same time.</summary>
+    public int MaxInFlight => Volatile.Read(ref _maxInFlight);
+
+    /// <summary>
+    /// Holds every answer on a route configured earlier until <paramref name="release"/> completes, so a test can have
+    /// callers arrive while a request is in flight. Reconfiguring the route afterwards answers later requests unheld.
+    /// </summary>
+    public StubRestBackend HoldUntil(Method method, string path, Task release)
+    {
+        lock (_sync)
+        {
+            if (!_routes.TryGetValue(Key(method, path), out var route))
+                throw new InvalidOperationException($"Configure {method} {path} before holding it.");
+            route.Hold = release;
+        }
+        return this;
+    }
+
+    /// <summary>Completes once <paramref name="count"/> more requests have arrived; false on time-out.</summary>
+    public async Task<bool> RequestsArrivedAsync(int count, TimeSpan timeout)
+    {
+        for (var i = 0; i < count; i++)
+            if (!await _arrivals.WaitAsync(timeout)) return false;
+        return true;
+    }
 
     /// <summary>
     /// The last exchange.
@@ -124,21 +163,31 @@ public sealed class StubRestBackend : IRestService, IDisposable
     /// lines later. Declaring it nullable instead would push a null check onto some three hundred
     /// call sites to describe a state none of them wants.
     /// </summary>
-    public RecordedRequest LastRequest => _requests.Count > 0
-        ? _requests[^1]
-        : throw new InvalidOperationException(
-            "No request has been sent through the stub backend yet.");
+    public RecordedRequest LastRequest
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _requests.Count > 0
+                    ? _requests[^1]
+                    : throw new InvalidOperationException(
+                        "No request has been sent through the stub backend yet.");
+            }
+        }
+    }
 
     private static string Key(Method method, string path) => $"{method.ToString().ToUpperInvariant()} {path}";
 
     /// <summary>Answers <paramref name="path"/> with <paramref name="body"/> serialized as JSON.</summary>
     public StubRestBackend On(Method method, string path, object body, HttpStatusCode status = HttpStatusCode.OK)
     {
-        _routes[Key(method, path)] = new Route
+        var route = new Route
         {
             Status = status,
             Body = body is string raw ? raw : JsonSerializer.Serialize(body)
         };
+        lock (_sync) _routes[Key(method, path)] = route;
         return this;
     }
 
@@ -151,14 +200,14 @@ public sealed class StubRestBackend : IRestService, IDisposable
     public StubRestBackend OnContent(Method method, string path, string body, string contentType,
         HttpStatusCode status = HttpStatusCode.OK)
     {
-        _routes[Key(method, path)] = new Route { Status = status, Body = body, ContentType = contentType };
+        lock (_sync) _routes[Key(method, path)] = new Route { Status = status, Body = body, ContentType = contentType };
         return this;
     }
 
     /// <summary>Answers <paramref name="path"/> with a bare status and no body.</summary>
     public StubRestBackend OnStatus(Method method, string path, HttpStatusCode status)
     {
-        _routes[Key(method, path)] = new Route { Status = status, Body = "" };
+        lock (_sync) _routes[Key(method, path)] = new Route { Status = status, Body = "" };
         return this;
     }
 
@@ -169,10 +218,11 @@ public sealed class StubRestBackend : IRestService, IDisposable
     public StubRestBackend OnTransportFailure(Method method, string path,
         Exception? exception = null)
     {
-        _routes[Key(method, path)] = new Route
-        {
-            Throws = exception ?? new HttpRequestException("simulated transport failure")
-        };
+        lock (_sync)
+            _routes[Key(method, path)] = new Route
+            {
+                Throws = exception ?? new HttpRequestException("simulated transport failure")
+            };
         return this;
     }
 
@@ -185,10 +235,13 @@ public sealed class StubRestBackend : IRestService, IDisposable
     /// </summary>
     public StubRestBackend WithHeader(Method method, string path, string name, string value)
     {
-        if (!_routes.TryGetValue(Key(method, path), out var route))
-            throw new InvalidOperationException($"Configure {method} {path} before adding a header to it.");
+        lock (_sync)
+        {
+            if (!_routes.TryGetValue(Key(method, path), out var route))
+                throw new InvalidOperationException($"Configure {method} {path} before adding a header to it.");
 
-        route.Headers[name] = value;
+            route.Headers[name] = value;
+        }
         return this;
     }
 
@@ -203,15 +256,18 @@ public sealed class StubRestBackend : IRestService, IDisposable
 
     /// <summary>True when the service sent exactly one request and it matched.</summary>
     public bool Sent(Method method, string path) =>
-        _requests.Any(r => r.Method.Equals(method.ToString(), StringComparison.OrdinalIgnoreCase) && r.Path == path);
+        Requests.Any(r => r.Method.Equals(method.ToString(), StringComparison.OrdinalIgnoreCase) && r.Path == path);
 
     // A path with no configured route answers 501, which is what the previous mock did for an
     // unexpected call. That keeps an unstubbed route a visible failure rather than a silent 200.
     private Route Resolve(string path, string method)
     {
-        return _routes.TryGetValue($"{method.ToUpperInvariant()} {path}", out var route)
-            ? route
-            : new Route { Status = HttpStatusCode.NotImplemented, Body = "" };
+        lock (_sync)
+        {
+            return _routes.TryGetValue($"{method.ToUpperInvariant()} {path}", out var route)
+                ? route
+                : new Route { Status = HttpStatusCode.NotImplemented, Body = "" };
+        }
     }
 
     private sealed class StubHandler(StubRestBackend backend) : HttpMessageHandler
@@ -224,7 +280,7 @@ public sealed class StubRestBackend : IRestService, IDisposable
                 ? ""
                 : await request.Content.ReadAsStringAsync(cancellationToken);
 
-            backend._requests.Add(new RecordedRequest
+            var recorded = new RecordedRequest
             {
                 Method = request.Method.Method,
                 Path = uri.AbsolutePath,
@@ -233,9 +289,27 @@ public sealed class StubRestBackend : IRestService, IDisposable
                 Headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
                     .GroupBy(h => h.Key, StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(g => g.Key, g => string.Join(",", g.SelectMany(h => h.Value)), StringComparer.OrdinalIgnoreCase)
-            });
+            };
+            lock (backend._sync) backend._requests.Add(recorded);
 
             var route = backend.Resolve(uri.AbsolutePath, request.Method.Method);
+
+            var inFlight = Interlocked.Increment(ref backend._inFlight);
+            int seen;
+            while (inFlight > (seen = Volatile.Read(ref backend._maxInFlight)) &&
+                   Interlocked.CompareExchange(ref backend._maxInFlight, inFlight, seen) != seen)
+            {
+            }
+            backend._arrivals.Release();
+
+            try
+            {
+                if (route.Hold != null) await route.Hold.WaitAsync(cancellationToken);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref backend._inFlight);
+            }
 
             if (route.Throws != null) throw route.Throws;
 
@@ -286,5 +360,9 @@ public sealed class StubRestBackend : IRestService, IDisposable
         => Policy.Handle<RestServerSideException>()
                  .WaitAndRetryAsync(ReliableClientRetries, _ => TimeSpan.Zero);
 
-    public void Dispose() => _httpClient.Dispose();
+    public void Dispose()
+    {
+        _httpClient.Dispose();
+        _arrivals.Dispose();
+    }
 }

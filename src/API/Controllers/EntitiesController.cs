@@ -246,10 +246,16 @@ public class EntitiesController: ApiBaseController
         }
     }
 
+    /// <summary>
+    /// One entity with its properties: the row <see cref="ListAll"/> answers with <c>propertyLoad=true</c>, under the same
+    /// class-level <c>RequireValidUser</c> and the same unscoped entity map (<c>EntityHierarchyEndToEndTest</c>). A missing
+    /// entity is a 404, so the desktop can read one entity instead of downloading the whole map to look for it (T572).
+    /// </summary>
     [HttpGet]
     [Route("{id}")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(EntitiesConfiguration))]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(Entity))]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<Entity> GetOne(int id)
     {
 
@@ -262,7 +268,11 @@ public class EntitiesController: ApiBaseController
 
             return Ok(entity);
         }
-
+        catch (DataNotFoundException)
+        {
+            Logger.Warning("User:{User} asked for entity {Id}, which does not exist", user.Value, id);
+            return this.StatusCode(StatusCodes.Status404NotFound);
+        }
         catch (Exception ex)
         {
             Logger.Warning("Unknown error while getting entity: {Message}", ex.Message);

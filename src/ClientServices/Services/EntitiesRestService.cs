@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using ClientServices.Http;
 using ClientServices.Interfaces;
 using DAL.Entities;
 using Model.Entities;
@@ -24,7 +25,26 @@ public class EntitiesRestService(
     : RestServiceBase(restService), IEntitiesService
 {
     private IMemoryCacheService _memoryCacheService = memoryCacheService;
-    
+
+    /// <summary>
+    /// One list request per key at a time (T572): the whole entity map is hundreds of megabytes, and concurrent agent tool
+    /// calls each downloading it took the desktop to 14 GB. The key carries the agent context, so the server's per-agent
+    /// attribution of every request (T358) stays true: only callers of the same agent, or the screens, share a request.
+    /// </summary>
+    private readonly RequestCoalescer<ListKey, List<Entity>> _cacheFills = new(CoalescingMode.ShareInFlight);
+
+    /// <summary><see cref="GetAllFromServerAsync"/> is promised fresh: a caller never takes a request sent before it.</summary>
+    private readonly RequestCoalescer<ListKey, List<Entity>> _freshReads = new(CoalescingMode.ShareNext);
+
+    private readonly record struct ListKey(string? DefinitionName, bool LoadProperties, string? AgentId, string? AgentName)
+    {
+        public static ListKey Of(string? definitionName, bool loadProperties) => new(definitionName, loadProperties,
+            AgentCallContext.Current, AgentCallContext.CurrentDeclaredName);
+    }
+
+    private static List<Entity> ByName(IEnumerable<Entity> entities) =>
+        entities.OrderBy(e => e.EntitiesProperties?.FirstOrDefault(p => p.Type == "name")?.Value).ToList();
+
     /*private List<Entity> _cachedEntities = new ();
     private bool _fullCache = false;*/
 
@@ -96,10 +116,16 @@ public class EntitiesRestService(
             }
         }
 
-        // Else load the cache
-        
+        // Else load the cache: concurrent misses share one request, which fills the cache once (T572).
+        var loaded = await _cacheFills.RunAsync(ListKey.Of(definitionName, loadProperties),
+            () => FillCacheAsync(definitionName, loadProperties));
+        return ByName(loaded);
+    }
+
+    private async Task<List<Entity>> FillCacheAsync(string? definitionName, bool loadProperties)
+    {
         using var client = RestService.GetClient();
-        
+
         var request = new RestRequest("/Entities");
 
         if (definitionName != null)
@@ -110,7 +136,7 @@ public class EntitiesRestService(
         {
             request.AddParameter("propertyLoad", loadProperties);
         }
-        
+
         try
         {
             var response = await client.GetAsync<List<Entity>>(request);
@@ -120,15 +146,9 @@ public class EntitiesRestService(
                 Logger.Error("Error getting entities ");
                 throw new RestComunicationException("Error getting entities");
             }
-            
-            if(definitionName == null)
-                _memoryCacheService.Set<List<Entity>>("All", response);
-            else 
-                _memoryCacheService.Set<List<Entity>>(definitionName, response);
 
-            if (definitionName == null) return GetCachedEntities("All");
-            return GetCachedEntities(definitionName);
-            
+            _memoryCacheService.Set<List<Entity>>(definitionName ?? "All", response);
+            return response;
         }
         catch (HttpRequestException ex)
         {
@@ -140,8 +160,15 @@ public class EntitiesRestService(
             throw new RestComunicationException("Error getting entities", ex);
         }
     }
-    
+
     public async Task<List<Entity>> GetAllFromServerAsync(bool loadProperties = true)
+    {
+        // A list of its own per caller; the entities in it may be shared with a concurrent caller (T572).
+        var read = await _freshReads.RunAsync(ListKey.Of(null, loadProperties), () => ReadAllFromServerAsync(loadProperties));
+        return ByName(read);
+    }
+
+    private async Task<List<Entity>> ReadAllFromServerAsync(bool loadProperties)
     {
         using var client = RestService.GetClient();
         var request = new RestRequest("/Entities");
@@ -156,7 +183,7 @@ public class EntitiesRestService(
                 throw new RestComunicationException("Error getting entities");
             }
 
-            return response.OrderBy(e => e.EntitiesProperties?.FirstOrDefault(p => p.Type == "name")?.Value).ToList();
+            return response;
         }
         catch (HttpRequestException ex)
         {
@@ -164,6 +191,52 @@ public class EntitiesRestService(
             Logger.Error("Error getting entities from the server message: {Message}", ex.Message);
             throw new RestComunicationException("Error getting entities", ex);
         }
+    }
+
+    public async Task<Entity?> GetByIdFromServerAsync(int entityId)
+    {
+        var route = $"/Entities/{entityId.ToString(CultureInfo.InvariantCulture)}";
+        // Error-reporting client: a 404 comes back as a response to read, not as an exception without a body.
+        using var client = RestService.GetClient(reportErrorResponses: true);
+        var request = new RestRequest(route);
+
+        RestResponse<Entity> response;
+        try
+        {
+            response = await client.ExecuteGetAsync<Entity>(request);
+        }
+        catch (HttpRequestException ex)
+        {
+            Logger.Error("Error getting entity {Id} from the server message: {Message}", entityId, ex.Message);
+            throw new RestComunicationException($"Error getting entity {entityId}", ex);
+        }
+
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+
+        if (response.StatusCode == 0)
+        {
+            Logger.Error("Getting entity {Id} did not reach the server: {Message}", entityId, response.ErrorMessage);
+            throw new RestComunicationException($"Error getting entity {entityId}",
+                response.ErrorException ?? new HttpRequestException(response.ErrorMessage));
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            if (response.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Getting entity {Id} was refused with {Status}", entityId, (int)response.StatusCode);
+            // The status travels as the production client's ThrowOnAnyError would carry it, so callers map it the same way.
+            throw new RestComunicationException($"Error getting entity {entityId}",
+                new HttpRequestException($"Request failed with status code {response.StatusCode}", null, response.StatusCode));
+        }
+
+        if (response.Data is null)
+        {
+            Logger.Error("Getting entity {Id} answered an unreadable body", entityId);
+            throw new RestComunicationException($"Error getting entity {entityId}",
+                response.ErrorException ?? new InvalidOperationException("The server answered an empty or unreadable entity."));
+        }
+
+        return response.Data;
     }
 
     private List<DAL.Entities.Entity> GetCachedEntities(string? definitionName = null)

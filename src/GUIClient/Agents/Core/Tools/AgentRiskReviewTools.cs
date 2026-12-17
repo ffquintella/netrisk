@@ -140,14 +140,14 @@ public static class AgentRiskReviewTools
             var entityChanges = new List<AgentFieldChange>();
             if (entityId is { } e)
             {
-                // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache.
-                var entities = await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
-                var target = entities.FirstOrDefault(x => x.Id == e) ?? throw AgentToolErrors.NotFoundError("entity");
+                // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache. T572: the
+                // entities named, by id, never the whole map.
+                var target = await s.Entities.GetByIdFromServerAsync(e) ?? throw AgentToolErrors.NotFoundError("entity");
                 // T362: filing the risk under a withheld entity would withhold the risk; such an entity is never linked.
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(e), edit: true, ct);
                 if (currentEntity != e)
                     entityChanges.Add(new AgentFieldChange("entity",
-                        currentEntity is { } old ? EntityLabel(entities.FirstOrDefault(x => x.Id == old), old) : null,
+                        currentEntity is { } old ? EntityLabel(await s.Entities.GetByIdFromServerAsync(old), old) : null,
                         EntityLabel(target, e)));
                 else entityId = null;
             }

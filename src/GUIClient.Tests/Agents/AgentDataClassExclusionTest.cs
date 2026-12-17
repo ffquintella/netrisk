@@ -1033,6 +1033,7 @@ internal sealed class ClassifiedWorld
         FilesService.GetAllowedTypesAsync().Returns(_ => Task.FromResult(new List<FileType> { new() { Value = 19, Name = "application/pdf" } }));
 
         EntitiesService.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Entities.ToList()));
+        EntitiesService.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => Entities.FirstOrDefault(e => e.Id == c.Arg<int>()));
         EntitiesService.SaveEntityAsync(Arg.Any<EntityDto>()).Returns(c => Task.FromResult<Entity?>(Entities.First(e => e.Id == c.Arg<EntityDto>().Id)));
         // M79: the types this world's entities have, the creation (filed where it was asked) and the deletion.
         EntitiesService.GetEntitiesConfigurationAsync().Returns(_ => Task.FromResult(EntityConfiguration()));

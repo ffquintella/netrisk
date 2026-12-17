@@ -552,6 +552,8 @@ internal sealed class AgentReadFixtures
 
         var entities = Substitute.For<IEntitiesService>();
         entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Entities.ToList()));
+        // T572: the one-entity read answers from the same map.
+        entities.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => Entities.FirstOrDefault(e => e.Id == c.Arg<int>()));
 
         var hosts = Substitute.For<IHostsService>();
         var host = new Host
@@ -790,12 +792,14 @@ internal static class AgentReadWorstCase
         evidence.GetRunEvidenceAsync(Arg.Any<int>()).Returns(_ => Many(i => Fill(new AssessmentAnswerEvidence { QuestionId = i })));
 
         var entities = Substitute.For<IEntitiesService>();
-        entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Many(i => Fill(new Entity
+        Entity Oversized(int i) => Fill(new Entity
         {
             Id = i, Parent = i == 1 ? null : 1,
             EntitiesProperties = Enumerable.Range(1, Items)
                 .Select(p => new EntitiesProperty { Type = p == 1 ? "name" : "description", Value = Text }).ToList()
-        })));
+        });
+        entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Many(Oversized));
+        entities.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => c.Arg<int>() is >= 1 and <= Items ? Oversized(c.Arg<int>()) : null);
 
         var hosts = Substitute.For<IHostsService>();
         hosts.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<string?>())

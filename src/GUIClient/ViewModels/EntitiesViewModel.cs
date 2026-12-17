@@ -287,7 +287,8 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
     {
         var index = Entities.ToList().FindIndex(e => e.Id == id);
         if (index < 0) return;
-        var fresh = (await _entitiesService.GetAllFromServerAsync()).FirstOrDefault(e => e.Id == id);
+        // T572: the one entity, never the whole map once per agent change.
+        var fresh = await _entitiesService.GetByIdFromServerAsync(id);
         if (fresh is null) return;
         Entities[index] = fresh;
         _refreshedAt[id] = DateTimeOffset.UtcNow;

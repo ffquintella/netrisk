@@ -35,6 +35,9 @@ public class AgentEntityTreeReadsTest
     private static int TreeReads(IEntitiesService entities) =>
         entities.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.GetAllFromServerAsync));
 
+    private static int SingleReads(IEntitiesService entities) =>
+        entities.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.GetByIdFromServerAsync));
+
     /// <summary>Approves every dialog and records how many downloads the step before it made.</summary>
     private static ScriptedPrompter Approving(ClassifiedWorld world, Action<int> atDialog, Action? meanwhile = null) => new()
     {
@@ -54,7 +57,7 @@ public class AgentEntityTreeReadsTest
     [Theory]
     [InlineData("move_entity", 1, 3)]             // prepare; the re-read after approval; the read-back of the new version
     [InlineData("delete_entity", 1, 2)]           // prepare; the re-read after approval
-    [InlineData("update_entity_fields", 1, 3)]    // prepare; the re-read after approval; the read-back of the new version
+    [InlineData("update_entity_fields", 1, 1)]    // prepare; T572: the re-read after approval and the read-back go by id
     [InlineData("attach_entity_document", 1, 2)]  // prepare; the re-read after approval
     [InlineData("create_entity", 1, 3)]           // prepare; still absent after approval; the read-back of what was made
     [InlineData("create_entities", 1, 3)]         // prepare; still absent after approval; the read-back of the batch
@@ -72,6 +75,25 @@ public class AgentEntityTreeReadsTest
         Assert.True(world.Writes() > 0, answer.Body);
         Assert.Equal(beforeDialog, atDialog);
         Assert.Equal(total, TreeReads(world.EntitiesService));
+    }
+
+    /// <summary>
+    /// T572: after the approval, update_entity_fields reads the entity it writes, and then its new version, by id — two
+    /// small reads where it downloaded the whole map twice (each of them hundreds of megabytes in production).
+    /// </summary>
+    [Fact]
+    public async Task TestUpdateEntityFieldsReadsTheEntityByIdAfterTheApproval()
+    {
+        var world = new ClassifiedWorld();
+        var atDialog = -1;
+
+        var answer = await SharingRig(world, Approving(world, n => atDialog = n))
+            .CallAsync("update_entity_fields", world.EditArguments("update_entity_fields", excluded: false));
+
+        Assert.Equal("ok", answer.Status);
+        Assert.Equal(1, atDialog);
+        Assert.Equal(1, TreeReads(world.EntitiesService));
+        Assert.Equal(2, SingleReads(world.EntitiesService)); // the re-read after the approval, then the read-back
     }
 
     [Theory]

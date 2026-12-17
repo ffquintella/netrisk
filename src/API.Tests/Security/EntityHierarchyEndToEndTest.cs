@@ -454,6 +454,30 @@ public class EntityHierarchyEndToEndTest : APITests.BaseControllerTest
         Assert.All(reads, m => Assert.Empty(m.GetCustomAttributes<AuthorizeAttribute>(inherit: true)));
     }
 
+    /// <summary>
+    /// T572: the desktop reads one entity through <c>GET /Entities/{id}</c> instead of the whole map, so that read must
+    /// answer a scoped caller exactly the row <c>GET /Entities</c> does (the map has no scope filter for either), with
+    /// its properties, and a missing id must be a 404 the client can tell from a failure.
+    /// </summary>
+    [Fact]
+    public void TestGetOneAnswersAScopedCallerTheRowTheListAnswers()
+    {
+        ActAs(EntityClaim(UnitX));
+        var controller = Controller<EntitiesController>();
+
+        var list = Assert.IsType<List<Entity>>(Assert.IsType<OkObjectResult>(controller.ListAll(null, true).Result).Value);
+        var listed = list.Single(e => e.Id == SubY); // outside Unit X's subtree, listed all the same
+        var one = Assert.IsType<Entity>(Assert.IsType<OkObjectResult>(controller.GetOne(SubY).Result).Value);
+
+        Assert.Equal((listed.DefinitionName, listed.Parent, listed.Status), (one.DefinitionName, one.Parent, one.Status));
+        Assert.Equal(listed.EntitiesProperties.Select(p => (p.Type, p.Value)).Order(),
+            one.EntitiesProperties.Select(p => (p.Type, p.Value)).Order());
+        Assert.Contains(one.EntitiesProperties, p => p.Type == "name" && p.Value == $"entity {SubY}");
+
+        var missing = Assert.IsType<StatusCodeResult>(controller.GetOne(999).Result);
+        Assert.Equal(StatusCodes.Status404NotFound, missing.StatusCode);
+    }
+
     // --- the test doubles ---------------------------------------------------------------------------------------
 
     private sealed class FixedAccessor : IHttpContextAccessor
