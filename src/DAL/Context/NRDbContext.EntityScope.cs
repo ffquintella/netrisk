@@ -111,6 +111,10 @@ public partial class NRDbContext
         // M86 (S72) — risk links of a run and of each run answer. Their filters, below, follow the run or the answer.
         ConfigureAssessmentRiskLinks(modelBuilder);
 
+        // T574 (S72) — the assessment run a finding came from. A column on vulnerabilities, so the vulnerability
+        // filter below covers it; the run it names is checked against the caller's scope when the finding is created.
+        ConfigureVulnerabilityAssessmentOrigin(modelBuilder);
+
         // T504 — documentation files of a business process. The files carry their own entity_id (the process), so
         // the existing nr_files filter scopes them; no new filter.
         ConfigureEntityDocuments(modelBuilder);

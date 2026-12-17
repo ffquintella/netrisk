@@ -118,7 +118,7 @@ public sealed record AgentFindingSummary(int Id, string Title, string? Severity,
 public sealed record AgentFindingDetail(int Id, string Title, string? Severity, double? Score, int StatusId, string? Status,
     DateTime FirstDetection, DateTime LastDetection, int DetectionCount, int? HostId, int? HostServiceId, int? EntityId,
     int? FixTeamId, int? AnalystId, string? Technology, string? Cves, string? Description, string? Solution,
-    string? Details, string? Comments, string? ImportSource, double? Cvss3BaseScore, string? Cvss3Vector,
+    string? Details, string? Comments, string? ImportSource, int? AssessmentRunId, double? Cvss3BaseScore, string? Cvss3Vector,
     double? CvssBaseScore, bool? ExploitAvailable, DateTime? PatchPublicationDate, DateTime? VulnerabilityPublicationDate,
     string? LifecycleStatus, string Version);
 

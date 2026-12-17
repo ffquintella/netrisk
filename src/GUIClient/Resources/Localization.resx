@@ -10626,4 +10626,7 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AssessmentRunStatusCancelled" xml:space="preserve">
         <value>Cancelled</value>
     </data>
+    <data name="AssessmentRunOrigin" xml:space="preserve">
+        <value>Origin: assessment run</value>
+    </data>
 </root>

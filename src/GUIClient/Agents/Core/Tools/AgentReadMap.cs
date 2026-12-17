@@ -57,7 +57,8 @@ public static class AgentReadMap
     public static AgentFindingDetail FindingDetail(Vulnerability v) => new(v.Id, Required(v.Title), Title(v.Severity),
         v.Score, v.Status, StatusName(v.Status), v.FirstDetection, v.LastDetection, v.DetectionCount, v.HostId,
         v.HostServiceId, v.EntityId, v.FixTeamId, v.AnalystId, Title(v.Technology), Title(v.Cves), Text(v.Description),
-        Text(v.Solution), Text(v.Details), Text(v.Comments), Title(v.ImportSource), v.Cvss3BaseScore, Title(v.Cvss3Vector),
+        Text(v.Solution), Text(v.Details), Text(v.Comments), Title(v.ImportSource), v.AssessmentRunId, v.Cvss3BaseScore,
+        Title(v.Cvss3Vector),
         v.CvssBaseScore, v.ExploitAvaliable, v.PatchPublicationDate, v.VulnerabilityPublicationDate,
         AgentEditNames.Lifecycle(v.LifecycleStatus), AgentVersions.Finding(v));
 

@@ -104,9 +104,18 @@ public class VulnerabilitiesService(
         vulnerability.Id = 0;
         using var dbContext = DalService.GetContext();
 
+        if (vulnerability.AssessmentRunId is { } runId)
+        {
+            var runEntityId = dbContext.AssessmentRuns.Where(r => r.Id == runId).Select(r => (int?)r.EntityId).FirstOrDefault();
+            if (runEntityId is null) throw AssessmentRunNotVisible(runId);
+            // A finding a run raised belongs to the run's entity, whatever the caller sent: without it the entity-scope
+            // filter hides the finding from every reader who has no global scope.
+            vulnerability.EntityId = runEntityId;
+        }
+
         var newVulnerability = dbContext.Vulnerabilities.Add(vulnerability);
         dbContext.SaveChanges();
-        
+
         return newVulnerability.Entity;
     }
 
@@ -116,6 +125,14 @@ public class VulnerabilitiesService(
         ClearExploitationSignals(vulnerability);
         vulnerability.Id = 0;
         await using var dbContext = DalService.GetContext();
+
+        if (vulnerability.AssessmentRunId is { } runId)
+        {
+            var runEntityId = await dbContext.AssessmentRuns.Where(r => r.Id == runId).Select(r => (int?)r.EntityId)
+                .FirstOrDefaultAsync();
+            if (runEntityId is null) throw AssessmentRunNotVisible(runId);
+            vulnerability.EntityId = runEntityId;
+        }
 
         var newVulnerability = dbContext.Vulnerabilities.Add(vulnerability);
         await dbContext.SaveChangesAsync();
@@ -138,6 +155,7 @@ public class VulnerabilitiesService(
         
         // The actions, comments and fix requests are not copied by Adapt (MapsterConfiguration), so the stored ones are kept.
         KeepExploitationSignals(dbVulnerability, vulnerability);
+        KeepAssessmentOrigin(dbVulnerability, vulnerability);
         vulnerability.Adapt(dbVulnerability);
         
         dbContext.SaveChanges();
@@ -179,8 +197,9 @@ public class VulnerabilitiesService(
             }
 
             KeepExploitationSignals(dbVulnerability, vulnerability);
+            KeepAssessmentOrigin(dbVulnerability, vulnerability);
             vulnerability.Adapt(dbVulnerability);
-                
+
             await dbContext.SaveChangesAsync();
         }
         catch (Exception ex)
@@ -228,6 +247,23 @@ public class VulnerabilitiesService(
         incoming.ExploitAttemptCount = stored.ExploitAttemptCount;
         incoming.GlobalExploitActivity = stored.GlobalExploitActivity;
     }
+
+    /// <summary>
+    /// T574 (S72): the assessment origin is written once, at creation. An edit keeps the stored run, so a client that
+    /// does not know the field cannot erase it and one that does cannot point a finding at another run.
+    /// </summary>
+    private static void KeepAssessmentOrigin(Vulnerability stored, Vulnerability incoming)
+    {
+        incoming.AssessmentRunId = stored.AssessmentRunId;
+    }
+
+    /// <summary>
+    /// T574 (S72): a finding names an assessment run only if the creator can see it. The context's scope filter on
+    /// assessment runs decides, so an unknown run and another entity's run get the same answer — a 400, as for any
+    /// other invalid field — and the reply never says whether the run exists.
+    /// </summary>
+    private static InvalidParameterException AssessmentRunNotVisible(int runId) =>
+        new(nameof(Vulnerability.AssessmentRunId), $"There is no assessment run {runId} you can see.");
 
     /// <summary>
     /// Rejects a <see cref="Vulnerability.SourceType"/> that is not a declared member (GitHub #79). The

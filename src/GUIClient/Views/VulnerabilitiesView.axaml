@@ -307,6 +307,11 @@
                                     Converter={StaticResource IntStatusToStringConverter},
                                     FallbackValue=''}" Classes="formData" />
                                     <TextBlock Text="{Binding StrDetails}" Classes="header"/>
+                                    <!-- T574 (S72): the assessment run the finding came from, shown only when one did. -->
+                                    <TextBlock Text="{Binding StrAssessmentRunOrigin}" Classes="fieldLabel"
+                                               IsVisible="{Binding SelectedVulnerability.AssessmentRunId, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"/>
+                                    <TextBlock Text="{Binding SelectedVulnerability.AssessmentRunId, FallbackValue=''}" Classes="formData"
+                                               IsVisible="{Binding SelectedVulnerability.AssessmentRunId, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"/>
                                     <TextBlock Text="{Binding StrCves}" Classes="fieldLabel"/>
                                     <ItemsRepeater  ItemsSource="{Binding CveDetails}" >
                                         <ItemsRepeater.ItemTemplate>

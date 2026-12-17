@@ -252,7 +252,8 @@ public static class AgentReadToolCatalog
             });
 
         yield return new AgentReadTool<AgentFindingDetail>("get_finding",
-            "One vulnerability or finding: description, solution, scores, detection dates, host and status.",
+            "One vulnerability or finding: description, solution, scores, detection dates, host, status and, when an " +
+            "assessment raised it, the assessment run it came from (assessment_run_id).",
             findings, AgentSchema.Object(AgentSchema.Id("finding_id", "The finding (vulnerability) id.")),
             async (call, args, ct) =>
             {

@@ -10633,4 +10633,7 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AssessmentRunStatusCancelled" xml:space="preserve">
         <value>Cancelada</value>
     </data>
+    <data name="AssessmentRunOrigin" xml:space="preserve">
+        <value>Origem: execução de levantamento</value>
+    </data>
 </root>

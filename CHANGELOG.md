@@ -12,9 +12,20 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.82.0] - 2026-12-17
+
 ### Added
 
 - Let an agent name up to 5 people already registered in NetRisk as the responsible of an organisation unit, sub-unit, data record or group, or application, or remove them, through the Entities screen's own save, with ids to the agent, each person shown to the user by name only and every change approved on screen (T573, S75)
+- Record the assessment run each finding raised by a run submission came from in `vulnerabilities.assessment_run_id` (db_version 135), fill it for existing findings whose description names a run that still exists, and show it read-only in the findings grid, the finding's details and the `get_finding` MCP tool as `assessment_run_id` (T574, S72)
+
+### Fixed
+
+- Give a finding an assessment run raises the run's entity, set by the server whatever the caller sent and filled for existing ones, so readers without global scope see it (T574)
+
+### Security
+
+- Refuse a finding that names an assessment run the caller cannot see, with the same 400 for an unknown run and another entity's run, and keep a finding's assessment origin unchanged on every edit (T574, S72)
 
 ## [2.81.2] - 2026-12-17
 

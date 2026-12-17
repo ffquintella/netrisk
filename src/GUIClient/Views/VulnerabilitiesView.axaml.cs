@@ -156,6 +156,8 @@ public partial class VulnerabilitiesView : UserControl
         source.Columns.Add(new TextColumn<Vulnerability, string?>(_viewModel.StrApplication, x => ApplicationLabel(x.EntityId)));
         source.Columns.Add(new TextColumn<Vulnerability, string?>(_viewModel.StrTechnology, x => x.Technology));
         source.Columns.Add(new TextColumn<Vulnerability, string?>(_viewModel.StrSource, x => x.ImportSource));
+        // T574 (S72): the run an assessment-raised finding came from; empty for every other source.
+        source.Columns.Add(new TextColumn<Vulnerability, int?>(_viewModel.StrAssessmentRunOrigin, x => x.AssessmentRunId));
 
         // Track 3 milestone 3.4.2 — the SLA columns. Sortable like every other column here, and
         // showing the deadline beside the days-overdue count is what makes an aging report readable

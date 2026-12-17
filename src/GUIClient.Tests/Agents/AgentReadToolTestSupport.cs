@@ -374,6 +374,9 @@ internal sealed class AgentReadFixtures
     /// <summary>M86 (S72 D8): the risk links of run 1 as the server returns them (already scoped); none unless set.</summary>
     public AssessmentRunRiskLinks? RiskLinks { get; set; }
 
+    /// <summary>T574 (S72): the assessment run finding 1 came from; null (a finding from any other source) unless set.</summary>
+    public int? FindingAssessmentRunId { get; set; }
+
     public const string Email = "payroll-team@example.test";
     public const string Phone = "+55 21 5555-0101";
 
@@ -474,7 +477,7 @@ internal sealed class AgentReadFixtures
         var finding = new Vulnerability
         {
             Id = 1, Title = "OpenSSL " + Injection, Severity = "Critical", Status = 2, Description = "Token: " + Vault,
-            Details = Long, ImportHash = "import-hash-value", HostId = 1
+            Details = Long, ImportHash = "import-hash-value", HostId = 1, AssessmentRunId = FindingAssessmentRunId
         };
         findings.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<bool>())
             .Returns(Tuple.Create(new List<Vulnerability> { finding }, 1, true));

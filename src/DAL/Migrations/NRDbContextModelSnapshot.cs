@@ -13662,6 +13662,10 @@ namespace DAL.Migrations
                     b.Property<int?>("AnalystId")
                         .HasColumnType("int(11)");
 
+                    b.Property<int?>("AssessmentRunId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("assessment_run_id");
+
                     b.Property<string>("Comments")
                         .HasColumnType("text");
 
@@ -13956,6 +13960,8 @@ namespace DAL.Migrations
 
                     b.HasIndex(new[] { "Title" }, "idx_title")
                         .HasAnnotation("MySql:FullTextIndex", true);
+
+                    b.HasIndex(new[] { "AssessmentRunId" }, "idx_vulnerabilities_assessment_run_id");
 
                     b.HasIndex(new[] { "DedupKey" }, "idx_vulnerabilities_dedup_key");
 
@@ -17936,6 +17942,12 @@ namespace DAL.Migrations
                         .HasForeignKey("AnalystId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_vulnerarbility_user");
+
+                    b.HasOne("DAL.Entities.AssessmentRun", null)
+                        .WithMany()
+                        .HasForeignKey("AssessmentRunId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_vulnerabilities_assessment_run_id");
 
                     b.HasOne("DAL.Entities.Vulnerability", null)
                         .WithMany()

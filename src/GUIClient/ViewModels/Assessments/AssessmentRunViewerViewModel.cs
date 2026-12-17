@@ -32,7 +32,6 @@ using MsBox.Avalonia.Enums;
 using ReactiveUI;
 using ReactiveUI.Binding;
 using RxVoid = ReactiveUI.Primitives.RxVoid;
-using Tools.Security;
 
 namespace GUIClient.ViewModels.Assessments;
 
@@ -588,36 +587,11 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         try
         {
             // M85 (S71 D5): only a choice raises a vulnerability, by its option id (T280) or its unique text.
+            // T574 (S72): a submission raises findings only, never a risk, each naming this run as its origin.
             foreach (var (_, answer) in raised)
             {
-                var subject = answer.RiskSubject is { Length: > 0 }
-                    ? System.Text.Encoding.UTF8.GetString(answer.RiskSubject)
-                    : answer.Answer;
-
-                var vulHashString = answer.Id + answer.AssessmentId + answer.QuestionId + _run.EntityId +
-                                    answer.Answer + _run.Id + answer.RiskScore + subject;
-                var hash = HashTool.CreateSha1(vulHashString);
-
-                var vuln = new VulnerabilityDto
-                {
-                    Id = 0,
-                    Status = (ushort)IntStatus.New,
-                    LastDetection = DateTime.Now,
-                    DetectionCount = 1,
-                    Title = subject,
-                    FirstDetection = DateTime.Now,
-                    Severity = Math.Round(answer.RiskScore, 0).ToString(CultureInfo.InvariantCulture),
-                    Score = answer.RiskScore,
-                    Description = "Created by assessment run: " + _run.Id + " - " + _assessment?.Name + "\n" +
-                                  "Answer: " + answer.Answer + "\n" +
-                                  "Risk: " + answer.RiskScore + "\n" +
-                                  "Subject: " + subject,
-                    ImportSource = "assessment",
-                    AnalystId = AuthenticationService.AuthenticatedUserInfo!.UserId,
-                    ImportHash = hash
-                };
-
-                if (_run.HostId != null) vuln.HostId = _run.HostId.Value;
+                var vuln = AssessmentFindingDraft.Build(_run, _assessment?.Name, answer,
+                    AuthenticationService.AuthenticatedUserInfo!.UserId, DateTime.Now);
 
                 var nraction = new NrAction
                 {

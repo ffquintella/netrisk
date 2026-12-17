@@ -78,6 +78,8 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
     public string StrSubject { get; } = Localizer["Subject"];
     public string StrCategory { get; } = Localizer["Category"];
     public string StrSource { get; } = Localizer["Source"];
+    /// <summary>T574 (S72): the assessment run a finding came from, read-only in the grid and the detail panel.</summary>
+    public string StrAssessmentRunOrigin { get; } = Localizer["AssessmentRunOrigin"];
     public string StrSlaDueDate { get; } = Localizer["SlaDueDate"];
     public string StrDaysOverdue { get; } = Localizer["DaysOverdue"];
     public string StrFindingLifecycle { get; } = Localizer["FindingLifecycle"];
