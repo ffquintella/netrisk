@@ -45,7 +45,7 @@
          pin them to fixed versions. -->
     <PackageReference Include="System.Security.Cryptography.Xml" Version="11.0.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
-    <PackageReference Include="NuGet.Packaging" Version="8.0.0" />
+    <PackageReference Include="NuGet.Packaging" Version="8.0.1" />
   </ItemGroup>
 
 </Project>
