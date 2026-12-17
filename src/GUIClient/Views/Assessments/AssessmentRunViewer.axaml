@@ -62,12 +62,29 @@
 
             <!-- Main content -->
             <Border Grid.Column="1" Classes="outline" Padding="10">
-                <Grid RowDefinitions="Auto,Auto,*">
+                <Grid RowDefinitions="Auto,Auto,Auto,*">
                     <TextBlock Grid.Row="0" Classes="header2" Text="{Binding CurrentPageTitle}"/>
+
+                    <!-- M88 (T566): an agent is reading or writing this run, or answered it; the questions it changed are
+                         lit, and a draft that would have overwritten an agent's answer is named here instead of saved -->
+                    <Border Grid.Row="1" Classes="formCard caution" Margin="0 6 0 0"
+                            IsVisible="{Binding HasAgentNotice}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding AgentWatch.Notice, FallbackValue=''}" Classes="notice" TextWrapping="Wrap"
+                                       IsVisible="{Binding AgentWatch.HasNotice, FallbackValue=False}"/>
+                            <TextBlock Text="{Binding AgentDraftNotice}" Classes="notice" TextWrapping="Wrap"
+                                       IsVisible="{Binding HasAgentDraftNotice}"/>
+                            <Button Classes="type2" HorizontalAlignment="Left" Margin="0 4 0 0"
+                                    IsVisible="{Binding AgentWatch.HasHighlights, FallbackValue=False}"
+                                    Command="{Binding AgentWatch.BtAcknowledgeClicked}">
+                                <TextBlock Text="{Binding AgentWatch.StrAcknowledge}"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
 
                     <!-- M86 (T546, S72 D5): the risks linked to the run itself, on every page; editable on a
                          submitted run too (D3), never in a preview -->
-                    <Border Grid.Row="1" Classes="outline" Padding="6" Margin="0 6 0 0" BorderThickness="0 0 0 1"
+                    <Border Grid.Row="2" Classes="outline" Padding="6" Margin="0 6 0 0" BorderThickness="0 0 0 1"
                             IsVisible="{Binding RunRisks.IsShown, FallbackValue=False}">
                         <ScrollViewer MaxHeight="180">
                             <assessmentViews:AssessmentRiskLinksPanel DataContext="{Binding RunRisks}"/>
@@ -75,7 +92,7 @@
                     </Border>
 
                     <!-- Question list (non-review pages) -->
-                    <ScrollViewer Grid.Row="2" IsVisible="{Binding !IsReviewPage}">
+                    <ScrollViewer Grid.Row="3" IsVisible="{Binding !IsReviewPage}">
                         <ItemsControl ItemsSource="{Binding CurrentQuestions}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="assessments:AssessmentRunQuestionViewModel">
@@ -83,8 +100,15 @@
                                             BorderThickness="0 0 0 1">
                                         <StackPanel Spacing="4"
                                                     Margin="{Binding IsNested, Converter={StaticResource BoolToIndentConverter}}">
-                                            <TextBlock Text="{Binding QuestionText}" FontWeight="SemiBold"
-                                                       TextWrapping="Wrap"/>
+                                            <DockPanel>
+                                                <avalonia:MaterialIcon DockPanel.Dock="Left" Kind="Robot" Classes="warning"
+                                                                       Width="14" Height="14" Margin="0 0 6 0"
+                                                                       IsVisible="{Binding IsAgentChanged}"
+                                                                       ToolTip.Tip="{Binding AgentChangedTip}"/>
+                                                <TextBlock Text="{Binding QuestionText}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                           Classes.agentChanged="{Binding IsAgentChanged}"
+                                                           ToolTip.Tip="{Binding AgentChangedTip}"/>
+                                            </DockPanel>
                                             <controls:MarkdownPresenter Markdown="{Binding ExplanationMarkdown}"
                                                                         IsVisible="{Binding HasExplanation}"
                                                                         Margin="0 2 0 2"/>
@@ -234,7 +258,7 @@
                     </ScrollViewer>
 
                     <!-- Review page -->
-                    <ScrollViewer Grid.Row="2" IsVisible="{Binding IsReviewPage}">
+                    <ScrollViewer Grid.Row="3" IsVisible="{Binding IsReviewPage}">
                         <StackPanel Spacing="6">
                             <TextBlock Text="{Binding StrAllAnswered}" TextWrapping="Wrap"
                                        IsVisible="{Binding !ReviewItems.Count}"/>

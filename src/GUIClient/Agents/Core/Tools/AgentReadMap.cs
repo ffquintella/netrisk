@@ -130,18 +130,30 @@ public static class AgentReadMap
     /// name, which the agent reads through get_entity under the data policy, never here.
     /// </summary>
     public static AgentAssessmentResponse Response(AssessmentRunAnswer a, AssessmentQuestion? q,
-        AssessmentRiskLinkList? riskLinks = null)
+        AssessmentRiskLinkList? riskLinks = null, int evidenceCount = 0)
     {
         var type = q?.AnswerType ?? DAL.Enums.AssessmentAnswerType.MultipleChoice;
         var links = riskLinks is null ? null : RiskLinks(riskLinks);
+        // M88 (T564): the answer's comment (clipped; untrusted like every result) and its evidence count, additive.
+        var comment = string.IsNullOrWhiteSpace(a.Comment) ? null : Text(a.Comment);
         // S71 D16: an entity the server withheld from this user stays withheld — whatever else the row still carries.
         if (a.EntityRedacted)
             return new AgentAssessmentResponse(a.AssessmentQuestionId, Text(q?.Question), AssessmentAnswerTypeRules.WireName(type),
-                null, null, null, EntityRedacted: true, RiskLinks: links);
+                null, null, null, EntityRedacted: true, RiskLinks: links, Comment: comment, EvidenceCount: evidenceCount);
         var value = type == DAL.Enums.AssessmentAnswerType.Entity ? null : AssessmentAnswerLink.DecodeText(a.AnswerContentJson);
         return new AgentAssessmentResponse(a.AssessmentQuestionId, Text(q?.Question), AssessmentAnswerTypeRules.WireName(type),
-            string.IsNullOrEmpty(value) ? null : Text(value), a.AssessmentAnswerId, a.EntityId, RiskLinks: links);
+            string.IsNullOrEmpty(value) ? null : Text(value), a.AssessmentAnswerId, a.EntityId, RiskLinks: links,
+            Comment: comment, EvidenceCount: evidenceCount);
     }
+
+    /// <summary>M88 (T564): a run's status as the run tools name it — open, submitted or cancelled.</summary>
+    public static string RunStatus(int status) => status switch
+    {
+        (int)AssessmentStatus.Open => "open",
+        (int)AssessmentStatus.Submitted => "submitted",
+        (int)AssessmentStatus.Cancelled => "cancelled",
+        _ => "unknown"
+    };
 
     /// <summary>
     /// M86 (S72 D8): the risk links the server returned, already narrowed to the user's risk scope. The hidden ones were

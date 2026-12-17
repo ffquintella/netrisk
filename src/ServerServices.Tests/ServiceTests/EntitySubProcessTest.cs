@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -92,7 +93,43 @@ public class EntitySubProcessTest : InMemoryServiceTestBase
         var created = _service.CreateInstance(User, "subProcess", Process);
 
         var stored = Stored(created.Id);
-        Assert.Equal(("subProcess", (int?)Process, "2.9"), (stored.DefinitionName, stored.Parent, stored.DefinitionVersion));
+        // Stamped with the configuration it was created under: 2.10 since T560 gave sub-processes their application link.
+        Assert.Equal(("subProcess", (int?)Process, "2.10"), (stored.DefinitionName, stored.Parent, stored.DefinitionVersion));
+    }
+
+    /// <summary>
+    /// T560 regression: the Entities screen's PUT of a sub-process carrying application links. Under 2.9 the key was
+    /// undeclared and <c>ReplaceProperties</c> refused the whole save; under 2.10 it reconciles the links by value — a kept link
+    /// keeps its row id, a dropped one goes — and leaves every other property, the criticality included, as sent.
+    /// </summary>
+    [Fact]
+    public void TestReplacePropertiesReconcilesASubProcesssApplicationLinksByValue()
+    {
+        const int payroll = 30, billing = 31;
+        using (var db = _dal.GetContext())
+        {
+            db.Entities.AddRange(NewEntity(payroll, "application", null), NewEntity(billing, "application", null));
+            db.SaveChanges();
+        }
+
+        List<EntitiesPropertyDto> Body(params int[] applications) =>
+        [
+            new() { Type = "name", Name = "name-13", Value = "entity 13" },
+            new() { Type = "isActive", Name = "isActive-13", Value = "True" },
+            new() { Type = RiskContextProperties.Criticality, Name = "criticality-13", Value = "4" },
+            .. applications.Select(a => new EntitiesPropertyDto { Type = "applications", Name = $"applications-13-{a}", Value = a.ToString() })
+        ];
+
+        var first = _service.ReplaceProperties(Stored(SubProcess), Body(payroll, billing));
+        var payrollRow = first.Single(r => r.Type == "applications" && r.Value == "30").Id;
+
+        _service.ReplaceProperties(Stored(SubProcess), Body(payroll));
+
+        var stored = Stored(SubProcess).EntitiesProperties;
+        var link = Assert.Single(stored, p => p.Type == "applications");
+        Assert.Equal((payrollRow, "30"), (link.Id, link.Value));
+        Assert.Equal("4", stored.Single(p => p.Type == RiskContextProperties.Criticality).Value);
+        Assert.Equal(["applications", "criticality", "isActive", "name"], stored.Select(p => p.Type).Order().ToList());
     }
 
     [Fact]

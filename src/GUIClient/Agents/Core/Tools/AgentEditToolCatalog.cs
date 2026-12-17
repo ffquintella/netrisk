@@ -44,6 +44,13 @@ public sealed record AgentEditServices(
 
     /// <summary>T521: the PDF check; replaced by tests only, to make it fail in a way the inspector does not foresee.</summary>
     internal Func<byte[], CancellationToken, AgentPdfReport> InspectPdf { get; init; } = AgentPdfInspector.Inspect;
+
+    /// <summary>
+    /// M88 (S74 D7, D9, D10): a run's evidence list (the answers version's evidence counts), the comments the answers tool
+    /// writes and the bytes <c>attach_assessment_evidence</c> uploads — the narrow store, never the evidence client (T565).
+    /// Absent: no answers version, and the comment and evidence writes answer unavailable.
+    /// </summary>
+    public IAgentAssessmentEvidenceStore? AssessmentEvidence { get; init; }
 }
 
 /// <summary>How lifecycle states are named to an agent, and the only ones it may set (T354).</summary>
@@ -184,6 +191,10 @@ public static class AgentWritePermissions
     // GET /Files/Types, /Files/local/id and POST /Files/local/chunk (valid user), POST /Entities/{id}/Documents (entities_manage).
     public static AgentToolPermission AttachEntityDocument { get; } = Entity;
 
+    // T559: GET /Entities and /Entities/Configuration (valid user) and PUT /Entities/{id} ([PermissionAuthorize(entities_manage)]);
+    // the server re-checks the entity's subtree scope (EntitiesService.AuthorizeEntityWrite). The Entities screen's own rule.
+    public static AgentToolPermission LinkEntityApplications { get; } = Entity;
+
     // Class [PermissionAuthorize("hosts")] + PUT /Hosts/{id} [PermissionAuthorize("hosts_create")].
     public static AgentToolPermission Host { get; } = AgentToolPermission.Granted("hosts")
         .And(AgentToolPermission.Granted("hosts_create")).And(AgentToolPermission.NotThirdLine);
@@ -227,7 +238,8 @@ public static class AgentEditToolCatalog
         {
             // T521: read once, when the GUI composes its tools: no tool, and no agent, can set or change it later.
             Documents = AgentEntityDocumentStore.From(services),
-            Intake = AgentIntakeFolder.FromEnvironment()
+            Intake = AgentIntakeFolder.FromEnvironment(),
+            AssessmentEvidence = AgentAssessmentEvidenceStore.From(services)
         });
 
     public static IReadOnlyList<IAgentTool> Create(AgentEditServices s) =>
@@ -235,7 +247,8 @@ public static class AgentEditToolCatalog
             .Concat(AgentRiskMitigationTools.Edits(s)).Concat(AgentRiskFlagTools.Edits(s)).Concat(Findings(s))
             .Concat(Incidents(s)).Concat(AgentResponsePlanTools.Edits(s)).Concat(Assessments(s))
             .Concat(AgentAssessmentStructureTools.Edits(s)).Concat(Inventory(s))
-            .Concat(AgentEntityTools.Edits(s)).Concat(AgentEntityDocumentTools.Edits(s)).ToList();
+            .Concat(AgentEntityTools.Edits(s)).Concat(AgentEntityDocumentTools.Edits(s)).Concat(AgentEntityLinkTools.Edits(s))
+            .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =
         (AgentEditArgs.VersionArgument, new System.Text.Json.Nodes.JsonObject
@@ -735,53 +748,12 @@ public static class AgentEditToolCatalog
 
     private static IEnumerable<IAgentTool> Assessments(AgentEditServices s)
     {
-        yield return new AgentEditTool("answer_assessment_question",
-            "Answer one unanswered multiple-choice or drop-down question of an assessment run with one of the question's " +
-            "answer options. An answered question is not changed: ask the user to clear it first.",
-            AgentWritePermissions.Assessment,
-            AgentSchema.Object(AgentSchema.Id("assessment_id", "The assessment id."), AgentSchema.Id("run_id", "The run id."),
-                AgentSchema.Id("question_id", "The question id."), AgentSchema.Id("answer_id", "The chosen answer option id.")),
-            async (call, args, ct) =>
-            {
-                var assessmentId = args.Id("assessment_id");
-                var runId = args.Id("run_id");
-                var questionId = args.Id("question_id");
-                var answerId = args.Id("answer_id");
-
-                var run = FreshRun(s, assessmentId, runId);
-                await EnsureRunVisibleAsync(call, run, ct);
-                var question = (s.Assessments.GetAssessmentQuestions(assessmentId) ?? throw AgentToolErrors.NoAnswerError())
-                               .FirstOrDefault(q => q.Id == questionId) ?? throw AgentToolErrors.NotFoundError("question in this assessment");
-                // M85 (S71 D14): this tool picks an option; a text, date, number, file or entity question has none.
-                if (!Model.Assessments.AssessmentAnswerTypeRules.HasOptions(question.AnswerType))
-                    throw new AgentToolException(AgentToolErrors.Invalid,
-                        "This question takes a " + Model.Assessments.AssessmentAnswerTypeRules.WireName(question.AnswerType) +
-                        " answer, not an option. Nothing was written; the user answers it in the run viewer.");
-                var option = (s.Assessments.GetAssessmentAnswers(assessmentId) ?? throw AgentToolErrors.NoAnswerError())
-                             .FirstOrDefault(a => a.Id == answerId && a.QuestionId == questionId)
-                             ?? throw AgentToolErrors.NotFoundError("answer option for this question");
-                var given = s.Assessments.GetAssessmentRunAnsers(assessmentId, runId) ?? throw AgentToolErrors.NoAnswerError();
-                if (given.Any(a => a.QuestionId == questionId))
-                    throw new AgentToolException(AgentToolErrors.Invalid,
-                        "This question is already answered in this run. Nothing was written; ask the user to change it.");
-
-                return await Task.FromResult(new AgentEditPlan(new AgentItemRef(AgentItemKinds.AssessmentRun, run.Id),
-                    Label(question.Question), new[] { new AgentFieldChange("answer", null, Label(option.Answer)) }, "created",
-                    _ =>
-                    {
-                        // Review M63 #2: still unanswered now, not only when the plan was made.
-                        var now = s.Assessments.GetAssessmentRunAnsers(assessmentId, runId) ?? throw AgentToolErrors.NoAnswerError();
-                        if (now.Any(a => a.QuestionId == questionId))
-                            throw new AgentToolException(AgentToolErrors.Stale,
-                                "This question was answered after you prepared the change. Nothing was written; read the " +
-                                "answers again with get_assessment_run_answers.");
-                        s.Assessments.CreateRunAnswer(assessmentId, new AssessmentRunsAnswerDto
-                        {
-                            RunId = runId, QuestionId = questionId, AnswerId = answerId
-                        });
-                        return Task.FromResult<string?>(null);
-                    }));
-            });
+        // M88 (T562–T565, S74): answering writes where the run viewer reads (PATCH runs/{runId}/answers), a run can be
+        // opened, answered in batches and given a PDF as evidence; all live with the other run tools.
+        yield return AgentAssessmentRunTools.AnswerQuestion(s);
+        yield return AgentAssessmentRunTools.CreateRun(s);
+        yield return AgentAssessmentRunTools.AnswerQuestions(s);
+        yield return AgentAssessmentRunTools.AttachEvidence(s);
 
         yield return new AgentEditTool("comment_assessment_run",
             "Replace the comments of one assessment run. The run's status, progress and answers are not changed. NetRisk " +
@@ -858,7 +830,7 @@ public static class AgentEditToolCatalog
         yield return new AgentEditTool("update_entity_fields",
             "Change the descriptive text of one entity: name, description, objective or technology, where its type has " +
             "them. Risk context (criticality, internet exposure, classification), parent, status, links and people's " +
-            "records stay with the user.",
+            "records stay with the user (application links: link_entity_applications and unlink_entity_applications).",
             AgentWritePermissions.Entity,
             AgentSchema.Object(AgentSchema.Id("entity_id", "The entity id."), VersionArgument,
                 Text("name", AgentEditLimits.TitleLength, "New name; must not be empty."),

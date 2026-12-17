@@ -243,4 +243,55 @@ public class AssessmentEvidenceRestServiceTest : BaseServiceTest, IDisposable
 
         Assert.Empty(_backend.Requests);
     }
+
+    // --- M88 (T561, S74 D9): the bytes upload and the in-memory content read ---------------------------------------
+
+    [Fact]
+    public async Task TestUploadingEvidenceBytesSendsExactlyThoseBytesUnderTheGivenName()
+    {
+        StubStaging();
+        _backend.OnGet("/Files/Types", new List<FileType> { new() { Value = 19, Name = "application/pdf" } });
+        _backend.OnPost("/Assessments/runs/10/questions/101/evidence", Evidence(101), HttpStatusCode.Created);
+        var content = "%PDF-1.4 exactly these bytes"u8.ToArray();
+
+        var created = await _service.UploadEvidenceAsync(10, 101, "pentest-report.pdf", content);
+
+        Assert.Equal(101, created.QuestionId);
+        var chunk = Assert.Single(_backend.Requests, r => r.ToString() == "POST /Files/local/chunk");
+        Assert.Contains(Convert.ToBase64String(content), chunk.Body, StringComparison.Ordinal);
+        var completion = _backend.Requests[^1];
+        Assert.Equal("POST /Assessments/runs/10/questions/101/evidence", completion.ToString());
+        Assert.Contains("\"name\":\"pentest-report.pdf\"", completion.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"type\":\"19\"", completion.Body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task TestUploadingEmptyOrOversizedEvidenceBytesSendsNothing()
+    {
+        await Assert.ThrowsAsync<InvalidParameterException>(() => _service.UploadEvidenceAsync(10, 101, "a.pdf", []));
+        await Assert.ThrowsAsync<InvalidParameterException>(() =>
+            _service.UploadEvidenceAsync(10, 101, "a.pdf", new byte[AssessmentEvidencePolicy.MaxEvidenceBytes + 1]));
+
+        Assert.Empty(_backend.Requests);
+    }
+
+    [Fact]
+    public async Task TestTheContentOfAnEvidenceFileIsReadInMemoryOnlyForItsOwnRun()
+    {
+        var content = "%PDF-1.4 stored"u8.ToArray();
+        // Run 10 lists u-1 on its answer 50; u-2 hangs off another run's answer, and u-3 claims run 10's name but not its answer.
+        _backend.OnGet("/Assessments/runs/10/evidence", new List<AssessmentAnswerEvidence>
+        {
+            Evidence(101), new() { Name = "spoof.pdf", UniqueName = "u-3", QuestionId = 102, AssessmentRunAnswerId = 51 }
+        });
+        _backend.OnGet("/Files/u-1", new NrFile { Name = "badge.png", UniqueName = "u-1", Content = content, AssessmentRunAnswerId = 50 });
+        _backend.OnGet("/Files/u-2", new NrFile { Name = "other.pdf", UniqueName = "u-2", Content = content, AssessmentRunAnswerId = 77 });
+        _backend.OnGet("/Files/u-3", new NrFile { Name = "spoof.pdf", UniqueName = "u-3", Content = content, AssessmentRunAnswerId = 77 });
+
+        Assert.Equal(content, await _service.GetEvidenceContentAsync(10, "u-1"));
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _service.GetEvidenceContentAsync(10, "u-2"));
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _service.GetEvidenceContentAsync(10, "u-3"));
+        // A name the run does not list is never fetched at all.
+        Assert.DoesNotContain(_backend.Requests, r => r.ToString() == "GET /Files/u-2");
+    }
 }

@@ -111,9 +111,11 @@ public sealed class AgentEditPlan
     /// T506: several new items of <paramref name="kind"/> approved as one. <paramref name="create"/> makes them and must
     /// record the answer with <see cref="ReportResult"/>; it throws only while nothing has been written yet.
     /// </summary>
+    /// <param name="movesVersion">M88 (T565): false when the new items hang off <paramref name="itemId"/> without changing its record.</param>
+    /// <param name="guardsInFlight">M88 (T565): <see cref="GuardsInFlight"/>.</param>
     public static AgentEditPlan NewItems(string kind, string itemLabel, IReadOnlyList<AgentFieldChange> changes,
         Func<AgentEditPlan, CancellationToken, Task> create, string? sideEffectsKey = null, int itemId = 0,
-        bool writeBudgetSpent = false)
+        bool writeBudgetSpent = false, bool movesVersion = true, bool guardsInFlight = false)
     {
         AgentEditPlan? plan = null;
         plan = new AgentEditPlan(new AgentItemRef(kind, itemId), itemLabel,
@@ -121,7 +123,11 @@ public sealed class AgentEditPlan
             {
                 await create(plan!, ct).ConfigureAwait(false);
                 return null;
-            }) { CreatesItem = true, SideEffectsKey = sideEffectsKey, WriteBudgetSpent = writeBudgetSpent };
+            })
+        {
+            CreatesItem = true, SideEffectsKey = sideEffectsKey, WriteBudgetSpent = writeBudgetSpent, MovesVersion = movesVersion,
+            GuardsInFlight = guardsInFlight
+        };
         return plan;
     }
 
@@ -136,6 +142,13 @@ public sealed class AgentEditPlan
     /// and version as they were. It is shown and highlighted, but a screen's older copy of the item is not stale after it.
     /// </summary>
     public bool MovesVersion { get; init; } = true;
+
+    /// <summary>
+    /// M88 (T566): a write that leaves the item's record as it was (<see cref="MovesVersion"/> false) but adds to what a
+    /// screen holds of it — an assessment run's answers and evidence. While it is applied, presence marks it in flight
+    /// (<see cref="AgentPresence.BeginWrite"/>), so the run viewer holds its drafts back instead of saving over it.
+    /// </summary>
+    public bool GuardsInFlight { get; init; }
 
     /// <summary>
     /// T354 review: a localization key for what NetRisk itself does when the change lands (notifications, automations), shown

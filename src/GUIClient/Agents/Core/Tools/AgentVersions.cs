@@ -96,6 +96,26 @@ public static class AgentVersions
             r.ProgressPercentage, r.RunDate);
 
     /// <summary>
+    /// M88 (S74 D7): one version for a run's answers — its status, then per current answer (by question) its decoded value,
+    /// option, entity (a constant when redacted: never digested), comment and evidence count, then per legacy row its
+    /// question and option. Tagged, so it never equals the run's own token; progress, comments and analyst are left out.
+    /// </summary>
+    public static string AssessmentRunAnswers(AssessmentRun run, IEnumerable<AssessmentRunAnswer> current,
+        IEnumerable<AssessmentRunsAnswer> legacy, IReadOnlyDictionary<int, int>? evidenceByQuestion)
+    {
+        var parts = new List<object?> { "answers", run.Status, evidenceByQuestion is null ? "evidence_unread" : "evidence" };
+        foreach (var a in current.OrderBy(a => a.AssessmentQuestionId).ThenBy(a => a.Id))
+            parts.AddRange(new object?[]
+            {
+                "a", a.AssessmentQuestionId, Model.Assessments.AssessmentAnswerLink.DecodeText(a.AnswerContentJson),
+                a.AssessmentAnswerId, a.EntityRedacted ? "redacted" : a.EntityId, a.Comment,
+                evidenceByQuestion?.GetValueOrDefault(a.AssessmentQuestionId)
+            });
+        foreach (var l in legacy.OrderBy(l => l.Id)) parts.AddRange(new object?[] { "l", l.QuestionId, l.AnswerId });
+        return AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.AssessmentRun, run.Id), parts.ToArray());
+    }
+
+    /// <summary>
     /// M87 (S73 D5): one version for the whole structure of an assessment — its name and entity, every question's returned
     /// fields and every option's, by id. Usage is not in it (D6); nor are an option's submit_risk, scoring id and risk owner,
     /// which no tool returns. A filter root in <paramref name="withheldRoots"/> is digested as a constant, never its id.

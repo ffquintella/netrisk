@@ -114,7 +114,10 @@ internal sealed class RealClientServices
         {
             // T521: the real documents client over the same transport, and a read-only intake folder holding one PDF.
             Documents = new AgentEntityDocumentStore(new EntityDocumentsRestService(rest, new FilesRestService(rest, authentication))),
-            Intake = AgentTestIntake.Shared
+            Intake = AgentTestIntake.Shared,
+            // M88 (T564, T565): the run tools' narrow evidence store over the real evidence and files clients.
+            AssessmentEvidence = new AgentAssessmentEvidenceStore(
+                new AssessmentEvidenceRestService(rest, new FilesRestService(rest, authentication)), new FilesRestService(rest, authentication))
         };
         EditCatalog = GUIClient.Agents.EditTools.AgentEditToolCatalog.Create(Edit);
     }

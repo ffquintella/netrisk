@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using DAL.Entities;
 using GUIClient.Agents;
 using GUIClient.Agents.ReadTools;
 using GUIClient.Tests.Resources;
@@ -112,6 +113,34 @@ public partial class AgentEditToolTest
         Assert.Single(prompter.WritePrompts);
         await f.Entities.Received(1).SaveEntityAsync(Arg.Is<EntityDto>(d => d.Id == activity && d.Parent == parent
             && d.DefinitionName == "activity"));
+    }
+
+    /// <summary>
+    /// T560: under the shipped configuration (2.10) a sub-process carries the business process's <c>applications</c> link,
+    /// so <c>link_entity_applications</c> links it with no change of its own. The tool takes only a key on the reviewed list
+    /// an agent reads (<c>TestLinkEntityApplicationsNeverGuessesWhichFieldHoldsTheLinks</c>), so the link is readable on a
+    /// sub-process as on a process; the PUT is the screen's, every other property sent back as stored.
+    /// </summary>
+    [Fact]
+    public async Task TestLinkEntityApplicationsLinksASubProcessUnderTheShippedConfiguration()
+    {
+        var (rig, f, prompter) = SubProcessRig();
+        var monthEnd = f.EntityOf(MonthEnd);
+        monthEnd.EntitiesProperties.Add(new EntitiesProperty { Id = 711, Type = "isActive", Name = "isActive-71", Value = "True" });
+        monthEnd.EntitiesProperties.Add(new EntitiesProperty { Id = 712, Type = "applications", Name = "applications-71-1", Value = "1" });
+        var saves = SaveLikeTheServer(f);
+        Assert.Contains("applications", AgentDataPolicy.SafeEntityProperties);
+        Assert.Contains("applications", AgentDataPolicy.EntityReferenceProperties);
+
+        var answer = await rig.CallAsync(Link, LinkArguments(f, MonthEnd, 2));
+
+        Assert.False(answer.IsError, answer.Body);
+        Assert.Equal(("linked", "applications"), ((string?)answer.Data!["outcome"], (string?)answer.Data["property"]));
+        Assert.Single(prompter.WritePrompts);
+        var (sent, _) = Assert.Single(saves);
+        Assert.Equal(("subProcess", (int?)Payroll), (sent.DefinitionName, sent.Parent));
+        Assert.Equal(new[] { ("name", "Month-end close"), ("isActive", "True"), ("applications", "1"), ("applications", "2") },
+            sent.EntitiesProperties.Select(p => (p.Type, p.Value)));
     }
 
     [Theory]

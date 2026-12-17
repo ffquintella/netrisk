@@ -148,7 +148,8 @@ public static class AgentHighlightScreens
 
     /// <summary>The entity form (EntityForm): a field's control is the property field of the same key.</summary>
     // M79 (T506–T508): the type, the parent, the values NetRisk sets on a new entity, a batch's tree and its items, and a
-    // deletion's entities and risk count are named in the notice; the form has no control that lights for them.
+    // deletion's entities and risk count are named in the notice; the form has no control that lights for them. T559: nor an
+    // application link (one row per application), since the form's multi-select lights nothing.
     public static AgentHighlightScreen EntityForm { get; } = new("entity_form", AgentItemKinds.Entity, Map(
         ("name", "name"), ("description", "description"), ("objective", "objective"), ("technology", "technology")),
         new[]
@@ -157,11 +158,16 @@ public static class AgentHighlightScreens
             EditTools.AgentEntityTools.DefaultsField, EditTools.AgentEntityTools.TreeField,
             EditTools.AgentEntityTools.RisksFiledUnderField, McpDispatcher.BatchCreatedField
         },
-        new[] { EditTools.AgentEntityTools.BatchItemFieldPrefix, EditTools.AgentEntityTools.DeletedEntityFieldPrefix });
+        new[] { EditTools.AgentEntityTools.BatchItemFieldPrefix, EditTools.AgentEntityTools.DeletedEntityFieldPrefix }
+            .Concat(EditTools.AgentEntityLinkTools.FieldPrefixes).ToArray());
 
-    /// <summary>The assessment run dialog: comments only; it shows no analyst and no answers.</summary>
+    /// <summary>
+    /// The assessment run dialog: comments only; it shows no analyst and no answers. M88 (T562–T566): the run tools' rows
+    /// (the run's target, answered questions, a new run's fields, evidence and impact) are named in the notice; the run
+    /// viewer lights the questions themselves (<see cref="AssessmentRunCowork"/>).
+    /// </summary>
     public static AgentHighlightScreen AssessmentRunDialog { get; } = new("assessment_run_dialog", AgentItemKinds.AssessmentRun,
-        Map(("comments", "Comments")), new[] { "analyst", "answer" });
+        Map(("comments", "Comments")), new[] { "analyst", "answer" }, EditTools.AgentAssessmentRunTools.FieldPrefixes);
 
     /// <summary>T521: the process documents panel; it lists documents and lights no field, so each one is named.</summary>
     public static AgentHighlightScreen EntityDocuments { get; } = new("entity_documents", AgentItemKinds.EntityDocument,

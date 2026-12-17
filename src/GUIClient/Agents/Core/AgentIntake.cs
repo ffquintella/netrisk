@@ -25,15 +25,29 @@ public sealed record AgentIntakeFile(string Name, string RealPath, byte[] Conten
 /// T521: where an agent may name a PDF. Since the owner's decision of 2026-12-14 it is any absolute path of the local
 /// disk (<see cref="AgentLocalPath"/>); a bare file name still resolves inside the optional intake folder
 /// (<see cref="EnvironmentVariable"/>). <see cref="DisabledVariable"/> turns the tool off. Both are read once, when the GUI
-/// composes its tools. This is the only code an agent tool reaches that reads the disk.
+/// composes its tools. This is the only code an agent tool reaches that reads the disk. M88 (T565, S74 O4): the opt-in
+/// <see cref="FolderOnlyVariable"/> narrows both file tools back to bare names inside the intake folder.
 /// </summary>
 public sealed class AgentIntakeFolder
 {
     public const string EnvironmentVariable = "NETRISK_AGENT_INTAKE_DIR";
     public const string DisabledVariable = "NETRISK_AGENT_INTAKE_DISABLED";
 
+    /// <summary>
+    /// M88 (T565, S74 O4, the owner's 2026-12-16 answer): set, both file tools take only a bare name inside
+    /// <see cref="EnvironmentVariable"/>'s folder (<see cref="SafePathTool.FileWithin"/>) — T521's original containment —
+    /// and refuse every path. Off by default; set without a usable folder, the tools are off (fail closed).
+    /// </summary>
+    public const string FolderOnlyVariable = "NETRISK_AGENT_INTAKE_FOLDER_ONLY";
+
     /// <summary>The largest file an agent may attach: 10 MiB, under the server's 20 MiB document bound.</summary>
     public const long MaxFileBytes = 10L * 1024 * 1024;
+
+    /// <summary>
+    /// M88 (T561, S74 D9): the most any caller may ask the reader for — 20 MiB, assessment evidence's bound
+    /// (<c>AssessmentEvidencePolicy.MaxEvidenceBytes</c>). <see cref="MaxFileBytes"/> stays the process documents' limit.
+    /// </summary>
+    public const long MaxReadBytes = 20L * 1024 * 1024;
 
     /// <summary>The status when the tool is switched off or misconfigured.</summary>
     public const string NotConfiguredStatus = "not_configured";
@@ -52,11 +66,12 @@ public sealed class AgentIntakeFolder
         "COM\u00b9", "COM\u00b2", "COM\u00b3", "LPT\u00b9", "LPT\u00b2", "LPT\u00b3"
     };
 
-    private AgentIntakeFolder(string? folderPath, bool enabled, string problem)
+    private AgentIntakeFolder(string? folderPath, bool enabled, string problem, bool folderOnly = false)
     {
         FolderPath = folderPath;
         IsConfigured = enabled;
         Problem = problem;
+        FolderOnly = folderOnly;
     }
 
     /// <summary>The optional intake folder's full path, for bare file names. Never sent to the agent.</summary>
@@ -67,6 +82,9 @@ public sealed class AgentIntakeFolder
 
     /// <summary>False when switched off (<see cref="DisabledVariable"/>) or the intake folder is set but unusable.</summary>
     public bool IsConfigured { get; }
+
+    /// <summary>M88 (T565): only bare names inside the intake folder are read; every path is refused (<see cref="FolderOnlyVariable"/>).</summary>
+    public bool FolderOnly { get; }
 
     /// <summary>Tests only: hooks around the open, the open's time-out, a network detector and where refusal reasons go.</summary>
     internal Action<string>? BeforeOpen { get; private init; }
@@ -83,12 +101,12 @@ public sealed class AgentIntakeFolder
     /// <summary>Tests only: runs inside the timed read of the opened file.</summary>
     internal Action<string>? DuringRead { get; private init; }
     internal Action<string> RefusalLog { get; private init; } = reason =>
-        Serilog.Log.Warning("attach_entity_document refused a file: {Reason}", reason);
+        Serilog.Log.Warning("An agent file tool refused a file: {Reason}", reason);
 
     internal AgentIntakeFolder WithHooks(Action<string>? beforeOpen = null, Action<string>? afterOpen = null,
         TimeSpan? openTimeout = null, IAgentVolumes? volumes = null, Action<string>? refusalLog = null,
         Action<string>? duringStat = null, Action<string>? duringLook = null, Action<string>? duringRead = null) =>
-        new(FolderPath, IsConfigured, Problem)
+        new(FolderPath, IsConfigured, Problem, FolderOnly)
         {
             BeforeOpen = beforeOpen ?? BeforeOpen, AfterOpen = afterOpen ?? AfterOpen, OpenTimeout = openTimeout ?? OpenTimeout,
             Volumes = volumes ?? Volumes, RefusalLog = refusalLog ?? RefusalLog, DuringStat = duringStat ?? DuringStat,
@@ -103,16 +121,27 @@ public sealed class AgentIntakeFolder
 
     /// <summary>What the GUI process started with: <see cref="DisabledVariable"/> = 1 turns it off.</summary>
     public static AgentIntakeFolder FromEnvironment() =>
-        FromValues(Environment.GetEnvironmentVariable(DisabledVariable), Environment.GetEnvironmentVariable(EnvironmentVariable));
+        FromValues(Environment.GetEnvironmentVariable(DisabledVariable), Environment.GetEnvironmentVariable(EnvironmentVariable),
+            Environment.GetEnvironmentVariable(FolderOnlyVariable));
 
     /// <summary>
-    /// The switch and the optional folder, as the environment gives them. Any value of the switch other than empty, 0,
-    /// false, no or off turns the tool off: a value nobody meant as "on" never leaves it on.
+    /// The switches and the optional folder, as the environment gives them. Any value of a switch other than empty, 0,
+    /// false, no or off sets it: a value nobody meant as "on" never leaves the tool on, and one nobody meant as "off"
+    /// never leaves a path open (M88, T565: <paramref name="folderOnly"/>).
     /// </summary>
-    public static AgentIntakeFolder FromValues(string? disabled, string? folder) =>
-        string.IsNullOrWhiteSpace(disabled) || disabled.Trim().ToLowerInvariant() is "0" or "false" or "no" or "off"
-            ? From(folder)
-            : Disabled;
+    public static AgentIntakeFolder FromValues(string? disabled, string? folder, string? folderOnly = null)
+    {
+        if (IsSet(disabled)) return Disabled;
+        var intake = From(folder);
+        if (!IsSet(folderOnly) || !intake.IsConfigured) return intake;
+        // Folder-only with no folder would read nothing; with a folder, every path is refused (Locate).
+        return intake.FolderPath is null
+            ? new(null, false, $"only names in the intake folder are allowed ({FolderOnlyVariable}) and no intake folder is set")
+            : new(intake.FolderPath, true, "", folderOnly: true);
+    }
+
+    private static bool IsSet(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Trim().ToLowerInvariant() is not ("0" or "false" or "no" or "off");
 
     /// <summary>
     /// No folder: absolute paths only. A folder set must be an absolute path to an existing directory that is neither a drive
@@ -138,12 +167,20 @@ public sealed class AgentIntakeFolder
     /// time-out; the handle must be seekable with the size and time just checked. Every refusal is the one
     /// <see cref="CannotAttachStatus"/> answer; its reason goes to the local log only.
     /// </summary>
-    public AgentIntakeFile Read(string argument)
+    public AgentIntakeFile Read(string argument) => Read(argument, MaxFileBytes);
+
+    /// <summary>
+    /// M88 (T561): the same read with the caller's size limit, 1 byte to <see cref="MaxReadBytes"/>; a limit outside that
+    /// range is a programming error, never a refusal the agent sees.
+    /// </summary>
+    public AgentIntakeFile Read(string argument, long maxBytes)
     {
+        if (maxBytes is < 1 or > MaxReadBytes)
+            throw new ArgumentOutOfRangeException(nameof(maxBytes), maxBytes, $"The read limit is 1 to {MaxReadBytes} bytes.");
         if (!IsConfigured) throw NotConfiguredError(this);
         try
         {
-            return ReadChecked(argument);
+            return ReadChecked(argument, maxBytes);
         }
         catch (AgentToolException)
         {
@@ -156,7 +193,7 @@ public sealed class AgentIntakeFolder
         }
     }
 
-    private AgentIntakeFile ReadChecked(string argument)
+    private AgentIntakeFile ReadChecked(string argument, long maxBytes)
     {
         var path = Locate(argument);
         var fileName = Path.GetFileName(path);
@@ -174,7 +211,7 @@ public sealed class AgentIntakeFolder
         if (attributes.HasFlag(FileAttributes.Directory)) throw Refuse("not a regular file");
         // A FIFO, a socket or a device reports a length of 0 here, so it is refused before it is opened.
         if (length == 0) throw Refuse("empty, or not a regular file");
-        if (length > MaxFileBytes) throw Refuse("larger than the limit");
+        if (length > maxBytes) throw Refuse("larger than the limit");
 
         BeforeOpen?.Invoke(path);
         byte[] content;
@@ -213,6 +250,7 @@ public sealed class AgentIntakeFolder
     private string Locate(string argument)
     {
         string full;
+        if (FolderOnly && argument.IndexOfAny(new[] { '/', '\\' }) >= 0) throw Refuse("a path while only intake folder names are allowed");
         if (argument.IndexOfAny(new[] { '/', '\\' }) < 0)
         {
             // A bare name: only inside the intake folder, by its stricter name rule (compatibility with the first design).
@@ -282,7 +320,7 @@ public sealed class AgentIntakeFolder
 
     public static AgentToolException NotConfiguredError(AgentIntakeFolder folder) => new(NotConfiguredStatus,
         $"NetRisk cannot read documents for agents: {folder.Problem}. The user changes it outside NetRisk " +
-        $"({DisabledVariable}, {EnvironmentVariable}) and restarts NetRisk. Nothing was written.");
+        $"({DisabledVariable}, {EnvironmentVariable}, {FolderOnlyVariable}) and restarts NetRisk. Nothing was written.");
 
     /// <summary>The uniform refusal; the reason goes to the local log only.</summary>
     internal AgentToolException Refuse(string reason)

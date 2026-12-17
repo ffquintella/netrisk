@@ -107,8 +107,8 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Risks | search, get, history, reviews, mitigations | create/update risk, add comment, plan mitigation draft |
 | Vulnerabilities & findings | search, get, lifecycle | update status/assignment, add note |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
-| Assessments | runs, answers, evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554) |
-| Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79) |
+| Assessments | runs, answers (with the answers version, M88), evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554); open a run, answer up to 50 questions of every type per approval, attach a local PDF as evidence (M88; run viewer co-work T566) |
+| Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79); link and unlink existing applications (T559) |
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
 
@@ -2007,11 +2007,142 @@ Nothing to set: the agent passes the PDF's absolute local path in `file`, and th
 switch the tool off, start NetRisk with `NETRISK_AGENT_INTAKE_DISABLED=1` (macOS: `launchctl setenv
 NETRISK_AGENT_INTAKE_DISABLED 1`, then quit and reopen NetRisk; Windows: a user environment variable; Linux: export it in
 the session). To keep the first design's bare names, also set `NETRISK_AGENT_INTAKE_DIR` to a folder used for nothing else.
+M88 (T565, S74 O4): the switch and the rule cover `attach_assessment_evidence` too, and the opt-in
+`NETRISK_AGENT_INTAKE_FOLDER_ONLY=1` restricts **both** file tools to bare names inside `NETRISK_AGENT_INTAKE_DIR`
+(`SafePathTool.FileWithin`) and refuses every path with the uniform `cannot_attach`; set without a usable folder, both tools
+answer `not_configured` (`AgentLocalPathTest.TestTheFolderOnlySwitchRestrictsBothFileToolsToBareNamesInTheIntakeFolder`).
 
 ### Human gates still open
 
 1. **Product owner and ESI** — D13 as a whole: the first agent tool that reads the user's disk (S55 "never exposed").
 2. **DPO** — a process document may carry personal data; the tool attaches only what the user put in the folder and approves.
+
+## Application links through an agent (M79, T559)
+
+Status: **implemented in code and tests on 2026-12-16 (T559); not committed, not seen running, human gates open.**
+`GUIClient.UiTests` were not run (S54 §3). Code: `GUIClient/Agents/Core/Tools/AgentEntityLinkTools.cs` (it reuses
+`AgentEntityTools.World`, the entity map read the M79 tools share); tests: `GUIClient.Tests/Agents/AgentEditToolTest.EntityLinks.cs`
+and the tests that enumerate every tool. No API, ServerServices or ClientServices change: the write is the Entities screen's
+own `PUT /Entities/{id}`.
+
+### What a link is
+
+The Entities screen links an application to a process through a **multi-valued `Definition(application)` property** of the
+process's type in `EntitiesConfiguration.yaml` — `applications` on `businessProcess`, `subProcess` (since configuration
+2.10, T560) and `itService` —
+stored as one `entities_properties` row per linked application id and saved by `EntitiesController.Update`, which
+reconciles a multi-valued property by value (`EntitiesService.ReplaceProperties`). There is no separate link table. The risk
+overview reads these rows on a `businessProcess`, a `subProcess` and an `itService` (`ServerServices/RiskIndex/Closure/EntityMap.cs`).
+
+### Decisions (taken on the delivery brief; the product owner has not yet confirmed them)
+
+- **D14-a — two tools, applications only.** `link_entity_applications` and `unlink_entity_applications`, 1 to 20 application
+  ids per call, one entity per call. The property is found in the configuration the server answers, never in a client list:
+  the entity's type must declare exactly one multi-valued `Definition(application)` property that is on the reviewed list of
+  entity properties an agent reads (`AgentDataPolicy.SafeEntityProperties` and `EntityReferenceProperties`), so `get_entity`
+  shows the links and the entity's `version` covers them. None, or more than one, is `refused_by_rule`. *Rejected:* a generic
+  `link_entities` over every reference property — it would reach people (`responsible`, `members`), organisation units (a
+  risk-chain edge) and data, none of which the request needed. *Rejected:* a new read tool — `get_entity` already lists the
+  links as `applications` properties.
+- **D14-b — a sub-process links applications from configuration 2.10 (T560).** Configuration 2.9 gave `subProcess` only
+  `name`, `description`, `isActive` and `criticality`, so the tool refused it; 2.10 gives it the process's `applications`
+  property, and the tool links it with no change of its own, as it follows the configuration the server answers
+  (`TestLinkEntityApplicationsLinksASubProcessUnderTheShippedConfiguration`). A server still on 2.9 is still refused
+  (`TestLinkEntityApplicationsRefusesASubProcessWhenTheServerStillAnswersConfiguration29`). The index, the chain and the
+  Entities screen read the sub-process's links too, with no double count (`docs/features/entity-management.md`, T560).
+  Rollout warning: a desktop client still on configuration 2.9 that saves a sub-process drops these links without error (an absent multi-valued key means cleared), so restart all clients before linking applications to sub-processes (`docs/features/entity-management.md`, T569).
+- **D14-c — always confirmed, outside the write budget.** A link changes what the risk overview counts under the entity, as a
+  move changes the branch: every write waits for the user whatever the lease, pinned by name in `AgentToolInventory`
+  (`AlwaysConfirms`), and spends none of the 20 writes (M72 D1, which the registry enforces). *Rejected:* following the lease
+  like `update_entity_fields` — it would let 20 links land unseen under a lease without confirm-each-write.
+- **D14-d — `already_exists` only after the approval.** An application already linked is shown in the dialog as an unchanged
+  row (`already linked application #n`); when every one is, the dialog says approving sends nothing. The agent learns
+  `already_exists` from the answer after the user approved, never before (the `attach_entity_document` rule), and a
+  re-sent mapping writes nothing twice. *Rejected:* answering `already_exists` without a dialog, as `create_entity` does.
+- **D14-e — the PUT mirrors the screen.** The body is the entity's declared properties as stored, one row per value, plus or
+  minus the link rows, with the screen's row name for a new value (`applications-<entity>-<application>`); a property type
+  the definition no longer declares is not sent (the screen does not send it; `ReplaceProperties` leaves its rows alone).
+  An entity the server would refuse to save — a required property absent, a single-valued one with several values — is
+  `refused_by_rule` before the user is asked.
+
+### Tools
+
+| Tool | Kind | Routes it calls | Rule | Confirmation |
+|---|---|---|---|---|
+| `link_entity_applications` | edit | `GET /Entities`, `GET /Entities/Configuration`, `PUT /Entities/{id}` | `entities_manage` | always, outside the budget |
+| `unlink_entity_applications` | edit | the same | `entities_manage` | always, outside the budget |
+
+Arguments: `entity_id`, `version` (the entity's, from `get_entity`) and `application_ids` (1 to 20 ids, each once). The answer
+is `AgentEntityLinkResult`: `outcome` (`linked`, `unlinked` or `already_exists`), `item_type`, `item_id`, `version` (read back
+after the write), `property` and `applications` (`application_id`, `status`) — ids only, no name and no other property.
+Refused before the dialog with nothing written: the entity itself among the ids (`invalid`), an id not in the user's entity
+map (`not_found`), an id that is not an application or a type without exactly one reviewed application link
+(`refused_by_rule`), a person's record (`refused`), an entity or application the classification policy withholds
+(`withheld`), an unlink of an application not linked now (`invalid`), a stale version (`stale`). At the write the entity and
+every application named are read again and compared by version (a rename moves it), and a **new** classification view asks
+whether any became withheld while the dialog was open.
+
+### Security: what establishes each claim
+
+- **No bypass of the user's session.** The tools call `IEntitiesService` with the GUI's own session, inside `AsAgent`
+  (`X-NetRisk-Agent`, T358); the agent never sees a token or its key past the dispatcher. The server decides
+  `entities_manage`, the subtree scope and the risk-context rule on the PUT (`EntitiesService.AuthorizeEntityWrite`); the
+  client rule mirrors it and refuses the third line (`AgentToolsNeverEscalateTest`: `ServerAdmits`,
+  `ReviewToolWithoutOnePermission`, `TestAnEditTheApiRefusesComesBackAsACleanErrorAndWritesNothing`). The PUT carries this
+  agent's id: `TestLinkEntityApplicationsAddsTheLinkThroughTheScreensPutAndKeepsEveryOtherProperty`,
+  `TestUnlinkEntityApplicationsRemovesOnlyThatLinkAndKeepsEveryOtherProperty`.
+- **No new unauthenticated surface.** Two tools behind the existing gate (agent key, read-write lease, signed-in user);
+  `TestTheLinkToolsWithoutAReadWriteLeaseAreRefusedBeforeAnyRead`, `AgentToolsNeverEscalateTest` per-edit-tool theories.
+- **The approval gate.** `TestTheLinkToolsWaitForTheUserEvenWhenTheLeaseDoesNotAsk`,
+  `TestTheRegistryRefusesALinkToolWithoutTheApprovalGate`, `AgentToolInventoryTest.TestEveryRiskReviewToolAlwaysConfirmsAndIsOutsideTheBudget`
+  and the pinned `application_ids` entry of `TestNoEditToolTakesAnArgumentThatCarriesADecisionOrACredential`, each checked to
+  fail with `AlwaysConfirms` removed (2026-12-16).
+- **Classification (T362).** `AgentDataClassExclusionTest.TestNoEditToolTouchesAnExcludedItem`,
+  `TestAnEditToolStillWritesAnIncludedItem`, `TestLinkEntityApplicationsWithheldWhenTheApplicationWasClassifiedWhileTheDialogWasOpen`.
+- **No secret or personal field returned.** The result type is an allowlist record of ids and statuses: `AgentToolRegistry`
+  refuses a leaky shape when the catalog is composed (`AgentToolResultShapeTest.TestTheRegistryRefusesAToolDeclaringALeakyShape`;
+  every composition test builds the registry over these tools) and the dispatcher checks each answer against it; the happy
+  path asserts no entity name is echoed. A person's record is never linked from or to.
+- **Audit.** As every agent write: `WriteConfirmed`/`WriteDeclined` for the user's answer and `ToolEdited` with ids only
+  (`entity 5 applications: linked 2; already linked 1`; asserted in the tests above); on the server,
+  `AgentAttributionMiddleware` logs user and agent per request and `EntitiesController.Update` records the property
+  reconcile as one change set of the entity's history (S68).
+
+### Rule → test map
+
+| Rule | Test |
+|---|---|
+| The link lands through the screen's PUT, every other property kept; ids-only answer and audit | `TestLinkEntityApplicationsAddsTheLinkThroughTheScreensPutAndKeepsEveryOtherProperty`, `TestUnlinkEntityApplicationsRemovesOnlyThatLinkAndKeepsEveryOtherProperty` |
+| Already linked: shown, answered only after approval, nothing written | `TestLinkEntityApplicationsShowsAnAlreadyLinkedOneAndWritesOnlyTheNewOne`, `TestLinkEntityApplicationsAlreadyLinkedIsAnsweredOnlyAfterTheUserApprovesAndWritesNothing` |
+| Self-link, unknown entity or application, non-application, person, type without a link, bad ids, not linked | `TestTheLinkToolsRefuseWhatTheEntitiesScreenWouldNotOfferWithoutADialog` |
+| Version missing, forged, stale | `TestTheLinkToolsRefuseAMissingAStaleAndAForgedVersion`, `AgentEditToolTest.TestAChangeMadeWhileTheWriteWaitedForApprovalIsNeverOverwritten` |
+| The configuration decides — a sub-process links under 2.10, not under 2.9; no guessing between fields | `TestLinkEntityApplicationsLinksASubProcessUnderTheShippedConfiguration`, `TestLinkEntityApplicationsRefusesASubProcessWhenTheServerStillAnswersConfiguration29`, `TestLinkEntityApplicationsFollowsTheConfigurationForAnyTypeThatDeclaresTheLink`, `TestLinkEntityApplicationsNeverGuessesWhichFieldHoldsTheLinks` |
+| What the server would refuse is never put to the user; undeclared rows left to the server | `TestLinkEntityApplicationsRefusesAnEntityTheServerWouldNotSaveWithoutADialog`, `TestLinkEntityApplicationsLeavesATypeTheDefinitionNoLongerDeclaresToTheServer` |
+| Declined, not confirmed in time, no lease or a read lease | `TestTheLinkToolsDeclinedWriteNothing`, `TestTheLinkToolsNotConfirmedInTimeWriteNothing`, `TestTheLinkToolsWithoutAReadWriteLeaseAreRefusedBeforeAnyRead` |
+| Always confirmed and outside the 20-write budget | `TestALinkSpendsNoWriteBudgetAndStillAsksOnceTheBudgetIsUsedUp`, `TestTheLinkToolsWaitForTheUserEvenWhenTheLeaseDoesNotAsk`, `TestTheRegistryRefusesALinkToolWithoutTheApprovalGate` |
+| What the user saw is what is written | `TestLinkEntityApplicationsRefusesAnApplicationRenamedWhileTheDialogWasOpen`, `TestLinkEntityApplicationsWithheldWhenTheApplicationWasClassifiedWhileTheDialogWasOpen` |
+| Surface, schema and dialog strings pinned | `TestTheLinkToolsTakeExactlyTheirArgumentsAndMirrorTheScreensRoutes`, `TestEverySideEffectKeyOfTheLinkToolsResolvesIn`, `AgentScreenGuardTest.TestEveryFieldAnEditToolWritesIsShownOrNamedOnTheScreenOfItsKind`, `AgentEntityTreeReadsTest.TestAnEntityEditDownloadsTheTreeOnceBeforeTheDialog` |
+
+The self-link guard, the unsaveable-entity check, the write-time version re-read of each application and the fresh
+classification view were each removed once (2026-12-16) and each made its test fail.
+
+### Known residuals (recorded, not fixed here)
+
+- **Read-modify-write.** The PUT carries the whole property set; a save that lands between the tool's re-read and its PUT
+  (one request wide) is overwritten, as for `update_entity_fields` and `move_entity`. The fix is a server-side link route or
+  a concurrency token on entities.
+- **The server does not check a link's target.** `EntitiesService.ValidateProperty` accepts any integer in a
+  `Definition(application)` property, and no scope check covers the linked id; the tool checks type, existence in the user's
+  map and classification, but another client could store a link to anything. A server-side check belongs to the API.
+- **The entity form does not light a changed link.** Its multi-select binds no agent highlight, so the notice names each
+  `linked application #n` row instead.
+
+### Human gates still open
+
+1. **Product owner** — D14-a (applications only, no generic linking), D14-b (sub-processes link applications from
+   configuration 2.10, T560) and D14-d (a dialog even when nothing would change).
+2. **ESI** — the new write surface before production, and the server-side target check above.
+3. **DPO** — none new: no person's record is linked from or to.
 
 ## Assessment structure through an agent (M87)
 
@@ -2051,6 +2182,38 @@ Where the code differs from S73:
   name. The reverse — an agent's request landing over a builder save already in flight — is still a one-request window
   (S73 residual "not the reverse"). Tests: `AssessmentBuilderCoworkTest`, `AgentEditToolTest.AssessmentBuilder`,
   `AgentScreenGuardTest.TestTheBuilderSendsACardAReorderOrADeletionOnlyBehindTheAgentGuard`; UI tests not run (S54 §3).
+
+## Assessment runs through an agent (M88)
+
+Status: **built 2026-12-16 (T561–T566), not committed, not yet released; T567/T568 not started (S74 O1: the agent does not
+submit).** Specified in [agent-assessment-run-tools.md](agent-assessment-run-tools.md) (S74). Three edit tools join the
+re-pointed `answer_assessment_question` (T562, now writing where the run viewer reads): `create_assessment_run` (T563),
+`answer_assessment_questions` (T564: 1–50 answers of every type but a file, one approval, written in questionnaire order,
+`answered_partially` by position) and `attach_assessment_evidence` (T565: one local PDF of up to 20 MiB through the T521
+reader and PDF check unchanged, the run checked before the disk is touched, one write per attempt that reaches the file).
+All take the `assessments` claim and refuse the third line; every write always confirms; only the creation and the
+evidence attempts spend the write budget. `get_assessment_run_answers` gains, additively, `version` (the answers version
+the batch takes), `run_status`, and each response's `comment` and `evidence_count`; it now lists a row that holds only a
+comment or evidence, so the version digests nothing the read does not return.
+
+Where the code differs from S74 (recorded in the roadmap notes of T564–T566):
+
+- The batch answers `already_answered` as its outcome when every item is stored as given (no dialog); an item whose request
+  had no answer and whose read-back failed is `unconfirmed`.
+- The evidence result names the run as `item_id` with `question_id`, as `attach_entity_document` names its process. A 409
+  from the evidence upload cannot be told from another refusal (the client does not keep the status), so it is `refused`;
+  the run's status is read fresh just before the upload.
+- The narrow store (`IAgentAssessmentEvidenceStore`) also sets a comment — never a blank one, so it cannot clear — and asks
+  `GET /Files/Types` for a PDF row (the client otherwise falls back to another type).
+- Answers and evidence leave the run record as it was (`MovesVersion` false, D11), so the run dialog's copy is not made
+  stale; the dispatcher still marks the run in flight while they land (`AgentEditPlan.GuardsInFlight`).
+- **Run viewer co-work (T566).** Presence on the run (`AgentItemWatcher`, kind `assessment_run`). When an agent's write
+  lands the viewer reads the answers and files again, shows them and lights the questions that changed — found by comparing
+  the server's copy with the viewer's, since the dialog rows name a batch's items by position. A debounced draft for a
+  question the agent answered or commented meanwhile is dropped and named in the notice; while an agent's write to the run
+  is landing nothing is sent, and each request is preceded by a check, so the remaining window is one request (S74
+  residual "not the reverse"). Submit reads the answers again before it raises findings and waits while a write lands.
+  Tests: `AssessmentRunCoworkTest`; UI tests not run (S54 §3).
 
 ## Out of scope (first release)
 

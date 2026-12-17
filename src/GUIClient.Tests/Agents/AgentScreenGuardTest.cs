@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using GUIClient.Agents;
+using GUIClient.Agents.EditTools;
 using JetBrains.Annotations;
 using Xunit;
 
@@ -214,6 +215,13 @@ public class AgentScreenGuardTest
         {
             // M87: every structure write — a batch included — lands on the assessment itself, each row it wrote named there.
             Assert.Equal(prompt.Changes.Select(c => c.Field), rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            return;
+        }
+        if (tool == "answer_assessment_questions")
+        {
+            // M88 (T564): a batch of answers lands on the run; presence names the rows of every item written.
+            Assert.Equal(prompt.Changes.Select(c => c.Field).Where(c => c.StartsWith(AgentAssessmentRunTools.ItemFieldPrefix, StringComparison.Ordinal)),
+                rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
             return;
         }
         if (answer.Data!["items"] is System.Text.Json.Nodes.JsonArray batch)

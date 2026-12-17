@@ -205,9 +205,21 @@ public static class AgentToolInventory
         new ReviewedAgentTool("add_finding_note", "permission vulnerabilities" + NotThirdLine, true),
         // PUT /Incidents/{id}: class incident_management (GET /Incidents also needs FaceID when on).
         new ReviewedAgentTool("update_incident", "permission incident_management" + NotThirdLine, true),
-        // POST answers, PUT runs/{id}: RequireAssessmentAccess.
-        new ReviewedAgentTool("answer_assessment_question", AssessmentRule + NotThirdLine, true),
+        // PUT runs/{id}: RequireAssessmentAccess.
         new ReviewedAgentTool("comment_assessment_run", AssessmentRule + NotThirdLine, true),
+        // M88 (T562, T563, S74 D1, D2): PATCH runs/{runId}/answers, POST /Assessments/{id}/runs and the run, structure and
+        // answer reads (RequireAssessmentAccess; GET /Entities a valid user, GET /Hosts only when a host is named). Every
+        // write always waits for the user; only the run creation spends the write budget (O3).
+        new ReviewedAgentTool("answer_assessment_question", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("create_assessment_run", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        // M88 (T564, S74 D2, D6, O2): the same reads, GET runs/{runId}/questions/{qid}/entity-options per entity item, PATCH
+        // runs/{runId}/answers and PUT runs/{runId}/questions/{qid}/comment (both RequireAssessmentAccess). One dialog per
+        // batch of up to 50, always; no write budget spent.
+        new ReviewedAgentTool("answer_assessment_questions", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        // M88 (T565, S74 D9): the run reads, GET runs/{runId}/evidence, GET /Files/Types, GET /Files/{name}, POST
+        // /Files/local/chunk (valid user) and POST runs/{runId}/questions/{qid}/evidence (RequireAssessmentAccess). The second
+        // tool that reads the disk — one local PDF through the T522 reader — and a creation: always confirmed, one write per attempt.
+        new ReviewedAgentTool("attach_assessment_evidence", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
         // PUT /Entities/{id}: [PermissionAuthorize(entities_manage)].
         new ReviewedAgentTool("update_entity_fields", "permission entities_manage" + NotThirdLine, true),
         // PUT /Hosts/{id}: class hosts + hosts_create.
@@ -298,6 +310,11 @@ public static class AgentToolInventory
         // /Files/local/chunk (valid user), POST /Entities/{id}/Documents (entities_manage, the server's scope and type
         // check). The first tool that reads the disk — one PDF of the user's intake folder — and a creation: always confirmed.
         new ReviewedAgentTool("attach_entity_document", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        // T559: GET /Entities and /Entities/Configuration (valid user) and PUT /Entities/{id} (entities_manage, the server's
+        // subtree scope check). An application link changes what the risk overview counts under the entity, so every write
+        // waits for the user, whatever the lease — as move_entity — and spends no write budget (M72 D1).
+        new ReviewedAgentTool("link_entity_applications", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_entity_applications", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
 
         // ---- M87 (T551–T553, S73) the structure of an assessment. Every route is on AssessmentsController, whose class
         // policy is RequireAssessmentAccess (the claim, no role): the read takes the claim alone, as the four assessment reads

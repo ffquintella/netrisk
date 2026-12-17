@@ -51,6 +51,16 @@ public partial class AgentEditToolTest
         f.Incidents.DidNotReceive().UpdateAsync(Arg.Any<Incident>());
         f.Assessments.DidNotReceive().CreateRunAnswer(Arg.Any<int>(), Arg.Any<AssessmentRunsAnswerDto>());
         f.Assessments.DidNotReceive().UpdateAssessmentRun(Arg.Any<AssessmentRunDto>());
+        // M88: the run viewer's answer save and the run creation.
+        f.Assessments.DidNotReceive().SaveRunAnswerAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>());
+        f.Assessments.DidNotReceive().SaveDraftAnswerAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>());
+        f.Assessments.DidNotReceive().CreateAssessmentRunAsync(Arg.Any<AssessmentRunDto>());
+        f.Assessments.DidNotReceive().CreateAssessmentRun(Arg.Any<AssessmentRunDto>());
+        // M88 (T564, T565): the answers' comments and the evidence, of every overload, and no deletion.
+        f.Evidence.DidNotReceive().SaveCommentAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>());
+        f.Evidence.DidNotReceive().UploadEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>());
+        f.Evidence.DidNotReceive().UploadEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<Uri>());
+        f.Evidence.DidNotReceive().DeleteEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>());
         f.Entities.DidNotReceive().SaveEntityAsync(Arg.Any<EntityDto>());
         // M79: the entity creations and deletions.
         f.Entities.DidNotReceive().CreateEntityAsync(Arg.Any<EntityDto>());
@@ -247,16 +257,21 @@ public partial class AgentEditToolTest
     [Fact]
     public async Task TestAnswerAssessmentQuestionCreatesTheAnswerOnlyForAnUnansweredQuestion()
     {
-        var (rig, f) = Rig();
+        // M88 (T562): an answer the user approves, saved where the run viewer reads it; question 2, answered before (a
+        // legacy row) with the same option, is already_answered; an option of another question is not found. Another
+        // option over a stored answer is refused (AgentEditToolTest.AssessmentRuns).
+        var f = new AgentEditFixtures();
+        var rig = AgentReadRig.OverAllFixtures(edits: f, prompter: new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) });
         var answer = await rig.CallAsync("answer_assessment_question");
-        var already = await rig.CallAsync("answer_assessment_question",
+        var same = await rig.CallAsync("answer_assessment_question",
             With(With(f.ArgumentsFor("answer_assessment_question"), "question_id", 2), "answer_id", 3));
         var foreign = await rig.CallAsync("answer_assessment_question",
             With(f.ArgumentsFor("answer_assessment_question"), "answer_id", 3)); // option 3 belongs to question 2
 
         Assert.False(answer.IsError, answer.Status);
-        f.Assessments.Received(1).CreateRunAnswer(1, Arg.Is<AssessmentRunsAnswerDto>(a => a.RunId == 1 && a.QuestionId == 1 && a.AnswerId == 2));
-        Assert.Equal(AgentToolErrors.Invalid, already.Status);
+        await f.Assessments.Received(1).SaveRunAnswerAsync(1, 1, "\"No\"", 2, null);
+        f.Assessments.DidNotReceive().CreateRunAnswer(Arg.Any<int>(), Arg.Any<AssessmentRunsAnswerDto>());
+        Assert.Equal(AgentAssessmentRunTools.AlreadyAnswered, (string?)same.Data!["outcome"]);
         Assert.Equal(AgentToolErrors.NotFound, foreign.Status);
     }
 
@@ -267,8 +282,9 @@ public partial class AgentEditToolTest
         var answer = await rig.CallAsync("comment_assessment_run");
 
         Assert.False(answer.IsError, answer.Status);
+        // The run's own status (the fixture's run is open, M88) is sent back as it was.
         f.Assessments.Received(1).UpdateAssessmentRun(Arg.Is<AssessmentRunDto>(r => r.Id == 1 && r.Comments == "Reviewed"
-                                                                                     && r.Status == 1 && r.EntityId == 1));
+                                                                                     && r.Status == 0 && r.EntityId == 1));
     }
 
     [Fact]
@@ -277,7 +293,8 @@ public partial class AgentEditToolTest
         var (rig, f) = Rig();
         // UpdateAssessmentRun logs and swallows a refusal: the run reads back unchanged.
         f.Assessments.When(a => a.UpdateAssessmentRun(Arg.Any<AssessmentRunDto>())).Do(_ => { });
-        f.Assessments.GetAssessmentRuns(1).Returns(_ => new List<AssessmentRun> { new() { Id = 1, AssessmentId = 1, EntityId = 1, Status = 1, Comments = "Old comment" } });
+        // The run as the fixture holds it (open since M88), read back with its comments unchanged.
+        f.Assessments.GetAssessmentRuns(1).Returns(_ => new List<AssessmentRun> { new() { Id = 1, AssessmentId = 1, EntityId = 1, Status = 0, Comments = "Old comment" } });
 
         var answer = await rig.CallAsync("comment_assessment_run");
 
@@ -522,6 +539,13 @@ public partial class AgentEditToolTest
         foreach (var held in typeof(AgentEditServices).GetProperties().Where(p => p.PropertyType.IsInterface))
         {
             var service = held.GetValue(services)!;
+            // M88 (T565): the narrow evidence store is a wrapper; the clients it holds are the substitutes.
+            if (service is AgentAssessmentEvidenceStore)
+            {
+                Assert.Empty(f.Evidence.ReceivedCalls());
+                Assert.Empty(f.Files.ReceivedCalls());
+                continue;
+            }
             if (!ReferenceEquals(service, f.Risks)) Assert.Empty(service.ReceivedCalls());
         }
         // The schema: the risk id, the version and the six content fields — exactly eight properties.
@@ -734,6 +758,25 @@ public partial class AgentEditToolTest
             case "update_incident": f.Incident.Status = 3; break;
             case "answer_assessment_question": f.RunAnswers.Add(new AssessmentRunsAnswer { Id = 2, RunId = 1, QuestionId = 1, AnswerId = 1 }); break;
             case "comment_assessment_run": f.Run.Status = 2; break;
+            // M88 (T563): someone opens a run of the same assessment on the same target while the dialog is open.
+            case "create_assessment_run":
+                f.CreatedRuns.Add(new AssessmentRun { Id = 90, AssessmentId = 1, EntityId = 2, Status = 0, AnalystId = 5 });
+                break;
+            // M88 (T564): someone answers question 1 in the run viewer while the dialog is open.
+            case "answer_assessment_questions":
+                f.DraftAnswers.Add(new AssessmentRunAnswer
+                {
+                    Id = 850, AssessmentRunId = 1, AssessmentQuestionId = 1, AssessmentAnswerId = 1,
+                    AnswerContentJson = Model.Assessments.AssessmentAnswerValue.Encode("Yes")
+                });
+                break;
+            // M88 (T565): someone attaches a file of the same name to the answer while the dialog is open.
+            case "attach_assessment_evidence":
+                f.RunEvidence.Add(new Model.Assessments.AssessmentAnswerEvidence
+                {
+                    QuestionId = 1, Name = AgentTestIntake.FileName, UniqueName = "ev-other", Size = 1
+                });
+                break;
             case "update_entity_fields":
                 f.Entity.Updated = f.Entity.Updated.AddMinutes(1);
                 f.Entity.EntitiesProperties.Single(p => p.Type == "criticality").Value = "5";
@@ -773,6 +816,8 @@ public partial class AgentEditToolTest
             case "move_entity" or "delete_entity": f.Billing.Updated = new DateTime(2026, 12, 1); break;
             // T521: someone renames the process while the dialog is open.
             case "attach_entity_document": f.Process.Updated = new DateTime(2026, 12, 1); break;
+            // T559: someone saves the process whose application links the dialog shows.
+            case "link_entity_applications" or "unlink_entity_applications": f.Process.Updated = new DateTime(2026, 12, 1); break;
             // M87 (S73 D5): any change to the assessment, a question or an option makes every structure tool stale.
             case "update_assessment": f.Structure.Assessments[1].Name = "Renamed by someone else"; break;
             case "create_assessment_questions" or "arrange_assessment_questions":

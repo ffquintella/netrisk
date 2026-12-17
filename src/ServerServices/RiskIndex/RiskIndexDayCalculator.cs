@@ -309,7 +309,8 @@ public sealed class RiskIndexDayCalculator(IDalService dalService,
 
     /// <summary>
     /// A node's engine input (S39 §10.1–§10.2): its members' rows by category. Interim mode links no host to a process or an
-    /// activity (M39): a process's EXP is partial (its applications' host-less findings), an activity's is unavailable.
+    /// activity (M39): a process's or a sub-process's EXP is partial (its applications' host-less findings), an activity's is
+    /// unavailable.
     /// Class and source nodes keep only asset rows; REG and AME are then "not applicable".
     /// </summary>
     private static IcrNodeInput NodeInput(NodeMembers node, IReadOnlyList<RiskIndexObjectRow> rows, RiskIndexObjectSet set,
@@ -317,9 +318,11 @@ public sealed class RiskIndexDayCalculator(IDalService dalService,
     {
         var definition = node.Node;
         var type = definition.EntityType;
-        var interimProcess = mode == RiskIndexMode.Interim && type == RiskIndexEntityTypes.BusinessProcess;
-        // T517: a sub-process, like an activity, lists no applications and has no typed asset link.
-        var activityLike = type is RiskIndexEntityTypes.Activity or RiskIndexEntityTypes.SubProcess;
+        // T560: a sub-process lists applications as its process does (configuration 2.10), so its EXP is read as a
+        // process's; T517 had read it as an activity's while it could list none.
+        var interimProcess = mode == RiskIndexMode.Interim && RiskIndexEntityTypes.ListsProcessApplications(type);
+        // An activity lists no applications and has no typed asset link.
+        var activityLike = type == RiskIndexEntityTypes.Activity;
         var interimActivity = mode == RiskIndexMode.Interim && activityLike;
         // Full mode (T284): a process holds its services' and applications' assets through the chain; M39 has no typed
         // activity–asset link, so an activity's EXP stays unavailable, now for that reason rather than "requires M39".

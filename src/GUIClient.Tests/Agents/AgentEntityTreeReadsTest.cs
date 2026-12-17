@@ -58,6 +58,8 @@ public class AgentEntityTreeReadsTest
     [InlineData("attach_entity_document", 1, 2)]  // prepare; the re-read after approval
     [InlineData("create_entity", 1, 3)]           // prepare; still absent after approval; the read-back of what was made
     [InlineData("create_entities", 1, 3)]         // prepare; still absent after approval; the read-back of the batch
+    [InlineData("link_entity_applications", 1, 3)]   // T559: prepare; the re-read after approval; the read-back
+    [InlineData("unlink_entity_applications", 1, 3)]
     public async Task TestAnEntityEditDownloadsTheTreeOnceBeforeTheDialog(string tool, int beforeDialog, int total)
     {
         var world = new ClassifiedWorld();

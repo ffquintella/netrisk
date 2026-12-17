@@ -79,6 +79,9 @@ public static class RiskChainSchema
         new(ItServiceDefinition, "data", DataDefinition, OwnerIsLower: false, Multiple: true),
         // application → process (existing property)
         new(ProcessDefinition, "applications", ApplicationDefinition, OwnerIsLower: false, Multiple: true),
+        // application → sub-process, the same property on a sub-process (T560, configuration 2.10); with the parent edge
+        // below, a risk on the application reaches the process too, counted once however many links lead to it
+        new(SubProcessDefinition, "applications", ApplicationDefinition, OwnerIsLower: false, Multiple: true),
         // module → application (existing property)
         new(ApplicationModuleDefinition, "parentApplication", ApplicationDefinition, OwnerIsLower: true,
             Multiple: false),

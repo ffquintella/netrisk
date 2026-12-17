@@ -58,7 +58,8 @@ public class AssessmentsControllerTest: BaseControllerTest
             HostId = 1,
             Comments = "new"
         });
-        Assert.Null(created.Result);
+        // M88 (T561): a created run is answered 201 with the run (it was a bare 200 before).
+        Assert.IsType<CreatedResult>(created.Result);
 
         var updOk = _controller.UpdateAssessmentRun(1, 1, new Model.DTO.AssessmentRunDto
         {

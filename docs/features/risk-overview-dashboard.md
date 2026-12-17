@@ -657,7 +657,7 @@ Ordenar por ICR compara só nós do mesmo tipo, com as mesmas categorias aplicá
   | Unidade | Filhos por `entities.parent` dos tipos organizationUnit e subOrganizationUnit; na raiz, também "Não atribuído" |
   | Processo | Processos cuja propriedade `organizationUnit` contém o nó ou um descendente |
   | Atividade | Atividades (tipo `activity`, T242) dos processos do fecho |
-  | Aplicação | Aplicações listadas em `applications` dos processos do fecho, mais as filhas pela árvore |
+  | Aplicação | Aplicações listadas em `applications` dos processos e subprocessos do fecho (subprocesso desde a configuração 2.10, T560), mais as filhas pela árvore; uma aplicação listada pelo processo e pelo subprocesso é uma linha só |
   | Classe de ativo | Nó ∩ cada classe/grupo de classe com objetos |
   | Fonte | Nó ∩ cada fonte com leitura |
   | Criticidade | Nó ∩ criticidade efetiva 1…5 |

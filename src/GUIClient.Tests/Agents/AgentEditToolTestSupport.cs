@@ -59,7 +59,48 @@ internal sealed class AgentEditFixtures
         Id = 1, Name = "2026-7", Description = "Phishing wave", Impact = "Low", LastUpdate = new DateTime(2026, 4, 2)
     };
 
-    public AssessmentRun Run { get; } = new() { Id = 1, AssessmentId = 1, EntityId = 1, Status = 1, Comments = "Old comment" };
+    /// <summary>M88: an open run (status 0, <c>AssessmentStatus.Open</c>) — the run tools refuse a submitted one (1).</summary>
+    public AssessmentRun Run { get; } = new() { Id = 1, AssessmentId = 1, EntityId = 1, Status = 0, Comments = "Old comment" };
+
+    /// <summary>M88 (T562): the run's answers as the run viewer saved them (<c>GET runs/{runId}/answers/draft</c>).</summary>
+    public List<AssessmentRunAnswer> DraftAnswers { get; } = new();
+
+    /// <summary>M88 (T563): the runs <c>create_assessment_run</c> opened, listed after <see cref="Run"/>.</summary>
+    public List<AssessmentRun> CreatedRuns { get; } = new();
+
+    /// <summary>M88 (T563): what reached <c>POST /Assessments/{id}/runs</c>, in order.</summary>
+    public List<AssessmentRunDto> RunCreations { get; } = new();
+
+    /// <summary>M88: the creation times out — after the run landed (true) or before (false); null answers normally.</summary>
+    public bool? RunCreationTimesOutAfterLanding { get; set; }
+
+    /// <summary>M88: the run's evidence files, read for the answers version's evidence counts (D7).</summary>
+    public List<Model.Assessments.AssessmentAnswerEvidence> RunEvidence { get; } = new();
+
+    public IAssessmentEvidenceService Evidence { get; } = Substitute.For<IAssessmentEvidenceService>();
+
+    /// <summary>M88 (T565): <c>GET /Files/Types</c>, which lists a PDF row unless a test removes it.</summary>
+    public IFilesService Files { get; } = Substitute.For<IFilesService>();
+
+    public List<FileType> FileTypes { get; } = new() { new FileType { Value = 19, Name = "application/pdf" } };
+
+    /// <summary>M88 (T565): each evidence file's content (<c>GET /Files/{name}</c>, in memory).</summary>
+    public Dictionary<string, byte[]> EvidenceContents { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>M88 (T565): what reached the evidence upload, in order (run, question, name, bytes).</summary>
+    public List<(int Run, int Question, string Name, byte[] Content)> EvidenceUploads { get; } = new();
+
+    /// <summary>M88 (T565): the evidence upload times out — after it landed (true) or before (false); null answers normally.</summary>
+    public bool? EvidenceUploadTimesOutAfterLanding { get; set; }
+
+    /// <summary>M88 (T564): question ids whose comment save the server refuses (the PUT fails, nothing stored).</summary>
+    public HashSet<int> FailingComments { get; } = new();
+
+    /// <summary>M88 (T564): question ids whose answer save fails with no answer from the server (nothing stored).</summary>
+    public HashSet<int> FailingAnswers { get; } = new();
+
+    /// <summary>M88 (T564): the entity options the server offers per question of run 1 (<c>GET …/entity-options</c>).</summary>
+    public Dictionary<int, List<Model.Assessments.AssessmentEntityOption>> EntityOptions { get; } = new();
 
     public Entity Entity { get; } = new()
     {
@@ -365,11 +406,22 @@ internal sealed class AgentEditFixtures
         EntitiesProperties = new List<EntitiesProperty> { new() { Id = 40, Type = "name", Name = "name-4", Value = "Finance" } }
     };
 
-    /// <summary>T521: a business process under Finance, the one type that carries documents.</summary>
+    /// <summary>
+    /// T521: a business process under Finance, the one type that carries documents. T559: with the required properties the
+    /// screen saves, so the server would accept its PUT, and one application link — to Payroll (1).
+    /// </summary>
     public Entity Process { get; } = new()
     {
         Id = 5, DefinitionName = "businessProcess", Status = "active", Parent = 4, Updated = new DateTime(2026, 5, 4),
-        EntitiesProperties = new List<EntitiesProperty> { new() { Id = 50, Type = "name", Name = "name-5", Value = "Month-end close" } }
+        EntitiesProperties = new List<EntitiesProperty>
+        {
+            new() { Id = 50, Type = "name", Name = "name-5", Value = "Month-end close" },
+            new() { Id = 51, Type = "description", Name = "description-5", Value = "" },
+            new() { Id = 52, Type = "objective", Name = "objective-5", Value = "" },
+            new() { Id = 53, Type = "isActive", Name = "isActive-5", Value = "True" },
+            new() { Id = 54, Type = "organizationUnit", Name = "organizationUnit-5", Value = "4" },
+            new() { Id = 55, Type = "applications", Name = "applications-5-1", Value = "1" }
+        }
     };
 
     // ---- T521: the documents of a process ----------------------------------------------------------------------------
@@ -414,7 +466,12 @@ internal sealed class AgentEditFixtures
                     ["name"] = Text(false), ["description"] = Text(false), ["objective"] = Text(false),
                     ["isActive"] = new() { Type = "Boolean", Nullable = false, DefaultValue = "True", MaxSize = -1 },
                     ["organizationUnit"] = new() { Type = "Definition(organizationUnit)", Nullable = false, DefaultValue = "", MaxSize = -1 },
-                    ["criticality"] = new() { Type = "Integer", Nullable = true, DefaultValue = "", MaxSize = -1 }
+                    ["criticality"] = new() { Type = "Integer", Nullable = true, DefaultValue = "", MaxSize = -1 },
+                    // T559: the process's application links, multi-valued as in the real configuration.
+                    ["applications"] = new()
+                    {
+                        Type = "Definition(application)", Multiple = true, Nullable = true, DefaultValue = "", MaxSize = 250
+                    }
                 }
             },
             ["activity"] = new()
@@ -733,7 +790,93 @@ internal sealed class AgentEditFixtures
         Incidents.AddTimelineEntryAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(call => Task.FromResult(
             new IncidentTimelineEntryDto { Id = 9, IncidentId = call.ArgAt<int>(0), Text = call.ArgAt<string>(1), UserId = AgentRig.UserId }));
 
-        Assessments.GetAssessmentRuns(1).Returns(_ => new List<AssessmentRun> { Run });
+        Assessments.GetAssessmentRuns(1).Returns(_ => new List<AssessmentRun> { Run }.Concat(CreatedRuns).ToList());
+        // M88 (T562): the viewer's answer rows and the PATCH that upserts one, as AssessmentsService.SaveDraftAnswerAsync does.
+        Assessments.GetDraftAnswersAsync(Arg.Any<int>()).Returns(c => Task.FromResult<List<AssessmentRunAnswer>?>(
+            DraftAnswers.Where(a => a.AssessmentRunId == c.Arg<int>()).ToList()));
+        Assessments.SaveRunAnswerAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>())
+            .Returns(c =>
+            {
+                WriteScopes.Add((nameof(IAssessmentsService.SaveRunAnswerAsync), ClientServices.Http.AgentCallContext.Current));
+                var (runId, questionId) = (c.ArgAt<int>(0), c.ArgAt<int>(1));
+                if (FailingAnswers.Contains(questionId)) throw new TaskCanceledException("The request timed out.");
+                var row = DraftAnswers.FirstOrDefault(a => a.AssessmentRunId == runId && a.AssessmentQuestionId == questionId);
+                if (row is null)
+                    DraftAnswers.Add(row = new AssessmentRunAnswer
+                    {
+                        Id = 700 + DraftAnswers.Count, AssessmentRunId = runId, AssessmentQuestionId = questionId
+                    });
+                (row.AnswerContentJson, row.AssessmentAnswerId, row.EntityId) = (c.ArgAt<string>(2), c.ArgAt<int?>(3), c.ArgAt<int?>(4));
+                return Task.FromResult(row);
+            });
+        // M88 (T563): POST /Assessments/{id}/runs as the server answers it after T561 — the caller is the analyst.
+        Assessments.CreateAssessmentRunAsync(Arg.Any<AssessmentRunDto>()).Returns(c =>
+        {
+            var sent = c.Arg<AssessmentRunDto>();
+            WriteScopes.Add((nameof(IAssessmentsService.CreateAssessmentRunAsync), ClientServices.Http.AgentCallContext.Current));
+            RunCreations.Add(sent);
+            if (RunCreationTimesOutAfterLanding == false) throw new TaskCanceledException("The request timed out.");
+            var created = new AssessmentRun
+            {
+                Id = 40 + CreatedRuns.Count, AssessmentId = sent.AssessmentId, EntityId = sent.EntityId, HostId = sent.HostId,
+                AnalystId = AgentRig.UserId, Comments = sent.Comments, Status = 0, RunDate = new DateTime(2026, 12, 16)
+            };
+            CreatedRuns.Add(created);
+            if (RunCreationTimesOutAfterLanding == true) throw new TaskCanceledException("The request timed out.");
+            return Task.FromResult(created);
+        });
+        Evidence.GetRunEvidenceAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(RunEvidence.ToList()));
+        // M88 (T564): PUT runs/{runId}/questions/{qid}/comment upserts the row's comment, as the server does.
+        Evidence.SaveCommentAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IAssessmentEvidenceService.SaveCommentAsync), ClientServices.Http.AgentCallContext.Current));
+            var (runId, questionId) = (c.ArgAt<int>(0), c.ArgAt<int>(1));
+            if (FailingComments.Contains(questionId))
+                throw new InvalidHttpRequestException("server text", "/comment", "PUT");
+            var row = DraftAnswers.FirstOrDefault(a => a.AssessmentRunId == runId && a.AssessmentQuestionId == questionId);
+            if (row is null)
+                DraftAnswers.Add(row = new AssessmentRunAnswer
+                {
+                    Id = 700 + DraftAnswers.Count, AssessmentRunId = runId, AssessmentQuestionId = questionId,
+                    AnswerContentJson = Model.Assessments.AssessmentAnswerValue.Encode("")
+                });
+            row.Comment = Model.Assessments.AssessmentEvidencePolicy.NormalizeComment(c.ArgAt<string?>(2));
+            return Task.FromResult(row);
+        });
+        // M88 (T565): the evidence upload of bytes and the in-memory content read, as AssessmentEvidenceRestService meets them.
+        Evidence.UploadEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>()).Returns(c =>
+        {
+            var (runId, questionId, name, content) = (c.ArgAt<int>(0), c.ArgAt<int>(1), c.ArgAt<string>(2), c.ArgAt<byte[]>(3));
+            WriteScopes.Add((nameof(IAgentAssessmentEvidenceStore.UploadAsync), ClientServices.Http.AgentCallContext.Current));
+            EvidenceUploads.Add((runId, questionId, name, content.ToArray()));
+            if (EvidenceUploadTimesOutAfterLanding == false) throw new TaskCanceledException("The request timed out.");
+            var evidence = new Model.Assessments.AssessmentAnswerEvidence
+            {
+                Name = name, UniqueName = "ev-" + (RunEvidence.Count + 1), Size = content.Length, QuestionId = questionId,
+                AssessmentRunAnswerId = 900 + questionId, Type = "application/pdf", Timestamp = new DateTime(2026, 12, 16)
+            };
+            RunEvidence.Add(evidence);
+            EvidenceContents[evidence.UniqueName] = content.ToArray();
+            // The file hangs off the question's answer row, which the server makes when there is none (S44 D3).
+            if (!DraftAnswers.Any(a => a.AssessmentRunId == runId && a.AssessmentQuestionId == questionId))
+                DraftAnswers.Add(new AssessmentRunAnswer
+                {
+                    Id = 900 + questionId, AssessmentRunId = runId, AssessmentQuestionId = questionId,
+                    AnswerContentJson = Model.Assessments.AssessmentAnswerValue.Encode("")
+                });
+            if (EvidenceUploadTimesOutAfterLanding == true) throw new TaskCanceledException("The request timed out.");
+            return Task.FromResult(evidence);
+        });
+        Evidence.GetEvidenceContentAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(c =>
+            Task.FromResult(EvidenceContents[c.ArgAt<string>(1)]));
+        Files.GetAllowedTypesAsync().Returns(_ => Task.FromResult(FileTypes.ToList()));
+        Assessments.GetEntityOptionsAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<int?>()).Returns(c =>
+        {
+            var term = c.ArgAt<string?>(2)?.TrimStart('#');
+            return Task.FromResult((EntityOptions.GetValueOrDefault(c.ArgAt<int>(1)) ?? new())
+                .Where(o => term is null || o.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) == term
+                                         || (o.Name ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)).ToList());
+        });
         Assessments.GetAssessmentQuestions(1).Returns(new List<AssessmentQuestion>
         {
             new() { Id = 1, AssessmentId = 1, Question = "Backups?" }, new() { Id = 2, AssessmentId = 1, Question = "MFA?" }
@@ -745,6 +888,8 @@ internal sealed class AgentEditFixtures
             new() { Id = 3, AssessmentId = 1, QuestionId = 2, Answer = "Yes" }
         });
         Assessments.GetAssessmentRunAnsers(1, 1).Returns(_ => RunAnswers);
+        // M88 (T563): a run the agent opened has no legacy answer.
+        Assessments.GetAssessmentRunAnsers(1, Arg.Is<int>(r => r != 1)).Returns(_ => new List<AssessmentRunsAnswer>());
         Assessments.CreateRunAnswer(1, Arg.Any<AssessmentRunsAnswerDto>()).Returns(call => call.ArgAt<AssessmentRunsAnswerDto>(1));
         // The run update "lands" — the read-back sees the new comments.
         Assessments.When(a => a.UpdateAssessmentRun(Arg.Any<AssessmentRunDto>()))
@@ -862,12 +1007,20 @@ internal sealed class AgentEditFixtures
 
     public AgentEditServices Services() =>
         new(Risks, Findings, TeamsService, Incidents, Assessments, Entities, Hosts, Mitigations, Plans, Users, RiskFlags, Signals,
-            Governance) { Documents = Documents, Intake = Intake, InspectPdf = InspectPdf ?? AgentPdfInspector.Inspect };
+            Governance)
+        {
+            Documents = Documents, Intake = Intake, InspectPdf = InspectPdf ?? AgentPdfInspector.Inspect,
+            AssessmentEvidence = new AgentAssessmentEvidenceStore(Evidence, Files)
+        };
 
     /// <summary>The mitigation the server holds for a risk: risk 1's <see cref="Mitigation"/>, risk 2's <see cref="OpenRiskMitigation"/>.</summary>
     public Mitigation? MitigationOf(int riskId) => riskId switch { 1 => Mitigation, 2 => OpenRiskMitigation, _ => null };
 
     public IReadOnlyList<IAgentTool> Catalog() => AgentEditToolCatalog.Create(Services());
+
+    /// <summary>M88 (T564): run 1's answers version as get_assessment_run_answers hands it out now.</summary>
+    public string RunAnswersVersion() => AgentVersions.AssessmentRunAnswers(Run, DraftAnswers, RunAnswers,
+        RunEvidence.GroupBy(e => e.QuestionId).ToDictionary(g => g.Key, g => g.Count()));
 
     /// <summary>A minimal valid change for every edit tool, with the version its read tool would hand out now.</summary>
     public JsonObject ArgumentsFor(string tool) => tool switch
@@ -891,9 +1044,25 @@ internal sealed class AgentEditFixtures
         {
             ["assessment_id"] = 1, ["run_id"] = 1, ["question_id"] = 1, ["answer_id"] = 2
         },
+        // M88 (T564): question 1 of run 1 answered with option 2 ("No") and a comment, at the answers version now.
+        "answer_assessment_questions" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["run_id"] = 1, ["version"] = RunAnswersVersion(),
+            ["answers"] = new JsonArray(new JsonObject { ["question_id"] = 1, ["option_id"] = 2, ["comment"] = "Report §3.2" })
+        },
+        // M88 (T565): the shared intake's PDF attached as evidence of question 1 of run 1.
+        "attach_assessment_evidence" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["run_id"] = 1, ["question_id"] = 1, ["file"] = AgentTestIntake.FileName
+        },
         "comment_assessment_run" => new JsonObject
         {
             ["assessment_id"] = 1, ["run_id"] = 1, ["version"] = AgentVersions.AssessmentRun(Run), ["comments"] = "Reviewed"
+        },
+        // M88 (T563): a run of assessment 1 on Billing (entity 1 already has the open run 1).
+        "create_assessment_run" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["entity_id"] = 2, ["comments"] = "From the external pentest report"
         },
         "update_entity_fields" => new JsonObject
         {
@@ -989,6 +1158,15 @@ internal sealed class AgentEditFixtures
         "attach_entity_document" => new JsonObject
         {
             ["entity_id"] = 5, ["version"] = AgentVersions.Entity(Process), ["file"] = AgentTestIntake.FileName
+        },
+        // T559: the Billing application linked to the Month-end close process; the Payroll application unlinked from it.
+        "link_entity_applications" => new JsonObject
+        {
+            ["entity_id"] = 5, ["version"] = AgentVersions.Entity(Process), ["application_ids"] = new JsonArray(2)
+        },
+        "unlink_entity_applications" => new JsonObject
+        {
+            ["entity_id"] = 5, ["version"] = AgentVersions.Entity(Process), ["application_ids"] = new JsonArray(1)
         },
         // M87: assessment 1's structure, each tool at the version get_assessment_structure hands out now — renamed; two
         // questions added to page 2, the second shown by the first; question 11 reworded; page 2 reordered; question 12

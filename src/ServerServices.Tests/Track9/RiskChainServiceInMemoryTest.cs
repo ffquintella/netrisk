@@ -722,10 +722,10 @@ public class RiskChainServiceInMemoryTest : RiskChainTestBase
         Assert.Equal("Definition(person)", owner.Type);
         Assert.False(owner.Nullable);
 
-        // 2.9 since T517 added the subProcess type; 2.8 was T497's person link, 2.7 T242's criticality, internetFacing
-        // and activity (S39), 2.6 Stage 9.5's securityClassificationLevel.sensitive (S46 §4.4). The 9.1 types are
-        // unchanged.
-        Assert.Equal("2.9", configuration.Version);
+        // 2.10 since T560 gave subProcess the `applications` link (an application → sub-process edge above); 2.9 was T517's
+        // subProcess type, 2.8 T497's person link, 2.7 T242's criticality, internetFacing and activity (S39), 2.6 Stage
+        // 9.5's securityClassificationLevel.sensitive (S46 §4.4). The 9.1 types are unchanged.
+        Assert.Equal("2.10", configuration.Version);
     }
 
     /// <summary>A1 — declaring and deleting a link each write the field-level trail.</summary>

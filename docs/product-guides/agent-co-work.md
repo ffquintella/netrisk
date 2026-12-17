@@ -140,6 +140,14 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   always asks you**, whatever you chose for confirmations, and the dialog shows how many runs and answers the change
   touches. A deletion that removes answers is permanent: the agent must state how many answers it removes, and you tick
   two boxes before **Approve** arms. The agent never creates, copies, imports or deletes a whole assessment.
+- **Assessment runs** (if you hold `assessments`, with **Read and edit**, unless you are in the third line): the agent can
+  open a run of an existing assessment on an entity (you become its analyst), answer up to 50 of its questions in **one**
+  approval — choices, drop-downs, text, dates, numbers and an entity the question offers, each with an optional comment —
+  and attach one local PDF of up to 20 MiB as an answer's evidence. **Every one of these always asks you.** The answers
+  dialog lists each question with its answer, the progress, the score the run would have and **the findings a submission
+  would create**; the evidence dialog shows the file's real path, size and SHA-256. Only questions their rule shows are
+  answered; an answered question is never changed (the same answer is reported as already given), a comment is only added
+  where there is none, and nothing is cleared. The agent never submits: the run stays open for you to review and submit.
 
 The agent sees the edit tools you are allowed to use even before you grant anything, because AI clients read the tool
 list once when they connect and do not ask again. Seeing them gives it nothing: under a read grant, or with no grant, an
@@ -180,6 +188,14 @@ so the agent's change is not overwritten. Copy what you need, then click **Disca
 make your change again. The same refusal applies to moving a question up or down, to deleting one and to renaming the
 assessment, and nothing you do in the builder is saved while an approved agent change to that assessment is still being
 written.
+
+**In the run viewer** the same notice says when an agent is reading or answering the run. When its answers, comments or
+files land, the viewer shows them and lights each question it changed with a robot icon and a tooltip naming the agent,
+until you click **Mark as seen** or change that question. An answer or comment you had typed but that was not saved yet is
+**never** saved over the agent's: the agent's answer stays, and the notice names the questions whose change of yours was
+not saved — change them again if they should be yours. While an approved agent write to the run is still being saved,
+nothing you type is sent; it is saved right after. **Submit** reads the answers again first, so the findings it creates
+include the agent's answers, and it waits while an agent's write is landing.
 
 ## Revoking and stopping
 

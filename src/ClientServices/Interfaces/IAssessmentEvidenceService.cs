@@ -30,6 +30,20 @@ public interface IAssessmentEvidenceService
     /// <exception cref="Model.Exceptions.InvalidParameterException">The file is empty or over the cap.</exception>
     Task<AssessmentAnswerEvidence> UploadEvidenceAsync(int runId, int questionId, Uri filePath);
 
+    /// <summary>
+    /// M88 (T561, S74 D9): uploads exactly <paramref name="content"/> as evidence named <paramref name="fileName"/> — the
+    /// bytes the caller already holds (for an agent: hashed and shown to the user), never read again from disk. The type is
+    /// resolved from the name; the size is checked against <see cref="AssessmentEvidencePolicy"/> before a byte is sent.
+    /// </summary>
+    /// <exception cref="Model.Exceptions.InvalidParameterException">The content is empty or over the cap.</exception>
+    Task<AssessmentAnswerEvidence> UploadEvidenceAsync(int runId, int questionId, string fileName, byte[] content);
+
+    /// <summary>
+    /// M88 (T561, S74 D9): the content of one evidence file of the run, in memory (<c>GET /Files/{uniqueName}</c>), for
+    /// comparing it with a file about to be attached. Never written to disk; not found when the file is not this run's.
+    /// </summary>
+    Task<byte[]> GetEvidenceContentAsync(int runId, string uniqueName);
+
     /// <summary>Deletes one evidence file of one answer.</summary>
     Task DeleteEvidenceAsync(int runId, int questionId, string uniqueName);
 }

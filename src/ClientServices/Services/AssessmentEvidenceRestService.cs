@@ -48,26 +48,54 @@ public class AssessmentEvidenceRestService(IRestService restService, IFilesServi
 
         // The server enforces the same bound; checking here first spares the assessor a 20 MiB upload
         // that would only be refused at the end.
-        var length = new FileInfo(filePath.LocalPath).Length;
-        if (!AssessmentEvidencePolicy.IsSizeAccepted(length))
-            throw new InvalidParameterException("file", length == 0
-                ? "The file is empty."
-                : $"The file is {length} bytes; the limit is {AssessmentEvidencePolicy.MaxEvidenceBytes} bytes.");
+        CheckSize(new FileInfo(filePath.LocalPath).Length);
 
-        var type = await filesService.ResolveUploadTypeAsync(filePath.AbsolutePath);
         var content = await File.ReadAllBytesAsync(filePath.LocalPath);
+        return await UploadEvidenceAsync(runId, questionId, Path.GetFileName(filePath.LocalPath), content);
+    }
+
+    public async Task<AssessmentAnswerEvidence> UploadEvidenceAsync(int runId, int questionId, string fileName, byte[] content)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        ArgumentNullException.ThrowIfNull(content);
+        CheckSize(content.LongLength);
+
+        var type = await filesService.ResolveUploadTypeAsync(fileName);
         var staged = await filesService.StageUploadAsync(content);
 
         var request = new AssessmentEvidenceUploadRequest
         {
             FileId = staged.FileId,
             TotalChunks = staged.TotalChunks,
-            Name = StringCleaner.CleanEmptyChars(Path.GetFileName(filePath.LocalPath)),
+            Name = StringCleaner.CleanEmptyChars(Path.GetFileName(fileName)),
             Type = type.Value.ToString()
         };
 
         return Read<AssessmentAnswerEvidence>(await ExecuteAsync(
             $"{RunRoute(runId)}/questions/{questionId}/evidence", Method.Post, request));
+    }
+
+    public async Task<byte[]> GetEvidenceContentAsync(int runId, string uniqueName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(uniqueName);
+
+        // Only a file this run lists as evidence is read, and only if the file read back hangs off that same answer: the
+        // generic files route serves any file the caller may read.
+        var listed = (await GetRunEvidenceAsync(runId)).Find(e => e.UniqueName == uniqueName);
+        var route = $"/Files/{Uri.EscapeDataString(uniqueName)}";
+        if (listed is null) throw new DataNotFoundException(route, route, new Exception("Not evidence of this run"));
+        var file = Read<NrFile>(await ExecuteAsync(route, Method.Get));
+        if (file.AssessmentRunAnswerId != listed.AssessmentRunAnswerId)
+            throw new DataNotFoundException(route, route, new Exception("Not evidence of this run"));
+        return file.Content ?? [];
+    }
+
+    private static void CheckSize(long length)
+    {
+        if (!AssessmentEvidencePolicy.IsSizeAccepted(length))
+            throw new InvalidParameterException("file", length == 0
+                ? "The file is empty."
+                : $"The file is {length} bytes; the limit is {AssessmentEvidencePolicy.MaxEvidenceBytes} bytes.");
     }
 
     public async Task DeleteEvidenceAsync(int runId, int questionId, string uniqueName)

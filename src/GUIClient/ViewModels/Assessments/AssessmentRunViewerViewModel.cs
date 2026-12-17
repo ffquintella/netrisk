@@ -1,5 +1,6 @@
 ﻿using GUIClient.Tools;
 using GUIClient.Tools.AssessmentRiskLinks;
+using GUIClient.Agents;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -29,6 +30,7 @@ using MsBox.Avalonia;
 using MsBox.Avalonia.Dto;
 using MsBox.Avalonia.Enums;
 using ReactiveUI;
+using ReactiveUI.Binding;
 using RxVoid = ReactiveUI.Primitives.RxVoid;
 using Tools.Security;
 
@@ -61,6 +63,10 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     public string StrEntitySearchWatermark => Localizer["EntitySearchWatermark"];
     public string StrFileAnswerHint => Localizer["FileAnswerHintMSG"];
     private string StrEntityAnswerRedacted => Localizer["EntityAnswerRedactedMSG"];
+
+    /// <summary>M88 (T566): the tooltip of a question an agent changed, naming the agent.</summary>
+    private static string? AgentQuestionTip(string? agentName) =>
+        agentName is null ? null : string.Format(Localizer[AssessmentRunCowork.QuestionChangedTipKey], agentName);
 
     /// <summary>M86 (T546, S72): every string of the run's and the answers' risk-link panels.</summary>
     private static AssessmentRiskLinkStrings RiskLinkStrings() => new()
@@ -198,6 +204,32 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         private set => this.RaiseAndSetIfChanged(ref _runRisks, value);
     }
 
+    private GUIClient.ViewModels.Agents.AgentItemWatcher? _agentWatch;
+    /// <summary>M88 (T566): agent presence on this run — "an agent is reading / editing / just changed it" — and its highlights.</summary>
+    public GUIClient.ViewModels.Agents.AgentItemWatcher? AgentWatch
+    {
+        get => _agentWatch;
+        private set => this.RaiseAndSetIfChanged(ref _agentWatch, value);
+    }
+
+    private string _agentDraftNotice = string.Empty;
+    /// <summary>M88 (T566): which drafts were not saved because an agent answered those questions meanwhile.</summary>
+    public string AgentDraftNotice
+    {
+        get => _agentDraftNotice;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _agentDraftNotice, value);
+            this.RaisePropertyChanged(nameof(HasAgentDraftNotice));
+            this.RaisePropertyChanged(nameof(HasAgentNotice));
+        }
+    }
+
+    public bool HasAgentDraftNotice => !string.IsNullOrEmpty(AgentDraftNotice);
+
+    /// <summary>Whether the co-work banner shows: presence, an agent's change, or a draft not saved over an agent's answer.</summary>
+    public bool HasAgentNotice => AgentWatch?.HasNotice == true || HasAgentDraftNotice;
+
     /// <summary>True only on the Review page of an editable (non-preview, non-submitted) run.</summary>
     private bool _isSubmitVisible;
     public bool IsSubmitVisible
@@ -261,6 +293,13 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     private RetryOnFailureCache<IReadOnlyList<AssessmentRiskCandidate>>? _riskCatalogue;
     private RetryOnFailureCache<AssessmentRiskLookups>? _riskLookups;
 
+    // M88 (T566): co-work with agents — the server's answers as last read, the questions an agent changed (lit until seen
+    // or edited), and the rows the last read returned (what a refresh restores the agent's answers from).
+    private AssessmentRunCowork? _cowork;
+    private readonly HashSet<int> _agentChangedQuestions = new();
+    private List<AssessmentRunAnswer> _lastDrafts = new();
+    private List<AssessmentAnswerEvidence> _lastEvidence = new();
+
     #endregion
 
     #region CONSTRUCTOR
@@ -320,33 +359,14 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         // Resume any previously saved draft answers (preview starts blank — nothing persisted).
         if (!IsPreview)
         {
+            // M88 (T566): heard before the read, so an agent's write landing meanwhile makes this copy stale.
+            _cowork = new AssessmentRunCowork(AssessmentBuilderViewModel.AgentPresenceOrNull(), _run!.Id);
+            var heard = _cowork.Heard;
             var drafts = await AssessmentsService.GetDraftAnswersAsync(_run!.Id) ?? new List<AssessmentRunAnswer>();
-            foreach (var draft in drafts)
-            {
-                // Any row — an answer, a comment or a file — is what an answer's risk link is written to (S72 D10).
-                RecordRunAnswerId(draft.AssessmentQuestionId, draft.Id);
-
-                // A row may carry only a comment or evidence (S44 D3): restore the comment, but such a
-                // row is not an answer.
-                if (!string.IsNullOrEmpty(draft.Comment)) _commentByQuestion[draft.AssessmentQuestionId] = draft.Comment;
-
-                // Answered by somebody with an entity this reader may not see (S71 D16).
-                if (draft.EntityRedacted)
-                {
-                    _redactedEntityQuestions.Add(draft.AssessmentQuestionId);
-                    _answeredQuestions.Add(draft.AssessmentQuestionId);
-                    continue;
-                }
-
-                var text = DecodeAnswerText(draft.AnswerContentJson);
-                if (string.IsNullOrEmpty(text)) continue;
-                _selectedAnswerText[draft.AssessmentQuestionId] = text;
-                if (draft.AssessmentAnswerId is { } optionId) _selectedAnswerId[draft.AssessmentQuestionId] = optionId;
-                if (draft.EntityId is { } entityId) _selectedEntityId[draft.AssessmentQuestionId] = entityId;
-                _answeredQuestions.Add(draft.AssessmentQuestionId);
-            }
+            foreach (var draft in drafts) RestoreRow(draft);
 
             await LoadEvidenceAsync();
+            _cowork.Load(AssessmentRunCowork.Snapshot(drafts, _evidenceByQuestion.Values.SelectMany(files => files)), heard);
             foreach (var file in _evidenceByQuestion.Values.SelectMany(files => files))
                 RecordRunAnswerId(file.QuestionId, file.AssessmentRunAnswerId);
 
@@ -356,6 +376,13 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
                     _answeredQuestions.Add(question.Id);
 
             await LoadRiskLinksAsync();
+
+            // T566: presence on this run, a refresh when an agent's write to it lands, and the questions it changed lit.
+            AgentWatch = new GUIClient.ViewModels.Agents.AgentItemWatcher(GUIClient.Agents.AgentItemKinds.AssessmentRun,
+                () => _run?.Id, OnAgentChangedAsync);
+            AgentWatch.WhenAnyValue(w => w.Highlights).Subscribe(_ => ApplyAgentHighlights());
+            AgentWatch.WhenAnyValue(w => w.HasNotice).Subscribe(_ => this.RaisePropertyChanged(nameof(HasAgentNotice)));
+            AgentWatch.Refresh();
         }
 
         BuildPages();
@@ -481,6 +508,10 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
             // M86 (T546, S72): the answer's risk links — editable on a submitted run too (D3).
             item.Risks = AnswerRiskPanel(question);
 
+            // M88 (T566): lit while an agent's answer, comment or file on it is not yet seen.
+            if (_agentChangedQuestions.Contains(question.Id))
+                item.SetAgentHighlight(true, AgentQuestionTip(_cowork?.Unacknowledged()?.AgentName ?? _cowork?.LastChange?.AgentName));
+
             item.AnswerChanged += OnAnswerChanged;
             item.CommentChanged += OnCommentChanged;
             items.Add(item);
@@ -538,20 +569,27 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         // Make sure the latest selections are persisted as drafts before committing.
         await FlushPendingAsync();
 
+        // M88 (T566, S74 D14): never while an agent's write to the run is landing, and the findings come from the answers
+        // read now — the viewer's copy may predate an agent's answers. An unreadable run is not submitted.
+        if (_cowork?.WriteInFlight() is { } writing)
+        {
+            await ShowMessageAsync(string.Format(Localizer[AssessmentRunCowork.AgentWritingKey], writing.AgentName));
+            return;
+        }
+        var runId = _run.Id;
+        var raised = await AssessmentRunCowork.ReadScoredChoicesAsync(() => AssessmentsService.GetDraftAnswersAsync(runId),
+            _allQuestions, _answersByQuestion.Values.SelectMany(options => options));
+        if (raised is null)
+        {
+            await ShowErrorAsync(AssessmentRunCowork.SubmitReadFailedKey);
+            return;
+        }
+
         try
         {
-            foreach (var (questionId, answerText) in _selectedAnswerText)
+            // M85 (S71 D5): only a choice raises a vulnerability, by its option id (T280) or its unique text.
+            foreach (var (_, answer) in raised)
             {
-                // M85 (S71 D5): only a choice raises a vulnerability; text, dates, numbers and entities never do.
-                var question = _allQuestions.FirstOrDefault(q => q.Id == questionId);
-                if (question is null || !AssessmentAnswerTypeRules.IsScored(question.AnswerType)) continue;
-                if (!_answersByQuestion.TryGetValue(questionId, out var answers)) continue;
-
-                // The option by its id (T280); by its unique text only for an answer saved without one.
-                var answer = AssessmentAnswerLink.Resolve(answers,
-                    _selectedAnswerId.TryGetValue(questionId, out var optionId) ? optionId : null, answerText);
-                if (answer is null || answer.RiskScore <= 0) continue;
-
                 var subject = answer.RiskSubject is { Length: > 0 }
                     ? System.Text.Encoding.UTF8.GetString(answer.RiskSubject)
                     : answer.Answer;
@@ -624,6 +662,7 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     private void OnAnswerChanged(AssessmentRunQuestionViewModel item, string contentJson)
     {
         if (IsReadOnly) return;
+        UserEditedQuestion(item);
 
         var text = DecodeAnswerText(contentJson);
         // M85 (S71): only a choice names an option, only an entity question an entity.
@@ -666,6 +705,7 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     private void OnCommentChanged(AssessmentRunQuestionViewModel item, string? comment)
     {
         if (IsReadOnly) return;
+        UserEditedQuestion(item);
 
         _commentByQuestion[item.QuestionId] = comment;
 
@@ -687,12 +727,20 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     private async Task<bool> FlushCommentsAsync(Dictionary<int, string?> comments)
     {
         var anySaved = false;
-        foreach (var (questionId, comment) in comments)
+        foreach (var (questionId, comment) in comments.OrderBy(c => c.Key).ToList())
         {
+            // M88 (T566): asked right before each request — an agent's write landing now holds the rest back.
+            if (_cowork?.MaySave() == false)
+            {
+                Requeue(new Dictionary<int, (string, int?, int?)>(), comments.Where(c => c.Key >= questionId)
+                    .ToDictionary(c => c.Key, c => c.Value));
+                break;
+            }
             try
             {
                 var saved = await EvidenceService.SaveCommentAsync(_run!.Id, questionId, comment);
                 RecordRunAnswerId(questionId, saved?.Id ?? 0);
+                if (saved is not null) _cowork?.Saved(questionId, AssessmentRunCowork.FromRow(saved, EvidenceCount(questionId)));
                 anySaved = true;
             }
             catch (Exception ex)
@@ -720,15 +768,40 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
             _pendingComments.Clear();
         }
 
+        // M88 (T566, S74 D14): never a draft over an agent's answer. While an agent's write to the run lands nothing is
+        // sent; after one landed the answers are read again and a draft for a question it answered is dropped (and said).
+        if (_cowork is not null)
+        {
+            var reconciled = await _cowork.ReconcileAsync(toSave.Keys.ToList(), comments.Keys.ToList(), ReadServerStateAsync);
+            if (reconciled.Deferred)
+            {
+                Requeue(toSave, comments);
+                await HoldBackAsync(reconciled.Writing);
+                return;
+            }
+            foreach (var questionId in reconciled.DroppedAnswers) toSave.Remove(questionId);
+            foreach (var questionId in reconciled.DroppedComments) comments.Remove(questionId);
+            if (reconciled.Fresh is not null) await Dispatcher.UIThread.InvokeAsync(() => ApplyReconciliationAsync(reconciled));
+            if (toSave.Count == 0 && comments.Count == 0) return;
+        }
+
         // Both writes upsert the same (run, question) row, so neither order loses the other's value.
         var anySaved = false;
-        foreach (var (questionId, (content, optionId, entityId)) in toSave)
+        foreach (var (questionId, (content, optionId, entityId)) in toSave.OrderBy(p => p.Key))
         {
+            if (_cowork?.MaySave() == false)
+            {
+                Requeue(toSave.Where(p => p.Key >= questionId).ToDictionary(p => p.Key, p => p.Value), comments);
+                comments.Clear();
+                await HoldBackAsync(_cowork.WriteInFlight());
+                break;
+            }
             var result = await AssessmentsService.SaveDraftAnswerAsync(_run!.Id, questionId, content, optionId, entityId);
             if (result != null)
             {
                 anySaved = true;
                 RecordRunAnswerId(questionId, result.Id);
+                _cowork?.Saved(questionId, AssessmentRunCowork.FromRow(result, EvidenceCount(questionId)));
             }
         }
 
@@ -852,6 +925,174 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
 
     #endregion
 
+    #region AGENT CO-WORK (M88, T566)
+
+    /// <summary>
+    /// One saved row of the run, restored into the viewer's maps: its comment, and its answer unless it carries only a
+    /// comment or evidence (S44 D3) — an entity this reader may not see counts as answered (S71 D16).
+    /// </summary>
+    private void RestoreRow(AssessmentRunAnswer draft)
+    {
+        // Any row — an answer, a comment or a file — is what an answer's risk link is written to (S72 D10).
+        RecordRunAnswerId(draft.AssessmentQuestionId, draft.Id);
+        if (!string.IsNullOrEmpty(draft.Comment)) _commentByQuestion[draft.AssessmentQuestionId] = draft.Comment;
+        if (draft.EntityRedacted)
+        {
+            _redactedEntityQuestions.Add(draft.AssessmentQuestionId);
+            _answeredQuestions.Add(draft.AssessmentQuestionId);
+            return;
+        }
+
+        var text = DecodeAnswerText(draft.AnswerContentJson);
+        if (string.IsNullOrEmpty(text)) return;
+        _selectedAnswerText[draft.AssessmentQuestionId] = text;
+        if (draft.AssessmentAnswerId is { } optionId) _selectedAnswerId[draft.AssessmentQuestionId] = optionId;
+        if (draft.EntityId is { } entityId) _selectedEntityId[draft.AssessmentQuestionId] = entityId;
+        _answeredQuestions.Add(draft.AssessmentQuestionId);
+    }
+
+    /// <summary>The run's answers and files as the server holds them now (the rows kept for a refresh); null when unread.</summary>
+    private async Task<IReadOnlyDictionary<int, AssessmentRunAnswerState>?> ReadServerStateAsync()
+    {
+        if (_run is null) return null;
+        try
+        {
+            var drafts = await AssessmentsService.GetDraftAnswersAsync(_run.Id);
+            if (drafts is null) return null;
+            var evidence = await EvidenceService.GetRunEvidenceAsync(_run.Id);
+            _lastDrafts = drafts;
+            _lastEvidence = evidence;
+            return AssessmentRunCowork.Snapshot(drafts, evidence);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("Could not read assessment run {RunId} again: {Error}", _run.Id, ex.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <summary>An agent's write to a run landed (the watcher runs this on the UI thread, as the user).</summary>
+    private async Task OnAgentChangedAsync(int runId)
+    {
+        if (_run is null || runId != _run.Id || _cowork is null) return;
+        int[] answers, comments;
+        lock (_pendingLock)
+        {
+            answers = _pendingSaves.Keys.ToArray();
+            comments = _pendingComments.Keys.ToArray();
+        }
+        var reconciled = await _cowork.ReconcileAsync(answers, comments, ReadServerStateAsync);
+        if (reconciled.Deferred)
+        {
+            await HoldBackAsync(reconciled.Writing);
+            return;
+        }
+        lock (_pendingLock)
+        {
+            foreach (var questionId in reconciled.DroppedAnswers) _pendingSaves.Remove(questionId);
+            foreach (var questionId in reconciled.DroppedComments) _pendingComments.Remove(questionId);
+        }
+        if (reconciled.Fresh is not null) await ApplyReconciliationAsync(reconciled);
+        await FlushPendingAsync();
+    }
+
+    /// <summary>On the UI thread: the agent's answers, comments and files shown and lit, the drafts not saved named.</summary>
+    private async Task ApplyReconciliationAsync(AssessmentRunReconciliation reconciled)
+    {
+        foreach (var questionId in reconciled.AgentChanged) RestoreQuestionFromServer(questionId);
+        _agentChangedQuestions.UnionWith(reconciled.AgentChanged);
+        var dropped = reconciled.DroppedAnswers.Union(reconciled.DroppedComments).ToList();
+        if (dropped.Count > 0)
+            AgentDraftNotice = string.Format(Localizer[AssessmentRunCowork.DraftNotSavedKey],
+                _cowork?.LastChange?.AgentName ?? string.Empty, AssessmentRunCowork.Summary(dropped));
+        _runChanged = true;
+        RecalculateProgress();
+        foreach (var page in Pages.Where(p => !p.IsReview)) page.IsComplete = IsPageComplete(page.PageNumber);
+        var current = _currentIndex >= 0 && _currentIndex < Pages.Count ? Pages[_currentIndex] : null;
+        if (current is { IsReview: false }) await LoadQuestionsForPageAsync(current.PageNumber);
+        else if (current is { IsReview: true }) BuildReviewItems();
+        ApplyAgentHighlights();
+    }
+
+    /// <summary>One question's answer, comment and files replaced by what the server holds now.</summary>
+    private void RestoreQuestionFromServer(int questionId)
+    {
+        _selectedAnswerText.Remove(questionId);
+        _selectedAnswerId.Remove(questionId);
+        _selectedEntityId.Remove(questionId);
+        _redactedEntityQuestions.Remove(questionId);
+        _answeredQuestions.Remove(questionId);
+        _commentByQuestion.Remove(questionId);
+        if (_lastDrafts.FirstOrDefault(d => d.AssessmentQuestionId == questionId) is { } row) RestoreRow(row);
+        var files = _lastEvidence.Where(e => e.QuestionId == questionId).ToList();
+        _evidenceByQuestion[questionId] = files;
+        foreach (var file in files) RecordRunAnswerId(file.QuestionId, file.AssessmentRunAnswerId);
+        if (files.Count > 0 && _allQuestions.Any(q => q.Id == questionId && AssessmentAnswerTypeRules.IsFile(q.AnswerType)))
+            _answeredQuestions.Add(questionId);
+    }
+
+    /// <summary>Lights the questions an agent changed while the user has not marked its changes as seen.</summary>
+    private void ApplyAgentHighlights()
+    {
+        var pending = _cowork?.Unacknowledged();
+        if (pending is null)
+        {
+            _agentChangedQuestions.Clear();
+            AgentDraftNotice = string.Empty;
+        }
+        var tip = AgentQuestionTip(pending?.AgentName);
+        foreach (var item in CurrentQuestions) item.SetAgentHighlight(_agentChangedQuestions.Contains(item.QuestionId), tip);
+    }
+
+    /// <summary>The user changed a lit question: it is theirs again; once none is lit, the agent's changes are seen.</summary>
+    private void UserEditedQuestion(AssessmentRunQuestionViewModel item)
+    {
+        if (!_agentChangedQuestions.Remove(item.QuestionId)) return;
+        item.SetAgentHighlight(false, null);
+        if (_agentChangedQuestions.Count == 0) AgentWatch?.Acknowledge();
+    }
+
+    /// <summary>Drafts held back are pending again, unless the user changed the question meanwhile (that edit is newer).</summary>
+    private void Requeue(Dictionary<int, (string Content, int? OptionId, int? EntityId)> answers, Dictionary<int, string?> comments)
+    {
+        lock (_pendingLock)
+        {
+            foreach (var (questionId, value) in answers) _pendingSaves.TryAdd(questionId, value);
+            foreach (var (questionId, value) in comments) _pendingComments.TryAdd(questionId, value);
+        }
+    }
+
+    /// <summary>Says an agent's write is landing and tries the held-back drafts again shortly (its landing also does).</summary>
+    private async Task HoldBackAsync(AgentItemChange? writing)
+    {
+        if (writing is not null)
+            await Dispatcher.UIThread.InvokeAsync(() =>
+                SavedAtText = string.Format(Localizer[AssessmentRunCowork.AgentWritingKey], writing.AgentName));
+        _ = Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ =>
+        {
+            if (!_disposed) _saveSignal.OnNext(Unit.Default);
+        }, TaskScheduler.Default);
+    }
+
+    private bool _disposed;
+
+    private int EvidenceCount(int questionId) =>
+        _evidenceByQuestion.TryGetValue(questionId, out var files) ? files.Count : 0;
+
+    private async Task ShowMessageAsync(string message)
+    {
+        await MessageBoxManager
+            .GetMessageBoxStandard(new MessageBoxStandardParams
+            {
+                ContentTitle = Localizer["Warning"],
+                ContentMessage = message,
+                Icon = Icon.Warning,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            }).ShowAsync();
+    }
+
+    #endregion
+
     #region EVIDENCE
 
     /// <summary>The run's evidence, grouped by question. A failure leaves the lists empty rather than closing the viewer.</summary>
@@ -920,6 +1161,7 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
             if (!_evidenceByQuestion.TryGetValue(question.QuestionId, out var list))
                 _evidenceByQuestion[question.QuestionId] = list = new List<AssessmentAnswerEvidence>();
             list.Add(created);
+            _cowork?.Saved(question.QuestionId, _cowork.StateOf(question.QuestionId) with { Evidence = list.Count });
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
@@ -973,6 +1215,7 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
 
             if (_evidenceByQuestion.TryGetValue(questionId, out var list))
                 list.RemoveAll(e => e.UniqueName == item.Evidence.UniqueName);
+            _cowork?.Saved(questionId, _cowork.StateOf(questionId) with { Evidence = EvidenceCount(questionId) });
 
             var row = CurrentQuestions.FirstOrDefault(q => q.QuestionId == questionId);
             if (row is not null)
@@ -1175,6 +1418,9 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     {
         _saveSubscription?.Dispose();
         _saveSignal.Dispose();
+        _disposed = true;
+        AgentWatch?.Dispose();
+        _cowork?.Dispose();
         base.Dispose();
     }
 

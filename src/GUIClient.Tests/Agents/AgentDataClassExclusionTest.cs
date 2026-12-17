@@ -805,6 +805,8 @@ internal sealed class ClassifiedWorld
     public IIncidentResponsePlansService Plans { get; } = Substitute.For<IIncidentResponsePlansService>();
     public IAssessmentsService AssessmentsService { get; } = Substitute.For<IAssessmentsService>();
     public IAssessmentEvidenceService Evidence { get; } = Substitute.For<IAssessmentEvidenceService>();
+    // M88 (T565): GET /Files/Types for the evidence tool (a PDF row).
+    public IFilesService FilesService { get; } = Substitute.For<IFilesService>();
     public IEntitiesService EntitiesService { get; } = Substitute.For<IEntitiesService>();
     public IHostsService HostsService { get; } = Substitute.For<IHostsService>();
     public ITeamsService Teams { get; } = Substitute.For<ITeamsService>();
@@ -1002,12 +1004,33 @@ internal sealed class ClassifiedWorld
         AssessmentsService.GetAssessmentQuestions(Arg.Any<int>()).Returns(new List<AssessmentQuestion> { new() { Id = 1, AssessmentId = 1, Question = "Backups?" } });
         AssessmentsService.GetAssessmentAnswers(Arg.Any<int>()).Returns(new List<AssessmentAnswer> { new() { Id = 1, AssessmentId = 1, QuestionId = 1, Answer = "Yes" } });
         AssessmentsService.CreateRunAnswer(Arg.Any<int>(), Arg.Any<AssessmentRunsAnswerDto>()).Returns(new AssessmentRunsAnswer { Id = 10 });
+        // M88 (T562, T563): the run viewer's answer rows (none yet), its answer save and the run creation.
+        AssessmentsService.GetDraftAnswersAsync(Arg.Any<int>())
+            .Returns(_ => Task.FromResult<List<AssessmentRunAnswer>?>(new List<AssessmentRunAnswer>()));
+        AssessmentsService.SaveRunAnswerAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>())
+            .Returns(c => Task.FromResult(new AssessmentRunAnswer { Id = 11, AssessmentRunId = c.ArgAt<int>(0), AssessmentQuestionId = c.ArgAt<int>(1) }));
+        AssessmentsService.CreateAssessmentRunAsync(Arg.Any<AssessmentRunDto>()).Returns(c =>
+        {
+            var created = new AssessmentRun
+            {
+                Id = 60, AssessmentId = c.Arg<AssessmentRunDto>().AssessmentId, EntityId = c.Arg<AssessmentRunDto>().EntityId,
+                HostId = c.Arg<AssessmentRunDto>().HostId, AnalystId = AgentRig.UserId
+            };
+            Runs.Add(created);
+            return Task.FromResult(created);
+        });
         AssessmentsService.When(a => a.UpdateAssessmentRun(Arg.Any<AssessmentRunDto>()))
             .Do(c => Runs.First(r => r.Id == c.Arg<AssessmentRunDto>().Id).Comments = c.Arg<AssessmentRunDto>().Comments);
         Evidence.GetRunEvidenceAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new List<AssessmentAnswerEvidence>
         {
             new() { QuestionId = 1, Name = c.Arg<int>() == 1 ? "portal.pdf" : Marker + ".pdf", Type = "application/pdf" }
         }));
+        // M88 (T564, T565): the comment save, the evidence upload of bytes and the file types the evidence tool asks for.
+        Evidence.SaveCommentAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>())
+            .Returns(c => Task.FromResult(new AssessmentRunAnswer { Id = 12, AssessmentRunId = c.ArgAt<int>(0), AssessmentQuestionId = c.ArgAt<int>(1) }));
+        Evidence.UploadEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>())
+            .Returns(c => Task.FromResult(new AssessmentAnswerEvidence { QuestionId = c.ArgAt<int>(1), Name = c.ArgAt<string>(2), UniqueName = "ev-1" }));
+        FilesService.GetAllowedTypesAsync().Returns(_ => Task.FromResult(new List<FileType> { new() { Value = 19, Name = "application/pdf" } }));
 
         EntitiesService.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Entities.ToList()));
         EntitiesService.SaveEntityAsync(Arg.Any<EntityDto>()).Returns(c => Task.FromResult<Entity?>(Entities.First(e => e.Id == c.Arg<EntityDto>().Id)));
@@ -1066,6 +1089,12 @@ internal sealed class ClassifiedWorld
             AllowedChildren = children.ToList(),
             Properties = new Dictionary<string, EntityType> { ["name"] = new() { Type = "String", Nullable = false, MaxSize = 250 } }
         };
+        // T559: a process's application links, multi-valued as in the real configuration.
+        var process = Type();
+        process.Properties["applications"] = new EntityType
+        {
+            Type = "Definition(application)", Multiple = true, Nullable = true, MaxSize = 250
+        };
         return new EntitiesConfiguration
         {
             Version = "1.0",
@@ -1073,7 +1102,7 @@ internal sealed class ClassifiedWorld
             {
                 ["organization"] = Type("application", "organizationData", "businessProcess", "securityClassificationLevel"),
                 ["securityClassificationLevel"] = Type(), ["application"] = Type("applicationModule", "organizationData"),
-                ["applicationModule"] = Type(), ["organizationData"] = Type(), ["businessProcess"] = Type(), ["person"] = Type()
+                ["applicationModule"] = Type(), ["organizationData"] = Type(), ["businessProcess"] = process, ["person"] = Type()
             }
         };
     }
@@ -1110,7 +1139,8 @@ internal sealed class ClassifiedWorld
             .Concat(AgentEditToolCatalog.Create(new AgentEditServices(RisksService, FindingsService, Teams, IncidentsService,
                 AssessmentsService, EntitiesService, HostsService, Mitigations, Plans, Users, Flags, Signals, Governance)
             {
-                Documents = DocumentsService, Intake = AgentTestIntake.Shared
+                Documents = DocumentsService, Intake = AgentTestIntake.Shared,
+                AssessmentEvidence = new AgentAssessmentEvidenceStore(Evidence, FilesService)
             }))
             .ToList();
 
@@ -1134,6 +1164,19 @@ internal sealed class ClassifiedWorld
             "update_incident" => new JsonObject { ["incident_id"] = incident.Id, ["version"] = AgentVersions.Incident(incident), ["notes"] = "More" },
             "answer_assessment_question" => new JsonObject { ["assessment_id"] = 1, ["run_id"] = run.Id, ["question_id"] = 1, ["answer_id"] = 1 },
             "comment_assessment_run" => new JsonObject { ["assessment_id"] = 1, ["run_id"] = run.Id, ["version"] = AgentVersions.AssessmentRun(run), ["comments"] = "Reviewed" },
+            // M88 (T564, T565): question 1 of the portal's run, or of the withheld clinic application's run.
+            "answer_assessment_questions" => new JsonObject
+            {
+                ["assessment_id"] = 1, ["run_id"] = run.Id, ["version"] = RunAnswersVersion(run),
+                ["answers"] = new JsonArray(new JsonObject { ["question_id"] = 1, ["option_id"] = 1 })
+            },
+            "attach_assessment_evidence" => new JsonObject
+            {
+                ["assessment_id"] = 1, ["run_id"] = run.Id, ["question_id"] = 1, ["file"] = AgentTestIntake.FileName
+            },
+            // M88 (T563): a run of the portal review on the withheld clinic application, or on the public catalogue (the
+            // portal itself already has an open run).
+            "create_assessment_run" => new JsonObject { ["assessment_id"] = 1, ["entity_id"] = excluded ? 20 : 31 },
             "update_entity_fields" => new JsonObject { ["entity_id"] = entity.Id, ["version"] = AgentVersions.Entity(entity), ["description"] = "New" },
             "update_host_fields" => new JsonObject { ["host_id"] = host.Id, ["version"] = AgentVersions.Host(host), ["comment"] = "New" },
             "add_incident_timeline_entry" => new JsonObject { ["incident_id"] = incident.Id, ["text"] = "Contained" },
@@ -1222,10 +1265,32 @@ internal sealed class ClassifiedWorld
                 : new JsonObject { ["entity_id"] = 31, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == 31)) },
             // T521: a process under the withheld clinic application, or under the visible portal.
             "attach_entity_document" => AttachArguments(excluded ? 41 : 42, excluded ? 20 : 22),
+            // T559: a visible process under the organisation, linked to the portal and the withheld clinic application; the
+            // clinic is linked or unlinked when excluded, the portal (linked) or nothing withheld otherwise.
+            "link_entity_applications" => LinkArguments(43, excluded ? 20 : 22, linked: false),
+            "unlink_entity_applications" => LinkArguments(44, excluded ? 20 : 22, linked: true),
             "update_assessment" or "create_assessment_questions" or "update_assessment_question" or "arrange_assessment_questions"
                 or "delete_assessment_question" or "add_assessment_options" or "update_assessment_option"
                 or "delete_assessment_option" => StructureArguments(tool, excluded),
             _ => throw new Xunit.Sdk.XunitException("No arguments for " + tool)
+        };
+    }
+
+    /// <summary>
+    /// T559: process <paramref name="processId"/> under the organisation (made on first use); with <paramref name="linked"/>
+    /// it already links both applications (20, withheld, and 22), so either can be unlinked.
+    /// </summary>
+    private JsonObject LinkArguments(int processId, int applicationId, bool linked)
+    {
+        if (Entities.All(e => e.Id != processId))
+            Entities.Add(linked
+                ? AgentDataClassExclusionTest.Entity(processId, "businessProcess", "Process " + processId, 10,
+                    ("applications", "20"), ("applications", "22"))
+                : AgentDataClassExclusionTest.Entity(processId, "businessProcess", "Process " + processId, 10));
+        return new JsonObject
+        {
+            ["entity_id"] = processId, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == processId)),
+            ["application_ids"] = new JsonArray(applicationId)
         };
     }
 
@@ -1277,7 +1342,9 @@ internal sealed class ClassifiedWorld
         IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IIncidentsService.UpdateAsync)
             or nameof(IIncidentsService.CreateAsync) or nameof(IIncidentsService.AddTimelineEntryAsync)) +
         AssessmentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAssessmentsService.CreateRunAnswer)
-            or nameof(IAssessmentsService.UpdateAssessmentRun)) +
+            or nameof(IAssessmentsService.UpdateAssessmentRun) or nameof(IAssessmentsService.SaveRunAnswerAsync)
+            or nameof(IAssessmentsService.SaveDraftAnswerAsync) or nameof(IAssessmentsService.CreateAssessmentRunAsync)
+            or nameof(IAssessmentsService.CreateAssessmentRun)) +
         EntitiesService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IEntitiesService.SaveEntityAsync)
             or nameof(IEntitiesService.CreateEntityAsync) or nameof(IEntitiesService.DeleteAsync)) +
         DocumentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IAgentEntityDocumentStore.UploadAsync)) +
@@ -1299,10 +1366,18 @@ internal sealed class ClassifiedWorld
             or nameof(IIncidentResponsePlansService.UpdateExecutionAsync) or nameof(IIncidentResponsePlansService.CreateTaskExecutionAsync)
             or nameof(IIncidentResponsePlansService.UpdateTaskExecutionAsync)) +
         IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IIncidentsService.AssociateIncidentResponsPlanIdsByIdAsync)) +
+        // M88 (T564, T565): the answers' comments and the evidence uploads.
+        Evidence.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAssessmentEvidenceService.SaveCommentAsync)
+            or nameof(IAssessmentEvidenceService.UploadEvidenceAsync) or nameof(IAssessmentEvidenceService.DeleteEvidenceAsync)) +
         // M87: every assessment structure write, landed or not.
         Structure.Writes.Count;
 
     public void AssertNothingWritten() => Assert.Equal(0, Writes());
+
+    /// <summary>M88 (T564): a run's answers version as get_assessment_run_answers hands it out in this world.</summary>
+    private string RunAnswersVersion(AssessmentRun run) => AgentVersions.AssessmentRunAnswers(run, new List<AssessmentRunAnswer>(),
+        AssessmentsService.GetAssessmentRunAnsers(run.AssessmentId, run.Id) ?? new List<AssessmentRunsAnswer>(),
+        new Dictionary<int, int> { [1] = 1 });
 
     private sealed class WorldSource(ClassifiedWorld world) : IAgentClassificationSource
     {

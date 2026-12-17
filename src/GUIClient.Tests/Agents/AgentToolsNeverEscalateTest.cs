@@ -138,6 +138,13 @@ public class AgentToolsNeverEscalateTest
         ["update_incident"] = u => (AdminClaim(u) || Holds(u, "incident_management")) && !ThirdLine(u),
         ["answer_assessment_question"] = u => Holds(u, "assessments") && !ThirdLine(u),
         ["comment_assessment_run"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        // M88 (T563): GET /Assessments, /runs, /questions and POST /Assessments/{id}/runs (RequireAssessmentAccess), GET
+        // /Entities (valid user); GET /Hosts only when a host is named, and a refusal there is the host's not_found.
+        ["create_assessment_run"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        // M88 (T564, T565): the run, structure and answer reads, the entity options, PATCH runs/{runId}/answers, PUT …/comment
+        // and POST …/evidence (RequireAssessmentAccess); GET /Files/Types, /Files/{name} and POST /Files/local/chunk (valid user).
+        ["answer_assessment_questions"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        ["attach_assessment_evidence"] = u => Holds(u, "assessments") && !ThirdLine(u),
         ["update_entity_fields"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
         ["update_host_fields"] = u => (AdminClaim(u) || Holds(u, "hosts")) && (AdminClaim(u) || Holds(u, "hosts_create"))
                                       && !ThirdLine(u),
@@ -213,6 +220,10 @@ public class AgentToolsNeverEscalateTest
         // T521: GET /Entities, /Entities/{id}/Documents, /Files/{name}, /Files/Types, /Files/local/id and POST
         // /Files/local/chunk (RequireValidUser), POST /Entities/{id}/Documents ([PermissionAuthorize(entities_manage)]).
         ["attach_entity_document"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        // T559: GET /Entities and /Entities/Configuration (RequireValidUser) and PUT /Entities/{id}
+        // ([PermissionAuthorize(entities_manage)], ThirdLineReadOnlyRequirement).
+        ["link_entity_applications"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        ["unlink_entity_applications"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
         // M87 (T551–T553): every route on AssessmentsController — RequireAssessmentAccess (the claim, no role) and, for any
         // write, ThirdLineReadOnlyRequirement; the entity filter preview, and the entity names a dialog shows, the same or
         // less (GET /Entities: RequireValidUser).
@@ -624,6 +635,12 @@ public class AgentToolsNeverEscalateTest
         { "move_entity", "entities_manage" }, { "move_entity", "third-line" },
         { "delete_entity", "entities_manage" }, { "delete_entity", "third-line" },
         { "attach_entity_document", "entities_manage" }, { "attach_entity_document", "third-line" },
+        // T559: entities_manage and the third line, for both application link tools.
+        { "link_entity_applications", "entities_manage" }, { "link_entity_applications", "third-line" },
+        { "unlink_entity_applications", "entities_manage" }, { "unlink_entity_applications", "third-line" },
+        // M88 (T564, T565): the assessments claim and the third line, for both new run tools.
+        { "answer_assessment_questions", "assessments" }, { "answer_assessment_questions", "third-line" },
+        { "attach_assessment_evidence", "assessments" }, { "attach_assessment_evidence", "third-line" },
         // M87 (T551–T553): the assessments claim for each structure tool, and the third line for each write.
         { "get_assessment_structure", "assessments" },
         { "update_assessment", "assessments" }, { "update_assessment", "third-line" },

@@ -6,7 +6,7 @@
 # default active) and `leftAt` (a Date accepted only while linkStatus is left, never after today). All three are
 # nullable, so every person saved under 2.7 stays valid and reads active. `Choice` takes `options` (value + label
 # resource key), `Date` is stored as yyyy-MM-dd and takes `allowFuture`, and any property may take `onlyWhen`.
-version: 2.9
+version: "2.10" # 2.9 (T517) subProcess; 2.10 (T560) its applications link. Quoted: a bare 2.10 is the YAML number 2.1.
 definitions:
   organization:
     isRoot: True
@@ -531,6 +531,14 @@ definitions:
         maxSize: -1
         nullable: False
         defaultValue: "True"
+      # T560 (2.10): the businessProcess link, copied. Nullable, so every sub-process saved under 2.9 stays valid.
+      applications:
+        type: Definition(application)
+        label: applications
+        multiple: true
+        maxSize: 250
+        nullable: True
+        defaultValue: ""
       criticality:
         type: Integer
         label: Criticality

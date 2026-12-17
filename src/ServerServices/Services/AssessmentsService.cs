@@ -113,7 +113,13 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
             // check if user exists
             var analyst = dbContext.Users.Find(run.AnalystId);
             if( analyst == null) throw new DataNotFoundException("user", run.AnalystId!.ToString()!);
-            
+
+            // M88 (T561, S74 Defects #2): a run's optional host must be one the caller can see. The hosts table carries the
+            // entity-scope query filter, so a host outside the caller's scope reads as missing, exactly like one that does not
+            // exist — before T561 neither was checked and the run was saved naming it.
+            if (run.HostId is { } hostId && !dbContext.Hosts.Any(h => h.Id == hostId))
+                throw new DataNotFoundException("host", hostId.ToString());
+
             var result = dbContext.AssessmentRuns.Add(run);
             dbContext.SaveChanges();
 

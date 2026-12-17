@@ -395,8 +395,9 @@ public static class AgentReadToolCatalog
             });
 
         yield return new AgentReadTool<AgentAssessmentRunAnswers>("get_assessment_run_answers",
-            "The answers given in one assessment run: each question and the answer chosen, a page at a time, and the risks " +
-            "the run and each answer are linked to (read-only; risks outside your scope are only counted).",
+            "The answers given in one assessment run: each question and the answer chosen, a page at a time, each answer's " +
+            "comment and evidence count, the risks the run and each answer are linked to (read-only; risks outside your scope " +
+            "are only counted), the run's status and its answers 'version' — the one answer_assessment_questions takes.",
             assessments,
             AgentSchema.Object(AgentSchema.Id("assessment_id", "The assessment id."), AgentSchema.Id("run_id", "The run id."),
                 NestedPage("page", "answers"), ItemsPerPage),
@@ -415,9 +416,27 @@ public static class AgentReadToolCatalog
                 // M85 (S71): the answers the run viewer saved, of every type, additive to the legacy rows above. A
                 // failure to read them leaves the list empty rather than failing the legacy answers. An answer with
                 // nothing but risk links is listed too, so its links reach the agent.
-                var responses = (await s.Assessments.GetDraftAnswersAsync(runId) ?? [])
+                var drafts = await s.Assessments.GetDraftAnswersAsync(runId);
+                // M88 (T564, S74 D7): the run's status and the answers version, digested over every answer and every
+                // evidence count — not over the capped page — and handed out only when both could be read.
+                var run = s.Assessments.GetAssessmentRuns(assessmentId)?.FirstOrDefault(r => r.Id == runId);
+                IReadOnlyDictionary<int, int>? evidence = null;
+                try
+                {
+                    evidence = (await s.AssessmentEvidence.GetRunEvidenceAsync(runId) ?? throw AgentToolErrors.NoAnswerError())
+                        .GroupBy(e => e.QuestionId).ToDictionary(g => g.Key, g => g.Count());
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    evidence = null; // no version without the counts it digests
+                }
+                var version = run is not null && drafts is not null && evidence is not null
+                    ? AgentVersions.AssessmentRunAnswers(run, drafts, answers, evidence)
+                    : null;
+                var responses = (drafts ?? [])
                     .Where(a => !string.IsNullOrEmpty(Model.Assessments.AssessmentAnswerLink.DecodeText(a.AnswerContentJson)) ||
-                                a.EntityId != null || a.EntityRedacted || answerLinks.ContainsKey(a.Id))
+                                a.EntityId != null || a.EntityRedacted || answerLinks.ContainsKey(a.Id) ||
+                                !string.IsNullOrWhiteSpace(a.Comment) || evidence?.GetValueOrDefault(a.AssessmentQuestionId) > 0)
                     .ToList();
                 var questions = responses.Count == 0
                     ? new Dictionary<int, DAL.Entities.AssessmentQuestion>()
@@ -427,8 +446,9 @@ public static class AgentReadToolCatalog
                     AgentReadMap.RunAnswer),
                     AgentCappedList<AgentAssessmentResponse>.Of(responses.OrderBy(a => a.AssessmentQuestionId),
                         a => AgentReadMap.Response(a, questions.GetValueOrDefault(a.AssessmentQuestionId),
-                            answerLinks.GetValueOrDefault(a.Id))),
-                    riskLinks is null ? null : AgentReadMap.RiskLinks(riskLinks.Run));
+                            answerLinks.GetValueOrDefault(a.Id), evidence?.GetValueOrDefault(a.AssessmentQuestionId) ?? 0)),
+                    riskLinks is null ? null : AgentReadMap.RiskLinks(riskLinks.Run), version,
+                    run is null ? null : AgentReadMap.RunStatus(run.Status));
             });
 
         yield return new AgentReadTool<AgentAssessmentEvidenceList>("list_assessment_evidence",

@@ -72,6 +72,13 @@ add, change, arrange and delete its questions and options — every write approv
 answers (S73, [agent-assessment-structure-tools.md](agent-assessment-structure-tools.md)). `GET
 /Assessments/{id}/structure/usage` (counts only) backs the impact rows.
 
+An agent can also conduct a run (S74, [agent-assessment-run-tools.md](agent-assessment-run-tools.md)): open it, answer
+up to 50 visible questions per approval and attach a local PDF as an answer's evidence; it never submits. The run viewer
+works beside it (T566, [`AssessmentRunCowork`](../../src/GUIClient/Agents/Core/AssessmentRunCowork.cs)): presence on the
+run, the agent's answers, comments and files shown and lit when they land, no debounced draft saved over an agent's answer
+(the answers are read again first, and nothing is sent while an agent's write to the run is landing), and a submission that
+reads the answers again before it raises findings.
+
 The builder works beside it (T554,
 [`AssessmentBuilderCowork`](../../src/GUIClient/Agents/Core/AssessmentBuilderCowork.cs)):
 
@@ -117,6 +124,8 @@ the comment and evidence of each answer.
   `AssessmentsRestServiceAnswerTypesTest` (ClientServices.Tests); `AssessmentAnswerTypeChoicesTest` (GUIClient.Tests)
 - Agent structure tools and builder co-work (M87): `AgentEditToolTest.AssessmentStructure`,
   `AgentEditToolTest.AssessmentBuilder`, `AssessmentBuilderCoworkTest`, `AgentScreenGuardTest` (GUIClient.Tests)
+- Agent run tools and run viewer co-work (M88): `AgentEditToolTest.AssessmentRuns`, `AgentEditToolTest.AssessmentAnswers`,
+  `AgentEditToolTest.AssessmentEvidence`, `AssessmentRunCoworkTest`, `AgentLocalPathTest.FolderOnly` (GUIClient.Tests)
 - Comment and evidence: `AssessmentRunEvidenceControllerTest`, `FilesControllerAssessmentEvidenceTest`
   (API.Tests); `AssessmentRunEvidenceServiceInMemoryTest`, `AssessmentEvidenceFilesTest`
   (ServerServices.Tests); `AssessmentEvidenceRestServiceTest` (ClientServices.Tests);

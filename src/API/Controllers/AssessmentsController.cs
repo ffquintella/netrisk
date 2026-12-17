@@ -121,18 +121,19 @@ public class AssessmentsController : ApiBaseController
     
     
     /// <summary>
-    /// Creates an assessment run
+    /// M88 (T561, S74 Defects #2): creates a run on the route's assessment (never the body's) with the caller as analyst
+    /// (as PUT does). An unknown entity is 400 entityId, a host outside the caller's scope 400 hostId; the run is 201.
     /// </summary>
     /// <param name="assessmentId">The ID of the assessment</param>
-    /// <param name="run">The AssessmentRun Object</param>
-    /// <returns></returns>
+    /// <param name="run">The run: its entity, optional host, comments and date. Its assessment and analyst are ignored.</param>
     [HttpPost]
     [Route("{assessmentId}/runs")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(Assessment))]
+    [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(AssessmentRun))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(string))]
     public ActionResult<AssessmentRun> CreateAssessmentRun(int assessmentId, [FromBody] AssessmentRunDto run)
     {
-
+        var user = GetUser();
         try
         {
             Logger.Debug("Searching assessment with id {id}", assessmentId);
@@ -143,14 +144,32 @@ public class AssessmentsController : ApiBaseController
                 return NotFound("Assessment not found");
             }
 
-            var result = _assessmentsService.CreateRun(run);
-            
-            return result;
+            run.AssessmentId = assessmentId;
+            run.AnalystId = user.Value;
 
-        }catch(Exception ex)
+            var result = _assessmentsService.CreateRun(run);
+            Logger.Information("User:{UserValue} created assessment run {RunId} on assessment {AssessmentId}", user.Value,
+                result.Id, assessmentId);
+
+            return Created($"/Assessments/{assessmentId}/runs/{result.Id}", result);
+        }
+        catch (DataNotFoundException ex) when (ex.DatabaseName == "entity")
         {
-            Logger.Error(ex, "Error finding assessment");
-            return StatusCode(500, "Error finding assessment");
+            return BadRequest(new { error = "invalid_parameter", ParameterName = "entityId", Message = "The entity does not exist." });
+        }
+        catch (DataNotFoundException ex) when (ex.DatabaseName == "host")
+        {
+            return BadRequest(new { error = "invalid_parameter", ParameterName = "hostId", Message = "The host does not exist or is outside your scope." });
+        }
+        catch (DataNotFoundException ex) when (ex.DatabaseName == "assessment")
+        {
+            Logger.Warning("Assessment with id {id} not found", assessmentId);
+            return NotFound("Assessment not found");
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Error creating assessment run");
+            return StatusCode(500, "Error creating assessment run");
         }
 
     }

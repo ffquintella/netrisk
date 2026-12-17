@@ -76,7 +76,8 @@ public static class AgentEntityTools
             "subProcess, activity, application) under an existing parent the type is allowed under, with a name and, where the type " +
             "has them, a description, objective or technology. NetRisk fills the type's required properties as the " +
             "Entities screen does. A person's record, risk context (criticality, exposure, classification), people and " +
-            "links stay with the user. An entity with the same type, name and parent that already exists is not created " +
+            "links stay with the user (application links: link_entity_applications, once the entity exists). An entity " +
+            "with the same type, name and parent that already exists is not created " +
             "again (outcome already_exists). The user approves every new entity on screen first.",
             AgentWritePermissions.CreateEntity,
             AgentSchema.Object(ItemProperties(withParentRef: false)),
@@ -706,8 +707,11 @@ public static class AgentEntityTools
 
     // ---- shared ----------------------------------------------------------------------------------------------------
 
-    /// <summary>The entity map and configuration as the API answers them for this session, read once per step.</summary>
-    private sealed class World
+    /// <summary>
+    /// The entity map and configuration as the API answers them for this session, read once per step. T559: shared with
+    /// <see cref="AgentEntityLinkTools"/>, so every entity write reads the tree the same way.
+    /// </summary>
+    internal sealed class World
     {
         private World(IReadOnlyList<Entity> all, EntitiesConfiguration configuration)
         {
@@ -762,14 +766,14 @@ public static class AgentEntityTools
     }
 
     /// <summary>A classification view of its own for a step after the user's approval, never the call's cached one.</summary>
-    private static AgentClassificationScope FreshClassification(AgentToolCall call) =>
+    internal static AgentClassificationScope FreshClassification(AgentToolCall call) =>
         new(call.ClassificationOptions, call.Withheld);
 
     /// <summary>
     /// Refuses, with nothing written, when any of <paramref name="ids"/> is withheld under <paramref name="classification"/>:
     /// a <see cref="FreshClassification"/> that took the post-approval read (or reads its own now).
     /// </summary>
-    private static async Task EnsureStillVisibleAsync(AgentClassificationScope classification, IEnumerable<int> ids, CancellationToken ct)
+    internal static async Task EnsureStillVisibleAsync(AgentClassificationScope classification, IEnumerable<int> ids, CancellationToken ct)
     {
         foreach (var id in ids) await classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(id), edit: true, ct);
     }

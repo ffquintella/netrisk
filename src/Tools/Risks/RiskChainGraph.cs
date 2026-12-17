@@ -50,7 +50,8 @@ public sealed class RiskChainNode
 /// and their properties and then queried in memory.
 ///
 /// Edges point from a lower node to the upper node it serves: application → service → process →
-/// objective, data → service, application → process, module → application, activity → process. An
+/// objective, data → service, application → process or sub-process, module → application, activity →
+/// process or sub-process, sub-process → process. An
 /// edge is built only when its referenced id exists <b>and</b> is of the declared type; anything else —
 /// a dangling id left by a deleted entity, a <c>processes</c> value that names an application, a value
 /// that is not a number — is dropped without an exception. Saving an entity does not check its

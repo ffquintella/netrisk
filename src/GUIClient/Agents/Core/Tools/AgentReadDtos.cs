@@ -169,8 +169,10 @@ public sealed record AgentAssessmentAnswer(int QuestionId, string? Question, int
 /// One answer given in the run viewer (M85, S71), whatever its type: the stored value (option text, text, ISO date,
 /// invariant number), the option or the entity it names. A file question's answer is its evidence (list_assessment_evidence).
 /// </summary>
+/// <remarks>M88 (T564, S74): <c>Comment</c> (clipped) and <c>EvidenceCount</c> are additive — the answers version digests both.</remarks>
 public sealed record AgentAssessmentResponse(int QuestionId, string? Question, string AnswerType, string? Value,
-    int? OptionId, int? EntityId, bool EntityRedacted = false, AgentRiskLinks? RiskLinks = null);
+    int? OptionId, int? EntityId, bool EntityRedacted = false, AgentRiskLinks? RiskLinks = null, string? Comment = null,
+    int EvidenceCount = 0);
 
 /// <summary>A risk an assessment run or answer is linked to (M86, S72 D8), within the signed-in user's risk scope.</summary>
 public sealed record AgentLinkedRisk(int Id, string? Subject);
@@ -184,9 +186,11 @@ public sealed record AgentRiskLinks(AgentCappedList<AgentLinkedRisk> Risks, int 
 /// <summary>
 /// <c>Responses</c> (M85, S71) is additive: the viewer's answers, which the legacy <c>Answers</c> never held.
 /// <c>RiskLinks</c> (M86, S72 D8) is additive too: the run's own risk links; each response carries its answer's.
+/// M88 (T564, S74 D7): <c>Version</c> — the answers version every run write takes — and <c>RunStatus</c> are additive.
 /// </summary>
 public sealed record AgentAssessmentRunAnswers(int AssessmentId, int RunId, AgentPage<AgentAssessmentAnswer> Answers,
-    AgentCappedList<AgentAssessmentResponse>? Responses = null, AgentRiskLinks? RiskLinks = null);
+    AgentCappedList<AgentAssessmentResponse>? Responses = null, AgentRiskLinks? RiskLinks = null, string? Version = null,
+    string? RunStatus = null);
 
 public sealed record AgentAssessmentEvidence(int QuestionId, string Name, string? ContentType, int Size, DateTime UploadedAt);
 

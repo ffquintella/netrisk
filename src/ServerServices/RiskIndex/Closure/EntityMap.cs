@@ -4,7 +4,7 @@ using Model.Entities;
 
 namespace ServerServices.RiskIndex.Closure;
 
-/// <summary>The entity definitions the index reads (<c>src/API/EntitiesConfiguration.yaml</c> v2.7).</summary>
+/// <summary>The entity definitions the index reads (<c>src/API/EntitiesConfiguration.yaml</c> v2.10).</summary>
 public static class RiskIndexEntityTypes
 {
     public const string Organization = "organization";
@@ -13,7 +13,8 @@ public static class RiskIndexEntityTypes
     public const string BusinessProcess = "businessProcess";
     public const string Activity = "activity";
 
-    /// <summary>T517 (v2.9): a part of a process under it in the tree; its closure is its activities.</summary>
+    /// <summary>T517 (v2.9): a part of a process under it in the tree; its closure is its activities and, since T560 (v2.10),
+    /// the applications it lists in its own <see cref="ProcessApplicationsProperty"/>.</summary>
     public const string SubProcess = "subProcess";
 
     public const string Application = "application";
@@ -26,7 +27,14 @@ public static class RiskIndexEntityTypes
     /// <summary>The EAV links of a process: its units (multi-valued) and its applications (S39 §10.1).</summary>
     public const string ProcessUnitsProperty = "organizationUnit";
 
+    /// <summary>The applications a process lists — and a sub-process, under the same key (T560, configuration 2.10).</summary>
     public const string ProcessApplicationsProperty = "applications";
+
+    /// <summary>
+    /// The types whose <see cref="ProcessApplicationsProperty"/> is a process-level application link (T560): a business
+    /// process and its sub-processes. An IT service's links, under the same key, are the M39 chain's, read apart.
+    /// </summary>
+    public static bool ListsProcessApplications(string? definition) => definition is BusinessProcess or SubProcess;
 
     /// <summary>The EAV links of an IT service (M39, T145; <c>Tools.Risks.RiskChainSchema.Edges</c>): the processes it
     /// serves, the applications that implement it (<see cref="ProcessApplicationsProperty"/>, same key) and the data it handles.</summary>
@@ -185,7 +193,8 @@ public sealed class EntityMap
                 case RiskIndexEntityTypes.ProcessUnitsProperty when definition == RiskIndexEntityTypes.BusinessProcess:
                     AddIds(units, p.EntityId, p.Value);
                     break;
-                case RiskIndexEntityTypes.ProcessApplicationsProperty when definition == RiskIndexEntityTypes.BusinessProcess:
+                case RiskIndexEntityTypes.ProcessApplicationsProperty
+                    when RiskIndexEntityTypes.ListsProcessApplications(definition):
                     AddIds(applications, p.EntityId, p.Value);
                     break;
                 case RiskIndexEntityTypes.ProcessApplicationsProperty when definition == RiskIndexEntityTypes.ItService:
@@ -281,14 +290,17 @@ public sealed class EntityMap
 
     /// <summary>
     /// What an application serves through the M39 chain (S39 §5.2; T284): the services listing it, the processes listing it
-    /// or served by those services, and the data those services handle — only entities the map holds, in id order.
+    /// or served by those services, and the data those services handle — only entities the map holds, in id order. A
+    /// sub-process listing it is served itself (T560), so the application inherits that sub-process's criticality — its own,
+    /// else its process's (T517); each node is listed once however many links lead to it.
     /// </summary>
     public ServedChain Served(int application)
     {
         var services = ServicesOfApplication(application).Where(Contains).ToList();
         var processes = ProcessesOfApplication(application)
-            .Concat(services.SelectMany(ProcessesOfService))
-            .Where(id => DefinitionOf(id) == RiskIndexEntityTypes.BusinessProcess)
+            .Where(id => RiskIndexEntityTypes.ListsProcessApplications(DefinitionOf(id)))
+            .Concat(services.SelectMany(ProcessesOfService)
+                .Where(id => DefinitionOf(id) == RiskIndexEntityTypes.BusinessProcess))
             .Distinct().Order().ToList();
         var data = services.SelectMany(DataOfService).Where(id => DefinitionOf(id) == RiskIndexEntityTypes.Data)
             .Distinct().Order().ToList();
@@ -325,18 +337,19 @@ public sealed class EntityMap
 
     public IReadOnlyList<int> UnitsOfProcess(int process) => _processUnits.GetValueOrDefault(process) ?? [];
 
+    /// <summary>The applications a process or a sub-process (T560) lists in its own <c>applications</c> property.</summary>
     public IReadOnlyList<int> ApplicationsOfProcess(int process) => _processApplications.GetValueOrDefault(process) ?? [];
 
-    /// <summary>The processes that list <paramref name="application"/> in their <c>applications</c> property.</summary>
+    /// <summary>The processes and sub-processes (T560) whose <c>applications</c> list <paramref name="application"/>.</summary>
     public IEnumerable<int> ProcessesOfApplication(int application) =>
         _processesByApplication.GetValueOrDefault(application) ?? [];
 
     /// <summary>
     /// <c>fecho(n)</c> (S39 §10.1): n and its descendants; the processes whose <c>organizationUnit</c> names any of them,
-    /// and those processes' descendants (activities); and the applications any process in the closure lists, with their
-    /// descendants. Unknown <paramref name="node"/> closes over itself only. In full mode (M59, T284) the closure then
-    /// follows the M39 chain down from every process and IT service in it — the services that serve the process, their
-    /// applications and data — so a process holds what its services hold; those are EAV links, never an access grant.
+    /// with their descendants (sub-processes, activities); and the applications a process or sub-process of the closure
+    /// lists (T560), with their descendants. Unknown <paramref name="node"/> closes over itself only. In full mode
+    /// (M59, T284) the closure then follows the M39 chain down from every process and IT service in it — the services
+    /// serving a process, their applications and data — a process holds what its services hold; EAV links, not a grant.
     /// </summary>
     public EntityClosure Closure(int node)
     {
@@ -372,8 +385,12 @@ public sealed class EntityMap
             foreach (var descendant in Tree.SelfAndDescendants(process)) members.Add(descendant);
         }
 
-        foreach (var process in processes)
-        foreach (var application in ApplicationsOfProcess(process))
+        // T560: every sub-process now in the closure — under a process of it, or the node itself — adds the applications it
+        // lists, as its process does. Members is a set, so an application listed by a process and by its sub-process, or by
+        // two sub-processes, enters once: a link is membership, never a weight (S39 §10.3).
+        var owners = processes.Concat(members.Where(id => DefinitionOf(id) == RiskIndexEntityTypes.SubProcess)).ToList();
+        foreach (var owner in owners)
+        foreach (var application in ApplicationsOfProcess(owner))
         {
             if (!tree.Contains(application)) eavOnly = true;
             foreach (var descendant in Tree.SelfAndDescendants(application)) members.Add(descendant);
@@ -391,7 +408,7 @@ public sealed class EntityMap
             .OrderBy(d => d.ProcessId)
             .ToList();
 
-    /// <summary>Applications at the root that no process lists: they enter no unit's closure (S39 §8.6, §10.1).</summary>
+    /// <summary>Root applications no process or sub-process (T560) lists: in no unit's closure (S39 §8.6, §10.1).</summary>
     public IReadOnlyList<int> OrphanApplications()
     {
         var listed = _processApplications.Values.SelectMany(v => v).ToHashSet();

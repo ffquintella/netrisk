@@ -289,6 +289,28 @@ public class AssessmentRunQuestionViewModel : ReactiveObject
         }
     }
 
+    private bool _isAgentChanged;
+    /// <summary>M88 (T566): an agent answered, commented or gave evidence to this question and the user has not seen it yet.</summary>
+    public bool IsAgentChanged
+    {
+        get => _isAgentChanged;
+        private set => this.RaiseAndSetIfChanged(ref _isAgentChanged, value);
+    }
+
+    private string? _agentChangedTip;
+    /// <summary>M88 (T566): who changed it, so colour is never the only signal.</summary>
+    public string? AgentChangedTip
+    {
+        get => _agentChangedTip;
+        private set => this.RaiseAndSetIfChanged(ref _agentChangedTip, value);
+    }
+
+    public void SetAgentHighlight(bool lit, string? tip)
+    {
+        IsAgentChanged = lit;
+        AgentChangedTip = lit ? tip : null;
+    }
+
     /// <summary>Whether the question is answered: its value, or for a file question its attached files (S71 D7).</summary>
     public bool IsAnswered => _isEntityRedacted || AssessmentAnswerTypeChoices.IsAnswered(AnswerType, CurrentValue, Evidence.Count);
 

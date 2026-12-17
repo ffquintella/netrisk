@@ -472,4 +472,38 @@ public class AgentWriteConfirmationTest
         Assert.Equal("ok", (string?)(await Call("add_finding_note", f.ArgumentsFor("add_finding_note")))["status"]);
         Assert.Equal(2, prompter.WritePrompts.Count); // the budget, and only it, now asks
     }
+
+    [Theory]
+    [InlineData("answer_assessment_question", false)]
+    [InlineData("create_assessment_run", true)]
+    [InlineData("answer_assessment_questions", false)]
+    [InlineData("attach_assessment_evidence", true)]
+    public async Task TestEveryAssessmentRunToolAsksUnderALeaseWithoutConfirmation(string tool, bool spendsBudget)
+    {
+        // M88 (S74 D2, O3): a lease without confirm-each-write, no write made yet — every run tool still asks; only the run
+        // creation spends one write of the budget, so the ordinary write that asks comes one earlier after it. Before T562
+        // answer_assessment_question ran unasked under such a lease.
+        var f = new AgentEditFixtures();
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var rig = new AgentRig(prompter: prompter, tools: AgentAllTools.Catalog(f), user: AgentReadRig.Everything());
+        var (agent, key) = rig.RegisterApproved();
+        rig.Grant(agent, 1, AgentAccessMode.ReadWrite, confirmEachWrite: false);
+        rig.Approvals.Start();
+        async Task<JsonObject> Call(string name, JsonObject arguments)
+        {
+            arguments["agent_key"] = key;
+            var response = await rig.SendAsync(AgentRig.Post(AgentRig.ToolCall(1, name, arguments.ToJsonString())));
+            return JsonNode.Parse(response.Body)!["result"]!["structuredContent"]!.AsObject();
+        }
+
+        Assert.Equal("ok", (string?)(await Call(tool, f.ArgumentsFor(tool)))["status"]);
+        Assert.Equal(tool, Assert.Single(prompter.WritePrompts).ToolName);
+
+        var unasked = AgentWriteBudget.WritesWithoutConfirmation - (spendsBudget ? 1 : 0);
+        for (var i = 0; i < unasked; i++)
+            Assert.Equal("ok", (string?)(await Call("add_finding_note", f.ArgumentsFor("add_finding_note")))["status"]);
+        Assert.Single(prompter.WritePrompts);
+        Assert.Equal("ok", (string?)(await Call("add_finding_note", f.ArgumentsFor("add_finding_note")))["status"]);
+        Assert.Equal(2, prompter.WritePrompts.Count); // the budget, and only it, now asks
+    }
 }

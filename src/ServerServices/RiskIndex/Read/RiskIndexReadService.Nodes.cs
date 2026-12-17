@@ -84,8 +84,9 @@ public sealed partial class RiskIndexReadService
                     .Order().Select(RiskIndexNodeKey.ForEntity).ToList();
                 break;
             case RiskIndexDimension.Application:
-                var listed = closure.Where(id => day.Map.DefinitionOf(id) == RiskIndexEntityTypes.BusinessProcess)
-                    .SelectMany(day.Map.ApplicationsOfProcess);
+                // T560: a sub-process of the closure lists applications as its process does; one row per application.
+                var listed = closure.Where(id => RiskIndexEntityTypes.ListsProcessApplications(day.Map.DefinitionOf(id)))
+                    .SelectMany(day.Map.ApplicationsOfProcess).ToHashSet();
                 keys = day.Map.Ids.Where(id => day.Map.DefinitionOf(id) == RiskIndexEntityTypes.Application &&
                                                (parent.IsRoot || closure.Contains(id) || listed.Contains(id)) &&
                                                id != parent.EntityId)

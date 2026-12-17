@@ -9947,6 +9947,36 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentAttachDocumentAlreadyAttachedMSG" xml:space="preserve">
         <value>Este mesmo arquivo já está anexado ao processo. Aprovar não envia nada: o NetRisk só informa ao agente que ele já está lá. Recuse se não quiser que o agente saiba disso.</value>
     </data>
+    <data name="AgentLinkEntityApplicationsSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk acrescenta estas aplicações aos vínculos de aplicação da entidade, como faz a tela de Entidades, e grava as demais propriedades como estão. As aplicações em si não mudam. A visão de risco lê esses vínculos: os riscos de uma aplicação vinculada contam para esta entidade.</value>
+    </data>
+    <data name="AgentLinkEntityApplicationsAlreadyLinkedMSG" xml:space="preserve">
+        <value>Todas as aplicações listadas já estão vinculadas a esta entidade. Aprovar não envia nada: o NetRisk só informa ao agente que elas já estão vinculadas.</value>
+    </data>
+    <data name="AgentUnlinkEntityApplicationsSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk remove estas aplicações dos vínculos de aplicação da entidade, como faz a tela de Entidades, e grava as demais propriedades como estão. As aplicações continuam existindo e podem ser vinculadas de novo. Os riscos delas deixam de contar para esta entidade na visão de risco.</value>
+    </data>
+    <data name="AgentAnswerAssessmentQuestionsSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk grava cada resposta e comentário listados onde o visualizador da execução os lê, na ordem do questionário, como faz o salvamento automático do visualizador. Respostas já dadas não são gravadas de novo, e nada é sobrescrito ou apagado. A execução não é submetida: continua aberta para você revisar e submeter no visualizador, e só então os achados listados seriam criados.</value>
+    </data>
+    <data name="AgentAttachEvidenceSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk envia exatamente o arquivo mostrado, como faz o botão Anexar do visualizador da execução, e o guarda como evidência desta resposta. Quem tem a permissão de avaliações e pode ver a execução pode baixá-lo; depois que a execução for submetida ele não pode mais ser removido. O NetRisk não procura credenciais nem dados pessoais dentro do arquivo.</value>
+    </data>
+    <data name="AgentAttachEvidenceAlreadyAttachedMSG" xml:space="preserve">
+        <value>Este mesmo arquivo já é evidência desta resposta. Aprovar não envia nada: o NetRisk só informa ao agente que ele já está lá. Recuse se não quiser que o agente saiba disso.</value>
+    </data>
+    <data name="AssessmentRunAgentDraftNotSavedMSG" xml:space="preserve">
+        <value>{0} respondeu ou comentou a(s) pergunta(s) {1} desta execução enquanto você editava. Sua alteração não salva nelas não foi gravada: a resposta do agente é mostrada, destacada. Altere de novo se ela deve ser a sua.</value>
+    </data>
+    <data name="AssessmentRunAgentWritingMSG" xml:space="preserve">
+        <value>{0} está gravando nesta execução. Suas alterações são salvas assim que a gravação dele terminar.</value>
+    </data>
+    <data name="AssessmentRunSubmitReadFailedMSG" xml:space="preserve">
+        <value>O NetRisk não conseguiu ler de novo as respostas desta execução antes de submeter, então nada foi submetido e nenhum achado foi criado. Tente de novo em instantes.</value>
+    </data>
+    <data name="AssessmentRunAgentQuestionTip" xml:space="preserve">
+        <value>Respondida, comentada ou com evidência anexada por {0}: ainda não marcada como vista.</value>
+    </data>
     <data name="AffectedHosts" xml:space="preserve">
         <value>Servidores afetados</value>
     </data>

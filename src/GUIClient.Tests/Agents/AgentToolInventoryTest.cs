@@ -103,8 +103,9 @@ public class AgentToolInventoryTest
         // declare_risk_flag and request_risk_review. M78 (T501): plus create_response_plan, update_response_plan,
         // add_response_plan_task, update_response_plan_task and start_response_plan_execution. M79 (T506–T508): plus
         // create_entity, create_entities, move_entity and delete_entity. T521: plus attach_entity_document. M87 (T552, T553):
-        // plus the eight assessment structure tools.
-        Assert.Equal(39, edits.Count);
+        // plus the eight assessment structure tools. T559: plus link_entity_applications and unlink_entity_applications.
+        // M88: plus create_assessment_run (T563), answer_assessment_questions (T564) and attach_assessment_evidence (T565).
+        Assert.Equal(44, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -121,8 +122,11 @@ public class AgentToolInventoryTest
 
         // M87 (S73 D3): create_assessment_questions and add_assessment_options add rows to an assessment — always confirmed,
         // and each call spends the write budget once.
-        Assert.Equal(new[] { "add_assessment_options", "attach_entity_document", "create_assessment_questions", "create_entities",
-            "create_entity", "create_incident", "create_response_plan", "create_risk" }, creating);
+        // M88 (T563, S74 O3): create_assessment_run opens a run — always confirmed, and it spends the write budget once.
+        // M88 (T565, S74 D9): attach_assessment_evidence adds a file — always confirmed, one write per attempt that reads one.
+        Assert.Equal(new[] { "add_assessment_options", "attach_assessment_evidence", "attach_entity_document",
+            "create_assessment_questions", "create_assessment_run", "create_entities", "create_entity", "create_incident",
+            "create_response_plan", "create_risk" }, creating);
         Assert.All(Catalog().Where(t => t.Name.StartsWith("create_", StringComparison.Ordinal)),
             t => Assert.True(((IAgentEditTool)t).CreatesItems, t.Name));
     }
@@ -221,7 +225,15 @@ public class AgentToolInventoryTest
                 new DecisionArgument("questions[].options[].risk_score", "integer", true, CreatesItems: true)
             },
             ["add_assessment_options"] = new[] { new DecisionArgument("options[].risk_score", "integer", true, CreatesItems: true) },
-            ["update_assessment_option"] = new[] { new DecisionArgument("risk_score", "integer", true) }
+            ["update_assessment_option"] = new[] { new DecisionArgument("risk_score", "integer", true) },
+            // T559: the applications to link or unlink — an array of entity ids checked against the entity map, the type and
+            // the classification policy; pinned although no stem forbids it, so it can never turn into free text or lose
+            // AlwaysConfirms (the regression guard for the approval gate of both tools).
+            ["link_entity_applications"] = new[] { new DecisionArgument("application_ids", "array", true) },
+            // M88 (T564, S71 D3): a date question's answer — the day the assessed fact happened, a string checked as
+            // yyyy-MM-dd and shown before every write; not a decision's date (the "date" stem stays for every other tool).
+            ["answer_assessment_questions"] = new[] { new DecisionArgument("answers[].date", "string", true) },
+            ["unlink_entity_applications"] = new[] { new DecisionArgument("application_ids", "array", true) }
         };
 
     /// <summary>M72 D1: the risk-review tools, each always confirmed and outside the write budget (T464).</summary>
@@ -236,7 +248,11 @@ public class AgentToolInventoryTest
         "move_entity", "delete_entity",
         // M87 (S73 D3): every assessment structure write that creates nothing.
         "update_assessment", "update_assessment_question", "arrange_assessment_questions", "delete_assessment_question",
-        "update_assessment_option", "delete_assessment_option"
+        "update_assessment_option", "delete_assessment_option",
+        // T559: an entity's application links, added or removed — always confirmed, outside the budget, as move_entity.
+        "link_entity_applications", "unlink_entity_applications",
+        // M88 (T562, T564, S74 D2): an answer is the assessment's record — always confirmed, outside the budget.
+        "answer_assessment_question", "answer_assessment_questions"
     };
 
     /// <summary>
@@ -631,6 +647,52 @@ public class AgentToolInventoryTest
         Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys, n => n is "create_assessment" or "delete_assessment" or "copy_assessment"
             or "import_assessment" or "move_assessment");
         Assert.All(writes, n => Assert.DoesNotContain("entity_id", Properties(n)));
+    }
+
+    [Fact]
+    public void TestTheAssessmentRunToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes()
+    {
+        // M88 (T562, T563, S74 D1, D2, D8): each schema pinned whole, so an analyst, a status, a date or a submission can never
+        // be added quietly; each rule is RequireAssessmentAccess (the claim, no role) and not the third line; every write
+        // always confirms; only the run creation creates and spends the write budget (O3).
+        var catalog = Catalog();
+        string[] Properties(string name) => catalog.Single(t => t.Name == name).InputSchema()["properties"]!.AsObject()
+            .Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        const string write = "claim assessments and not the third line";
+
+        // The pinned schema keeps answer_id as the option's name (S74 "answer_assessment_question (T562)").
+        Assert.Equal(new[] { "answer_id", "assessment_id", "question_id", "run_id" }, Properties("answer_assessment_question"));
+        Assert.Equal(new[] { "assessment_id", "comments", "entity_id", "host_id" }, Properties("create_assessment_run"));
+        var required = catalog.Single(t => t.Name == "create_assessment_run").InputSchema()["required"]!.AsArray()
+            .Select(n => (string)n!).OrderBy(n => n, StringComparer.Ordinal);
+        Assert.Equal(new[] { "assessment_id", "entity_id" }, required);
+        Assert.Equal(AgentEditLimits.NoteLength,
+            (int)catalog.Single(t => t.Name == "create_assessment_run").InputSchema()["properties"]!["comments"]!["maxLength"]!);
+
+        // M88 (T564, T565): the batch takes the answers version and 1–50 items of exactly these arguments; the evidence tool
+        // takes no version (it only adds) and one file.
+        Assert.Equal(new[] { "answers", "assessment_id", "run_id", "version" }, Properties("answer_assessment_questions"));
+        var answers = catalog.Single(t => t.Name == "answer_assessment_questions").InputSchema()["properties"]!["answers"]!;
+        Assert.Equal((1, 50), ((int)answers["minItems"]!, (int)answers["maxItems"]!));
+        Assert.Equal(new[] { "comment", "date", "entity_id", "number", "option_id", "question_id", "text" },
+            answers["items"]!["properties"]!.AsObject().Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal(new[] { "assessment_id", "file", "question_id", "run_id" }, Properties("attach_assessment_evidence"));
+
+        foreach (var name in new[] { "answer_assessment_question", "create_assessment_run", "answer_assessment_questions", "attach_assessment_evidence" })
+        {
+            var tool = Assert.IsAssignableFrom<IAgentEditTool>(catalog.Single(t => t.Name == name));
+            Assert.Equal(write, tool.Permission.Description);
+            Assert.Equal(write, AgentToolInventory.Reviewed[name].Permission);
+            Assert.True(tool.AlwaysConfirms && AgentToolInventory.Reviewed[name].AlwaysConfirms, name);
+            var creates = name is "create_assessment_run" or "attach_assessment_evidence";
+            Assert.Equal(creates, tool.CreatesItems);
+            Assert.Equal(creates, tool.CountsTowardsWriteBudget);
+        }
+        // Submitting is the owner's (O1): no tool submits, cancels, reopens or deletes a run.
+        Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys, n => n is "submit_assessment_run" or "cancel_assessment_run"
+            or "reopen_assessment_run" or "delete_assessment_run");
+        Assert.All(catalog.Where(t => t.Name.Contains("assessment_run", StringComparison.Ordinal)),
+            t => Assert.DoesNotContain(t.InputSchema()["properties"]!.AsObject(), p => p.Key is "analyst_id" or "status" or "run_date"));
     }
 
     [Theory]

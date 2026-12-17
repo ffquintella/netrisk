@@ -56,6 +56,34 @@ activities, counts for the process above and covers it if that process is critic
 empty sub-process criticality as its process's. The API does not check entity types against `allowedChildren`;
 the Entities screen and the agent tools do (T518).
 
+Entity configuration 2.10 (T560) gives a sub-process the `applications` link a business process carries — the same
+multi-valued, optional `Definition(application)`, edited through the same field of the Entities screen and by the agent
+tools `link_entity_applications` / `unlink_entity_applications`. It is optional, so a sub-process saved under 2.9 stays
+valid, and there is no database change. Everything that reads a process's application links reads a sub-process's:
+
+- **Risk overview** (`EntityMap`): a sub-process node holds the applications it lists; its process, and every unit
+  above, holds those of all its sub-processes; the Application drill-down lists them; an application listed only by
+  a sub-process is not an orphan; in full mode an application serving a sub-process inherits its criticality (its own,
+  else its process's); a sub-process node's exposure is read as a process's (partial in interim), not as an activity's.
+- **Linkage chain**: an application → sub-process edge, so a risk on the application is inferred onto the sub-process
+  and onto the process above, and covers that process if it is critical.
+- **No double count.** A link is set membership, never a weight: an application listed by a process and by its
+  sub-process (or by two sub-processes) is one member, one object and one drill-down row of every node holding both,
+  and one inferred risk for the process.
+
+The configuration is a file the API ships (`src/API/EntitiesConfiguration.yaml`), not a table. The API and the
+background-jobs host (which builds the nightly risk-index snapshot from `EntityMap`) must both run the new build; the
+desktop client caches the configuration (60 minutes in `EntitiesRestService`, and for the life of an open Entities
+screen), so the new field appears after a client restart.
+
+**Rollout hazard (T560; tasks T569, T570).** A client still on configuration 2.9 does not know `subProcess.applications`:
+it sends a sub-process back without that key, and the server reads an absent multi-valued key as cleared
+(`EntitiesService.ReplaceProperties`), so saving a sub-process from such a client drops its application links **without
+any error**. Desktop clients cache the configuration for 60 minutes and for the life of an open Entities screen.
+Operational rule: restart all clients (or wait out the cache) before linking applications to sub-processes.
+After the deploy, the exposure of every sub-process is read as a process's, so the headline, coverage and band of
+existing sub-processes can shift at the first snapshot with no change to their data.
+
 ## Business process documentation (T504)
 
 A business process (`businessProcess`) carries documentation files — procedures, flows, manuals. The

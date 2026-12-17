@@ -245,6 +245,23 @@ public partial interface IAssessmentsService
         int? assessmentAnswerId = null, int? entityId = null);
 
     /// <summary>
+    /// M88 (T561, S74): <c>POST /Assessments/{id}/runs</c>, awaited and sent once. The server binds the run to the route's
+    /// assessment and makes the caller its analyst. Raises <see cref="Model.Exceptions.InvalidParameterException"/> with the
+    /// server's parameter (<c>entityId</c>, <c>hostId</c>), <see cref="Model.Exceptions.DataNotFoundException"/> for a 404,
+    /// <see cref="Model.Exceptions.RestComunicationException"/> when the server was not reached or failed.
+    /// </summary>
+    Task<AssessmentRun> CreateAssessmentRunAsync(AssessmentRunDto assessmentRun);
+
+    /// <summary>
+    /// M88 (T561, S74): the draft save (<c>PATCH /Assessments/runs/{runId}/answers</c>), awaited and sent once, raising
+    /// what the server said instead of answering null: <see cref="Model.Exceptions.InvalidParameterException"/> with the
+    /// parameter, <see cref="Model.Exceptions.RuleBrokenException"/> carrying <c>run_submitted</c> or
+    /// <c>entity_outside_scope</c>, <see cref="Model.Exceptions.DataNotFoundException"/> for a 404.
+    /// </summary>
+    Task<AssessmentRunAnswer> SaveRunAnswerAsync(int runId, int questionId, string answerContentJson,
+        int? assessmentAnswerId = null, int? entityId = null);
+
+    /// <summary>
     /// M85 (T535, S71): the entities an entity question of a run offers the signed-in user — inside their scope and the
     /// question's filter — whose name contains <paramref name="search"/> or whose id it is. Empty on any failure.
     /// </summary>

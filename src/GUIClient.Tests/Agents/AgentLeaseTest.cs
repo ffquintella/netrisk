@@ -518,6 +518,35 @@ public class AgentLeaseTest
         Assert.Equal(tool, Assert.Single(prompter.WritePrompts).ToolName);
     }
 
+    [Theory]
+    [InlineData("answer_assessment_question")]
+    [InlineData("create_assessment_run")]
+    [InlineData("answer_assessment_questions")]
+    [InlineData("attach_assessment_evidence")]
+    public async Task TestEachAssessmentRunToolRunsOnlyUnderAReadWriteLease(string tool)
+    {
+        // M88 (S74): a read lease (or none) refuses before the tool reads anything; a read-write lease without
+        // confirm-each-write runs it — and the user is still asked (AlwaysConfirms).
+        var read = new AgentEditFixtures();
+        Assert.Equal("read_only", (await AgentReadRig.OverAllFixtures(mode: AgentAccessMode.Read, edits: read).CallAsync(tool)).Status);
+        Assert.Empty(read.Assessments.ReceivedCalls());
+
+        var none = new AgentEditFixtures();
+        var noLease = AgentReadRig.OverAllFixtures(edits: none);
+        noLease.Rig.Leases.End(noLease.Agent.Id, LeaseEndReason.EndedByUser);
+        Assert.Equal("access_expired", (await noLease.CallAsync(tool)).Status);
+        Assert.Empty(none.Assessments.ReceivedCalls());
+
+        var f = new AgentEditFixtures();
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var readWrite = AgentReadRig.OverAllFixtures(edits: f, prompter: prompter);
+        readWrite.Rig.Leases.End(readWrite.Agent.Id, LeaseEndReason.EndedByUser);
+        readWrite.Rig.Grant(readWrite.Agent, 1, AgentAccessMode.ReadWrite, confirmEachWrite: false);
+
+        Assert.Equal("ok", (await readWrite.CallAsync(tool)).Status);
+        Assert.Equal(tool, Assert.Single(prompter.WritePrompts).ToolName);
+    }
+
     // T425: an MCP client keeps the first tools/list it gets and this server cannot tell it the list changed, so an edit
     // tool is listed to its user whatever the lease. The listing grants nothing: the gate alone decides whether it runs.
     [Fact]

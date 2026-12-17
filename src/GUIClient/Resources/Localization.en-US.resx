@@ -9884,6 +9884,36 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentAttachDocumentAlreadyAttachedMSG" xml:space="preserve">
         <value>This exact file is already attached to the process. Approving sends nothing: NetRisk only tells the agent it is already there. Deny if you do not want the agent to learn that.</value>
     </data>
+    <data name="AgentLinkEntityApplicationsSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk adds these applications to the entity's application links, as the Entities screen does, and saves its other properties as they are. The applications themselves do not change. The risk overview reads these links: the risks of a linked application count for this entity.</value>
+    </data>
+    <data name="AgentLinkEntityApplicationsAlreadyLinkedMSG" xml:space="preserve">
+        <value>Every application listed is already linked to this entity. Approving sends nothing: NetRisk only tells the agent they are already linked.</value>
+    </data>
+    <data name="AgentUnlinkEntityApplicationsSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk removes these applications from the entity's application links, as the Entities screen does, and saves its other properties as they are. The applications stay and can be linked again. Their risks no longer count for this entity in the risk overview.</value>
+    </data>
+    <data name="AgentAnswerAssessmentQuestionsSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk saves each answer and comment listed where the run viewer reads them, in questionnaire order, as the viewer's auto-save does. Answers already given are not written again, and nothing is overwritten or cleared. The run is not submitted: it stays open for you to review and submit in the run viewer, which is when the findings listed would be created.</value>
+    </data>
+    <data name="AgentAttachEvidenceSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk sends exactly the file shown, as the run viewer's Attach button does, and keeps it as evidence of this answer. Whoever holds the assessments permission and may see the run can download it; once the run is submitted it can no longer be removed. NetRisk does not look inside the file for credentials or personal data.</value>
+    </data>
+    <data name="AgentAttachEvidenceAlreadyAttachedMSG" xml:space="preserve">
+        <value>This exact file is already evidence of this answer. Approving sends nothing: NetRisk only tells the agent it is already there. Deny if you do not want the agent to learn that.</value>
+    </data>
+    <data name="AssessmentRunAgentDraftNotSavedMSG" xml:space="preserve">
+        <value>{0} answered or commented question(s) {1} of this run while you were editing. Your unsaved change to them was not saved: the agent's answer is shown, highlighted. Change it again if it should be yours.</value>
+    </data>
+    <data name="AssessmentRunAgentWritingMSG" xml:space="preserve">
+        <value>{0} is writing to this run. Your changes are saved once its write has landed.</value>
+    </data>
+    <data name="AssessmentRunSubmitReadFailedMSG" xml:space="preserve">
+        <value>NetRisk could not read this run's answers again before submitting, so nothing was submitted and no finding was created. Try again in a moment.</value>
+    </data>
+    <data name="AssessmentRunAgentQuestionTip" xml:space="preserve">
+        <value>Answered, commented or given evidence by {0}: not yet marked as seen.</value>
+    </data>
     <data name="AffectedHosts" xml:space="preserve">
         <value>Affected servers</value>
     </data>

@@ -451,8 +451,9 @@ public sealed class McpDispatcher
 
         // M87 (T554): from the tool's last re-read until presence records what landed (the end of this method), a screen's
         // copy of the item is older than this write though ChangedSince cannot know it yet; the assessment builder refuses
-        // to save meanwhile. An append that leaves the record as it was, and a new item (id 0), mark nothing.
-        using var writing = plan.MovesVersion && plan.Item.Id > 0
+        // to save meanwhile. An append that leaves the record as it was, and a new item (id 0), mark nothing — except, M88
+        // (T566), one a screen must not save its own copy over while it lands (an assessment run's answers, GuardsInFlight).
+        using var writing = (plan.MovesVersion || plan.GuardsInFlight) && plan.Item.Id > 0
             ? _presence.BeginWrite(plan.Item, agent.Name, fields, _time.GetUtcNow())
             : null;
 
@@ -470,7 +471,7 @@ public sealed class McpDispatcher
             // M87 (T554, review #6): part of the write may have landed and could not be read back. Recorded as a change,
             // so a screen's copy read before it is refused like after a landed write; a clean failure records nothing.
             if (writing is not null && ex is AgentToolException { MayHaveLanded: true })
-                OutsideAgentScope(() => _presence.RecordChange(plan.Item, agent.Name, fields, _time.GetUtcNow()));
+                OutsideAgentScope(() => _presence.RecordChange(plan.Item, agent.Name, fields, _time.GetUtcNow(), plan.MovesVersion));
             return (Failed(agent, tool, ex), null);
         }
 

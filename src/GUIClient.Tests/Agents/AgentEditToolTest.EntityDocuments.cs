@@ -296,6 +296,20 @@ public partial class AgentEditToolTest
         Assert.Empty(touching);
         Assert.Contains("SafePathTool.FileWithin", File.ReadAllText(Path.Combine(root, "GUIClient", "Agents", "Core", "AgentIntake.cs")));
         Assert.DoesNotContain(typeof(IAgentEntityDocumentStore).GetMethods(), m => m.GetParameters().Any(p => p.ParameterType == typeof(Uri)));
+        // M88 (T565, S74 D9): the intake reader is reached by exactly two tools — attach_entity_document and
+        // attach_assessment_evidence — each in a file that defines that one tool; no other tool file reads through it.
+        var readers = tools.Where(f => File.ReadAllText(f).Contains("Intake.Read(", StringComparison.Ordinal))
+            .Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        Assert.Equal(new[] { "AgentAssessmentRunTools.Evidence.cs", "AgentEntityDocumentTools.cs" }, readers);
+        Assert.All(readers, n => Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(
+            File.ReadAllText(Path.Combine(root, "GUIClient", "Agents", "Core", "Tools", n!)), "new AgentEditTool\\(").Count));
+        Assert.Contains("\"attach_assessment_evidence\"", File.ReadAllText(Path.Combine(root, "GUIClient", "Agents", "Core", "Tools",
+            "AgentAssessmentRunTools.Evidence.cs")));
+        Assert.DoesNotContain(typeof(IAgentAssessmentEvidenceStore).GetMethods(), m => m.GetParameters().Any(p => p.ParameterType == typeof(Uri)));
+        // The evidence client (whose upload reads a path and whose delete removes evidence) is named only by the read tools'
+        // services, which list evidence; every edit tool holds the narrow store.
+        Assert.Equal(new[] { "AgentReadToolCatalog.cs" }, tools.Where(f => File.ReadAllText(f).Contains("IAssessmentEvidenceService",
+            StringComparison.Ordinal)).Select(Path.GetFileName));
     }
 
     [Fact]

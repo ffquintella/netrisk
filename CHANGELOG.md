@@ -12,6 +12,31 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.81.0] - 2026-12-17
+
+### Added
+
+- Add the `link_entity_applications` and `unlink_entity_applications` MCP tools, which link existing applications to a business process or IT service, or unlink them, through the Entities screen's own save, every change approved on screen (T559, S55)
+- Let a sub-process link applications as its business process does, in entity configuration 2.10, counted once by the risk overview and the linkage chain when its process links the same application (T560)
+- Read the exposure of every sub-process as a process's after the deploy, so the headline, coverage and band of existing sub-processes can shift at the first snapshot with no change to their data (T560)
+- Add the `create_assessment_run` MCP tool, which opens a run of an assessment on an entity (and optionally a host) the agent can read — never a person's record — with the signed-in user as analyst, reports an open run on the same target as `already_exists`, resolves a time-out by listing the runs again and has every new run approved on screen (T563, S74)
+- Add awaited client calls for run creation and the run viewer's answer save that raise the server's typed refusals, an evidence upload from bytes, an in-memory evidence read limited to its own run, and a per-caller size limit of at most 20 MiB on the agent's file reader (T561, S74)
+- Add the `answer_assessment_questions` MCP tool, which answers up to 50 visible questions of an open run in one approval — choices, drop-downs, text, dates, numbers and an entity the question offers, each with an optional comment — checked whole before the dialog, written in questionnaire order and never over an answer or a comment, with the progress, the score and the findings a submission would raise shown on screen (T564, S74)
+- Return the answers version, the run's status and each answer's comment and evidence count from `get_assessment_run_answers` (T564, S74)
+- Add the `attach_assessment_evidence` MCP tool, which attaches one local PDF of up to 20 MiB as an answer's evidence through the process documents' reader and PDF check, the run checked before the disk is read and the exact bytes shown approved on screen (T565, S74)
+- Add the opt-in `NETRISK_AGENT_INTAKE_FOLDER_ONLY` switch, which limits both agent file tools to file names inside `NETRISK_AGENT_INTAKE_DIR` (T565, S74)
+- Show in the run viewer when an agent reads or answers the run, and refresh and highlight the answers, comments and files it wrote (T566, S74)
+
+### Fixed
+
+- Save the answer of the `answer_assessment_question` MCP tool where the run viewer reads it, so it is shown, scored and drives the show/hide rules, and refuse a question its rule hides or one already answered in the viewer, every answer approved on screen (T562, S74)
+- Answer `201` with the run when `POST /Assessments/{id}/runs` creates one, and `400 entityId` or `400 hostId` instead of `500` for an unknown entity or host (T561, S74)
+- Never save a run viewer draft over an answer or comment an agent wrote, hold drafts back while an agent's write to the run lands, and read the answers again before a submission raises findings (T566, S74)
+
+### Security
+
+- Create a run on the route's assessment with the caller as analyst, never the assessment or analyst the request body names, and refuse a run on a host outside the caller's scope (T561, S74)
+
 ## [2.80.2] - 2026-12-16
 
 ### Fixed

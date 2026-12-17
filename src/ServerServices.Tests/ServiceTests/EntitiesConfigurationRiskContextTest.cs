@@ -28,13 +28,14 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
     private static EntitiesPropertyDto Dto(string type, string value) => new() { Type = type, Value = value, Name = type };
 
     [Fact]
-    public async Task TestTheConfigurationParsesAtVersion29()
+    public async Task TestTheConfigurationParsesAtVersion210()
     {
         var config = await Config();
 
-        // 2.8 (T497) added the person's link properties and 2.9 (T517) the subProcess type on top of 2.7; the 2.7
-        // definitions asserted here are unchanged.
-        Assert.Equal("2.9", config.Version);
+        // 2.8 (T497) added the person's link properties, 2.9 (T517) the subProcess type and 2.10 (T560) the sub-process's
+        // application link on top of 2.7; the 2.7 definitions asserted here are unchanged. "2.10", not "2.1": the YAML
+        // quotes it, so no reader takes it for a number.
+        Assert.Equal("2.10", config.Version);
         Assert.Contains("activity", config.Definitions.Keys);
         Assert.Contains("subProcess", config.Definitions.Keys);
     }
@@ -176,11 +177,12 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
     }
 
     [Fact]
-    public async Task TestSubProcessCarriesTheActivityPropertiesAndAnOptionalCriticality()
+    public async Task TestSubProcessCarriesTheActivityPropertiesAnApplicationLinkAndAnOptionalCriticality()
     {
         var properties = (await Config()).Definitions["subProcess"].Properties;
 
-        Assert.Equal(["name", "description", "isActive", "criticality"], properties.Keys);
+        // T560 added `applications` (2.10), in the place it holds on a business process: after isActive, before criticality.
+        Assert.Equal(["name", "description", "isActive", "applications", "criticality"], properties.Keys);
         Assert.Equal(("String", 250, false), (properties["name"].Type, properties["name"].MaxSize, properties["name"].Nullable));
         Assert.Equal(("String", 250, true),
             (properties["description"].Type, properties["description"].MaxSize, properties["description"].Nullable));
@@ -192,6 +194,53 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
         Assert.Equal((application.Type, application.Label, application.Multiple, application.MaxSize, application.Nullable,
             application.DefaultValue), (criticality.Type, criticality.Label, criticality.Multiple, criticality.MaxSize,
             criticality.Nullable, criticality.DefaultValue));
+    }
+
+    /// <summary>
+    /// T560: a sub-process links applications exactly as its process does — the same multi-valued, optional
+    /// <c>Definition(application)</c> under the same key and label — so the Entities screen renders the same field, the agent
+    /// tools find it by the same rule, and every sub-process saved under 2.9 (none listed) stays valid.
+    /// </summary>
+    [Fact]
+    public async Task TestSubProcessCarriesTheApplicationLinkOfItsProcess()
+    {
+        var definitions = (await Config()).Definitions;
+
+        var link = definitions["subProcess"].Properties["applications"];
+        var process = definitions["businessProcess"].Properties["applications"];
+
+        Assert.Equal(("Definition(application)", true, true), (link.Type, link.Multiple, link.Nullable));
+        Assert.Equal((process.Type, process.Label, process.Multiple, process.MaxSize, process.Nullable, process.DefaultValue),
+            (link.Type, link.Label, link.Multiple, link.MaxSize, link.Nullable, link.DefaultValue));
+        Assert.False(RiskContextProperties.IsRiskContext("applications")); // entities_manage alone, as on the process
+    }
+
+    /// <summary>
+    /// The types that link applications (S39 §10.1, M39, T560), each through exactly one multi-valued
+    /// <c>Definition(application)</c> — the one field <c>link_entity_applications</c> may write. An activity has none.
+    /// </summary>
+    [Fact]
+    public async Task TestApplicationLinksAreOnTheProcessTheSubProcessAndTheItServiceOnly()
+    {
+        var carriers = (await Config()).Definitions
+            .Select(d => (d.Key, Links: d.Value.Properties.Count(p => p.Value.Multiple && p.Value.Type == "Definition(application)")))
+            .Where(d => d.Links > 0)
+            .OrderBy(d => d.Key, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal([("businessProcess", 1), ("itService", 1), ("subProcess", 1)], carriers);
+    }
+
+    [Fact]
+    public void TestASubProcessTakesApplicationIdsAndStillSavesWithoutAny()
+    {
+        _svc.ValidatePropertyList("subProcess",
+            [Dto("name", "Month-end close"), Dto("isActive", "true"), Dto("applications", "30"), Dto("applications", "31")]);
+        _svc.ValidatePropertyList("subProcess", [Dto("name", "Month-end close"), Dto("isActive", "true")]);
+
+        // A link holds an entity id; a name is refused, as on the process.
+        Assert.Throws<Exception>(() => _svc.ValidatePropertyList("subProcess",
+            [Dto("name", "Month-end close"), Dto("isActive", "true"), Dto("applications", "Payroll")]));
     }
 
     [Fact]

@@ -1,8 +1,8 @@
 # Agent tools for the structure of an assessment
 
 > spec S73 · milestone M87 · tasks T549–T554 (backlog T555) · depends on S55 (agent MCP server), S71 (answer types),
-> S44 (comment and evidence per answer); interacts with S72 (risk links, M86) · status: **design only (2026-12-16)** —
-> no code, nothing shipped.
+> S44 (comment and evidence per answer); interacts with S72 (risk links, M86) · status: **shipped** — T549–T554 are done
+> (2026-12-16); T555 (server-side enforcement for every client) is still backlog.
 
 ## Problem
 
