@@ -10516,6 +10516,9 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="EntityAnswerRedactedMSG" xml:space="preserve">
         <value>Respondida com uma entidade fora do seu escopo de entidades.</value>
     </data>
+    <data name="AssessmentRunAnswerFilesFMT" xml:space="preserve">
+        <value>{0} arquivo(s)</value>
+    </data>
     <data name="AssessmentRunRisksTitle" xml:space="preserve">
         <value>Riscos desta execução</value>
     </data>

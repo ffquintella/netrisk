@@ -88,10 +88,10 @@
                                     Binding="{Binding Id}"/>
                 <DataGridTextColumn IsReadOnly="True" 
                                     Header="{Binding StrQuestion, Mode=OneTime}" 
-                                    Binding="{Binding Question.Question}"/>
+                                    Binding="{Binding Question}"/>
                 <DataGridTextColumn IsReadOnly="True" 
                                     Header="{Binding StrAnswer}" 
-                                    Binding="{Binding Answer.Answer}"/>
+                                    Binding="{Binding Answer}"/>
             </DataGrid.Columns>
         </DataGrid>
     </Grid>

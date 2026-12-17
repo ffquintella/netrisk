@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.81.1] - 2026-12-17
+
+### Fixed
+
+- List the run viewer's answers of every type (choice, text, date, number, entity, file count) in the runs list's answers grid, with an entity outside the reader's scope shown as such and an old run's legacy choices kept, instead of an empty grid (T571)
+
 ## [2.81.0] - 2026-12-17
 
 ### Added

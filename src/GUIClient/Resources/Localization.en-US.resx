@@ -10453,6 +10453,9 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="EntityAnswerRedactedMSG" xml:space="preserve">
         <value>Answered with an entity outside your entity scope.</value>
     </data>
+    <data name="AssessmentRunAnswerFilesFMT" xml:space="preserve">
+        <value>{0} file(s)</value>
+    </data>
     <data name="AssessmentRunRisksTitle" xml:space="preserve">
         <value>Risks of this run</value>
     </data>

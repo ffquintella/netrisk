@@ -1,6 +1,9 @@
 ﻿using GUIClient.Tools;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Threading.Tasks;
 using ClientServices.Interfaces;
 using DAL.Entities;
 using GUIClient.Models;
@@ -90,7 +93,7 @@ public class AssessmentsRunsListViewModel: ViewModelBase
 
             }
             this.RaiseAndSetIfChanged(ref _selectedAssessmentRun, value);
-            LoadAssessmentRunsAnswers();
+            _ = LoadAssessmentRunsAnswersAsync();
         }
     }
     
@@ -142,8 +145,9 @@ public class AssessmentsRunsListViewModel: ViewModelBase
     }
 
 
-    private ObservableCollection<AssessmentRunsAnswer> _assessmentRunsAnswers = new();
-    public ObservableCollection<AssessmentRunsAnswer> AssessmentRunsAnswers
+    /// <summary>The selected run's answers as the run viewer wrote them, joined with the legacy choices.</summary>
+    private ObservableCollection<AssessmentRunAnswerRow> _assessmentRunsAnswers = new();
+    public ObservableCollection<AssessmentRunAnswerRow> AssessmentRunsAnswers
     {
         get => _assessmentRunsAnswers;
         set
@@ -152,8 +156,9 @@ public class AssessmentsRunsListViewModel: ViewModelBase
         }
     }
 
-    private AssessmentRunsAnswer? _selectedAssessmentRunsAnswer;
-    public AssessmentRunsAnswer? SelectedAssessmentRunsAnswer
+    // Read-only grid: no command edits or deletes an answer from it, so a viewer row and a legacy row are selected alike.
+    private AssessmentRunAnswerRow? _selectedAssessmentRunsAnswer;
+    public AssessmentRunAnswerRow? SelectedAssessmentRunsAnswer
     {
         get => _selectedAssessmentRunsAnswer;
         set => this.RaiseAndSetIfChanged(ref _selectedAssessmentRunsAnswer, value);
@@ -164,6 +169,7 @@ public class AssessmentsRunsListViewModel: ViewModelBase
     #region SERVICES
 
     private IAssessmentsService AssessmentsService { get; } = GetService<IAssessmentsService>();
+    private IAssessmentEvidenceService EvidenceService { get; } = GetService<IAssessmentEvidenceService>();
     private IDialogService DialogService { get; } = GetService<IDialogService>();
     
     #endregion
@@ -193,12 +199,56 @@ public class AssessmentsRunsListViewModel: ViewModelBase
         if(runs != null) AssessmentRuns = new ObservableCollection<AssessmentRun>(runs);
     }
     
-    private void LoadAssessmentRunsAnswers()
+    // Each selection starts a read; only the latest one may fill the grid, so a slow read of a run left behind cannot overwrite it.
+    private int _answersLoadVersion;
+
+    /// <summary>
+    /// Lists the selected run's answers: the run viewer's (<c>assessment_run_answers</c>) over the legacy choices, read off the
+    /// UI thread. A failed read is logged and leaves the grid as it was.
+    /// </summary>
+    private async Task LoadAssessmentRunsAnswersAsync()
     {
-        if (SelectedAssessmentRun is null) return;
-        
-        var answers = AssessmentsService.GetAssessmentRunAnsers(Assessment!.Id, SelectedAssessmentRun.Id);
-        if(answers != null) AssessmentRunsAnswers = new ObservableCollection<AssessmentRunsAnswer>(answers);
+        var version = ++_answersLoadVersion;
+        var assessment = Assessment;
+        var run = SelectedAssessmentRun;
+        if (assessment is null || run is null)
+        {
+            if (run is null) AssessmentRunsAnswers = new ObservableCollection<AssessmentRunAnswerRow>();
+            return;
+        }
+
+        try
+        {
+            var questions = await Task.Run(() => AssessmentsService.GetAssessmentQuestions(assessment.Id));
+            var options = await Task.Run(() => AssessmentsService.GetAssessmentAnswers(assessment.Id));
+            var legacy = await Task.Run(() => AssessmentsService.GetAssessmentRunAnsers(assessment.Id, run.Id));
+            var drafts = await AssessmentsService.GetDraftAnswersAsync(run.Id);
+            var evidence = await ReadEvidenceAsync(run.Id);
+
+            if (version != _answersLoadVersion) return;
+            var rows = AssessmentRunAnswerRows.Build(questions, options, drafts, evidence, legacy,
+                count => string.Format(CultureInfo.CurrentCulture, Localizer[AssessmentRunAnswerRows.FilesKey], count),
+                Localizer["EntityAnswerRedactedMSG"], CultureInfo.CurrentCulture);
+            AssessmentRunsAnswers = new ObservableCollection<AssessmentRunAnswerRow>(rows);
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Error loading the answers of assessment run {RunId}", run.Id);
+        }
+    }
+
+    /// <summary>The run's evidence files; unreadable leaves file questions without a row rather than emptying the grid.</summary>
+    private async Task<List<AssessmentAnswerEvidence>?> ReadEvidenceAsync(int runId)
+    {
+        try
+        {
+            return await EvidenceService.GetRunEvidenceAsync(runId);
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Error loading the evidence of assessment run {RunId}", runId);
+            return null;
+        }
     }
 
     public async void AddAssessmentRunCommand()
@@ -227,7 +277,7 @@ public class AssessmentsRunsListViewModel: ViewModelBase
             if (viewerResult != null && viewerResult.RunChanged)
             {
                 LoadAssessmentRuns();
-                LoadAssessmentRunsAnswers();
+                _ = LoadAssessmentRunsAnswersAsync();
             }
         }
     }
@@ -256,7 +306,7 @@ public class AssessmentsRunsListViewModel: ViewModelBase
                 nameof(AssessmentRunViewerViewModel), viewerParameter);
 
             LoadAssessmentRuns();
-            LoadAssessmentRunsAnswers();
+            _ = LoadAssessmentRunsAnswersAsync();
         }
     }
     
@@ -276,7 +326,7 @@ public class AssessmentsRunsListViewModel: ViewModelBase
         if (result != null && result.RunChanged)
         {
             LoadAssessmentRuns();
-            LoadAssessmentRunsAnswers();
+            _ = LoadAssessmentRunsAnswersAsync();
         }
     }
 
