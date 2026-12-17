@@ -262,3 +262,13 @@ item has a stable ID that never changes or gets reused, so a new item takes the 
 - When a task ships, tick it (`[x]`) in the roadmap **and** reference it from a changelog entry. Every
   `[x]` task must appear in the changelog, and every ID the changelog cites must exist in the roadmap.
 - [docs/](docs/) — fundamentals, product guides, and per-feature stubs under [docs/features/](docs/features/).
+
+**Never put real data in documentation.** Every document an agent writes — `docs/`, `ROADMAP.md`, `CHANGELOG.md`, proposals,
+specs, test fixtures' comments, commit messages and PR bodies — uses **generic, invented examples**, never data from a real
+system, person, vendor or report. This covers: hostnames, URLs, bucket/storage names, IP addresses, entity, run, risk and
+finding ids taken from a live NetRisk, assessment names tied to a real engagement, vendor/supplier names, report file names,
+test dates and counts (documents, records, CVSS scores) that identify a real case, and any personal data. Write "an
+application", "Supplier A", `app.example.com`, "N documents", "a high-severity finding" instead. A case that prompted a
+feature may be described by its *shape* ("a public storage bucket exposing personal documents"), never by its identity.
+Before finishing a document, grep it for the real names and ids you used while working and replace them. A document that is
+git-ignored is not an exception: it is still a document, and it can still be copied out.
