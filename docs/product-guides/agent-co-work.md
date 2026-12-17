@@ -140,6 +140,14 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   change always asks you.** The dialog lists who is responsible now and each person by name and id (with the unit their
   record sits under when two people share a name) and says when nobody would remain responsible. The agent itself only
   ever receives ids: never a name, an e-mail, a phone or a person's employment status. Processes have no Responsible field.
+- **Risk links** (with **Read and edit**, unless you are in the third line): the agent can file a risk under an entity —
+  both who can see the risk (its scope entity) and the risk screen's Entity field — or remove the Entity field alone; and
+  link a risk to, or unlink it from, an assessment run, one run's answer to a question, or a finding. Each needs the
+  permissions the screens need (risk management, plus `submit_risks` for the entity, `assessments` for runs,
+  `vulnerabilities` and `vulnerabilities_create` for findings). **Every change always asks you**, with the risk shown by
+  subject and the entity, run, question or finding by name; a link that already exists is reported without asking. The
+  agent receives ids only. Filing a risk under another entity changes who can see it: people who see only the previous
+  entity will no longer see the risk.
 - **Assessment structure** (if you hold `assessments`): the agent can read how an assessment is built — pages, questions,
   answer types, options, show/hide rules, entity filters — and how many runs and answers use each question and option.
   With **Read and edit**, and unless you are in the third line, it can rename the assessment, add questions (up to 50 in

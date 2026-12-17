@@ -10645,4 +10645,22 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AssessmentRunOrigin" xml:space="preserve">
         <value>Origem: execução de levantamento</value>
     </data>
+    <data name="AgentSetRiskEntitySideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk arquiva o risco nesta entidade, tanto na entidade de escopo quanto no campo Entidade. Quem vê o risco segue a entidade de escopo: quem vê apenas a anterior deixa de vê-lo, e a visão geral de risco passa a contá-lo na nova entidade no próximo cálculo. O NetRisk recusa uma entidade fora do seu escopo.</value>
+    </data>
+    <data name="AgentUnlinkRiskFromEntitySideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk remove o campo Entidade do risco e o vínculo que a cadeia do risco mantinha para ele. A entidade de escopo do risco permanece como está, então quem vê o risco não muda.</value>
+    </data>
+    <data name="AgentLinkRiskToAssessmentSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk vincula o risco à execução do levantamento, como faz o painel Riscos do visualizador da execução; a tela do risco passará a listar a execução entre os levantamentos que o citam. A execução, as respostas e o risco não mudam, e o vínculo pode ser removido depois.</value>
+    </data>
+    <data name="AgentUnlinkRiskFromAssessmentSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk remove apenas este vínculo: a execução, as respostas e o risco permanecem como estão, e o vínculo pode ser refeito.</value>
+    </data>
+    <data name="AgentLinkRiskToFindingSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk vincula o risco ao achado, como faz o campo Riscos do editor de achados, mantendo os demais riscos do achado. Os campos do achado e o risco não mudam. Um editor de achados aberto antes desta alteração não a sobrescreverá ao salvar.</value>
+    </data>
+    <data name="AgentUnlinkRiskFromFindingSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk remove apenas este vínculo: o achado, seus demais riscos e o risco permanecem como estão, e o vínculo pode ser refeito.</value>
+    </data>
 </root>

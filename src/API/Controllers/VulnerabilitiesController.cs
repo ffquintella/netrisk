@@ -1,5 +1,6 @@
 ﻿using API.Security;
 using DAL.Entities;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Model;
 using Model.DTO;
@@ -564,6 +565,82 @@ public partial class VulnerabilitiesController: ApiBaseController
             return this.StatusCode(StatusCodes.Status500InternalServerError);
         }
     }
-    
-    
+
+    /// <summary>
+    /// T578 (S76 D4): links one risk to the vulnerability, leaving its other links as they are — 201 when the link was
+    /// made, 200 when it already existed (nothing written). A risk the caller cannot see, missing or outside the scope,
+    /// is one 400 naming <c>riskId</c>; a vulnerability the caller cannot see is 404. Linking by id answers "does risk N
+    /// exist in my scope", which <c>GET /Risks/{id}</c> answers only under <c>RequireRiskmanagement</c> (S72 D9), so that
+    /// policy is required too, on top of the class's <c>vulnerabilities</c> and the risk association's
+    /// <c>vulnerabilities_create</c>.
+    /// </summary>
+    [PermissionAuthorize("vulnerabilities_create")]
+    [Authorize(Policy = "RequireRiskmanagement")]
+    [HttpPost]
+    [Route("{id}/Risks/{riskId}")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> LinkRisk(int id, int riskId)
+    {
+        var user = await GetUserAsync();
+        try
+        {
+            var created = await VulnerabilitiesService.LinkRiskAsync(id, riskId);
+            Logger.Information("User:{User} linked risk {RiskId} to vulnerability {Id} (new link: {Created})",
+                user.Value, riskId, id, created);
+            return created ? StatusCode(StatusCodes.Status201Created) : Ok();
+        }
+        catch (Exception ex)
+        {
+            return RiskLinkRefusal(ex, id, riskId, "linking");
+        }
+    }
+
+    /// <summary>
+    /// T578 (S76 D4): removes one risk's link from the vulnerability; the risk and the vulnerability stay. 200 when
+    /// removed; 404 when the vulnerability is not visible or the visible risk is not linked to it; 400 naming
+    /// <c>riskId</c> for a risk the caller cannot see. The policies of <see cref="LinkRisk"/>.
+    /// </summary>
+    [PermissionAuthorize("vulnerabilities_create")]
+    [Authorize(Policy = "RequireRiskmanagement")]
+    [HttpDelete]
+    [Route("{id}/Risks/{riskId}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> UnlinkRisk(int id, int riskId)
+    {
+        var user = await GetUserAsync();
+        try
+        {
+            await VulnerabilitiesService.UnlinkRiskAsync(id, riskId);
+            Logger.Information("User:{User} unlinked risk {RiskId} from vulnerability {Id}", user.Value, riskId, id);
+            return Ok();
+        }
+        catch (Exception ex)
+        {
+            return RiskLinkRefusal(ex, id, riskId, "unlinking");
+        }
+    }
+
+    /// <summary>The status of a refused risk-link write (S76 D4); the log carries ids only, never a title or subject.</summary>
+    private ActionResult RiskLinkRefusal(Exception ex, int id, int riskId, string action)
+    {
+        switch (ex)
+        {
+            case InvalidParameterException invalid:
+                Logger.Warning("Refused {Action} risk {RiskId} and vulnerability {Id}: invalid {Parameter}", action, riskId,
+                    id, invalid.ParameterName);
+                return BadRequest(new { error = "invalid_parameter", invalid.ParameterName, invalid.Message });
+            case DataNotFoundException:
+                Logger.Warning("Refused {Action} risk {RiskId} and vulnerability {Id}: not found", action, riskId, id);
+                return NotFound();
+            default:
+                Logger.Error("Error {Action} risk {RiskId} and vulnerability {Id}: {Error}", action, riskId, id,
+                    ex.GetType().Name);
+                return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
 }

@@ -76,7 +76,10 @@ public class ApplicationEntityFilterMapperProvider(ILocalizationService localiza
             ("cve", v => v.Cves),
             ("plugin", v => v.RuleId),
             ("assignee", v => v.Analyst!.Name),
-            ("entity", v => v.Entity!.EntitiesProperties.Where(p => p.Type == "name").Select(p => p.Value)));
+            ("entity", v => v.Entity!.EntitiesProperties.Where(p => p.Type == "name").Select(p => p.Value)),
+            // T579 (S76 D13): the assessment run whose submission raised the finding (T574), so an agent or a saved view can
+            // list a run's findings (assessmentRunId==12); assessmentRunId==null lists the findings no run raised.
+            ("assessmentRunId", v => v.AssessmentRunId));
 
     /// <summary>
     /// A fractional column whose filter value is parsed in the invariant culture (a dot as the decimal

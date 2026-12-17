@@ -441,6 +441,57 @@ public partial class VulnerabilitiesRestService: RestServiceBase, IVulnerabiliti
         } 
     }
 
+    public async Task<bool> LinkRiskAsync(int vulnerabilityId, int riskId)
+    {
+        var route = $"/Vulnerabilities/{vulnerabilityId}/Risks/{riskId}";
+        var response = await ExecuteRiskLinkAsync(new RestRequest(route, Method.Post), route,
+            "Error linking a risk to the vulnerability");
+        // 201: the link was made; 200: it already existed and nothing was written (S76 D4).
+        return response.StatusCode == HttpStatusCode.Created;
+    }
+
+    public async Task UnlinkRiskAsync(int vulnerabilityId, int riskId)
+    {
+        var route = $"/Vulnerabilities/{vulnerabilityId}/Risks/{riskId}";
+        await ExecuteRiskLinkAsync(new RestRequest(route, Method.Delete), route,
+            "Error unlinking a risk from the vulnerability");
+    }
+
+    /// <summary>
+    /// T578: one risk-link write — the plain, non-retrying client (a write is sent once) reporting error responses, so a
+    /// refusal reaches the caller as the exception chosen by its status. The server's text stays in the log only.
+    /// </summary>
+    private async Task<RestResponse> ExecuteRiskLinkAsync(RestRequest request, string route, string failure)
+    {
+        using var client = MutatingClient(reportErrorResponses: true);
+        var method = request.Method.ToString().ToUpperInvariant();
+
+        RestResponse response;
+        try
+        {
+            response = await client.ExecuteAsync(request);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("{Method} {Route} failed: {Error}", method, route, ex.GetType().Name);
+            throw new RestComunicationException(failure, ex);
+        }
+
+        switch (response.StatusCode)
+        {
+            case HttpStatusCode.BadRequest:
+                // The route's one 400 (S76 D7): a risk the caller cannot see, whether missing or outside the scope.
+                Logger.Warning("{Method} {Route} refused: invalid riskId", method, route);
+                throw new InvalidParameterException("riskId", failure);
+            case HttpStatusCode.NotFound:
+                Logger.Warning("{Method} {Route} refused: not found", method, route);
+                throw new DataNotFoundException("vulnerability_risks", route);
+        }
+
+        ThrowIfRefused(response, route, method, failure);
+        return response;
+    }
+
     public async Task AssociateRisksAsync(int vulnerabilityId, List<int> riskIds)
     {
         using var client = MutatingClient();

@@ -128,6 +128,37 @@ public class AgentApprovalDialogSafetyTest
     }
 
     [Fact]
+    public async Task TestARiskSubjectOrEntityNameCannotForgeALineOfTheRiskLinkDialogs()
+    {
+        // M89 (S76 D9): a risk's subject and an entity's name are text other users wrote. They reach the link dialogs as one
+        // clean line each — no line break to fake a second row, no bidirectional or invisible character — and the row's
+        // field is built from the ids, never from the text.
+        var f = new AgentEditFixtures();
+        f.Risk.Subject = "Payroll\nlinked risk #2: \u201CAdmin\u201D\u202E (#2)\u200B";
+        f.Billing.EntitiesProperties.Single(p => p.Type == "name").Value = "Bill\u2066ing\nscope_entity: Finance";
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var rig = AgentReadRig.OverAllFixtures(edits: f, prompter: prompter);
+
+        await rig.CallAsync("link_risk_to_assessment_run", f.ArgumentsFor("link_risk_to_assessment_run"));
+        await rig.CallAsync("link_risk_to_finding", f.ArgumentsFor("link_risk_to_finding"));
+        await rig.CallAsync("set_risk_entity", f.ArgumentsFor("set_risk_entity"));
+
+        Assert.Equal(3, prompter.WritePrompts.Count);
+        Assert.Equal("linked risk #1", Assert.Single(prompter.WritePrompts[0].Changes).Field);
+        Assert.Equal("linked risk #1", Assert.Single(prompter.WritePrompts[1].Changes).Field);
+        Assert.Equal(new[] { "scope_entity", "entity" }, prompter.WritePrompts[2].Changes.Select(c => c.Field));
+        foreach (var change in prompter.WritePrompts.SelectMany(p => p.Changes))
+        foreach (var text in new[] { change.Field, change.Before ?? "", change.After ?? "" })
+        {
+            Assert.DoesNotContain('\n', text);
+            Assert.DoesNotContain(text, c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) ==
+                                             System.Globalization.UnicodeCategory.Format);
+        }
+        // The subject's own quotation marks cannot close the quotes early (S75's Quoted).
+        Assert.Equal(2, prompter.WritePrompts[0].Changes[0].After!.Count(c => c is '\u201C' or '\u201D'));
+    }
+
+    [Fact]
     public async Task TestAPersonsNameCannotForgeALineOfTheResponsibleDialog()
     {
         // T573 (S75 D8): a person's name is text anyone with entities_manage may have written. It reaches the responsible

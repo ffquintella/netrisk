@@ -203,6 +203,25 @@ public static class AgentWritePermissions
     // ([PermissionAuthorize(entities_manage)]); the server checks the parent's subtree scope. The Entities screen's own rule.
     public static AgentToolPermission CreatePerson { get; } = Entity;
 
+    // T576 (S76 D3): set_risk_entity — GET /Risks, /Risks/{id}/Entity and /Scoring (RequireRiskmanagement), PUT /Risks/{id}
+    // (RequireSubmitRisk) and PUT /Risks/{id}/Entity (RequireRiskmanagement), GET /Entities/{id} (valid user): the
+    // update_risk rule exactly. unlink_risk_from_entity takes the same rule although DELETE /Risks/{id}/Entity asks only
+    // RequireRiskmanagement — one rule for the pair, stricter than the server for clear, on purpose.
+    public static AgentToolPermission RiskEntity { get; } = UpdateRisk;
+
+    // T577 (S76 D3, S72 D9): GET /Assessments/{id}/runs, runs/{runId}/risk-links and the run's answers
+    // (RequireAssessmentAccess), GET /Risks, /Scoring and /Entity (RequireRiskmanagement), POST and DELETE
+    // runs/{runId}[/answers/{answerId}]/risks/{riskId} (RequireAssessmentAccess + RequireRiskmanagement), mirrored exactly.
+    public static AgentToolPermission AssessmentRiskLink { get; } = AgentToolPermission.Claim("assessments")
+        .And(AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")).And(AgentToolPermission.NotThirdLine);
+
+    // T578 (S76 D3, D4): GET /Vulnerabilities/{id} (class vulnerabilities), GET /Risks, /Scoring and /Entity
+    // (RequireRiskmanagement), POST and DELETE /Vulnerabilities/{id}/Risks/{riskId} (class vulnerabilities +
+    // vulnerabilities_create + RequireRiskmanagement), mirrored exactly.
+    public static AgentToolPermission FindingRiskLink { get; } = AgentToolPermission.Granted("vulnerabilities")
+        .And(AgentToolPermission.Granted("vulnerabilities_create"))
+        .And(AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")).And(AgentToolPermission.NotThirdLine);
+
     // Class [PermissionAuthorize("hosts")] + PUT /Hosts/{id} [PermissionAuthorize("hosts_create")].
     public static AgentToolPermission Host { get; } = AgentToolPermission.Granted("hosts")
         .And(AgentToolPermission.Granted("hosts_create")).And(AgentToolPermission.NotThirdLine);
@@ -260,6 +279,8 @@ public static class AgentEditToolCatalog
             .Concat(AgentAssessmentStructureTools.Edits(s)).Concat(Inventory(s))
             .Concat(AgentEntityTools.Edits(s)).Concat(AgentEntityDocumentTools.Edits(s)).Concat(AgentEntityLinkTools.Edits(s))
             .Concat(AgentEntityResponsibleTools.Edits(s))
+            // T576–T578 (S76): a risk's entity, and its links to assessment runs, run answers and findings.
+            .Concat(AgentRiskEntityTools.Edits(s)).Concat(AgentRiskLinkTools.Edits(s))
             .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =

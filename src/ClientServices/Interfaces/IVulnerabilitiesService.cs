@@ -86,7 +86,22 @@ public interface IVulnerabilitiesService
     /// <param name="vulnerabilityId"></param>
     /// <param name="riskIds"></param>
     public Task AssociateRisksAsync(int vulnerabilityId, List<int> riskIds);
-    
+
+    /// <summary>
+    /// T578 (S76 D4): <c>POST /Vulnerabilities/{id}/Risks/{riskId}</c> — links one risk, leaving the other links as they
+    /// are; true when the link was made, false when it already existed. Sent once, never retried. Refusals:
+    /// <see cref="Model.Exceptions.InvalidParameterException"/> naming <c>riskId</c> (400, a risk the caller cannot see),
+    /// <see cref="Model.Exceptions.DataNotFoundException"/> (404), <see cref="Model.Exceptions.InvalidHttpRequestException"/>
+    /// with the status (403), <see cref="Model.Exceptions.RestComunicationException"/> (unreachable or 5xx).
+    /// </summary>
+    public Task<bool> LinkRiskAsync(int vulnerabilityId, int riskId);
+
+    /// <summary>
+    /// T578 (S76 D4): <c>DELETE /Vulnerabilities/{id}/Risks/{riskId}</c> — removes one risk's link; a 404 is also a
+    /// visible risk that is not linked. Refusals as <see cref="LinkRiskAsync"/>.
+    /// </summary>
+    public Task UnlinkRiskAsync(int vulnerabilityId, int riskId);
+
     /// <summary>
     /// Delete a vulnerability
     /// </summary>

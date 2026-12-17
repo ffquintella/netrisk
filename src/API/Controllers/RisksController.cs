@@ -1168,6 +1168,13 @@ public class RisksController : ApiBaseController
         {
             return BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
         }
+        catch (DAL.Exceptions.EntityScopeViolationException)
+        {
+            // T576 (S76 D15): the write guard refused filing the risk under an entity outside the caller's scope. The
+            // catch-all below answered it 500, hiding it from EntityScopeViolationMiddleware; it is the middleware's 403.
+            Logger.Warning("Refused saving risk {Id}: its entity is outside the caller's scope", id);
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "entity_scope_violation" });
+        }
         catch (Exception ex)
         {
             if (typeof(UserNotAuthorizedException) == ex.GetType())

@@ -52,7 +52,7 @@ public static class AgentReadMap
 
     public static AgentFindingSummary FindingSummary(Vulnerability v) => new(v.Id, Required(v.Title), Title(v.Severity),
         v.Score, v.Status, StatusName(v.Status), v.FirstDetection, v.LastDetection, v.DetectionCount, v.HostId, v.EntityId,
-        v.FixTeamId, Title(v.Technology), Title(v.Cves));
+        v.FixTeamId, Title(v.Technology), Title(v.Cves), v.AssessmentRunId);
 
     public static AgentFindingDetail FindingDetail(Vulnerability v) => new(v.Id, Required(v.Title), Title(v.Severity),
         v.Score, v.Status, StatusName(v.Status), v.FirstDetection, v.LastDetection, v.DetectionCount, v.HostId,
@@ -60,7 +60,8 @@ public static class AgentReadMap
         Text(v.Solution), Text(v.Details), Text(v.Comments), Title(v.ImportSource), v.AssessmentRunId, v.Cvss3BaseScore,
         Title(v.Cvss3Vector),
         v.CvssBaseScore, v.ExploitAvaliable, v.PatchPublicationDate, v.VulnerabilityPublicationDate,
-        AgentEditNames.Lifecycle(v.LifecycleStatus), AgentVersions.Finding(v));
+        AgentEditNames.Lifecycle(v.LifecycleStatus), AgentVersions.Finding(v),
+        AgentCappedList<int>.Of((v.Risks ?? Array.Empty<Risk>()).Select(r => r.Id).Distinct().OrderBy(id => id), id => id));
 
     public static AgentFindingLifecycleEntry LifecycleEntry(FindingStatusHistory h) => new(h.ChangedAt,
         h.FromStatus?.ToString(), h.ToStatus.ToString(), h.Source.ToString(), h.UserId, Text(h.Justification),

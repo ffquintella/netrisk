@@ -1,5 +1,6 @@
 ﻿using Mapster;
 using DAL;
+using DAL.Context;
 using DAL.Entities;
 using DAL.Enums;
 using Gridify;
@@ -321,7 +322,51 @@ public class VulnerabilitiesService(
 
         await dbContext.SaveChangesAsync();
     }
-    
+
+    /// <summary>The one refusal for a risk the caller cannot see, whether it is missing or outside the scope (S76 D7).</summary>
+    public const string RiskNotLinkableMessage = "No risk with that id is visible to the caller.";
+
+    public async Task<bool> LinkRiskAsync(int vulnerabilityId, int riskId)
+    {
+        await using var dbContext = DalService.GetContext();
+        var (vulnerability, risk) = await VisiblePairAsync(dbContext, vulnerabilityId, riskId);
+
+        // The include reads only the risks the caller may see, so a visible risk already linked is here.
+        if (vulnerability.Risks.Any(r => r.Id == riskId)) return false;
+
+        vulnerability.Risks.Add(risk);
+        await dbContext.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task UnlinkRiskAsync(int vulnerabilityId, int riskId)
+    {
+        await using var dbContext = DalService.GetContext();
+        var (vulnerability, _) = await VisiblePairAsync(dbContext, vulnerabilityId, riskId);
+
+        var linked = vulnerability.Risks.FirstOrDefault(r => r.Id == riskId)
+                     ?? throw new DataNotFoundException("vulnerability_risks", $"{vulnerabilityId}/{riskId}",
+                         new Exception("The risk is not linked to the vulnerability"));
+        vulnerability.Risks.Remove(linked);
+        await dbContext.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// T578 (S76 D4, D7): the vulnerability and the risk as the caller's entity scope lets them be read — the query filters
+    /// decide, so an out-of-scope row is simply not found. The vulnerability's links come with it, filtered the same way.
+    /// </summary>
+    private static async Task<(Vulnerability Vulnerability, Risk Risk)> VisiblePairAsync(AuditableContext dbContext,
+        int vulnerabilityId, int riskId)
+    {
+        var vulnerability = await dbContext.Vulnerabilities.Include(v => v.Risks)
+                                .FirstOrDefaultAsync(v => v.Id == vulnerabilityId)
+                            ?? throw new DataNotFoundException("vulnerabilities", vulnerabilityId.ToString(),
+                                new Exception("Vulnerability not found"));
+        var risk = await dbContext.Risks.FirstOrDefaultAsync(r => r.Id == riskId)
+                   ?? throw new InvalidParameterException("riskId", RiskNotLinkableMessage);
+        return (vulnerability, risk);
+    }
+
     public Vulnerability Find(string hash){
         
         using var dbContext = DalService.GetContext();

@@ -81,6 +81,22 @@ public interface IVulnerabilitiesService
     public Task AssociateRisksAsync(int id, List<int> riskIds);
 
     /// <summary>
+    /// T578 (S76 D4): links one risk to one vulnerability, leaving its other links as they are. Idempotent: true when the
+    /// link was made, false when it already existed (nothing written). Both are read through the caller's entity scope:
+    /// a vulnerability the caller cannot see is a <see cref="Model.Exceptions.DataNotFoundException"/>; a risk the caller
+    /// cannot see — missing or outside the scope, one answer — is an
+    /// <see cref="Model.Exceptions.InvalidParameterException"/> naming <c>riskId</c>.
+    /// </summary>
+    public Task<bool> LinkRiskAsync(int vulnerabilityId, int riskId);
+
+    /// <summary>
+    /// T578 (S76 D4): removes one risk's link from one vulnerability; the risk and the vulnerability stay. Refusals as
+    /// <see cref="LinkRiskAsync"/>, plus a <see cref="Model.Exceptions.DataNotFoundException"/> when the visible risk is
+    /// not linked to it.
+    /// </summary>
+    public Task UnlinkRiskAsync(int vulnerabilityId, int riskId);
+
+    /// <summary>
     /// Update status of a vulnerability
     /// </summary>
     /// <param name="id"></param>

@@ -12,6 +12,25 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.84.0] - 2026-12-17
+
+### Added
+
+- Let an agent file a risk under an entity — both its scope entity and the risk screen's Entity field — or remove its associated entity alone, each change approved on screen, under the risk screen's own permissions (T576, S76)
+- Let an agent link a risk to, or unlink it from, an assessment run or one run's answer to a question, one pair per call, each write approved on screen, an existing link answered without a dialog (T577, S76)
+- Add `POST` and `DELETE /Vulnerabilities/{id}/Risks/{riskId}` to link or unlink one risk without replacing a finding's other risks, and let an agent use them, each write approved on screen (T578, S76)
+- Let `search_findings` list the findings one assessment run raised with the `assessmentRunId` filter and `assessment_run_id` on each finding, and let `get_finding` list the risks linked to the finding (T579, S76)
+
+### Changed
+
+- Let agent tools write the risk links of assessment runs and answers, which S72 D8 kept read-only (T577, S76)
+
+### Security
+
+- Answer `PUT /Risks/{id}` with 403 instead of 500 when the risk would be filed under an entity outside the caller's scope (T576, S76)
+
+## [2.83.0] - 2026-12-17
+
 ### Added
 
 - Let an agent register a person NetRisk does not have yet by name only, under an existing unit, with every new person approved on screen, people of the same name shown to the user with a box to tick, and only the new id and version returned to the agent (T575, S75)

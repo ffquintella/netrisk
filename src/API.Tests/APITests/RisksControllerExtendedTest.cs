@@ -1039,6 +1039,25 @@ public class RisksControllerExtendedTest : BaseControllerTest
     }
 
     /// <summary>
+    /// M89 (T576, S76 D15): filing a risk under an entity outside the caller's scope is refused by the write guard; the
+    /// action's catch-all answered it 500, hiding it from EntityScopeViolationMiddleware. It is the middleware's 403, and
+    /// the body names the rule only.
+    /// </summary>
+    [Fact]
+    public async Task TestSavingARiskUnderAnEntityOutsideTheCallersScopeIsForbidden()
+    {
+        _risksService.SaveRiskAsync(Arg.Is<Risk>(r => r.Id == 995))
+            .Returns(_ => throw new DAL.Exceptions.EntityScopeViolationException(nameof(Risk), 40, "entities 1"));
+
+        var result = await _controller.Save(995, NewRisk(995, "New"));
+
+        var forbidden = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(403, forbidden.StatusCode);
+        Assert.Contains("entity_scope_violation", System.Text.Json.JsonSerializer.Serialize(forbidden.Value));
+        Assert.DoesNotContain("entities 1", System.Text.Json.JsonSerializer.Serialize(forbidden.Value));
+    }
+
+    /// <summary>
     /// Track 8 milestone 8.3.1: a transition the state machine refuses comes back as 422 rather than
     /// being persisted. This is the negative test the milestone's acceptance criteria ask for at the
     /// API boundary; the service-level proof is in RiskWorkflowServiceInMemoryTest.

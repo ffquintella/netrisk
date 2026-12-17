@@ -337,6 +337,60 @@ public class AgentDataClassExclusionTest
         world.AssertNothingWritten();
     }
 
+    /// <summary>
+    /// M89 (S76 D5): the portal's risk, run and finding were visible when the user was asked and became withheld while the
+    /// dialog was open; the link tools read the classification afresh after the approval and write nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("set_risk_entity")]
+    [InlineData("unlink_risk_from_entity")]
+    [InlineData("link_risk_to_assessment_run")]
+    [InlineData("unlink_risk_from_assessment_run")]
+    [InlineData("link_risk_to_assessment_answer")]
+    [InlineData("unlink_risk_from_assessment_answer")]
+    [InlineData("link_risk_to_finding")]
+    [InlineData("unlink_risk_from_finding")]
+    public async Task TestARiskLinkToolRefusesAnItemThatBecameWithheldWhileTheDialogWasOpen(string tool)
+    {
+        var world = new ClassifiedWorld();
+        var prompter = ReclassifyingThePortal(world);
+        var arguments = world.EditArguments(tool, excluded: false);
+        if (!tool.EndsWith("_entity", StringComparison.Ordinal))
+        {
+            // The pair tools link a risk filed under the public catalogue, which stays visible: only the portal's run or
+            // finding becomes withheld, so the item's own fresh check is what refuses.
+            var catalogueRisk = new Risk { Id = 6, Subject = "Catalogue risk", Status = "New", EntityId = 31, LastUpdate = new DateTime(2026, 2, 6) };
+            world.Risks.Add(catalogueRisk);
+            arguments["risk_id"] = 6;
+            foreach (var link in world.RunRiskLinks.Where(l => l.Risk == 1).ToList()) world.RunRiskLinks.Add((link.Run, link.Answer, 6));
+            if (world.Findings.First(f => f.Id == 1).Risks.Any(r => r.Id == 1)) world.Findings.First(f => f.Id == 1).Risks.Add(catalogueRisk);
+        }
+
+        var answer = await world.Rig(prompter).CallAsync(tool, arguments);
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.True(answer.IsError, answer.Body);
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        world.AssertNothingWritten();
+    }
+
+    [Fact]
+    public async Task TestAnAnswerLinkOnAWithheldRunIsWithheldBeforeSayingWhetherTheQuestionIsAnswered()
+    {
+        // M89 (S76 D7): the run is classified before its answers are read, so "no saved answer" says nothing about a
+        // withheld run (question 9 is answered in no run of this world).
+        var world = new ClassifiedWorld();
+        var arguments = world.EditArguments("link_risk_to_assessment_answer", excluded: true);
+        arguments["question_id"] = 9;
+
+        var answer = await world.Rig(new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) })
+            .CallAsync("link_risk_to_assessment_answer", arguments);
+
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        world.AssertNothingWritten();
+    }
+
     [Fact]
     public async Task TestMoveEntityRefusesAParentThatBecameWithheldWhileTheDialogWasOpen()
     {
@@ -716,6 +770,15 @@ internal sealed class ClassifiedWorld
     public int? FileNewItemsUnder { get; set; }
     public bool FailChains { get; set; }
 
+    /// <summary>M89 (T576): each risk's associated entity (GET /Risks/{id}/Entity); none unless a test files one.</summary>
+    public Dictionary<int, int> RiskAssociations { get; } = new();
+
+    /// <summary>M89 (T577): the runs' risk links — (run, answer row or null for the run's own, risk); none unless a test makes one.</summary>
+    public List<(int Run, int? Answer, int Risk)> RunRiskLinks { get; } = new();
+
+    /// <summary>M88, M89: the run viewer's answer rows of every run; none unless a test answers a question.</summary>
+    public List<AssessmentRunAnswer> DraftRows { get; } = new();
+
     /// <summary>Each risk's chain links, as GET /RiskChain/Risks/{id} returns them (the GUI's "Entity" field is a Legacy link).</summary>
     public Dictionary<int, Model.Risks.Chain.RiskChainLinkDto[]> ChainLinks { get; } = new()
     {
@@ -1006,7 +1069,25 @@ internal sealed class ClassifiedWorld
         AssessmentsService.CreateRunAnswer(Arg.Any<int>(), Arg.Any<AssessmentRunsAnswerDto>()).Returns(new AssessmentRunsAnswer { Id = 10 });
         // M88 (T562, T563): the run viewer's answer rows (none yet), its answer save and the run creation.
         AssessmentsService.GetDraftAnswersAsync(Arg.Any<int>())
-            .Returns(_ => Task.FromResult<List<AssessmentRunAnswer>?>(new List<AssessmentRunAnswer>()));
+            .Returns(c => Task.FromResult<List<AssessmentRunAnswer>?>(DraftRows.Where(a => a.AssessmentRunId == c.Arg<int>()).ToList()));
+        // M89 (T576, T577): a risk's associated entity and the runs' risk links, as the server reads them.
+        RisksService.GetEntityIdFromRisk(Arg.Any<int>())
+            .Returns(c => RiskAssociations.TryGetValue(c.Arg<int>(), out var entity) ? entity : (int?)null);
+        AssessmentsService.GetRunRiskLinksAsync(Arg.Any<int>()).Returns(c => Task.FromResult<Model.Assessments.AssessmentRunRiskLinks?>(
+            new Model.Assessments.AssessmentRunRiskLinks
+            {
+                RunId = c.Arg<int>(),
+                Run = new Model.Assessments.AssessmentRiskLinkList
+                {
+                    Risks = RunRiskLinks.Where(l => l.Run == c.Arg<int>() && l.Answer is null)
+                        .Select(l => new Model.Assessments.AssessmentLinkedRisk { RiskId = l.Risk }).ToList()
+                },
+                Answers = RunRiskLinks.Where(l => l.Run == c.Arg<int>() && l.Answer is not null).GroupBy(l => l.Answer!.Value)
+                    .Select(g => new Model.Assessments.AssessmentAnswerRiskLinks
+                    {
+                        AnswerId = g.Key, Risks = g.Select(l => new Model.Assessments.AssessmentLinkedRisk { RiskId = l.Risk }).ToList()
+                    }).ToList()
+            }));
         AssessmentsService.SaveRunAnswerAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>())
             .Returns(c => Task.FromResult(new AssessmentRunAnswer { Id = 11, AssessmentRunId = c.ArgAt<int>(0), AssessmentQuestionId = c.ArgAt<int>(1) }));
         AssessmentsService.CreateAssessmentRunAsync(Arg.Any<AssessmentRunDto>()).Returns(c =>
@@ -1281,11 +1362,64 @@ internal sealed class ClassifiedWorld
             // T575: a person registered under a unit filed under the withheld clinic application (47, withheld by
             // inheritance), or under a visible unit of the organisation (48).
             "create_person" => PersonArguments(excluded ? 47 : 48),
+            // M89 (T576): visible risk 1 filed under the withheld clinic application (20) or the public catalogue (31); the
+            // withheld risk 2's association removed, or visible risk 1's (the portal, 22).
+            "set_risk_entity" => new JsonObject
+            {
+                ["risk_id"] = 1, ["version"] = AgentVersions.Risk(Risks.First(r => r.Id == 1), null, null), ["entity_id"] = excluded ? 20 : 31
+            },
+            "unlink_risk_from_entity" => EntityUnlinkArguments(risk),
+            // M89 (T577): risk 1 linked to, or unlinked from, the portal's run 1 or the withheld clinic application's run 2, and
+            // the answer each holds for question 1.
+            "link_risk_to_assessment_run" => RunLinkArguments(run, answer: false, linked: false),
+            "unlink_risk_from_assessment_run" => RunLinkArguments(run, answer: false, linked: true),
+            "link_risk_to_assessment_answer" => RunLinkArguments(run, answer: true, linked: false),
+            "unlink_risk_from_assessment_answer" => RunLinkArguments(run, answer: true, linked: true),
+            // M89 (T578): risk 1 linked to, or unlinked from, the portal finding 1 or the withheld clinic host finding 2.
+            "link_risk_to_finding" => new JsonObject { ["finding_id"] = finding.Id, ["risk_id"] = 1 },
+            "unlink_risk_from_finding" => FindingUnlinkArguments(finding),
             "update_assessment" or "create_assessment_questions" or "update_assessment_question" or "arrange_assessment_questions"
                 or "delete_assessment_question" or "add_assessment_options" or "update_assessment_option"
                 or "delete_assessment_option" => StructureArguments(tool, excluded),
             _ => throw new Xunit.Sdk.XunitException("No arguments for " + tool)
         };
+    }
+
+    /// <summary>M89 (T576): <paramref name="risk"/> associated with the portal (22) first, at the version get_risk hands out then.</summary>
+    private JsonObject EntityUnlinkArguments(Risk risk)
+    {
+        RiskAssociations[risk.Id] = 22;
+        return new JsonObject { ["risk_id"] = risk.Id, ["version"] = AgentVersions.Risk(risk, null, 22) };
+    }
+
+    /// <summary>
+    /// M89 (T577): risk 1 and <paramref name="run"/> — its own link, or its answer to question 1 (answered first); with
+    /// <paramref name="linked"/> the link exists first, so it can be removed.
+    /// </summary>
+    private JsonObject RunLinkArguments(AssessmentRun run, bool answer, bool linked)
+    {
+        int? answerId = null;
+        if (answer)
+        {
+            answerId = 800 + run.Id;
+            if (DraftRows.All(a => a.Id != answerId))
+                DraftRows.Add(new AssessmentRunAnswer
+                {
+                    Id = answerId.Value, AssessmentRunId = run.Id, AssessmentQuestionId = 1,
+                    AnswerContentJson = Model.Assessments.AssessmentAnswerValue.Encode("Yes")
+                });
+        }
+        if (linked && !RunRiskLinks.Contains((run.Id, answerId, 1))) RunRiskLinks.Add((run.Id, answerId, 1));
+        var arguments = new JsonObject { ["assessment_id"] = run.AssessmentId, ["run_id"] = run.Id, ["risk_id"] = 1 };
+        if (answer) arguments["question_id"] = 1;
+        return arguments;
+    }
+
+    /// <summary>M89 (T578): risk 1 linked to <paramref name="finding"/> first, so it can be removed.</summary>
+    private JsonObject FindingUnlinkArguments(Vulnerability finding)
+    {
+        if (finding.Risks.All(r => r.Id != 1)) finding.Risks.Add(Risks.First(r => r.Id == 1));
+        return new JsonObject { ["finding_id"] = finding.Id, ["risk_id"] = 1 };
     }
 
     /// <summary>
@@ -1375,18 +1509,23 @@ internal sealed class ClassifiedWorld
     /// <summary>How many write calls reached ClientServices.</summary>
     public int Writes() =>
         RisksService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IRisksService.SaveRisk)
+            or nameof(IRisksService.RemoveEntityFromRiskAsync)
             or nameof(IRisksService.CreateRisk) or nameof(IRisksService.CreateRiskScoring)
             or nameof(IRisksService.SaveRiskScoring) or nameof(IRisksService.AssociateEntityToRisk)
             or nameof(IRisksService.CloseRisk) or nameof(IRisksService.AssociateRiskToIncidentResponsePlanAsync)
             or nameof(IRisksService.UnlinkIncidentResponsePlanAsync)) +
         FindingsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IVulnerabilitiesService.UpdateLifecycleStatusAsync)
-            or nameof(IVulnerabilitiesService.UpdateAsync) or nameof(IVulnerabilitiesService.AddActionAsync)) +
+            or nameof(IVulnerabilitiesService.UpdateAsync) or nameof(IVulnerabilitiesService.AddActionAsync)
+            or nameof(IVulnerabilitiesService.LinkRiskAsync) or nameof(IVulnerabilitiesService.UnlinkRiskAsync)
+            or nameof(IVulnerabilitiesService.AssociateRisksAsync)) +
         IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IIncidentsService.UpdateAsync)
             or nameof(IIncidentsService.CreateAsync) or nameof(IIncidentsService.AddTimelineEntryAsync)) +
         AssessmentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAssessmentsService.CreateRunAnswer)
             or nameof(IAssessmentsService.UpdateAssessmentRun) or nameof(IAssessmentsService.SaveRunAnswerAsync)
             or nameof(IAssessmentsService.SaveDraftAnswerAsync) or nameof(IAssessmentsService.CreateAssessmentRunAsync)
-            or nameof(IAssessmentsService.CreateAssessmentRun)) +
+            or nameof(IAssessmentsService.CreateAssessmentRun) or nameof(IAssessmentsService.LinkRunRiskAsync)
+            or nameof(IAssessmentsService.UnlinkRunRiskAsync) or nameof(IAssessmentsService.LinkAnswerRiskAsync)
+            or nameof(IAssessmentsService.UnlinkAnswerRiskAsync)) +
         EntitiesService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IEntitiesService.SaveEntityAsync)
             or nameof(IEntitiesService.CreateEntityAsync) or nameof(IEntitiesService.DeleteAsync)) +
         DocumentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IAgentEntityDocumentStore.UploadAsync)) +

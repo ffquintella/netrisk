@@ -240,7 +240,28 @@ public class AgentToolsNeverEscalateTest
         ["delete_assessment_question"] = u => Holds(u, "assessments") && !ThirdLine(u),
         ["add_assessment_options"] = u => Holds(u, "assessments") && !ThirdLine(u),
         ["update_assessment_option"] = u => Holds(u, "assessments") && !ThirdLine(u),
-        ["delete_assessment_option"] = u => Holds(u, "assessments") && !ThirdLine(u)
+        ["delete_assessment_option"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        // M89 (T576): GET /Risks, /Risks/{id}/Entity and /Scoring (RequireRiskmanagement), PUT /Risks/{id} (RequireSubmitRisk),
+        // PUT and DELETE /Risks/{id}/Entity (RequireRiskmanagement), GET /Entities/{id} (RequireValidUser).
+        ["set_risk_entity"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && Holds(u, "submit_risks")
+                                   && !ThirdLine(u),
+        ["unlink_risk_from_entity"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        // M89 (T577, S72 D9): the run reads (RequireAssessmentAccess), GET /Risks (RequireRiskmanagement) and the link routes
+        // (RequireAssessmentAccess + RequireRiskmanagement).
+        ["link_risk_to_assessment_run"] = u => Holds(u, "assessments")
+                                               && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        ["unlink_risk_from_assessment_run"] = u => Holds(u, "assessments")
+                                                   && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        ["link_risk_to_assessment_answer"] = u => Holds(u, "assessments")
+                                                  && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        ["unlink_risk_from_assessment_answer"] = u => Holds(u, "assessments")
+                                                      && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        // M89 (T578, S76 D4): GET /Vulnerabilities/{id} (class vulnerabilities), GET /Risks (RequireRiskmanagement) and POST and
+        // DELETE /Vulnerabilities/{id}/Risks/{riskId} (vulnerabilities + vulnerabilities_create + RequireRiskmanagement).
+        ["link_risk_to_finding"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_create"))
+                                        && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        ["unlink_risk_from_finding"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_create"))
+                                            && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u)
     };
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
@@ -257,7 +278,9 @@ public class AgentToolsNeverEscalateTest
         // and the technique writes take the update_risk rule (submit_risks too), stricter than the routes (spec M72 table).
         "add_risk_techniques", "unlink_risk_techniques",
         // M78: create_response_plan links the plan to the risk with set_risk_response_plan's rule, submit_risks included.
-        "create_response_plan"
+        "create_response_plan",
+        // M89 (S76 D3): unlink_risk_from_entity takes set_risk_entity's rule, submit_risks included, though DELETE asks less.
+        "unlink_risk_from_entity"
     };
 
     /// <summary>Users that probe every policy shape: no permission, each role variant, each single permission, all.</summary>
@@ -660,7 +683,23 @@ public class AgentToolsNeverEscalateTest
         { "delete_assessment_question", "assessments" }, { "delete_assessment_question", "third-line" },
         { "add_assessment_options", "assessments" }, { "add_assessment_options", "third-line" },
         { "update_assessment_option", "assessments" }, { "update_assessment_option", "third-line" },
-        { "delete_assessment_option", "assessments" }, { "delete_assessment_option", "third-line" }
+        { "delete_assessment_option", "assessments" }, { "delete_assessment_option", "third-line" },
+        // M89 (T576–T578): each piece of every risk-link tool's rule.
+        { "set_risk_entity", "riskmanagement" }, { "set_risk_entity", "submit_risks" }, { "set_risk_entity", "third-line" },
+        { "unlink_risk_from_entity", "riskmanagement" }, { "unlink_risk_from_entity", "submit_risks" },
+        { "unlink_risk_from_entity", "third-line" },
+        { "link_risk_to_assessment_run", "assessments" }, { "link_risk_to_assessment_run", "riskmanagement" },
+        { "link_risk_to_assessment_run", "third-line" },
+        { "unlink_risk_from_assessment_run", "assessments" }, { "unlink_risk_from_assessment_run", "riskmanagement" },
+        { "unlink_risk_from_assessment_run", "third-line" },
+        { "link_risk_to_assessment_answer", "assessments" }, { "link_risk_to_assessment_answer", "riskmanagement" },
+        { "link_risk_to_assessment_answer", "third-line" },
+        { "unlink_risk_from_assessment_answer", "assessments" }, { "unlink_risk_from_assessment_answer", "riskmanagement" },
+        { "unlink_risk_from_assessment_answer", "third-line" },
+        { "link_risk_to_finding", "vulnerabilities" }, { "link_risk_to_finding", "vulnerabilities_create" },
+        { "link_risk_to_finding", "riskmanagement" }, { "link_risk_to_finding", "third-line" },
+        { "unlink_risk_from_finding", "vulnerabilities" }, { "unlink_risk_from_finding", "vulnerabilities_create" },
+        { "unlink_risk_from_finding", "riskmanagement" }, { "unlink_risk_from_finding", "third-line" }
     };
 
     [Fact]

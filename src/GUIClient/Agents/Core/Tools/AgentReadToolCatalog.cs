@@ -230,7 +230,8 @@ public static class AgentReadToolCatalog
 
         yield return new AgentReadTool<AgentPage<AgentFindingSummary>>("search_findings",
             "Search vulnerabilities and findings with the findings screen's filter language (e.g. 'title@=*openssl', " +
-            "'severity==Critical'). An empty filter lists everything, one page at a time.",
+            "'severity==Critical'; 'assessmentRunId==12' lists the findings assessment run 12 raised, each carrying its " +
+            "assessment_run_id). An empty filter lists everything, one page at a time.",
             findings,
             AgentSchema.Object(new[]
             {
@@ -252,8 +253,9 @@ public static class AgentReadToolCatalog
             });
 
         yield return new AgentReadTool<AgentFindingDetail>("get_finding",
-            "One vulnerability or finding: description, solution, scores, detection dates, host, status and, when an " +
-            "assessment raised it, the assessment run it came from (assessment_run_id).",
+            "One vulnerability or finding: description, solution, scores, detection dates, host, status, the risks it is " +
+            "linked to (risk_ids, those this user can see; link_risk_to_finding and unlink_risk_from_finding change them) " +
+            "and, when an assessment raised it, the assessment run it came from (assessment_run_id).",
             findings, AgentSchema.Object(AgentSchema.Id("finding_id", "The finding (vulnerability) id.")),
             async (call, args, ct) =>
             {
@@ -397,8 +399,9 @@ public static class AgentReadToolCatalog
 
         yield return new AgentReadTool<AgentAssessmentRunAnswers>("get_assessment_run_answers",
             "The answers given in one assessment run: each question and the answer chosen, a page at a time, each answer's " +
-            "comment and evidence count, the risks the run and each answer are linked to (read-only; risks outside your scope " +
-            "are only counted), the run's status and its answers 'version' — the one answer_assessment_questions takes.",
+            "comment and evidence count, the risks the run and each answer are linked to (risks outside your scope are only " +
+            "counted; link_risk_to_assessment_run and link_risk_to_assessment_answer add links, their unlink twins remove " +
+            "them), the run's status and its answers 'version' — the one answer_assessment_questions takes.",
             assessments,
             AgentSchema.Object(AgentSchema.Id("assessment_id", "The assessment id."), AgentSchema.Id("run_id", "The run id."),
                 NestedPage("page", "answers"), ItemsPerPage),

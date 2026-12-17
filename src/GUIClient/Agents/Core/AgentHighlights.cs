@@ -114,7 +114,9 @@ public static class AgentHighlightScreens
             "manager", "entity", "likelihood", "impact", "close_reason", "reason", "superseded_by", "response_plan",
             "mitigation_strategy", "mitigation_effort", "mitigation_cost", "planning_date", "percent_complete", "mitigation_owner",
             "current_solution", "security_requirements", "security_recommendations", "flag", "declared", "gate_a",
-            "review_requested"
+            "review_requested",
+            // T576 (S76): the risk's scope entity has no control on the risk screen either; named in the notice.
+            EditTools.AgentRiskEntityTools.ScopeEntityField
         },
         new[] { EditTools.AgentRiskTechniqueTools.AddedFieldPrefix, EditTools.AgentRiskTechniqueTools.RemovedFieldPrefix });
 
@@ -137,10 +139,13 @@ public static class AgentHighlightScreens
         new[] { "name", "description", "notes", "status", "approved", "risk", "has_been_updated" },
         new[] { EditTools.AgentResponsePlanTools.TaskFieldPrefix });
 
-    /// <summary>The finding detail panel (VulnerabilitiesView): the lifecycle shows in its timeline, notes in its actions.</summary>
+    /// <summary>
+    /// The finding detail panel (VulnerabilitiesView): the lifecycle shows in its timeline, notes in its actions. T578: a
+    /// risk link (one row per risk) lights no control there; it is named in the notice.
+    /// </summary>
     public static AgentHighlightScreen Findings { get; } = new("findings", AgentItemKinds.Finding, Map(
         ("lifecycle_status", "Timeline"), ("justification", "Timeline"), ("fix_team", "FixTeam"), ("note", "Actions")),
-        Array.Empty<string>());
+        Array.Empty<string>(), new[] { EditTools.AgentRiskLinkTools.LinkedFieldPrefix, EditTools.AgentRiskLinkTools.UnlinkedFieldPrefix });
 
     /// <summary>The host detail panel (HostsView).</summary>
     public static AgentHighlightScreen Hosts { get; } = new("hosts", AgentItemKinds.Host, Map(
@@ -171,7 +176,9 @@ public static class AgentHighlightScreens
     /// viewer lights the questions themselves (<see cref="AssessmentRunCowork"/>).
     /// </summary>
     public static AgentHighlightScreen AssessmentRunDialog { get; } = new("assessment_run_dialog", AgentItemKinds.AssessmentRun,
-        Map(("comments", "Comments")), new[] { "analyst", "answer" }, EditTools.AgentAssessmentRunTools.FieldPrefixes);
+        Map(("comments", "Comments")), new[] { "analyst", "answer" },
+        // T577 (S76): a run's or an answer's risk link, one row each, named in the notice; the viewer's Risks panels re-read.
+        EditTools.AgentAssessmentRunTools.FieldPrefixes.Concat(EditTools.AgentRiskLinkTools.FieldPrefixes).ToArray());
 
     /// <summary>T521: the process documents panel; it lists documents and lights no field, so each one is named.</summary>
     public static AgentHighlightScreen EntityDocuments { get; } = new("entity_documents", AgentItemKinds.EntityDocument,

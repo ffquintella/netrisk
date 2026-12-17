@@ -122,7 +122,15 @@ public interface IRisksService
     /// <param name="riskId"></param>
     /// <param name="entityId"></param>
     public void AssociateEntityToRisk(int riskId, int entityId);
-    
+
+    /// <summary>
+    /// T576 (S76 D2): <c>DELETE /Risks/{id}/Entity</c> — removes the risk's association with one entity (the risk screen's
+    /// Entity field); the risk's scope entity (<c>risks.entity_id</c>) is not touched. Sent once, never retried. Refusals:
+    /// <see cref="Model.Exceptions.DataNotFoundException"/> (404), <see cref="Model.Exceptions.InvalidHttpRequestException"/>
+    /// with the status (403), <see cref="Model.Exceptions.RestComunicationException"/> (unreachable or 5xx).
+    /// </summary>
+    public Task RemoveEntityFromRiskAsync(int riskId, int entityId);
+
     /// <summary>
     /// Gets the id of the entity associated to the risk
     /// </summary>

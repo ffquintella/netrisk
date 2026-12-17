@@ -104,8 +104,8 @@ access from the GUI. Each tool declares its required permission and whether it r
 
 | Group | Read (read lease) | Edit (read-and-edit lease) |
 |---|---|---|
-| Risks | search, get, history, reviews, mitigations | create/update risk, add comment, plan mitigation draft |
-| Vulnerabilities & findings | search, get, lifecycle | update status/assignment, add note |
+| Risks | search, get, history, reviews, mitigations | create/update risk, add comment, plan mitigation draft; file a risk under an entity or remove its associated entity, link or unlink it to an assessment run, a run answer or a finding (M89) |
+| Vulnerabilities & findings | search (filter `assessmentRunId` for a run's findings, M89), get (with `risk_ids`, M89), lifecycle | update status/assignment, add note |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
 | Assessments | runs, answers (with the answers version, M88), evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554); open a run, answer up to 50 questions of every type per approval, attach a local PDF as evidence (M88; run viewer co-work T566) |
 | Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79); link and unlink existing applications (T559); name or remove an entity's responsible people (T573); register a person's record by name only, under a unit (T575) |
@@ -2352,6 +2352,26 @@ Where the code differs from S74 (recorded in the roadmap notes of T564–T566):
   is landing nothing is sent, and each request is preceded by a check, so the remaining window is one request (S74
   residual "not the reverse"). Submit reads the answers again before it raises findings and waits while a write lands.
   Tests: `AssessmentRunCoworkTest`; UI tests not run (S54 §3).
+
+## Risk links through an agent (M89)
+
+Status: **implemented in code and tests on 2026-12-17 (T576–T579); not committed, not seen running; UI tests not run
+(S54 §3).** Design, decisions D1–D15, the security claims with their tests and the open questions:
+[agent-risk-link-tools.md](agent-risk-link-tools.md) (S76). S72 D8 ("no agent tool writes a link") is amended there.
+
+| Tool | Writes | Rule | Confirmation |
+|---|---|---|---|
+| `set_risk_entity` | the risk's scope entity (`PUT /Risks/{id}`), then its associated entity (`PUT /Risks/{id}/Entity`) | `riskmanagement` + claim `submit_risks`, not third line | always, outside the budget |
+| `unlink_risk_from_entity` | the associated entity only (`DELETE /Risks/{id}/Entity`); the scope stays | the same | always, outside the budget |
+| `link_risk_to_assessment_run`, `unlink_risk_from_assessment_run` | one run–risk pair (S72 routes) | claim `assessments` + `riskmanagement`, not third line | always, outside the budget |
+| `link_risk_to_assessment_answer`, `unlink_risk_from_assessment_answer` | one answer–risk pair, the answer named by `question_id` | the same | always, outside the budget |
+| `link_risk_to_finding`, `unlink_risk_from_finding` | one finding–risk pair (new `POST`/`DELETE /Vulnerabilities/{id}/Risks/{riskId}`) | `vulnerabilities` + `vulnerabilities_create` + `riskmanagement`, not third line | always, outside the budget |
+
+The pair tools take no version: what the dialog shows is compared after the approval (S76 D5). An existing link is
+answered `already_linked` with no dialog; a risk the user cannot see, missing or outside the scope, gets one answer. The
+answer carries ids only (`AgentRiskLinkResult`). `get_finding` gains `risk_ids`; `search_findings` gains
+`assessment_run_id` and the `assessmentRunId` filter. `PUT /Risks/{id}` now answers 403 (not 500) for an entity outside the
+caller's scope (S76 D15).
 
 ## Out of scope (first release)
 

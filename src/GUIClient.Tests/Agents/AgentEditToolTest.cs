@@ -114,6 +114,16 @@ public partial class AgentEditToolTest
         Assert.Empty(f.WriteScopes);
         // M87: no assessment structure write was even attempted.
         Assert.Empty(f.Structure.Writes);
+        // M89 (T576–T578): a risk's entity association and its run, answer and finding links.
+        f.Risks.DidNotReceive().RemoveEntityFromRiskAsync(Arg.Any<int>(), Arg.Any<int>());
+        f.Assessments.DidNotReceive().LinkRunRiskAsync(Arg.Any<int>(), Arg.Any<int>());
+        f.Assessments.DidNotReceive().UnlinkRunRiskAsync(Arg.Any<int>(), Arg.Any<int>());
+        f.Assessments.DidNotReceive().LinkAnswerRiskAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>());
+        f.Assessments.DidNotReceive().UnlinkAnswerRiskAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>());
+        f.Findings.DidNotReceive().LinkRiskAsync(Arg.Any<int>(), Arg.Any<int>());
+        f.Findings.DidNotReceive().UnlinkRiskAsync(Arg.Any<int>(), Arg.Any<int>());
+        f.Findings.DidNotReceive().AssociateRisksAsync(Arg.Any<int>(), Arg.Any<List<int>>());
+        Assert.Empty(f.LinkWrites);
     }
 
     // ---- T425: listed whatever the lease (the client caches tools/list), run only under a read-write lease ---------
@@ -832,6 +842,12 @@ public partial class AgentEditToolTest
             case "add_assessment_options" or "update_assessment_option" or "delete_assessment_option":
                 f.Structure.OptionOf(100).RiskScore = 9;
                 break;
+            // M89 (T576): someone else moves the risk whose entity the dialog shows.
+            case "set_risk_entity" or "unlink_risk_from_entity": f.Risk.Status = "Mitigation Planned"; break;
+            // M89 (T577, T578): someone else saves the run, or the finding, whose link the dialog shows.
+            case "link_risk_to_assessment_run" or "unlink_risk_from_assessment_run" or "link_risk_to_assessment_answer"
+                or "unlink_risk_from_assessment_answer": f.Run.Status = 2; break;
+            case "link_risk_to_finding" or "unlink_risk_from_finding": f.Finding.AnalystId = 9; break;
             default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
         }
     }

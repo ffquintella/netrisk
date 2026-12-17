@@ -1744,6 +1744,22 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [ ] T568 Add the `submit_assessment_run` agent tool, always confirmed with two acknowledgement boxes ("answers become read-only", "N findings will be created") (S74)
   - note: do not start: whether an agent may submit is the owner's (S74 O1; recommended not in M88), and it needs T567 first
 
+### [M89] Agent-made risk links
+> outcome: With a read-and-edit lease an agent can file a risk under an entity, remove its associated entity, and link a risk to, or unlink it from, an assessment run, one run answer or a finding — one link per call, each write approved on screen, an existing link answered without a dialog, ids to the agent and names to the user only — under the permissions the risk, run viewer and finding screens need and never the third line; and it can list the findings a run raised and the risks a finding is linked to.
+> spec: S76, S72, S55
+> depends-on: M86, M88
+
+- [x] T576 Add the `set_risk_entity` and `unlink_risk_from_entity` agent tools — the risk's scope entity (`PUT /Risks/{id}`) then its associated entity (`PUT /Risks/{id}/Entity`), `written_partially` naming what did not land, the association alone removed (`DELETE /Risks/{id}/Entity` through the new `IRisksService.RemoveEntityFromRiskAsync`), a person's record and a withheld entity refused, the risk's version checked at prepare and the risk and entity again after the approval with a fresh classification view, always confirmed and outside the budget under the `update_risk` rule — and answer `PUT /Risks/{id}` 403 instead of 500 for an entity outside the caller's scope (S76)
+  - note: implemented and tested on 2026-12-17, not committed; not seen running; UI tests not run (S54 §3)
+  - note: named `unlink_risk_from_entity`, not the brief's `clear_risk_entity`: M77's guardrail refuses any tool name containing `clear` (S76 D2); the scope entity is never cleared (O2)
+  - note: `update_risk_classification`'s `entity_id` still sets the association alone (S76 O1)
+- [x] T577 Add `link_risk_to_assessment_run`, `unlink_risk_from_assessment_run`, `link_risk_to_assessment_answer` and `unlink_risk_from_assessment_answer` over the S72 routes — the answer named by `question_id` and resolved to the run's saved answer, the run classified before its answers are read, one answer for a risk the user cannot see whether missing or refused by the server, an existing link answered `already_linked` with no dialog, the run, the answer row, the link and the risk compared after the approval — amending S72 D8 (S76)
+  - note: implemented and tested on 2026-12-17, not committed; not seen running; the run viewer's Risks panels do not refresh by themselves after an agent's link (S76 "Not covered")
+- [x] T578 Add `POST` and `DELETE /Vulnerabilities/{id}/Risks/{riskId}` (idempotent `POST`, one 400 naming `riskId` for a risk the caller cannot see, `vulnerabilities_create` and `RequireRiskmanagement`), the client calls and the `link_risk_to_finding` and `unlink_risk_from_finding` agent tools, the finding marked changed so an open finding editor does not save its older risk list over the link (S76)
+  - note: implemented and tested on 2026-12-17, not committed; exercised on the EF in-memory provider only (`DAL.IntegrationTests` not run); a concurrent identical `POST` can answer 500 for the loser (S76 "Not covered")
+- [x] T579 Add the `assessmentRunId` findings filter, `assessment_run_id` on `search_findings` and `risk_ids` on `get_finding`, so an agent lists the findings a run raised and the risks a finding is linked to (S76)
+  - note: implemented and tested on 2026-12-17, not committed; no reverse read (the runs and findings citing a risk) was added (S76 D12, O3)
+
 ## Track 12 — Platform Currency
 
 Keeps the codebase on a supported .NET release. A platform upgrade touches every tier and the
@@ -2043,3 +2059,4 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S73 | Agent tools for the structure of an assessment: read, change and arrange questions, options and rules with the run impact shown and approved | docs/features/agent-assessment-structure-tools.md |
 | S74 | Agent tools to conduct an assessment run: create the run, answer every question type and attach a local PDF as evidence, each write approved on screen | docs/features/agent-assessment-run-tools.md |
 | S75 | Agent tools to name an entity's responsible people: assign or unassign person records that already exist, ids to the agent and names to the user only, each write approved on screen | docs/features/agent-entity-responsible-tool.md |
+| S76 | Agent tools to connect a risk: its entity (scope and Entity field), assessment runs and run answers, and findings, one link per call, ids to the agent and names to the user only, each write approved on screen | docs/features/agent-risk-link-tools.md |

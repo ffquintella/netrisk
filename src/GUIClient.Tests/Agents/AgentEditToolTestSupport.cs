@@ -161,6 +161,59 @@ internal sealed class AgentEditFixtures
         EntitiesProperties = new List<EntitiesProperty> { new() { Id = 20, Type = "name", Name = "name-2", Value = "Billing" } }
     };
 
+    // ---- M89 (T576–T578, S76): what the risk-link tools read and write -------------------------------------------------
+
+    /// <summary>The run-answer row (<c>assessment_run_answers.id</c>) question 2 of run 1 holds once answered in the viewer.</summary>
+    public const int LinkedAnswerId = 760;
+
+    /// <summary>
+    /// The risk links of the runs, as the S72 tables hold them: (run, answer row or null for the run's own, risk). Risk 2 is
+    /// linked to run 1 and to its answer to question 2; risk 1 to neither.
+    /// </summary>
+    public List<(int Run, int? Answer, int Risk)> RiskLinks { get; } = new() { (1, null, 2), (1, LinkedAnswerId, 2) };
+
+    /// <summary>Every risk-link write the substitutes received, in order: "LINK run 1 risk 1", "UNLINK answer 760 risk 2"...</summary>
+    public List<string> LinkWrites { get; } = new();
+
+    /// <summary>Question 2 of run 1 answered in the run viewer, so its answer row can hold a risk link (made on first use).</summary>
+    public void AnswerQuestionTwo()
+    {
+        if (DraftAnswers.All(a => a.Id != LinkedAnswerId))
+            DraftAnswers.Add(new AssessmentRunAnswer
+            {
+                Id = LinkedAnswerId, AssessmentRunId = 1, AssessmentQuestionId = 2,
+                AnswerContentJson = Model.Assessments.AssessmentAnswerValue.Encode("Yes")
+            });
+    }
+
+    /// <summary>Risk 2 linked to finding 1, as the finding read returns it (made on first use).</summary>
+    public void LinkOpenRiskToTheFinding()
+    {
+        if (Finding.Risks.All(r => r.Id != OpenRisk.Id)) Finding.Risks.Add(OpenRisk);
+    }
+
+    private Model.Assessments.AssessmentRunRiskLinks RunRiskLinks(int runId)
+    {
+        Model.Assessments.AssessmentLinkedRisk Linked(int riskId) => new()
+        {
+            RiskId = riskId, Subject = new[] { Risk, OpenRisk, ClosedRisk }.FirstOrDefault(r => r.Id == riskId)?.Subject ?? ""
+        };
+        return new Model.Assessments.AssessmentRunRiskLinks
+        {
+            RunId = runId,
+            Run = new Model.Assessments.AssessmentRiskLinkList
+            {
+                Risks = RiskLinks.Where(l => l.Run == runId && l.Answer is null).Select(l => Linked(l.Risk)).ToList()
+            },
+            Answers = RiskLinks.Where(l => l.Run == runId && l.Answer is not null).GroupBy(l => l.Answer!.Value)
+                .Select(g => new Model.Assessments.AssessmentAnswerRiskLinks
+                {
+                    AnswerId = g.Key, QuestionId = DraftAnswers.FirstOrDefault(a => a.Id == g.Key)?.AssessmentQuestionId ?? 0,
+                    Risks = g.Select(l => Linked(l.Risk)).ToList()
+                }).ToList()
+        };
+    }
+
     /// <summary>GET /Users/Listings: id, display name and the login, which no agent ever sees.</summary>
     public List<UserListing> Assignees { get; } = new()
     {
@@ -785,6 +838,40 @@ internal sealed class AgentEditFixtures
         Risks.GetRiskScoringAsync(Arg.Any<int>()).Returns(call => Task.FromResult(Scorings.GetValueOrDefault(call.Arg<int>())!));
         Risks.GetEntityIdFromRisk(Arg.Any<int>())
             .Returns(call => RiskEntities.TryGetValue(call.Arg<int>(), out var entity) ? entity : (int?)null);
+        // T576: DELETE /Risks/{id}/Entity removes the association GET /Risks/{id}/Entity answers.
+        Risks.RemoveEntityFromRiskAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IRisksService.RemoveEntityFromRiskAsync), ClientServices.Http.AgentCallContext.Current));
+            if (RiskEntities.GetValueOrDefault(c.ArgAt<int>(0)) == c.ArgAt<int>(1)) RiskEntities.Remove(c.ArgAt<int>(0));
+            return Task.CompletedTask;
+        });
+        // T577: the S72 run and answer link routes, as AssessmentRiskLinksService answers them (POST is idempotent).
+        Assessments.GetRunRiskLinksAsync(Arg.Any<int>()).Returns(c =>
+            Task.FromResult<Model.Assessments.AssessmentRunRiskLinks?>(RunRiskLinks(c.Arg<int>())));
+        Assessments.LinkRunRiskAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c => LinkAsync(c.ArgAt<int>(0), null, c.ArgAt<int>(1)));
+        Assessments.LinkAnswerRiskAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>())
+            .Returns(c => LinkAsync(c.ArgAt<int>(0), c.ArgAt<int>(1), c.ArgAt<int>(2)));
+        Assessments.UnlinkRunRiskAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c => UnlinkAsync(c.ArgAt<int>(0), null, c.ArgAt<int>(1)));
+        Assessments.UnlinkAnswerRiskAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>())
+            .Returns(c => UnlinkAsync(c.ArgAt<int>(0), c.ArgAt<int>(1), c.ArgAt<int>(2)));
+        // T578: POST and DELETE /Vulnerabilities/{id}/Risks/{riskId}, as VulnerabilitiesService answers them.
+        Findings.LinkRiskAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IVulnerabilitiesService.LinkRiskAsync), ClientServices.Http.AgentCallContext.Current));
+            LinkWrites.Add($"LINK finding {c.ArgAt<int>(0)} risk {c.ArgAt<int>(1)}");
+            if (Finding.Risks.Any(r => r.Id == c.ArgAt<int>(1))) return Task.FromResult(false);
+            Finding.Risks.Add(new[] { Risk, OpenRisk, ClosedRisk }.First(r => r.Id == c.ArgAt<int>(1)));
+            return Task.FromResult(true);
+        });
+        Findings.UnlinkRiskAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IVulnerabilitiesService.UnlinkRiskAsync), ClientServices.Http.AgentCallContext.Current));
+            LinkWrites.Add($"UNLINK finding {c.ArgAt<int>(0)} risk {c.ArgAt<int>(1)}");
+            var linked = Finding.Risks.FirstOrDefault(r => r.Id == c.ArgAt<int>(1))
+                         ?? throw new DataNotFoundException("vulnerability_risks", c.ArgAt<int>(1).ToString());
+            Finding.Risks.Remove(linked);
+            return Task.CompletedTask;
+        });
 
         Findings.GetOneAsync(1).Returns(_ => Task.FromResult(Finding));
         Findings.UpdateLifecycleStatusAsync(1, Arg.Any<FindingStatus>(), Arg.Any<string?>(), Arg.Any<int?>())
@@ -1025,6 +1112,24 @@ internal sealed class AgentEditFixtures
         });
     }
 
+    private Task<Model.Assessments.AssessmentLinkedRisk> LinkAsync(int runId, int? answerId, int riskId)
+    {
+        WriteScopes.Add((answerId is null ? nameof(IAssessmentsService.LinkRunRiskAsync) : nameof(IAssessmentsService.LinkAnswerRiskAsync),
+            ClientServices.Http.AgentCallContext.Current));
+        LinkWrites.Add(answerId is { } a ? $"LINK answer {a} risk {riskId}" : $"LINK run {runId} risk {riskId}");
+        if (!RiskLinks.Contains((runId, answerId, riskId))) RiskLinks.Add((runId, answerId, riskId));
+        return Task.FromResult(new Model.Assessments.AssessmentLinkedRisk { RiskId = riskId, Subject = "server text" });
+    }
+
+    private Task UnlinkAsync(int runId, int? answerId, int riskId)
+    {
+        WriteScopes.Add((answerId is null ? nameof(IAssessmentsService.UnlinkRunRiskAsync) : nameof(IAssessmentsService.UnlinkAnswerRiskAsync),
+            ClientServices.Http.AgentCallContext.Current));
+        LinkWrites.Add(answerId is { } a ? $"UNLINK answer {a} risk {riskId}" : $"UNLINK run {runId} risk {riskId}");
+        if (!RiskLinks.Remove((runId, answerId, riskId))) throw new DataNotFoundException("assessment_risk_link", riskId.ToString());
+        return Task.CompletedTask;
+    }
+
     private static AttackTechniqueDto Copy(AttackTechniqueDto l) =>
         new() { Id = l.Id, TechniqueId = l.TechniqueId, TechniqueName = l.TechniqueName, CreatedAt = l.CreatedAt };
 
@@ -1248,8 +1353,33 @@ internal sealed class AgentEditFixtures
             ["assessment_id"] = 1, ["question_id"] = 10, ["option_id"] = 101, ["version"] = Structure.Version(1),
             ["expected_answer_count"] = 1
         },
+        // M89 (T576): risk 1 (no scope entity, associated with Payroll) filed under Billing; and its Payroll association removed.
+        "set_risk_entity" => new JsonObject { ["risk_id"] = 1, ["version"] = RiskVersion(Risk), ["entity_id"] = 2 },
+        "unlink_risk_from_entity" => new JsonObject { ["risk_id"] = 1, ["version"] = RiskVersion(Risk) },
+        // M89 (T577): risk 1 linked to run 1 and to its answer to question 2; risk 2 (linked to both) unlinked from each.
+        "link_risk_to_assessment_run" => new JsonObject { ["assessment_id"] = 1, ["run_id"] = 1, ["risk_id"] = 1 },
+        "unlink_risk_from_assessment_run" => new JsonObject { ["assessment_id"] = 1, ["run_id"] = 1, ["risk_id"] = 2 },
+        "link_risk_to_assessment_answer" => AnswerLinkArguments(1),
+        "unlink_risk_from_assessment_answer" => AnswerLinkArguments(2),
+        // M89 (T578): risk 1 linked to finding 1; risk 2, linked to it first, unlinked.
+        "link_risk_to_finding" => new JsonObject { ["finding_id"] = 1, ["risk_id"] = 1 },
+        "unlink_risk_from_finding" => FindingUnlinkArguments(),
         _ => throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };
+
+    /// <summary>T577: question 2 of run 1, answered first, and <paramref name="riskId"/>.</summary>
+    public JsonObject AnswerLinkArguments(int riskId)
+    {
+        AnswerQuestionTwo();
+        return new JsonObject { ["assessment_id"] = 1, ["run_id"] = 1, ["question_id"] = 2, ["risk_id"] = riskId };
+    }
+
+    /// <summary>T578: risk 2, linked to finding 1 first.</summary>
+    public JsonObject FindingUnlinkArguments()
+    {
+        LinkOpenRiskToTheFinding();
+        return new JsonObject { ["finding_id"] = 1, ["risk_id"] = 2 };
+    }
 
     public static TheoryData<string> AllTools()
     {

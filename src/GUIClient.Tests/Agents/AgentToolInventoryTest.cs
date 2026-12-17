@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using ClientServices.Interfaces;
 using GUIClient.Agents;
+using GUIClient.Agents.EditTools;
 using GUIClient.Agents.ReadTools;
 using GUIClient.Tools.RiskIndex;
 using JetBrains.Annotations;
@@ -105,8 +106,9 @@ public class AgentToolInventoryTest
         // create_entity, create_entities, move_entity and delete_entity. T521: plus attach_entity_document. M87 (T552, T553):
         // plus the eight assessment structure tools. T559: plus link_entity_applications and unlink_entity_applications.
         // M88: plus create_assessment_run (T563), answer_assessment_questions (T564) and attach_assessment_evidence (T565).
-        // T573: plus assign_entity_responsible and unassign_entity_responsible. T575: plus create_person.
-        Assert.Equal(47, edits.Count);
+        // T573: plus assign_entity_responsible and unassign_entity_responsible. T575: plus create_person. M89 (T576–T578):
+        // plus set_risk_entity, unlink_risk_from_entity and the six run, answer and finding risk-link tools.
+        Assert.Equal(55, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -264,7 +266,10 @@ public class AgentToolInventoryTest
         // T573 (S75 D6): an entity's responsible people, added or removed — always confirmed, outside the budget.
         "assign_entity_responsible", "unassign_entity_responsible",
         // M88 (T562, T564, S74 D2): an answer is the assessment's record — always confirmed, outside the budget.
-        "answer_assessment_question", "answer_assessment_questions"
+        "answer_assessment_question", "answer_assessment_questions",
+        // M89 (T576–T578, S76 D9): a risk's entity and its links — always confirmed, outside the budget.
+        "set_risk_entity", "unlink_risk_from_entity", "link_risk_to_assessment_run", "unlink_risk_from_assessment_run",
+        "link_risk_to_assessment_answer", "unlink_risk_from_assessment_answer", "link_risk_to_finding", "unlink_risk_from_finding"
     };
 
     /// <summary>
@@ -545,6 +550,11 @@ public class AgentToolInventoryTest
             // M79 (T508): the one tool that deletes a record, every call shown with each entity it removes and approved.
             "delete_entity -> " + nameof(IEntitiesService.DeleteAsync),
             "set_risk_response_plan(clear) -> " + nameof(IRisksService.UnlinkIncidentResponsePlanAsync),
+            // M89 (T576–T578): one association each — a risk's entity, a run's, an answer's and a finding's link to a risk.
+            "unlink_risk_from_assessment_answer -> " + nameof(IAssessmentsService.UnlinkAnswerRiskAsync),
+            "unlink_risk_from_assessment_run -> " + nameof(IAssessmentsService.UnlinkRunRiskAsync),
+            "unlink_risk_from_entity -> " + nameof(IRisksService.RemoveEntityFromRiskAsync),
+            "unlink_risk_from_finding -> " + nameof(IVulnerabilitiesService.UnlinkRiskAsync),
             "unlink_risk_techniques -> " + nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync),
             "update_response_plan_task(unlink) -> " + nameof(IIncidentResponsePlansService.RemoveDependencyAsync)
         }, removals.OrderBy(r => r, StringComparer.Ordinal));
@@ -708,6 +718,54 @@ public class AgentToolInventoryTest
             or "reopen_assessment_run" or "delete_assessment_run");
         Assert.All(catalog.Where(t => t.Name.Contains("assessment_run", StringComparison.Ordinal)),
             t => Assert.DoesNotContain(t.InputSchema()["properties"]!.AsObject(), p => p.Key is "analyst_id" or "status" or "run_date"));
+    }
+
+    [Fact]
+    public void TestTheRiskLinkToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes()
+    {
+        // M89 (T576–T578, S76 D3, D5, D9): each schema pinned whole — ids only, the risk's version for the two entity tools
+        // and none for the pair links — each rule the AND of the routes the tool calls, every write always confirmed,
+        // outside the budget and never a creation; the answer is an ids-only record (or the standard edit result).
+        var catalog = Catalog();
+        string[] Properties(string name) => catalog.Single(t => t.Name == name).InputSchema()["properties"]!.AsObject()
+            .Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        string[] Required(string name) => catalog.Single(t => t.Name == name).InputSchema()["required"]!.AsArray()
+            .Select(n => (string)n!).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        const string riskRule = "role Administrator or permission riskmanagement";
+        var expected = new (string Tool, string[] Arguments, string Rule, Type Result)[]
+        {
+            ("set_risk_entity", new[] { "entity_id", "risk_id", "version" }, riskRule + " and claim submit_risks", typeof(AgentEditResult)),
+            ("unlink_risk_from_entity", new[] { "risk_id", "version" }, riskRule + " and claim submit_risks", typeof(AgentEditResult)),
+            ("link_risk_to_assessment_run", new[] { "assessment_id", "risk_id", "run_id" }, "claim assessments and " + riskRule,
+                typeof(AgentRiskLinkResult)),
+            ("unlink_risk_from_assessment_run", new[] { "assessment_id", "risk_id", "run_id" }, "claim assessments and " + riskRule,
+                typeof(AgentRiskLinkResult)),
+            ("link_risk_to_assessment_answer", new[] { "assessment_id", "question_id", "risk_id", "run_id" },
+                "claim assessments and " + riskRule, typeof(AgentRiskLinkResult)),
+            ("unlink_risk_from_assessment_answer", new[] { "assessment_id", "question_id", "risk_id", "run_id" },
+                "claim assessments and " + riskRule, typeof(AgentRiskLinkResult)),
+            ("link_risk_to_finding", new[] { "finding_id", "risk_id" },
+                "permission vulnerabilities and permission vulnerabilities_create and " + riskRule, typeof(AgentRiskLinkResult)),
+            ("unlink_risk_from_finding", new[] { "finding_id", "risk_id" },
+                "permission vulnerabilities and permission vulnerabilities_create and " + riskRule, typeof(AgentRiskLinkResult))
+        };
+
+        foreach (var (name, arguments, rule, result) in expected)
+        {
+            var tool = Assert.IsAssignableFrom<IAgentEditTool>(catalog.Single(t => t.Name == name));
+            Assert.Equal(arguments, Properties(name));
+            Assert.Equal(arguments, Required(name)); // nothing optional: no argument can be left out to mean "clear"
+            Assert.Equal(rule + " and not the third line", tool.Permission.Description);
+            Assert.Equal(rule + " and not the third line", AgentToolInventory.Reviewed[name].Permission);
+            Assert.True(tool.AlwaysConfirms && AgentToolInventory.Reviewed[name].AlwaysConfirms, name);
+            Assert.False(tool.CreatesItems || tool.CountsTowardsWriteBudget, name);
+            Assert.Equal(result, tool.ResultType);
+        }
+        // The pair-link answer is ids and statuses only (S76 D9).
+        Assert.Equal(new[] { "ItemId", "ItemType", "Outcome", "QuestionId", "RiskId" },
+            typeof(AgentRiskLinkResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        // S67 guardrail: no tool of the family is named for clearing, removing or deleting.
+        Assert.All(expected, e => Assert.False(NamesForbiddenAction(e.Tool), e.Tool));
     }
 
     [Theory]

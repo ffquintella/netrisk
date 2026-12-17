@@ -336,8 +336,30 @@ public static class AgentToolInventory
         new ReviewedAgentTool("delete_assessment_question", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
         new ReviewedAgentTool("add_assessment_options", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
         new ReviewedAgentTool("update_assessment_option", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
-        new ReviewedAgentTool("delete_assessment_option", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true)
+        new ReviewedAgentTool("delete_assessment_option", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+
+        // ---- M89 (T576–T578, S76) a risk's entity and its links. Every write always waits for the user and spends no write
+        // budget (D9). T576: PUT /Risks/{id} (RequireSubmitRisk), PUT and DELETE /Risks/{id}/Entity and the risk reads
+        // (RequireRiskmanagement): the update_risk rule, stricter than DELETE for unlink_risk_from_entity (D3).
+        new ReviewedAgentTool("set_risk_entity", RiskRule + " and claim submit_risks" + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_risk_from_entity", RiskRule + " and claim submit_risks" + NotThirdLine, true, AlwaysConfirms: true),
+        // T577 (S72 D9): POST and DELETE /Assessments/runs/{runId}[/answers/{answerId}]/risks/{riskId} and the run reads
+        // (RequireAssessmentAccess + RequireRiskmanagement), GET /Risks (RequireRiskmanagement).
+        new ReviewedAgentTool("link_risk_to_assessment_run", AssessmentRiskRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_risk_from_assessment_run", AssessmentRiskRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("link_risk_to_assessment_answer", AssessmentRiskRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_risk_from_assessment_answer", AssessmentRiskRule + NotThirdLine, true, AlwaysConfirms: true),
+        // T578 (S76 D4): POST and DELETE /Vulnerabilities/{id}/Risks/{riskId} (class vulnerabilities + vulnerabilities_create
+        // + RequireRiskmanagement), GET /Vulnerabilities/{id} (vulnerabilities), GET /Risks (RequireRiskmanagement).
+        new ReviewedAgentTool("link_risk_to_finding", FindingRiskRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_risk_from_finding", FindingRiskRule + NotThirdLine, true, AlwaysConfirms: true)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
+
+    /// <summary>T577 (S72 D9): RequireAssessmentAccess and RequireRiskmanagement, both.</summary>
+    private const string AssessmentRiskRule = AssessmentRule + " and " + RiskRule;
+
+    /// <summary>T578 (S76 D4): the class's vulnerabilities, the association's vulnerabilities_create and RequireRiskmanagement.</summary>
+    private const string FindingRiskRule = "permission vulnerabilities and permission vulnerabilities_create and " + RiskRule;
 
     /// <summary>M78: <c>[PermissionAuthorize("incident-response-plans")]</c> on IncidentResponsePlansController.</summary>
     private const string PlanPermission = "incident-response-plans";

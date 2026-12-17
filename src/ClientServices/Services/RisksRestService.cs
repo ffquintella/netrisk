@@ -177,6 +177,36 @@ public class RisksRestService(
         }
     }
 
+    public async Task RemoveEntityFromRiskAsync(int riskId, int entityId)
+    {
+        var route = $"/Risks/{riskId}/Entity";
+        const string failure = "Error removing the entity of the risk";
+        // RisksController.DeleteRiskEntity reads the entity from the body ([FromBody] int entityId).
+        var request = new RestRequest(route, Method.Delete);
+        object body = entityId; // AddJsonBody takes a reference type, as AssociateEntityToRisk sends it
+        request.AddJsonBody(body);
+
+        // A write is sent once: the plain client, reporting error responses so a refusal keeps its status (T576).
+        using var client = MutatingClient(reportErrorResponses: true);
+        RestResponse response;
+        try
+        {
+            response = await client.ExecuteAsync(request);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("DELETE {Route} failed: {Error}", route, ex.GetType().Name);
+            throw new RestComunicationException(failure, ex);
+        }
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            Logger.Warning("DELETE {Route} refused: not found", route);
+            throw new DataNotFoundException("risk_entity", route);
+        }
+        ThrowIfRefused(response, route, "DELETE", failure);
+    }
+
     public Int32? GetEntityIdFromRisk(int riskId)
     {
         using var client = RestService.GetClient();

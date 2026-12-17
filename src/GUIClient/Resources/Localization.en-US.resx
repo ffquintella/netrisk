@@ -10582,4 +10582,22 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AssessmentRunOrigin" xml:space="preserve">
         <value>Origin: assessment run</value>
     </data>
+    <data name="AgentSetRiskEntitySideEffectsMSG" xml:space="preserve">
+        <value>NetRisk files the risk under this entity in both its scope entity and its Entity field. Who can see the risk follows its scope entity: people who see only the previous one will no longer see it, and the risk overview counts it under the new entity at its next computation. NetRisk refuses an entity outside your scope.</value>
+    </data>
+    <data name="AgentUnlinkRiskFromEntitySideEffectsMSG" xml:space="preserve">
+        <value>NetRisk removes the risk's Entity field, and the link the risk chain kept for it. The risk's scope entity stays as it is, so who can see the risk does not change.</value>
+    </data>
+    <data name="AgentLinkRiskToAssessmentSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk links the risk to the assessment run as the run viewer's Risks panel does; the risk screen will list the run among the assessments citing it. The run, its answers and the risk do not change, and the link can be removed again.</value>
+    </data>
+    <data name="AgentUnlinkRiskFromAssessmentSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk removes only this link: the run, its answers and the risk stay as they are, and the link can be made again.</value>
+    </data>
+    <data name="AgentLinkRiskToFindingSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk links the risk to the finding as the finding editor's Risks field does, leaving the finding's other risks as they are. The finding's fields and the risk do not change. A finding editor opened before this change will not save over it.</value>
+    </data>
+    <data name="AgentUnlinkRiskFromFindingSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk removes only this link: the finding, its other risks and the risk stay as they are, and the link can be made again.</value>
+    </data>
 </root>

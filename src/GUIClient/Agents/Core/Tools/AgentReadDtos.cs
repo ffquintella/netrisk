@@ -111,16 +111,18 @@ public sealed record AgentRiskReview(int Id, DateTime SubmissionDate, string? Re
 
 public sealed record AgentRiskReviews(int RiskId, AgentPage<AgentRiskReview> Reviews);
 
+/// <param name="AssessmentRunId">T579 (S76 D13): the run whose submission raised it (T574); filter with assessmentRunId==N.</param>
 public sealed record AgentFindingSummary(int Id, string Title, string? Severity, double? Score, int StatusId,
     string? Status, DateTime FirstDetection, DateTime LastDetection, int DetectionCount, int? HostId, int? EntityId,
-    int? FixTeamId, string? Technology, string? Cves);
+    int? FixTeamId, string? Technology, string? Cves, int? AssessmentRunId = null);
 
+/// <param name="RiskIds">T579 (S76 D12): the risks linked to it, as the server returns them (within the user's scope).</param>
 public sealed record AgentFindingDetail(int Id, string Title, string? Severity, double? Score, int StatusId, string? Status,
     DateTime FirstDetection, DateTime LastDetection, int DetectionCount, int? HostId, int? HostServiceId, int? EntityId,
     int? FixTeamId, int? AnalystId, string? Technology, string? Cves, string? Description, string? Solution,
     string? Details, string? Comments, string? ImportSource, int? AssessmentRunId, double? Cvss3BaseScore, string? Cvss3Vector,
     double? CvssBaseScore, bool? ExploitAvailable, DateTime? PatchPublicationDate, DateTime? VulnerabilityPublicationDate,
-    string? LifecycleStatus, string Version);
+    string? LifecycleStatus, string Version, AgentCappedList<int>? RiskIds = null);
 
 public sealed record AgentFindingLifecycleEntry(DateTime ChangedAt, string? FromStatus, string ToStatus, string Source,
     int? UserId, string? Justification, int? DuplicateOfId);
@@ -179,7 +181,7 @@ public sealed record AgentLinkedRisk(int Id, string? Subject);
 
 /// <summary>
 /// The risk links of a run or of one answer (M86, S72 D8): the risks the user may see, and how many others the server
-/// withheld — never their id or subject. Read-only: no agent tool writes a link.
+/// withheld — never their id or subject. Written by the S76 link tools (link_risk_to_assessment_run and the answer twin).
 /// </summary>
 public sealed record AgentRiskLinks(AgentCappedList<AgentLinkedRisk> Risks, int HiddenCount);
 
