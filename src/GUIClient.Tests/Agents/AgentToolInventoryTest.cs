@@ -105,7 +105,8 @@ public class AgentToolInventoryTest
         // create_entity, create_entities, move_entity and delete_entity. T521: plus attach_entity_document. M87 (T552, T553):
         // plus the eight assessment structure tools. T559: plus link_entity_applications and unlink_entity_applications.
         // M88: plus create_assessment_run (T563), answer_assessment_questions (T564) and attach_assessment_evidence (T565).
-        Assert.Equal(44, edits.Count);
+        // T573: plus assign_entity_responsible and unassign_entity_responsible.
+        Assert.Equal(46, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -233,7 +234,12 @@ public class AgentToolInventoryTest
             // M88 (T564, S71 D3): a date question's answer — the day the assessed fact happened, a string checked as
             // yyyy-MM-dd and shown before every write; not a decision's date (the "date" stem stays for every other tool).
             ["answer_assessment_questions"] = new[] { new DecisionArgument("answers[].date", "string", true) },
-            ["unlink_entity_applications"] = new[] { new DecisionArgument("application_ids", "array", true) }
+            ["unlink_entity_applications"] = new[] { new DecisionArgument("application_ids", "array", true) },
+            // T573 (S75): the people named as, or removed from, an entity's responsible — an array of person ids checked
+            // against the entity map, the type and the classification policy, each shown to the user by name; pinned
+            // although no stem forbids it, so it can never turn into free text (a name) or lose AlwaysConfirms.
+            ["assign_entity_responsible"] = new[] { new DecisionArgument("person_ids", "array", true) },
+            ["unassign_entity_responsible"] = new[] { new DecisionArgument("person_ids", "array", true) }
         };
 
     /// <summary>M72 D1: the risk-review tools, each always confirmed and outside the write budget (T464).</summary>
@@ -251,6 +257,8 @@ public class AgentToolInventoryTest
         "update_assessment_option", "delete_assessment_option",
         // T559: an entity's application links, added or removed — always confirmed, outside the budget, as move_entity.
         "link_entity_applications", "unlink_entity_applications",
+        // T573 (S75 D6): an entity's responsible people, added or removed — always confirmed, outside the budget.
+        "assign_entity_responsible", "unassign_entity_responsible",
         // M88 (T562, T564, S74 D2): an answer is the assessment's record — always confirmed, outside the budget.
         "answer_assessment_question", "answer_assessment_questions"
     };
@@ -492,6 +500,9 @@ public class AgentToolInventoryTest
         // screen. A row goes only through unlink_risk_techniques (a technique link) and set_risk_response_plan with clear
         // (the plan link): both associations, not records. update_* and close_risk remove nothing. M78 (T501): and
         // update_response_plan_task once more unlinking a dependency (an association between two tasks of one plan).
+        // T559 and T573: unlink_entity_applications and unassign_entity_responsible remove a reference row through the
+        // Entities screen's PUT (SaveEntityAsync, every other row sent back as stored), never a deleting call, so they are
+        // not on the list; what each sends is pinned by its own suite.
         var removals = new List<string>();
         var runs = new AgentEditFixtures().Catalog().Select(t => (t.Name, Variant: ""))
             .Append(("set_risk_response_plan", Variant: "clear")).Append(("update_response_plan_task", Variant: "unlink")).ToList();

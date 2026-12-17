@@ -195,6 +195,10 @@ public static class AgentWritePermissions
     // the server re-checks the entity's subtree scope (EntitiesService.AuthorizeEntityWrite). The Entities screen's own rule.
     public static AgentToolPermission LinkEntityApplications { get; } = Entity;
 
+    // T573 (S75 D7): the same routes as T559 — GET /Entities and /Entities/Configuration (valid user) and PUT /Entities/{id}
+    // ([PermissionAuthorize(entities_manage)]); the server re-checks the entity's subtree scope. The screen's own rule.
+    public static AgentToolPermission EntityResponsible { get; } = Entity;
+
     // Class [PermissionAuthorize("hosts")] + PUT /Hosts/{id} [PermissionAuthorize("hosts_create")].
     public static AgentToolPermission Host { get; } = AgentToolPermission.Granted("hosts")
         .And(AgentToolPermission.Granted("hosts_create")).And(AgentToolPermission.NotThirdLine);
@@ -248,6 +252,7 @@ public static class AgentEditToolCatalog
             .Concat(Incidents(s)).Concat(AgentResponsePlanTools.Edits(s)).Concat(Assessments(s))
             .Concat(AgentAssessmentStructureTools.Edits(s)).Concat(Inventory(s))
             .Concat(AgentEntityTools.Edits(s)).Concat(AgentEntityDocumentTools.Edits(s)).Concat(AgentEntityLinkTools.Edits(s))
+            .Concat(AgentEntityResponsibleTools.Edits(s))
             .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =

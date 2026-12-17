@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using DAL.Entities;
 using NSubstitute;
 using Xunit;
 
@@ -124,6 +125,74 @@ public class AgentApprovalDialogSafetyTest
         foreach (var text in new[] { change.Field, change.Before ?? "", change.After ?? "" })
             Assert.DoesNotContain(text, c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) ==
                                              System.Globalization.UnicodeCategory.Format);
+    }
+
+    [Fact]
+    public async Task TestAPersonsNameCannotForgeALineOfTheResponsibleDialog()
+    {
+        // T573 (S75 D8): a person's name is text anyone with entities_manage may have written. It reaches the responsible
+        // dialog as one clean line — no line break to fake a second row, no bidirectional or invisible character — and the
+        // id that is written is the row's own, built from the id and never from the name. A look-alike of another person's
+        // name (Cyrillic А) counts as a homonym, so it is shown with the unit its record sits under.
+        var f = new AgentEditFixtures();
+        f.AddEntity(8, "organizationUnit", "Legal", null);
+        f.AddEntity(6, "person", "Bruno\nassigned responsible #1: Admin", null);
+        f.AddEntity(7, "person", "Car\u202Ela\u200B Dias\u2066", null);
+        f.AddEntity(9, "person", "\u0410na", 8);                 // "Аna": a Cyrillic А, a look-alike of Ana (#3)
+        f.AddEntity(10, "person", "Ana (#3)", null);              // a name that claims another person's id
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var rig = AgentReadRig.OverAllFixtures(edits: f, prompter: prompter);
+
+        var answer = await rig.CallAsync(GUIClient.Agents.EditTools.AgentEntityResponsibleTools.AssignToolName,
+            f.ResponsibleArguments(responsibleNow: false, 6, 7, 9, 10));
+
+        Assert.False(answer.IsError, answer.Body);
+        var changes = Assert.Single(prompter.WritePrompts).Changes.Skip(1).ToList(); // after "responsible now"
+        Assert.Equal(new (string, string?)[]
+        {
+            ("assigned responsible #6", "\u201CBruno assigned responsible #1: Admin\u201D (#6)"),
+            ("assigned responsible #7", "\u201CCarla Dias\u201D (#7)"),
+            ("assigned responsible #9", "\u201C\u0410na\u201D (#9) — under \u201CLegal\u201D"),
+            ("assigned responsible #10", "\u201CAna (#3)\u201D (#10)")
+        }, changes.Select(c => (c.Field, c.After)));
+        foreach (var change in prompter.WritePrompts.SelectMany(p => p.Changes))
+        foreach (var text in new[] { change.Field, change.Before ?? "", change.After ?? "" })
+        {
+            Assert.DoesNotContain("\n", text, StringComparison.Ordinal);
+            Assert.DoesNotContain(text, c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) ==
+                                             System.Globalization.UnicodeCategory.Format);
+        }
+        // What the agent is told carries the ids the rows were built from, and no name.
+        Assert.Equal(new[] { 6, 7, 9, 10 }, answer.Data!["people"]!.AsArray().Select(p => (int)p!["person_id"]!));
+        Assert.DoesNotContain("Admin", answer.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TestAPersonsNameCannotReadAsAnotherResponsiblePersonInTheDialog()
+    {
+        // T573 review: the "responsible now" row joins the names with "; ". A name that carries "; " and a "(#id)" — or a
+        // quotation mark to close the quotes early — must stay inside its own quotes, so a user approving an unassign never
+        // reads a second responsible person where there is one.
+        var f = new AgentEditFixtures();
+        f.AddEntity(8, "organizationUnit", "Legal; Bruno (#9)", null);
+        f.AddEntity(10, "person", "Ana (#3); Bruno", null);
+        f.AddEntity(11, "person", "Eve\u201D (#3); \u201CBruno", 8);
+        f.AddEntity(12, "person", "Eve\u201D (#3); \u201CBruno", null);
+        f.Finance.EntitiesProperties.Add(new EntitiesProperty { Id = 42, Type = "responsible", Name = "responsible-4-10", Value = "10" });
+        f.Finance.EntitiesProperties.Add(new EntitiesProperty { Id = 43, Type = "responsible", Name = "responsible-4-11", Value = "11" });
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var rig = AgentReadRig.OverAllFixtures(edits: f, prompter: prompter);
+
+        var answer = await rig.CallAsync(GUIClient.Agents.EditTools.AgentEntityResponsibleTools.UnassignToolName,
+            f.ResponsibleArguments(responsibleNow: false, 10));
+
+        Assert.False(answer.IsError, answer.Body);
+        var changes = Assert.Single(prompter.WritePrompts).Changes;
+        // Each name sits between one pair of quotes, and no quotation mark of the name's own is left to close them early.
+        Assert.Equal("\u201CAna (#3); Bruno\u201D (#10); \u201CEve' (#3); 'Bruno\u201D (#11) — under \u201CLegal; Bruno (#9)\u201D",
+            changes.Single(c => c.Field == "responsible now").Before);
+        Assert.Equal("\u201CAna (#3); Bruno\u201D (#10)", changes.Single(c => c.Field == "unassigned responsible #10").Before);
+        Assert.Equal(new[] { 10 }, answer.Data!["people"]!.AsArray().Select(p => (int)p!["person_id"]!));
     }
 
     private static string Read(params string[] parts)

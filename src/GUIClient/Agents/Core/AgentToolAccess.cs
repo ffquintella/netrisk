@@ -315,6 +315,10 @@ public static class AgentToolInventory
         // waits for the user, whatever the lease — as move_entity — and spends no write budget (M72 D1).
         new ReviewedAgentTool("link_entity_applications", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
         new ReviewedAgentTool("unlink_entity_applications", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        // T573 (S75 D6, D7): the same routes as T559. The field records accountability and its value is a person, so every
+        // write waits for the user whatever the lease, and spends no write budget (M72 D1).
+        new ReviewedAgentTool("assign_entity_responsible", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unassign_entity_responsible", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
 
         // ---- M87 (T551–T553, S73) the structure of an assessment. Every route is on AssessmentsController, whose class
         // policy is RequireAssessmentAccess (the claim, no role): the read takes the claim alone, as the four assessment reads

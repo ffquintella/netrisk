@@ -9956,6 +9956,18 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentUnlinkEntityApplicationsSideEffectsMSG" xml:space="preserve">
         <value>O NetRisk remove estas aplicações dos vínculos de aplicação da entidade, como faz a tela de Entidades, e grava as demais propriedades como estão. As aplicações continuam existindo e podem ser vinculadas de novo. Os riscos delas deixam de contar para esta entidade na visão de risco.</value>
     </data>
+    <data name="AgentAssignEntityResponsibleSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk acrescenta estas pessoas ao campo Responsável da entidade, como faz a tela de Entidades, e grava as demais propriedades como estão. Os cadastros das pessoas não mudam. O NetRisk registra esta alteração, com o seu nome e o do agente, no histórico da entidade (ids das pessoas, não nomes).</value>
+    </data>
+    <data name="AgentAssignEntityResponsibleAlreadyMSG" xml:space="preserve">
+        <value>Todas as pessoas listadas já são responsáveis por esta entidade. Nada será enviado: o NetRisk só informa ao agente que elas já são responsáveis.</value>
+    </data>
+    <data name="AgentUnassignEntityResponsibleSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk remove estas pessoas do campo Responsável da entidade, como faz a tela de Entidades, e grava as demais propriedades como estão. Os cadastros das pessoas continuam, e elas podem ser nomeadas de novo. O NetRisk registra esta alteração, com o seu nome e o do agente, no histórico da entidade (ids das pessoas, não nomes).</value>
+    </data>
+    <data name="AgentUnassignEntityResponsibleLeavesNobodyMSG" xml:space="preserve">
+        <value>O NetRisk remove estas pessoas do campo Responsável da entidade, como faz a tela de Entidades, e grava as demais propriedades como estão. Os cadastros das pessoas continuam, e elas podem ser nomeadas de novo. O NetRisk registra esta alteração, com o seu nome e o do agente, no histórico da entidade (ids das pessoas, não nomes). Ninguém ficará responsável por esta entidade.</value>
+    </data>
     <data name="AgentAnswerAssessmentQuestionsSideEffectsMSG" xml:space="preserve">
         <value>O NetRisk grava cada resposta e comentário listados onde o visualizador da execução os lê, na ordem do questionário, como faz o salvamento automático do visualizador. Respostas já dadas não são gravadas de novo, e nada é sobrescrito ou apagado. A execução não é submetida: continua aberta para você revisar e submeter no visualizador, e só então os achados listados seriam criados.</value>
     </data>

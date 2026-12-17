@@ -9949,6 +9949,18 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentUnlinkEntityApplicationsSideEffectsMSG" xml:space="preserve">
         <value>NetRisk removes these applications from the entity's application links, as the Entities screen does, and saves its other properties as they are. The applications stay and can be linked again. Their risks no longer count for this entity in the risk overview.</value>
     </data>
+    <data name="AgentAssignEntityResponsibleSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk adds these people to the entity's Responsible field, as the Entities screen does, and saves its other properties as they are. The people's records do not change. NetRisk records this change, with your name and the agent's, in the entity's history (person ids, not names).</value>
+    </data>
+    <data name="AgentAssignEntityResponsibleAlreadyMSG" xml:space="preserve">
+        <value>Every person listed is already responsible for this entity. Nothing will be sent: NetRisk only tells the agent they are already responsible.</value>
+    </data>
+    <data name="AgentUnassignEntityResponsibleSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk removes these people from the entity's Responsible field, as the Entities screen does, and saves its other properties as they are. The people's records stay, and they can be named again. NetRisk records this change, with your name and the agent's, in the entity's history (person ids, not names).</value>
+    </data>
+    <data name="AgentUnassignEntityResponsibleLeavesNobodyMSG" xml:space="preserve">
+        <value>NetRisk removes these people from the entity's Responsible field, as the Entities screen does, and saves its other properties as they are. The people's records stay, and they can be named again. NetRisk records this change, with your name and the agent's, in the entity's history (person ids, not names). Nobody will be responsible for this entity.</value>
+    </data>
     <data name="AgentAnswerAssessmentQuestionsSideEffectsMSG" xml:space="preserve">
         <value>NetRisk saves each answer and comment listed where the run viewer reads them, in questionnaire order, as the viewer's auto-save does. Answers already given are not written again, and nothing is overwritten or cleared. The run is not submitted: it stays open for you to review and submit in the run viewer, which is when the findings listed would be created.</value>
     </data>

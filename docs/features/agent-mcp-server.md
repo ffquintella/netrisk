@@ -108,7 +108,7 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Vulnerabilities & findings | search, get, lifecycle | update status/assignment, add note |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
 | Assessments | runs, answers (with the answers version, M88), evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554); open a run, answer up to 50 questions of every type per approval, attach a local PDF as evidence (M88; run viewer co-work T566) |
-| Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79); link and unlink existing applications (T559) |
+| Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79); link and unlink existing applications (T559); name or remove an entity's responsible people, existing person records only (T573) |
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
 
@@ -2143,6 +2143,87 @@ classification view were each removed once (2026-12-16) and each made its test f
    configuration 2.10, T560) and D14-d (a dialog even when nothing would change).
 2. **ESI** — the new write surface before production, and the server-side target check above.
 3. **DPO** — none new: no person's record is linked from or to.
+
+Since T573 the prepare-and-write body of these tools is `AgentEntityReferenceEdits` (the engine the responsible tools share,
+S75 D13); T559's constants, sentences and behaviour are unchanged, and `AgentEditToolTest.EntityLinks.cs` passes unedited.
+
+## Responsible people through an agent (M79, T573)
+
+Status: **implemented in code and tests on 2026-12-17 (T573); not committed, not seen running.** Design, decisions D1–D13
+and the open questions: [agent-entity-responsible-tool.md](agent-entity-responsible-tool.md) (S75). The DPO and ESI reviews
+(S75 O5–O8) have not been done yet; they are recorded there and did not change the scope. `GUIClient.UiTests` were not run
+(S54 §3). Code: `GUIClient/Agents/Core/Tools/AgentEntityResponsibleTools.cs` over the shared engine
+`AgentEntityReferenceEdits.cs` (extracted from T559); tests: `GUIClient.Tests/Agents/AgentEditToolTest.EntityResponsible.cs`,
+`AgentApprovalDialogSafetyTest.TestAPersonsNameCannotForgeALineOfTheResponsibleDialog` and the tests that enumerate every
+tool. No API, ServerServices, ClientServices, DAL or schema change: the write is the Entities screen's own `PUT /Entities/{id}`.
+
+This is the **third amendment** of the M63/T354 rule that people fields stay human-set (after M72 D8 and M78 D11-b), and it
+covers `responsible` only: `technicalOwner`, `leader`, `members`, finding analysts, incident people and every person's own
+record stay as before (`ProtectedDefinitions` is unchanged).
+
+### Tools
+
+| Tool | Kind | Routes it calls | Rule | Confirmation |
+|---|---|---|---|---|
+| `assign_entity_responsible` | edit | `GET /Entities`, `GET /Entities/Configuration`, `PUT /Entities/{id}` | `entities_manage`, not the third line | always, outside the budget |
+| `unassign_entity_responsible` | edit | the same | the same | always, outside the budget |
+
+Arguments: `entity_id`, `version` (the entity's, from `get_entity`) and `person_ids` (1 to 5 ids, each once). The agent finds
+ids with `search_entities` (`type: person`); there is no new read tool and no name argument. The property must be keyed exactly
+`responsible`, multi-valued, typed `Definition(person)` and on both reviewed property lists; configuration 2.10 gives it to
+`organizationUnit`, `subOrganizationUnit`, `organizationData`, `organizationDataGroup` and `application`, and to no process.
+The answer is `AgentEntityResponsibleResult`: `outcome` (`assigned`, `unassigned` or `already_responsible`), `item_type`,
+`item_id`, `version` (read back after the write), `property` and `people` (`person_id`, `status`) — ids only.
+
+Refused before the dialog with nothing written: a person's record as the entity (`refused`); a missing entity (`not_found`);
+an id that is missing **or** not a person, one sentence for both and answered before the classification is asked
+("NetRisk has no person #n visible to this user.", `not_found`); a type without that property, or an entity the server would
+refuse to save (`refused_by_rule`); a withheld entity or person (`withheld`); an unassign of someone not responsible now, bad
+ids (`invalid`); a stale version (`stale`). At the write the entity and every person are read again and compared by version
+(a rename moves it, a deletion removes it), and a **new** classification view runs.
+
+The dialog shows a `responsible now` row (who holds the field before the change, never written), then one row per person:
+`assigned responsible #n`, `already responsible #n` (unchanged, nothing sent) or `unassigned responsible #n`. A person is
+shown as `Name (#id)` through `AgentWriteDisplay.Line`, plus ` — under <parent name>` only when another person has the same
+name; homonyms are compared case- and accent-insensitively, with Cyrillic and Greek look-alikes folded onto Latin letters.
+When an unassign would leave nobody responsible, the dialog says so (`AgentUnassignEntityResponsibleLeavesNobodyMSG`).
+
+**A person whose `linkStatus` is `left`** is named as on the Entities screen: the tool reads nothing beyond the name (S75 O6,
+the default the product owner took on 2026-12-17; the DPO has not reviewed it).
+
+### Security: what establishes each claim
+
+- **No bypass of the user's session; no escalation.** The PUT runs with the GUI's session inside `AsAgent` (the agent id
+  asserted in `TestAssignEntityResponsibleAddsThePersonThroughTheScreensPutAndKeepsEveryOtherProperty`); the server decides
+  `entities_manage` and the subtree scope. `AgentToolsNeverEscalateTest` (`ServerAdmits`, the `entities_manage` and
+  `third-line` cases): zero requests reach the API without the permission or as the third line.
+- **The approval gate.** `TestTheResponsibleToolsWaitForTheUserEvenWhenTheLeaseDoesNotAsk`,
+  `TestTheRegistryRefusesAResponsibleToolWithoutTheApprovalGate`, `TestAnAssignmentSpendsNoWriteBudgetAndStillAsksOnceTheBudgetIsUsedUp`,
+  `AgentToolInventoryTest.TestEveryRiskReviewToolAlwaysConfirmsAndIsOutsideTheBudget` and the pinned `person_ids` entry of
+  `TestNoEditToolTakesAnArgumentThatCarriesADecisionOrACredential`.
+- **No oracle by type.** `TestTheResponsibleToolsAnswerANonPersonAndAMissingIdWithTheSameSentence` (byte-identical answers,
+  and a withheld application answers `not_found`, never `withheld`).
+- **Nothing personal to the agent.** Answers, refusals and the local audit carry ids only; e-mail, phone, `linkType`,
+  `linkStatus` and `leftAt` appear nowhere, the dialog included (`TestTheResponsibleDialogShowsThePersonByNameOnlyAndNeverContactOrLinkData`).
+- **What the user saw is what is written.** `TestAssignEntityResponsibleRefusesAPersonRenamedWhileTheDialogWasOpen`,
+  `…APersonDeletedWhileTheDialogWasOpen`, `…WithheldWhenThePersonWasClassifiedWhileTheDialogWasOpen`; a name cannot forge a
+  dialog line (`AgentApprovalDialogSafetyTest.TestAPersonsNameCannotForgeALineOfTheResponsibleDialog`).
+- **The configuration decides, nothing guessed.** `TestAssignEntityResponsibleFollowsTheConfigurationForEachTypeThatDeclaresResponsible`,
+  `TestTheResponsibleToolsRefuseATypeWithoutResponsible`, `TestTheResponsibleToolsNeverGuessWhichFieldHoldsTheResponsible`.
+- **Audit.** `WriteConfirmed`/`WriteDeclined`, and `ToolEdited` with ids only (`entity 4 responsible: assigned 6; already
+  responsible 3`); on the server, `AgentAttributionMiddleware` and the entity's history (S68), person ids not names.
+
+The wrong-type merge, the key rule, the write-time person version check, the fresh classification view and the homonym rule
+were each removed once (2026-12-17) and each made its tests fail.
+
+### Known residuals (recorded, not fixed here)
+
+- **Read-modify-write**, one request wide, as for T559; **the server checks no `Definition(person)` target**
+  (`EntitiesService.ValidateProperty`, S75 O8); **approval fatigue and homonyms** (the `#id` and the parent hint help, a
+  user who approves without reading can still name the wrong person); **a person who has left can be named** (O6).
+- `unassign_entity_responsible` removes a row through the screen's PUT, not a deleting call, so — like
+  `unlink_entity_applications` — it is not on `TestOnlyTheUnlinkToolsDeleteAnyRow`'s list (S75 said it would join it; the
+  test only sees deleting client calls).
 
 ## Assessment structure through an agent (M87)
 

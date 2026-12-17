@@ -224,6 +224,9 @@ public class AgentToolsNeverEscalateTest
         // ([PermissionAuthorize(entities_manage)], ThirdLineReadOnlyRequirement).
         ["link_entity_applications"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
         ["unlink_entity_applications"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        // T573: the same routes as T559.
+        ["assign_entity_responsible"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        ["unassign_entity_responsible"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
         // M87 (T551–T553): every route on AssessmentsController — RequireAssessmentAccess (the claim, no role) and, for any
         // write, ThirdLineReadOnlyRequirement; the entity filter preview, and the entity names a dialog shows, the same or
         // less (GET /Entities: RequireValidUser).
@@ -638,6 +641,9 @@ public class AgentToolsNeverEscalateTest
         // T559: entities_manage and the third line, for both application link tools.
         { "link_entity_applications", "entities_manage" }, { "link_entity_applications", "third-line" },
         { "unlink_entity_applications", "entities_manage" }, { "unlink_entity_applications", "third-line" },
+        // T573: entities_manage and the third line, for both responsible tools.
+        { "assign_entity_responsible", "entities_manage" }, { "assign_entity_responsible", "third-line" },
+        { "unassign_entity_responsible", "entities_manage" }, { "unassign_entity_responsible", "third-line" },
         // M88 (T564, T565): the assessments claim and the third line, for both new run tools.
         { "answer_assessment_questions", "assessments" }, { "answer_assessment_questions", "third-line" },
         { "attach_assessment_evidence", "assessments" }, { "attach_assessment_evidence", "third-line" },

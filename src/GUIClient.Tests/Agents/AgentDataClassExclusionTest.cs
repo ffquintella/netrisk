@@ -1096,11 +1096,15 @@ internal sealed class ClassifiedWorld
         {
             Type = "Definition(application)", Multiple = true, Nullable = true, MaxSize = 250
         };
+        // T573: an organisation unit's responsible people, multi-valued as in configuration 2.10.
+        var unit = Type();
+        unit.Properties["responsible"] = new EntityType { Type = "Definition(person)", Multiple = true, Nullable = true, MaxSize = 250 };
         return new EntitiesConfiguration
         {
             Version = "1.0",
             Definitions = new Dictionary<string, EntityDefinition>
             {
+                ["organizationUnit"] = unit,
                 ["organization"] = Type("application", "organizationData", "businessProcess", "securityClassificationLevel"),
                 ["securityClassificationLevel"] = Type(), ["application"] = Type("applicationModule", "organizationData"),
                 ["applicationModule"] = Type(), ["organizationData"] = Type(), ["businessProcess"] = process, ["person"] = Type()
@@ -1270,6 +1274,10 @@ internal sealed class ClassifiedWorld
             // clinic is linked or unlinked when excluded, the portal (linked) or nothing withheld otherwise.
             "link_entity_applications" => LinkArguments(43, excluded ? 20 : 22, linked: false),
             "unlink_entity_applications" => LinkArguments(44, excluded ? 20 : 22, linked: true),
+            // T573: a visible unit under the organisation, Bruno Reis (50, visible) or a person filed under the withheld clinic
+            // application (51, withheld by inheritance) named or removed as its responsible.
+            "assign_entity_responsible" => ResponsibleArguments(45, excluded ? 51 : 50, responsibleNow: false),
+            "unassign_entity_responsible" => ResponsibleArguments(46, excluded ? 51 : 50, responsibleNow: true),
             "update_assessment" or "create_assessment_questions" or "update_assessment_question" or "arrange_assessment_questions"
                 or "delete_assessment_question" or "add_assessment_options" or "update_assessment_option"
                 or "delete_assessment_option" => StructureArguments(tool, excluded),
@@ -1292,6 +1300,26 @@ internal sealed class ClassifiedWorld
         {
             ["entity_id"] = processId, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == processId)),
             ["application_ids"] = new JsonArray(applicationId)
+        };
+    }
+
+    /// <summary>
+    /// T573: organisation unit <paramref name="unitId"/> under the organisation (made on first use), and the withheld person
+    /// 51 under the clinic application; with <paramref name="responsibleNow"/> the unit already holds both 50 and 51.
+    /// </summary>
+    private JsonObject ResponsibleArguments(int unitId, int personId, bool responsibleNow)
+    {
+        if (Entities.All(e => e.Id != 51))
+            Entities.Add(AgentDataClassExclusionTest.Entity(51, "person", Marker + " person", 20));
+        if (Entities.All(e => e.Id != unitId))
+            Entities.Add(responsibleNow
+                ? AgentDataClassExclusionTest.Entity(unitId, "organizationUnit", "Unit " + unitId, 10,
+                    ("responsible", "50"), ("responsible", "51"))
+                : AgentDataClassExclusionTest.Entity(unitId, "organizationUnit", "Unit " + unitId, 10));
+        return new JsonObject
+        {
+            ["entity_id"] = unitId, ["version"] = AgentVersions.Entity(Entities.First(e => e.Id == unitId)),
+            ["person_ids"] = new JsonArray(personId)
         };
     }
 

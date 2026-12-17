@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Let an agent name up to 5 people already registered in NetRisk as the responsible of an organisation unit, sub-unit, data record or group, or application, or remove them, through the Entities screen's own save, with ids to the agent, each person shown to the user by name only and every change approved on screen (T573, S75)
+
 ## [2.81.2] - 2026-12-17
 
 ### Fixed

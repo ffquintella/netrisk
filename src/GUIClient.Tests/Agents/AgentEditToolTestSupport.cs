@@ -456,7 +456,12 @@ internal sealed class AgentEditFixtures
             ["organizationUnit"] = new()
             {
                 AllowedChildren = new List<string> { "businessProcess", "application" },
-                Properties = new Dictionary<string, EntityType> { ["name"] = Text(false) }
+                Properties = new Dictionary<string, EntityType>
+                {
+                    ["name"] = Text(false),
+                    // T573: the unit's responsible people, multi-valued and nullable as in configuration 2.10.
+                    ["responsible"] = new() { Type = "Definition(person)", Multiple = true, Nullable = true, DefaultValue = "", MaxSize = 250 }
+                }
             },
             ["businessProcess"] = new()
             {
@@ -549,6 +554,21 @@ internal sealed class AgentEditFixtures
             QuestionId = 12, Answers = 2, Runs = 2, SubmittedRuns = 1, EvidenceFiles = 1, RiskLinks = 1
         };
         Structure.OptionUsage[101] = new Model.Assessments.AssessmentOptionUsage { OptionId = 101, Chosen = 1, Runs = 1, SubmittedRuns = 1 };
+    }
+
+    /// <summary>
+    /// T573: the Finance unit (4) and Ana (3) at their current versions; with <paramref name="responsibleNow"/> Finance first
+    /// holds Ana as responsible (row 41), as the Entities screen saves a multi-select value.
+    /// </summary>
+    public JsonObject ResponsibleArguments(bool responsibleNow, params int[] people)
+    {
+        if (responsibleNow && Finance.EntitiesProperties.All(p => p.Type != "responsible"))
+            Finance.EntitiesProperties.Add(new EntitiesProperty { Id = 41, Type = "responsible", Name = "responsible-4-3", Value = "3" });
+        return new JsonObject
+        {
+            ["entity_id"] = 4, ["version"] = AgentVersions.Entity(Finance),
+            ["person_ids"] = new JsonArray((people.Length == 0 ? new[] { 3 } : people).Select(p => (JsonNode?)p).ToArray())
+        };
     }
 
     /// <summary>A fresh entity of the map at <paramref name="id"/>'s current state, as the server would answer it.</summary>
@@ -1170,6 +1190,9 @@ internal sealed class AgentEditFixtures
         {
             ["entity_id"] = 5, ["version"] = AgentVersions.Entity(Process), ["application_ids"] = new JsonArray(1)
         },
+        // T573: Ana (3) named responsible for the Finance unit; and, with Ana made responsible first, removed from it.
+        "assign_entity_responsible" => ResponsibleArguments(responsibleNow: false),
+        "unassign_entity_responsible" => ResponsibleArguments(responsibleNow: true),
         // M87: assessment 1's structure, each tool at the version get_assessment_structure hands out now — renamed; two
         // questions added to page 2, the second shown by the first; question 11 reworded; page 2 reordered; question 12
         // deleted (its two answers stated); an option added to question 10; option 101 renamed; and option 101 deleted.

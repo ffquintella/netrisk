@@ -224,6 +224,13 @@ public class AgentScreenGuardTest
                 rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
             return;
         }
+        if (tool is AgentEntityResponsibleTools.AssignToolName or AgentEntityResponsibleTools.UnassignToolName)
+        {
+            // T573: the first row only shows who is responsible before the change; presence names the rows written.
+            Assert.Equal(AgentEntityResponsibleTools.CurrentField, prompt.Changes[0].Field);
+            Assert.Equal(prompt.Changes.Skip(1).Select(c => c.Field), rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            return;
+        }
         if (answer.Data!["items"] is System.Text.Json.Nodes.JsonArray batch)
         {
             // M79 (T506): a batch has no single item; each entity it created is named as created on its own form.

@@ -818,6 +818,8 @@ public partial class AgentEditToolTest
             case "attach_entity_document": f.Process.Updated = new DateTime(2026, 12, 1); break;
             // T559: someone saves the process whose application links the dialog shows.
             case "link_entity_applications" or "unlink_entity_applications": f.Process.Updated = new DateTime(2026, 12, 1); break;
+            // T573: someone saves the unit whose responsible people the dialog shows.
+            case "assign_entity_responsible" or "unassign_entity_responsible": f.Finance.Updated = new DateTime(2026, 12, 1); break;
             // M87 (S73 D5): any change to the assessment, a question or an option makes every structure tool stale.
             case "update_assessment": f.Structure.Assessments[1].Name = "Renamed by someone else"; break;
             case "create_assessment_questions" or "arrange_assessment_questions":

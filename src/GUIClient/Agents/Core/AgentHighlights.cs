@@ -149,17 +149,20 @@ public static class AgentHighlightScreens
     /// <summary>The entity form (EntityForm): a field's control is the property field of the same key.</summary>
     // M79 (T506–T508): the type, the parent, the values NetRisk sets on a new entity, a batch's tree and its items, and a
     // deletion's entities and risk count are named in the notice; the form has no control that lights for them. T559: nor an
-    // application link (one row per application), since the form's multi-select lights nothing.
+    // application link (one row per application), since the form's multi-select lights nothing. T573: nor a responsible
+    // person (one row each), nor the "responsible now" row that only shows who holds the field before the change.
     public static AgentHighlightScreen EntityForm { get; } = new("entity_form", AgentItemKinds.Entity, Map(
         ("name", "name"), ("description", "description"), ("objective", "objective"), ("technology", "technology")),
         new[]
         {
             EditTools.AgentEntityTools.DefinitionField, EditTools.AgentEntityTools.ParentField,
             EditTools.AgentEntityTools.DefaultsField, EditTools.AgentEntityTools.TreeField,
-            EditTools.AgentEntityTools.RisksFiledUnderField, McpDispatcher.BatchCreatedField
+            EditTools.AgentEntityTools.RisksFiledUnderField, McpDispatcher.BatchCreatedField,
+            EditTools.AgentEntityResponsibleTools.CurrentField
         },
         new[] { EditTools.AgentEntityTools.BatchItemFieldPrefix, EditTools.AgentEntityTools.DeletedEntityFieldPrefix }
-            .Concat(EditTools.AgentEntityLinkTools.FieldPrefixes).ToArray());
+            .Concat(EditTools.AgentEntityLinkTools.FieldPrefixes).Concat(EditTools.AgentEntityResponsibleTools.FieldPrefixes)
+            .ToArray());
 
     /// <summary>
     /// The assessment run dialog: comments only; it shows no analyst and no answers. M88 (T562–T566): the run tools' rows

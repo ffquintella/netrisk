@@ -133,6 +133,13 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   ones before it stay and the agent is told exactly which. A **deletion is permanent** (NetRisk keeps no copy): the dialog
   lists the entity and every entity under it, asks you to tick that you understand, and an entity with children is only
   deleted if the agent asked for the whole subtree. A person's record is never created, moved or deleted by an agent.
+- **Responsible people** (with **Read and edit**, if you hold `entities_manage`, unless you are in the third line): the
+  agent can name up to 5 people **already registered in NetRisk** as responsible for an organisation unit, a sub-unit, a
+  data record or group, or an application — the Entities screen's Responsible field — or remove them from it. It picks
+  people by id from a name search and never creates one: a person NetRisk does not have is for you to register. **Every
+  change always asks you.** The dialog lists who is responsible now and each person by name and id (with the unit their
+  record sits under when two people share a name) and says when nobody would remain responsible. The agent itself only
+  ever receives ids: never a name, an e-mail, a phone or a person's employment status. Processes have no Responsible field.
 - **Assessment structure** (if you hold `assessments`): the agent can read how an assessment is built — pages, questions,
   answer types, options, show/hide rules, entity filters — and how many runs and answers use each question and option.
   With **Read and edit**, and unless you are in the third line, it can rename the assessment, add questions (up to 50 in
