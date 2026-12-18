@@ -1492,22 +1492,26 @@ decisions of 2026-12-03 recorded in S61 §12.**
   - note: product-owner decision of 2026-12-03 (P-1): the reference indicators are exempt from the shadow rule for `risk_index_view` holders, a deliberate deviation from S40 §11.3; every other value route stays closed in shadow
   - note: closes the gap recorded on T249 and T271; the `securityPosture` payload must be observed against a live tenant before this closes (S61 §15)
 - [x] T449 Expose `GET /RiskIndex/Indicators/History` as a daily series expanded from the piecewise-constant vendor readings, with gaps never interpolated (S61)
-- [ ] T450 Add the posture, attack-surface, Workbench and custom-tag sync options to the desktop Vision One connection form (S40, S61)
+- [x] T450 Add the posture, attack-surface, Workbench and custom-tag sync options to the desktop Vision One connection form (S40, S61)
+  - note: the Workbench hint names the Workbench permission rather than CREM credits, following S40 §9.5's per-endpoint table over S61 §5.4's blanket line; the SecurityScorecard §6.9 fields still have no control on the form
 - [x] T451 Expose `GET /RiskIndex/Summary` — headline, categories, asset-class bands and a 90-day sparkline in one read — as a composition that keeps the scope, shadow and redaction rules (S61)
 - [x] T452 Add the `user_dashboard_layouts` table and the caller-only `/DashboardLayouts` API with server-side shape and size validation and optimistic concurrency (S61)
   - note: delivered as database version 137 (the spec's 121 was taken; T581 moved to 138); `Model.Layouts` instead of §8.1's namespace, which `MasterDashboardRetirementTest` forbids; the table is still audited by `AuditableContext`, against §7.1 — an ESI decision; internal audit (third line) gets 403 on PUT/DELETE until the product owner decides (before T455)
 - [x] T453 Add the dashboard layout model, the panel catalogue, the flow packing, the permission-derived default layout and the layout editor as pure logic (S61)
   - note: client-side limits duplicate T452's; `RiskOverviewSourceScanTest` keeps `Model.RiskIndex` out of the dashboard, so T454/T457 need a decision on its allowlist
-- [ ] T454 Rebuild the main dashboard as a panel host with per-panel loading, empty, partial, shadow, no-access and error states and a per-panel refresh cadence, porting the four existing panels (S61)
+- [x] T454 Rebuild the main dashboard as a panel host with per-panel loading, empty, partial, shadow, no-access and error states and a per-panel refresh cadence, porting the four existing panels (S61)
+  - note: `risks.overtime` still shows 90 days until T455 applies its `windowDays` setting; `RiskOverviewSourceScanTest` now also admits `ViewModels/Dashboard/RiskIndex/` (display-only snapshot probe); the Vision One connection stays null until T459
 - [ ] T455 Add the customise mode — add, remove, reorder and resize panels by button and keyboard, save, cancel and restore the default — persisted per user (S61)
 - [ ] T456 Reorder dashboard panels by drag and drop, as a second path to the editor's move operation that buttons and keyboard already cover (S61)
 - [ ] T457 Add the ICR panels to the catalogue: headline, trend, contributing categories, asset-class bands, monthly summary, risk factors, inventory visibility, data quality, Top Risks and governance indicators (S61)
-- [ ] T458 Require the owning module's permission on each `/Statistics` action and establish by test whether the statistics honour entity scope (S61)
+- [x] T458 Require the owning module's permission on each `/Statistics` action and establish by test whether the statistics honour entity scope (S61)
+  - note: `SecurityControls` requires `governance` and `riskmanagement`; every `StatisticsService` method honours entity scope except `EntitiesRiskValues`, which still lists out-of-scope entities with value 0; the client turns a 403 into an empty value, so an older client is safe only because release builds older than the server must upgrade before login
   - note: existing defect, reported by S61 §10.1: `StatisticsController` requires only a valid user. Product-owner decision of 2026-12-03 (P-3): restrict. Users without `riskmanagement` or `vulnerabilities` lose those panels; the permission guarding `SecurityControls` is still to be named, and the behaviour of an older desktop against the restricted routes must be checked before the restriction is switched on
 - [ ] T459 Add the vendor and control panels to the catalogue: the Vision One CRI with its own series, the other reference indicators and the security controls by framework (S61)
 - [ ] T460 Add an organisation default layout — its own table, read by every user, written and removed only with `configuration`, audited, never naming a unit — that applies to users with no layout of their own, filtered by each user's permissions (S61)
-- [ ] T461 Establish against a live tenant whether the Vision One API returns the index history and, if it does, backfill the CRI series behind a per-connection option (S61)
+- [x] T461 Establish against a live tenant whether the Vision One API returns the index history and, if it does, backfill the CRI series behind a per-connection option (S61)
   - note: the 2026-12-03 documentation search found no such route (S61 §2.1); if none exists nothing is built and the finding is recorded here
+  - note: 2026-12-18 finding — no public route returns the Vision One index history, so nothing was built and no `history_backfill_days` option exists. Sources: the vendor's own MCP server lists about 50 `v3.0/asrm/*` routes and `securityPosture` takes no date range; the vendor's sample code builds the history client-side by reading it daily; the product documentation describes a 30-day daily chart in the console only. The reference API pages could not be opened without a console sign-in, so a tenant-only route cannot be ruled out: someone with console access should search the API reference for "risk index" under Cyber Risk Exposure Management. The `vendor.v1cri` panel shows "series started on <date> — the vendor does not provide history" while it has fewer than two points, and the series grows from the daily posture sync
 
 ## Track 11 — Agent Co-work (NetRisk MCP Server)
 
@@ -1917,10 +1921,24 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [ ] T656 Add the `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk` and `unlink_ai_model_risk` agent tools (S80)
   - note: an override of a reading overrides a control and awaits the product owner (S80 O5)
 
+### [M108] Agent sub-record CRUD: evidence, documents, timeline entries, notes and flags
+> outcome: Every record an agent can attach to an item — assessment evidence, entity documents, incident timeline entries, finding notes and risk flags — can also be listed, and removed or corrected wherever the screen and the server allow it, one per call, a removal reviewed on screen and the content never returned to the agent.
+> spec: S80, S55
+> depends-on: M96
+
+- [ ] T660 Add the `list_entity_documents` read tool and the `delete_entity_document` agent tool over `IEntityDocumentsService.GetDocumentsAsync` and `DeleteDocumentAsync`, naming ids and file names only and never returning the file content (S80 D3)
+- [ ] T661 Add the `delete_assessment_evidence` agent tool over `IAssessmentEvidenceService.DeleteEvidenceAsync`, the run, the question and the evidence id required, always confirmed (S80)
+- [ ] T662 Add the `update_incident_timeline_entry` and `delete_incident_timeline_entry` agent tools, a server method added first where `IIncidentsService` has none, an entry written by someone else refused for a non-owner (S80)
+  - note: `IIncidentsService` has `AddTimelineEntryAsync` only today, so this adds a server capability the desktop does not have either
+- [ ] T663 Add the `update_finding_note` and `delete_finding_note` agent tools, a server method added first where none exists, and add the finding's notes to `get_finding` if it does not return them (S80)
+- [ ] T664 Add the `retract_risk_flag` agent tool, the counterpart of `declare_risk_flag`, only where the flag's lifecycle allows a retraction and recording the reason (S80)
+  - note: if the flag lifecycle forbids it, record the exclusion in the coverage matrix and close this task
+- [ ] T665 Extend the CRUD coverage matrix test of T626 with a row for each sub-record kind, so a record the agent can add but not list, correct or remove fails the build unless it is on the exclusion list with a reason (S80 D6)
+
 ### [M107] Agent CRUD completion: documentation and release
 > outcome: The agent product guide and the MCP spec describe the full tool set, the security review covers every new deletion, and the tools were seen running before the milestone closes.
 > spec: S80, S55
-> depends-on: M97, M98, M99, M100, M102, M103, M104, M105, M106
+> depends-on: M97, M98, M99, M100, M102, M103, M104, M105, M106, M108
 
 - [ ] T657 Update `docs/features/agent-mcp-server.md`, `docs/product-guides/agent-co-work.md` and the tool tables of the per-area specs, and the CHANGELOG entries for every tool shipped (S80)
 - [ ] T658 Run the security review of every new delete and retire tool and observe each one on a running desktop, ending with the ESI and DPO decision on deleting personal data (S80 O4)

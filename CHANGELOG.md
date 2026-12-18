@@ -14,10 +14,20 @@ follow [SemVer](http://semver.org/).
 
 ### Added
 
+- Rebuild the main dashboard as a panel host with per-panel loading, empty, shadow, no-access and error states, porting the four existing panels (T454, S61)
+- Add the posture, attack-surface and Workbench sync options to the desktop Vision One connection form (T450)
 - Expose `GET /RiskIndex/Indicators/History` as a daily series that never interpolates across gaps (T449)
 - Expose `GET /RiskIndex/Summary`, the headline, categories, asset-class bands and a 90-day sparkline in one read (T451)
 - Add the `user_dashboard_layouts` table (database version 137) and the caller-only `/DashboardLayouts` API with shape and size validation and optimistic concurrency (T452, S61)
 - Add the dashboard layout model, panel catalogue, flow packing, default layout and layout editor as pure logic (T453, S61)
+
+### Fixed
+
+- Keep a Vision One connection's entity restamp policy when it is edited and saved in the desktop app (T450)
+
+### Security
+
+- Require the owning module's permission on each `/Statistics` action, and show an empty panel instead of failing when the server answers 403 (T458, S61)
 
 ## [2.87.0] - 2026-12-18
 
