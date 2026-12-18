@@ -92,6 +92,7 @@ public class DashboardPanelEditBarTest
         Assert.False(bar.CanMoveBefore || bar.CanMoveAfter || bar.CanResize || bar.CanRemove || bar.HasSettings);
         Assert.Equal(E(C.Find(C.VulnerabilitiesStats)!.NameKey), bar.AccessibleName);
         Assert.False(bar.ShowsRemoveFromDashboard);
+        Assert.Null(bar.DragHandleToolTip); // T456: the title drags nothing outside the mode
     }
 
     [Fact]
@@ -107,6 +108,8 @@ public class DashboardPanelEditBarTest
         Assert.Equal($"{E(C.Find(C.VulnerabilitiesStats)!.NameKey)}, position 2 of 4", f.Bar("p2").AccessibleName);
         Assert.Equal($"Move before: {E(C.Find(C.VulnerabilitiesStats)!.NameKey)}", f.Bar("p2").MoveBeforeName);
         Assert.True(f.Bar("p2").CanRemove);
+        Assert.Equal(E(DashboardCustomiseTexts.DragHandle), f.Bar("p2").DragHandleToolTip); // T456: the title drags it
+        Assert.Equal(E(DashboardCustomiseTexts.DragHandle), f.Bar("p2").StrDragHandle);
     }
 
     [Fact]

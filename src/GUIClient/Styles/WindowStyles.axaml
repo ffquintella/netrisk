@@ -1156,6 +1156,19 @@
         <Setter Property="Margin" Value="0 0 0 6"/>
     </Style>
 
+    <!-- Drag and drop in the customise mode (S61 §6.2, T456): the title band drags the panel under a move cursor, the
+         panel being dragged is dimmed, and a bar in the focus accent marks where it will land. -->
+    <Style Selector="Border.dashPanel.editing TextBlock.dashDragHandle">
+        <Setter Property="Cursor" Value="SizeAll"/>
+    </Style>
+    <Style Selector="Border.dashPanel.dragSource">
+        <Setter Property="Opacity" Value="0.5"/>
+    </Style>
+    <Style Selector="Border.dashDropMark">
+        <Setter Property="Background" Value="{DynamicResource NrAccentCyan}"/>
+        <Setter Property="CornerRadius" Value="2"/>
+    </Style>
+
     <Style Selector="avalonia|MaterialIcon.riskGlyph">
         <Setter Property="Width" Value="18"/>
         <Setter Property="Height" Value="18"/>

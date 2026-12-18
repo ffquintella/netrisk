@@ -261,6 +261,122 @@ public class DashboardCustomisationTest
         Assert.Equal(TodaysFourIds, f.Ids());
     }
 
+    // --- Drag and drop (T456) ------------------------------------------------------------------------------------------
+
+    /// <summary>The grid as DashboardGrid arranges the host's panels at <paramref name="width"/> (its row height and gap).</summary>
+    private static DashboardGridArrangement Arranged(CustomisationFixture f, double width) =>
+        DashboardGridGeometry.Arrange(f.Host.Slots.Select(s => new DashboardPanelSize(s.ColSpan, s.RowSpan)).ToList(), width, 180, 6);
+
+    /// <summary>Drags <paramref name="panelId"/> by its title and drops it at (x, y): press, two moves, release.</summary>
+    private static bool DragAndDrop(CustomisationFixture f, string panelId, double width, double x, double y)
+    {
+        var grid = Arranged(f, width);
+        var from = grid.Cells[f.Ids().ToList().IndexOf(panelId)];
+        var drag = f.Customisation.Drag;
+        if (!drag.Press(panelId, from.X + 20, from.Y + 5)) return false;
+        drag.Move(grid, width, 6, from.X + 40, from.Y + 40);
+        drag.Move(grid, width, 6, x, y);
+        return drag.Release(grid, width, 6, x, y);
+    }
+
+    /// <summary>Acceptance criterion 20: a drop gives the order the buttons give, at 12, 6 and one column alike.</summary>
+    [Theory]
+    [InlineData(1190, 12)]
+    [InlineData(900, 6)]
+    [InlineData(500, 1)]
+    public async Task TestDraggingAPanelGivesTheOrderTheButtonsGiveAndUndoesInOneStep(double width, int columns)
+    {
+        using var byButton = new CustomisationFixture();
+        await byButton.StartEditingAsync(ModulesOnly());
+        await byButton.Slot("p1").Edit!.BtMoveAfterClicked.Execute();
+
+        using var f = new CustomisationFixture();
+        await f.StartEditingAsync(ModulesOnly());
+        var grid = Arranged(f, width);
+        Assert.Equal(columns, grid.Columns);
+        var target = grid.Cells[1]; // the lower right of p2: after it, whether the row is shared or not
+        var focusBefore = f.Focus.Count;
+
+        Assert.True(DragAndDrop(f, "p1", width, target.X + target.Width * 0.75, target.Y + target.Height * 0.75));
+
+        Assert.Equal(byButton.Ids(), f.Ids());
+        Assert.Equal(["p2", "p1", "p3", "p4"], f.Ids());
+        Assert.Equal(2, f.Slot("p1").Edit!.Position);
+        Assert.Equal(new DashboardFocusRequest(DashboardFocusTarget.Panel, "p1"), f.Focus[^1]); // focus follows, as by button
+        Assert.Equal(focusBefore + 1, f.Focus.Count);
+        Assert.True(f.Customisation.IsDirty);
+        Assert.False(f.Customisation.Drag.IsPressed);
+
+        f.Customisation.Undo(); // one drop, one step
+        Assert.Equal(TodaysFourIds, f.Ids());
+        Assert.False(f.Customisation.IsDirty);
+        Assert.False(f.Customisation.IsUndoEnabled);
+    }
+
+    [Fact]
+    public async Task TestDraggingAPanelToTheEndOfAWideLayout()
+    {
+        using var f = new CustomisationFixture();
+        await f.StartEditingAsync(ModulesOnly());
+        var last = Arranged(f, 1190).Cells[3];
+
+        Assert.True(DragAndDrop(f, "p1", 1190, last.X + last.Width - 1, last.Y + 10));
+
+        Assert.Equal(["p2", "p3", "p4", "p1"], f.Ids());
+    }
+
+    [Fact]
+    public async Task TestADropOutsideTheGridOrOnThePanelsOwnPlaceChangesNothing()
+    {
+        using var f = new CustomisationFixture();
+        await f.StartEditingAsync(ModulesOnly());
+        var height = Arranged(f, 1190).Height;
+
+        Assert.False(DragAndDrop(f, "p2", 1190, 600, height + 40));
+        Assert.True(DragAndDrop(f, "p2", 1190, 1000, 100)); // over itself: asked, and the editor leaves it where it is
+
+        Assert.Equal(TodaysFourIds, f.Ids());
+        Assert.False(f.Customisation.IsDirty);
+        Assert.False(f.Customisation.IsUndoEnabled);
+        Assert.False(f.Customisation.HasEditMessage);
+    }
+
+    [Fact]
+    public async Task TestDraggingNeverStartsOutsideTheModeAndEndsWithIt()
+    {
+        using var f = new CustomisationFixture();
+        await f.Customisation.StartAsync(ModulesOnly());
+
+        Assert.False(f.Customisation.Drag.Press("p1", 20, 5)); // not editing
+
+        await f.Customisation.BeginEditAsync();
+        Assert.True(f.Customisation.Drag.Press("p1", 20, 5));
+        f.Customisation.Drag.Move(Arranged(f, 1190), 1190, 6, 900, 100);
+        Assert.True(f.Customisation.Drag.IsDragging);
+
+        await f.Customisation.CancelAsync(); // the mode ends under the pointer
+        Assert.False(f.Customisation.Drag.IsPressed);
+        Assert.False(f.Customisation.Drag.ShowsMark);
+        Assert.False(f.Customisation.Drag.Release(Arranged(f, 1190), 1190, 6, 900, 100));
+        Assert.Equal(TodaysFourIds, f.Ids());
+    }
+
+    [Fact]
+    public async Task TestEscapeCancelsADragAndTheKeyboardStillMoves()
+    {
+        using var f = new CustomisationFixture();
+        await f.StartEditingAsync(ModulesOnly());
+
+        f.Customisation.Drag.Press("p1", 20, 5);
+        f.Customisation.Drag.Move(Arranged(f, 1190), 1190, 6, 900, 500);
+        Assert.True(f.Customisation.Drag.Cancel());
+        Assert.False(f.Customisation.Drag.Release(Arranged(f, 1190), 1190, 6, 900, 500));
+        Assert.Equal(TodaysFourIds, f.Ids());
+
+        Assert.True(f.Customisation.HandleKey(DashboardEditKey.Right, alt: true, command: false, shift: false, "p1"));
+        Assert.Equal(["p2", "p1", "p3", "p4"], f.Ids());
+    }
+
     [Fact]
     public async Task TestRemovingEveryPanelLeavesTheEmptyStateAndFocusOnTheToolbar()
     {

@@ -212,25 +212,38 @@
                     <TextBlock Classes="notice" Margin="0" Text="{Binding StrNoPanels}"/>
                 </Border>
 
-                <ItemsControl Name="DashboardPanels" ItemsSource="{Binding Panels}">
-                    <ItemsControl.Styles>
-                        <!-- Each frame's extent comes from its layout entry (§6.1); the grid packs the flow. -->
-                        <Style Selector="ItemsControl#DashboardPanels > ContentPresenter" x:DataType="dash:DashboardPanelSlot">
-                            <Setter Property="controls:DashboardGrid.ColSpan" Value="{Binding ColSpan}"/>
-                            <Setter Property="controls:DashboardGrid.RowSpan" Value="{Binding RowSpan}"/>
-                        </Style>
-                    </ItemsControl.Styles>
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <controls:DashboardGrid RowHeight="180" Spacing="6"/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="dash:DashboardPanelSlot">
-                            <dashboard:DashboardPanelHost/>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <Panel>
+                    <ItemsControl Name="DashboardPanels" ItemsSource="{Binding Panels}">
+                        <ItemsControl.Styles>
+                            <!-- Each frame's extent comes from its layout entry (§6.1); the grid packs the flow. -->
+                            <Style Selector="ItemsControl#DashboardPanels > ContentPresenter" x:DataType="dash:DashboardPanelSlot">
+                                <Setter Property="controls:DashboardGrid.ColSpan" Value="{Binding ColSpan}"/>
+                                <Setter Property="controls:DashboardGrid.RowSpan" Value="{Binding RowSpan}"/>
+                            </Style>
+                        </ItemsControl.Styles>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <controls:DashboardGrid RowHeight="180" Spacing="6"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="dash:DashboardPanelSlot">
+                                <dashboard:DashboardPanelHost/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- T456 (§6.2): while a panel is dragged by its title, the bar where it would land, in the grid's
+                         coordinates (the view moves this layer onto the grid's origin). It never takes the pointer. -->
+                    <Canvas Name="DropMarkLayer" IsHitTestVisible="False">
+                        <Border Classes="dashDropMark"
+                                IsVisible="{Binding Customisation.Drag.ShowsMark}"
+                                Canvas.Left="{Binding Customisation.Drag.MarkX}"
+                                Canvas.Top="{Binding Customisation.Drag.MarkY}"
+                                Width="{Binding Customisation.Drag.MarkWidth}"
+                                Height="{Binding Customisation.Drag.MarkHeight}"/>
+                    </Canvas>
+                </Panel>
             </StackPanel>
         </ScrollViewer>
     </Grid>

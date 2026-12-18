@@ -80,6 +80,9 @@ public class DashboardGrid : Panel
         return new Size(finalSize.Width, arrangement.Height);
     }
 
+    /// <summary>The panels' rectangles at the grid's current width: what a drag hit-tests against (T456).</summary>
+    public DashboardGridArrangement CurrentArrangement() => Arrange(Bounds.Width);
+
     private DashboardGridArrangement Arrange(double width) =>
         DashboardGridGeometry.Arrange(
             Children.Select(c => new DashboardPanelSize(GetColSpan(c), GetRowSpan(c))).ToList(), width, RowHeight, Spacing);

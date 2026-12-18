@@ -11298,6 +11298,9 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="DashboardRemoveFromDashboard" xml:space="preserve">
         <value>Remove from dashboard</value>
     </data>
+    <data name="DashboardEditDragHandleMSG" xml:space="preserve">
+        <value>Drag the title to move this panel; Escape cancels the drag.</value>
+    </data>
     <data name="DashboardPickerTitle" xml:space="preserve">
         <value>Add a panel</value>
     </data>

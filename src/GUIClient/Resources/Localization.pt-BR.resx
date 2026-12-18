@@ -11305,6 +11305,9 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="DashboardRemoveFromDashboard" xml:space="preserve">
         <value>Remover do painel principal</value>
     </data>
+    <data name="DashboardEditDragHandleMSG" xml:space="preserve">
+        <value>Arraste o título para mover este painel; Esc cancela o arraste.</value>
+    </data>
     <data name="DashboardPickerTitle" xml:space="preserve">
         <value>Adicionar um painel</value>
     </data>

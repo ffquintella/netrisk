@@ -54,6 +54,7 @@ public static class DashboardCustomiseTexts
     public const string ActionFormat = "DashboardEditActionFMT";
     public const string PanelFormat = "DashboardEditPanelFMT";
     public const string RemoveFromDashboard = "DashboardRemoveFromDashboard";
+    public const string DragHandle = "DashboardEditDragHandleMSG";
 
     // The [Add panel] catalogue.
     public const string PickerTitle = "DashboardPickerTitle";
@@ -75,8 +76,8 @@ public static class DashboardCustomiseTexts
                 Customise, CustomiseHint, AddPanel, Undo, Save, Cancel, RestoreDefault, Overwrite, Reload, Retry, KeyboardHint,
                 NothingToSave, AlreadyDefault, ServerUnsupported, LoadFailed, SavedLayoutUnreadable, ConfirmTitle,
                 RestoreDefaultConfirm, DiscardChangesConfirm, Stale, RoleCannotSave, SaveFailed, RestoreFailed, MoveBefore,
-                MoveAfter, Remove, Size, SizeFormat, ActionFormat, PanelFormat, RemoveFromDashboard, PickerTitle, PickerAdd,
-                PickerPresent, Close
+                MoveAfter, Remove, Size, SizeFormat, ActionFormat, PanelFormat, RemoveFromDashboard, DragHandle, PickerTitle,
+                PickerAdd, PickerPresent, Close
             }
             .Concat(RefusalCodes.Select(RefusalKey))
             .ToList();

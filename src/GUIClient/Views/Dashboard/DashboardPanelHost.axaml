@@ -14,13 +14,16 @@
          of skeleton, content or a message card, and the date of the data. Today's quadrants used the same shell — a
          `header` band over a `Graph` surface — so the four ported panels look as they did. State is always a glyph and
          a sentence, never colour alone. In the customise mode (T455, §6.2) the frame is a tab stop named with its place
-         in the layout, and the edit bar under the title band moves, resizes, configures and removes it. -->
+         in the layout, and the edit bar under the title band moves, resizes, configures and removes it. The title band is
+         also the drag handle there (T456): DashboardView drags the panel by it, and only by it. -->
     <Border Name="PanelFrame" Classes="dashPanel"
             Classes.editing="{Binding Edit.IsEditing, FallbackValue=False}"
             Focusable="{Binding Edit.IsEditing, FallbackValue=False}"
             AutomationProperties.Name="{Binding Edit.AccessibleName, FallbackValue=''}">
         <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-            <TextBlock Grid.Row="0" Classes="header" Text="{Binding StrTitle}" TextAlignment="Center"/>
+            <TextBlock Grid.Row="0" Name="PanelTitle" Classes="header dashDragHandle" Text="{Binding StrTitle}"
+                       TextAlignment="Center"
+                       ToolTip.Tip="{Binding Edit.DragHandleToolTip, FallbackValue={x:Null}}"/>
 
             <Border Grid.Row="1" Classes="dashEditBar" IsVisible="{Binding Edit.IsEditing, FallbackValue=False}">
                 <WrapPanel Orientation="Horizontal">

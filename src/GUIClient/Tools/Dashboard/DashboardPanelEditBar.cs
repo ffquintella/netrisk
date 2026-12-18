@@ -118,6 +118,7 @@ public sealed class DashboardPanelEditBar : ReactiveObject, IDisposable
         StrRemove = Lookup(DashboardCustomiseTexts.Remove);
         StrSize = Lookup(DashboardCustomiseTexts.Size);
         StrRemoveFromDashboard = Lookup(DashboardCustomiseTexts.RemoveFromDashboard);
+        StrDragHandle = Lookup(DashboardCustomiseTexts.DragHandle);
         MoveBeforeName = Named(StrMoveBefore, title);
         MoveAfterName = Named(StrMoveAfter, title);
         RemoveName = Named(StrRemove, title);
@@ -150,6 +151,9 @@ public sealed class DashboardPanelEditBar : ReactiveObject, IDisposable
 
     public string StrRemoveFromDashboard { get; }
 
+    /// <summary>T456: what the title band says in the mode — it drags the panel, and Escape cancels.</summary>
+    public string StrDragHandle { get; }
+
     /// <summary>Accessible names: the action and the panel it acts on ("Move before: Risks over time").</summary>
     public string MoveBeforeName { get; }
 
@@ -180,6 +184,9 @@ public sealed class DashboardPanelEditBar : ReactiveObject, IDisposable
     public bool CanResize => _isEditing && Sizes.Count > 1;
 
     public bool CanRemove => _isEditing;
+
+    /// <summary>The title band's tooltip: the drag hint in the mode, none outside it (the title drags nothing there).</summary>
+    public string? DragHandleToolTip => _isEditing ? StrDragHandle : null;
 
     public IReadOnlyList<DashboardSizeOption> Sizes { get; }
 
@@ -249,8 +256,8 @@ public sealed class DashboardPanelEditBar : ReactiveObject, IDisposable
     private static readonly string[] Positional =
     [
         nameof(IsEditing), nameof(IsCustomisable), nameof(Position), nameof(Count), nameof(CanMoveBefore),
-        nameof(CanMoveAfter), nameof(CanResize), nameof(CanRemove), nameof(HasSettings), nameof(AccessibleName),
-        nameof(ShowsRemoveFromDashboard)
+        nameof(CanMoveAfter), nameof(CanResize), nameof(CanRemove), nameof(DragHandleToolTip), nameof(HasSettings),
+        nameof(AccessibleName), nameof(ShowsRemoveFromDashboard)
     ];
 
     private string SizeLabel(DashboardPanelSize size) =>

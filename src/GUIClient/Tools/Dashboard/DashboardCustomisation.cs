@@ -114,7 +114,7 @@ public sealed class DashboardCustomisationOptions
 /// saves, cancels or restores the default, by button and by key (criterion 12). Refusals degrade, never throw: 404
 /// disables [Customise], 409 offers reload or overwrite, 403 (the third line, T452) says the role cannot save.
 /// </summary>
-public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEditActions, IDisposable
+public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEditActions, IDashboardPanelDragTarget, IDisposable
 {
     private readonly DashboardHost _host;
     private readonly DashboardCustomisationOptions _options;
@@ -166,6 +166,7 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         BtOverwriteClicked = ReactiveCommand.CreateFromTask(OverwriteAsync);
         BtReloadClicked = ReactiveCommand.CreateFromTask(ReloadAsync);
         BtRetryLoadClicked = ReactiveCommand.CreateFromTask(RetryLoadAsync);
+        Drag = new DashboardPanelDrag(this);
     }
 
     /// <summary>Where focus should go: the view moves it once the panels are laid out.</summary>
@@ -220,6 +221,7 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         {
             if (_isSaving == value) return;
             _isSaving = value;
+            if (value) Drag.Cancel();
             this.RaisePropertyChanged();
             RaiseEditState();
         }
@@ -329,6 +331,11 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         : null;
 
     public bool IsStaleActionEnabled => _isStale && !_isSaving;
+
+    /// <summary>T456: reordering by dragging a panel's title band — the same move the edit bar and Alt+←/→ make.</summary>
+    public DashboardPanelDrag Drag { get; }
+
+    bool IDashboardPanelDragTarget.CanDrag => CanEdit;
 
     // --- Commands ---------------------------------------------------------------------------------------------------
 
@@ -632,6 +639,7 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         if (_disposed) return;
         _disposed = true;
         _generation++;
+        Drag.Cancel();
         _host.PropertyChanged -= OnHostPropertyChanged;
         DisposePicker(_pickerGroups);
         BtCustomiseClicked.Dispose();
@@ -764,6 +772,8 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
             _isEditing = editing;
             this.RaisePropertyChanged(nameof(IsEditing));
         }
+
+        if (!editing) Drag.Cancel();
 
         RaiseEditState();
     }
