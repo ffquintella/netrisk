@@ -15,6 +15,7 @@ namespace GUIClient.Views.RiskOverview;
 public partial class RiskOverviewView : UserControl
 {
     private IDisposable? _subscription;
+    private RiskObjectListViewModel? _watchedList;
 
     public RiskOverviewView()
     {
@@ -31,9 +32,17 @@ public partial class RiskOverviewView : UserControl
     {
         _subscription?.Dispose();
         _subscription = null;
+        if (_watchedList is not null) _watchedList.Revealed -= OnObjectListRevealed;
+        _watchedList = viewModel?.ObjectList;
+        if (_watchedList is not null) _watchedList.Revealed += OnObjectListRevealed;
         if (viewModel is null) return;
         _subscription = viewModel.WhenAnyValue(vm => vm.BlackoutRanges).Subscribe(ApplyBlackout);
     }
+
+    // The object list is the last-but-few panel of the page: a "›" above it would otherwise look dead.
+    private void OnObjectListRevealed(object? sender, EventArgs e) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => this.FindControl<Expander>("ObjectsExpander")?.BringIntoView(),
+            Avalonia.Threading.DispatcherPriority.Background);
 
     private void ApplyBlackout(IReadOnlyList<(DateOnly From, DateOnly To)> ranges)
     {

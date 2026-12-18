@@ -360,13 +360,18 @@ public class RiskObjectListViewModel : ViewModelBase
     public Task ShowCategoryAsync(RiskIndexCategory category)
     {
         IsExpanded = true;
+        Revealed?.Invoke(this, EventArgs.Empty);
         return ReadAsync(_query.ForCategory(category));
     }
+
+    /// <summary>Raised when a "›" elsewhere on the page opens this list, so the view can scroll it into sight (the list sits far below the buttons).</summary>
+    public event EventHandler? Revealed;
 
     /// <summary>A factor line's "›" (§5.5.1): the node ∩ the line's tab filtered by the line's <c>ObjectFilter</c>.</summary>
     public Task ShowPresetAsync(string objectFilter, string? label, RiskIndexTabGroup? tab)
     {
         IsExpanded = true;
+        Revealed?.Invoke(this, EventArgs.Empty);
         return ReadAsync(_query.ForPreset(objectFilter, label, tab));
     }
 

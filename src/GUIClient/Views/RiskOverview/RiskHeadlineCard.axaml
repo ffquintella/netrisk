@@ -14,12 +14,12 @@
     <!-- S40 §5.2 (T251): the headline card. Every value here was computed by the server; the
          card formats it. The band is text and glyph first; its fill (b1…b5, the ramp step) only
          reinforces (§10.6, ui-standard §2.6). -->
-    <StackPanel Spacing="0">
-        <Border Classes="riskPartialBanner" IsVisible="{Binding IsPartial}" ToolTip.Tip="{Binding PartialHint}">
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
+        <Border Grid.Row="0" Classes="riskPartialBanner" IsVisible="{Binding IsPartial}" ToolTip.Tip="{Binding PartialHint}">
             <TextBlock Classes="notice" Text="{Binding StrPartialBanner}"/>
         </Border>
 
-        <Border Classes="riskEmptyState" IsVisible="{Binding HasError}">
+        <Border Grid.Row="1" Classes="riskEmptyState" IsVisible="{Binding HasError}">
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <TextBlock Classes="warning" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560"
                            Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"/>
@@ -32,7 +32,7 @@
             </StackPanel>
         </Border>
 
-        <progRing:ProgressRing Classes="busy" Width="40" Height="40" HorizontalAlignment="Left" Margin="10"
+        <progRing:ProgressRing Grid.Row="2" Classes="busy" Width="40" Height="40" HorizontalAlignment="Left" Margin="10"
                                IsActive="{Binding IsBusy}">
             <progRing:ProgressRing.IsVisible>
                 <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -42,7 +42,7 @@
             </progRing:ProgressRing.IsVisible>
         </progRing:ProgressRing>
 
-        <Border Classes="riskHeadline" IsVisible="{Binding HasContent}"
+        <Border Grid.Row="3" Classes="riskHeadline" VerticalAlignment="Stretch" IsVisible="{Binding HasContent}"
                 AutomationProperties.Name="{Binding AccessibleName}">
             <Panel>
                 <StackPanel Spacing="6">
@@ -170,5 +170,5 @@
                                        IsActive="{Binding IsBusy}" IsVisible="{Binding IsBusy}"/>
             </Panel>
         </Border>
-    </StackPanel>
+    </Grid>
 </UserControl>

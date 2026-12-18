@@ -1041,6 +1041,8 @@
     <Style Selector="Border.riskChip.warning">
         <Setter Property="BorderBrush" Value="{DynamicResource NrStatusWarning}"/>
         <Setter Property="BorderThickness" Value="2"/>
+        <!-- The 2px border adds 2px a side; take it from the padding so a warning chip is as tall as its neighbours. -->
+        <Setter Property="Padding" Value="7 1"/>
     </Style>
     <Style Selector="Border.riskChip.unavailable">
         <Setter Property="BorderBrush" Value="{DynamicResource NrBorderSubtle}"/>
