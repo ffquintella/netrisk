@@ -14,6 +14,8 @@ follow [SemVer](http://semver.org/).
 
 ### Added
 
+- Reorder dashboard panels by dragging their title in customise mode (T456, S61)
+- Add the ICR panels to the dashboard: headline, trend, contributing categories, asset-class bands, monthly summary, risk factors, inventory visibility, data quality, Top Risks and governance indicators (T457, S61)
 - Add the dashboard customise mode: add, remove, reorder and resize panels by button and keyboard, save, cancel and restore the default, persisted per user (T455, S61)
 - Rebuild the main dashboard as a panel host with per-panel loading, empty, shadow, no-access and error states, porting the four existing panels (T454, S61)
 - Add the posture, attack-surface and Workbench sync options to the desktop Vision One connection form (T450)
