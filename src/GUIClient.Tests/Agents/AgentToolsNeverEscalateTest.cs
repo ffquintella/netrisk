@@ -262,6 +262,17 @@ public class AgentToolsNeverEscalateTest
                                         && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
         ["unlink_risk_from_finding"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_create"))
                                             && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        // T667 (S80): the finding batches call, item by item, the routes of their single-item tools.
+        ["update_findings_status"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities"))
+                                          && (AdminClaim(u) || Holds(u, "vulnerabilities_update")) && !ThirdLine(u),
+        ["update_findings_assignment"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities"))
+                                              && (AdminClaim(u) || Holds(u, "vulnerabilities_create")) && !ThirdLine(u),
+        ["add_findings_note"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && !ThirdLine(u),
+        // T668 (S80): the risk-link batches, the routes of link_risk_to_finding and unlink_risk_from_finding.
+        ["link_risks_to_findings"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_create"))
+                                          && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        ["unlink_risks_from_findings"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_create"))
+                                              && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
         // M91 (T597, T598, S78 D3): GET /Hosts (class hosts), POST /Hosts and PUT /Hosts/{id} ([PermissionAuthorize(hosts_create)]);
         // GET /Teams and GET /Entities/{id} need a valid user only.
         ["create_host"] = u => (AdminClaim(u) || Holds(u, "hosts")) && (AdminClaim(u) || Holds(u, "hosts_create")) && !ThirdLine(u),
@@ -706,6 +717,16 @@ public class AgentToolsNeverEscalateTest
         { "link_risk_to_finding", "riskmanagement" }, { "link_risk_to_finding", "third-line" },
         { "unlink_risk_from_finding", "vulnerabilities" }, { "unlink_risk_from_finding", "vulnerabilities_create" },
         { "unlink_risk_from_finding", "riskmanagement" }, { "unlink_risk_from_finding", "third-line" },
+        // T667, T668: each piece of every finding batch's rule.
+        { "update_findings_status", "vulnerabilities" }, { "update_findings_status", "vulnerabilities_update" },
+        { "update_findings_status", "third-line" },
+        { "update_findings_assignment", "vulnerabilities" }, { "update_findings_assignment", "vulnerabilities_create" },
+        { "update_findings_assignment", "third-line" },
+        { "add_findings_note", "vulnerabilities" }, { "add_findings_note", "third-line" },
+        { "link_risks_to_findings", "vulnerabilities" }, { "link_risks_to_findings", "vulnerabilities_create" },
+        { "link_risks_to_findings", "riskmanagement" }, { "link_risks_to_findings", "third-line" },
+        { "unlink_risks_from_findings", "vulnerabilities" }, { "unlink_risks_from_findings", "vulnerabilities_create" },
+        { "unlink_risks_from_findings", "riskmanagement" }, { "unlink_risks_from_findings", "third-line" },
         // M91 (T597–T599): each piece of every host lifecycle tool's rule.
         { "create_host", "hosts" }, { "create_host", "hosts_create" }, { "create_host", "third-line" },
         { "update_host", "hosts" }, { "update_host", "hosts_create" }, { "update_host", "third-line" },

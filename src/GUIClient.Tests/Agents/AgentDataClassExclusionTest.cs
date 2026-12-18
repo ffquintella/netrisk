@@ -1439,6 +1439,22 @@ internal sealed class ClassifiedWorld
             // M89 (T578): risk 1 linked to, or unlinked from, the portal finding 1 or the withheld clinic host finding 2.
             "link_risk_to_finding" => new JsonObject { ["finding_id"] = finding.Id, ["risk_id"] = 1 },
             "unlink_risk_from_finding" => FindingUnlinkArguments(finding),
+            // T667, T668: the portal finding 1 alone, or 1 then the withheld clinic host finding 2 — the whole batch refused.
+            "update_findings_status" => FindingBatchArguments(excluded, f => new JsonObject
+            {
+                ["finding_id"] = f.Id, ["version"] = AgentVersions.Finding(f), ["status"] = "verified"
+            }),
+            "update_findings_assignment" => FindingBatchArguments(excluded, f => new JsonObject
+            {
+                ["finding_id"] = f.Id, ["version"] = AgentVersions.Finding(f), ["fix_team_id"] = 3
+            }),
+            "add_findings_note" => FindingBatchArguments(excluded, f => new JsonObject { ["finding_id"] = f.Id, ["note"] = "Checked" }),
+            "link_risks_to_findings" => FindingBatchArguments(excluded, f => new JsonObject { ["finding_id"] = f.Id, ["risk_id"] = 1 }, "links"),
+            "unlink_risks_from_findings" => FindingBatchArguments(excluded, f =>
+            {
+                FindingUnlinkArguments(f);
+                return new JsonObject { ["finding_id"] = f.Id, ["risk_id"] = 1 };
+            }, "links"),
             "update_assessment" or "create_assessment_questions" or "update_assessment_question" or "arrange_assessment_questions"
                 or "delete_assessment_question" or "add_assessment_options" or "update_assessment_option"
                 or "delete_assessment_option" => StructureArguments(tool, excluded),
@@ -1474,6 +1490,14 @@ internal sealed class ClassifiedWorld
         var arguments = new JsonObject { ["assessment_id"] = run.AssessmentId, ["run_id"] = run.Id, ["risk_id"] = 1 };
         if (answer) arguments["question_id"] = 1;
         return arguments;
+    }
+
+    /// <summary>T667, T668: a batch over finding 1, and over findings 1 and 2 (withheld) when <paramref name="excluded"/>.</summary>
+    private JsonObject FindingBatchArguments(bool excluded, Func<Vulnerability, JsonObject> item, string list = "items")
+    {
+        var array = new JsonArray(item(Findings.First(f => f.Id == 1)));
+        if (excluded) array.Add(item(Findings.First(f => f.Id == 2)));
+        return new JsonObject { [list] = array };
     }
 
     /// <summary>M89 (T578): risk 1 linked to <paramref name="finding"/> first, so it can be removed.</summary>

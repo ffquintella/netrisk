@@ -75,6 +75,12 @@ public class FindingsAdminRestService(IRestService restService) : RestServiceBas
     public Task<SlaConfiguration> SetSlaConfigurationAsync(SlaConfiguration configuration) =>
         SendAsync<SlaConfiguration>("/SlaConfigurations", Method.Post, configuration);
 
+    public Task<SlaAlertSettings> GetSlaAlertSettingsAsync() =>
+        GetRequiredAsync<SlaAlertSettings>("/SlaConfigurations/alerts");
+
+    public Task<SlaAlertSettings> SetSlaAlertSettingsAsync(SlaAlertSettings settings) =>
+        SendAsync<SlaAlertSettings>("/SlaConfigurations/alerts", Method.Put, settings);
+
     // --- 3.2.3 risk acceptances -------------------------------------------------------------
 
     public Task<List<RiskAcceptance>> GetAcceptancesAsync(int? expiringWithinDays = null) =>

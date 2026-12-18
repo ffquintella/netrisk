@@ -247,7 +247,10 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
         // M58, T283 (S39 D-22, §9.5): the cadence basis, the quantitative bands and the residual strategy.
         GovernanceSettingKeys.NextReviewDateUses,
         GovernanceSettingKeys.QuantitativeBandThresholds,
-        GovernanceSettingKeys.RiskWorkflowResidualStrategy
+        GovernanceSettingKeys.RiskWorkflowResidualStrategy,
+
+        // T666 (S7 §3.4.3): who silenced or narrowed the remediation-deadline alert, and when.
+        SlaAlertSettingKeys.MinimumSeverity
     };
 
     /// <summary>

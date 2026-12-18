@@ -11428,4 +11428,37 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="RiskReferenceLoadErrorMSG" xml:space="preserve">
         <value>The reference indicators could not be loaded.</value>
     </data>
+    <data name="AgentWriteBatchItemsMSG" xml:space="preserve">
+        <value>A batch of {1} {0} items, each listed below</value>
+    </data>
+    <data name="SlaAlertThreshold" xml:space="preserve">
+        <value>Remediation deadline alerts</value>
+    </data>
+    <data name="SlaAlertThresholdHint" xml:space="preserve">
+        <value>Findings at or above this severity are included in the daily digest of findings approaching or past their remediation deadline, and in the sla.approaching and sla.breached events. Off sends neither.</value>
+    </data>
+    <data name="SlaAlertOff" xml:space="preserve">
+        <value>Off (no alerts)</value>
+    </data>
+    <data name="SlaAlertAll" xml:space="preserve">
+        <value>All severities, informational included</value>
+    </data>
+    <data name="SlaAlertLowAndAbove" xml:space="preserve">
+        <value>Low and above</value>
+    </data>
+    <data name="SlaAlertMediumAndAbove" xml:space="preserve">
+        <value>Medium and above</value>
+    </data>
+    <data name="SlaAlertHighAndAbove" xml:space="preserve">
+        <value>High and above</value>
+    </data>
+    <data name="SlaAlertCriticalOnly" xml:space="preserve">
+        <value>Critical only</value>
+    </data>
+    <data name="SlaAlertSaved" xml:space="preserve">
+        <value>Deadline alert setting saved.</value>
+    </data>
+    <data name="SlaAlertSaveFailed" xml:space="preserve">
+        <value>The deadline alert setting was not saved:</value>
+    </data>
 </root>

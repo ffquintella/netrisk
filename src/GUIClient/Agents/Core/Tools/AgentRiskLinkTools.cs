@@ -22,7 +22,7 @@ public sealed record AgentRiskLinkResult(string Outcome, string ItemType, int It
 /// use. No version argument (D5): what the dialog showed is recorded and compared after approval. Always confirmed,
 /// outside the write budget, ids in and out (D9); an existing link is answered already_linked with no dialog (D6).
 /// </summary>
-public static class AgentRiskLinkTools
+public static partial class AgentRiskLinkTools
 {
     public const string LinkRunToolName = "link_risk_to_assessment_run";
     public const string UnlinkRunToolName = "unlink_risk_from_assessment_run";

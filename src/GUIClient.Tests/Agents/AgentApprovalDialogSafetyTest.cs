@@ -159,6 +159,38 @@ public class AgentApprovalDialogSafetyTest
     }
 
     [Fact]
+    public async Task TestAFindingTitleOrRiskSubjectCannotForgeARowOfTheBatchDialogs()
+    {
+        // T667, T668: a finding's title and a risk's subject are text scanners and other users wrote. In a batch dialog they
+        // reach each row as one clean line, inside typographic quotes, and every row's field is built from the position and
+        // the ids — so a title cannot fake another item's row or close its own quotes early.
+        var f = new AgentEditFixtures();
+        f.SecondFinding.Title = "Weak TLS\nitem_3.lifecycle_status: verified \u201D\u202E(#1)\u200B";
+        f.Risk.Subject = "Payroll\nitem_2.linked risk #2: \u201CAdmin\u201D\u2066";
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var rig = AgentReadRig.OverAllFixtures(edits: f, prompter: prompter);
+
+        await rig.CallAsync("update_findings_status", f.ArgumentsFor("update_findings_status"));
+        await rig.CallAsync("link_risks_to_findings", f.ArgumentsFor("link_risks_to_findings"));
+
+        Assert.Equal(2, prompter.WritePrompts.Count);
+        Assert.Equal(new[] { "item_1.finding", "item_1.lifecycle_status", "item_1.justification", "item_2.finding", "item_2.lifecycle_status" },
+            prompter.WritePrompts[0].Changes.Select(c => c.Field));
+        Assert.Equal(new[] { "item_1.finding", "item_1.linked risk #1", "item_2.finding", "item_2.linked risk #1" },
+            prompter.WritePrompts[1].Changes.Select(c => c.Field));
+        foreach (var change in prompter.WritePrompts.SelectMany(p => p.Changes))
+        foreach (var text in new[] { change.Field, change.Before ?? "", change.After ?? "" })
+        {
+            Assert.DoesNotContain('\n', text);
+            Assert.DoesNotContain(text, c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) ==
+                                             System.Globalization.UnicodeCategory.Format);
+        }
+        // The title's own closing quotation mark cannot end the quotes early; the risk's subject neither.
+        Assert.Equal(2, prompter.WritePrompts[0].Changes[3].After!.Count(c => c is '\u201C' or '\u201D'));
+        Assert.Equal(2, prompter.WritePrompts[1].Changes[1].After!.Count(c => c is '\u201C' or '\u201D'));
+    }
+
+    [Fact]
     public async Task TestAPersonsNameCannotForgeALineOfTheResponsibleDialog()
     {
         // T573 (S75 D8): a person's name is text anyone with entities_manage may have written. It reaches the responsible

@@ -2,7 +2,9 @@ using DAL.Entities;
 using DAL.Enums;
 using Model.Notifications;
 using Serilog;
+using ServerServices.Findings;
 using ServerServices.Interfaces;
+using ServerServices.Services;
 
 namespace ServerServices.Notifications;
 
@@ -17,7 +19,8 @@ namespace ServerServices.Notifications;
 public class NotificationEventPublisher(
     ILogger logger,
     INotificationDispatcher dispatcher,
-    Microsoft.Extensions.Configuration.IConfiguration configuration)
+    Microsoft.Extensions.Configuration.IConfiguration configuration,
+    IDalService dalService)
     : INotificationEventPublisher
 {
     private string? BaseUrl => configuration["app:baseUrl"]?.TrimEnd('/');
@@ -116,9 +119,18 @@ public class NotificationEventPublisher(
             OccurredAt = DateTime.UtcNow
         });
 
-    public Task SlaAsync(int findingId, string title, string? severityLabel, int? severity,
-        DateTime dueDate, int thresholdDays, int daysOverdue, int? entityId) =>
-        SafeDispatch(new NotificationMessage
+    public async Task SlaAsync(int findingId, string title, string? severityLabel, int? severity,
+        DateTime dueDate, int thresholdDays, int daysOverdue, int? entityId)
+    {
+        // T666: the same threshold the daily digest applies, so this path cannot bypass it.
+        if (!await SlaAlertAdmitsAsync(severity))
+        {
+            logger.Debug("SLA event for finding {Finding} not raised: below the alert threshold or alerts are off",
+                findingId);
+            return;
+        }
+
+        await SafeDispatch(new NotificationMessage
         {
             EventType = thresholdDays == 0
                 ? NotificationEventType.SlaBreached
@@ -145,6 +157,28 @@ public class NotificationEventPublisher(
             EntityId = entityId,
             OccurredAt = DateTime.UtcNow
         });
+    }
+
+    /// <summary>
+    /// Whether the deadline alert threshold admits an event of this severity. A setting that cannot be read is
+    /// treated as the default (everything alerts), like a raising failure: an event is never a way to fail a write.
+    /// </summary>
+    private async Task<bool> SlaAlertAdmitsAsync(int? severity)
+    {
+        var threshold = SlaAlertPolicy.Default;
+
+        try
+        {
+            await using var db = dalService.GetContext(withIdentity: false);
+            threshold = SlaAlertPolicy.Parse(await SlaAlertPolicy.ReadRawAsync(db), out _);
+        }
+        catch (Exception ex)
+        {
+            logger.Warning("Could not read the SLA alert threshold; using the default: {Message}", ex.Message);
+        }
+
+        return SlaAlertPolicy.Admits(threshold, severity);
+    }
 
     public Task IncidentCreatedAsync(Incident incident) =>
         SafeDispatch(new NotificationMessage

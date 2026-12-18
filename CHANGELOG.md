@@ -12,13 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
-## [2.88.0] - 2026-12-18
-
 ### Added
 
-- Show the reference-indicator strip (Vision One CRI, asset-group subindex, SecurityScorecard rating, Tenable CES, attack intensity) beside the index in the Cyber Risk Overview, and expose `GET /RiskIndex/Indicators` (T448)
-- Reorder dashboard panels by dragging their title in customise mode (T456, S61)
-- Add the ICR panels to the dashboard: headline, trend, contributing categories, asset-class bands, monthly summary, risk factors, inventory visibility, data quality, Top Risks and governance indicators (T457, S61)
 - Add the dashboard customise mode: add, remove, reorder and resize panels by button and keyboard, save, cancel and restore the default, persisted per user (T455, S61)
 - Rebuild the main dashboard as a panel host with per-panel loading, empty, shadow, no-access and error states, porting the four existing panels (T454, S61)
 - Add the posture, attack-surface and Workbench sync options to the desktop Vision One connection form (T450)
@@ -26,6 +21,9 @@ follow [SemVer](http://semver.org/).
 - Expose `GET /RiskIndex/Summary`, the headline, categories, asset-class bands and a 90-day sparkline in one read (T451)
 - Add the `user_dashboard_layouts` table (database version 137) and the caller-only `/DashboardLayouts` API with shape and size validation and optimistic concurrency (T452, S61)
 - Add the dashboard layout model, panel catalogue, flow packing, default layout and layout editor as pure logic (T453, S61)
+- Let an administrator choose the minimum severity that triggers the alert for findings approaching or past their remediation deadline, or switch it off, on the SLA policy tab of the desktop's findings administration screen and through `/SlaConfigurations/alerts` (T666, S7)
+- Add the `update_findings_status`, `update_findings_assignment` and `add_findings_note` agent tools, which change up to 50 findings under one approval with every item checked first and its single tool's permission (T667, S80)
+- Add the `link_risks_to_findings` and `unlink_risks_from_findings` agent tools, which link or unlink up to 50 risk and finding pairs under one approval (T668, S80)
 
 ### Fixed
 

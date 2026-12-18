@@ -11491,4 +11491,37 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="RiskReferenceLoadErrorMSG" xml:space="preserve">
         <value>Não foi possível carregar os indicadores de referência.</value>
     </data>
+    <data name="AgentWriteBatchItemsMSG" xml:space="preserve">
+        <value>Um lote de {1} itens do tipo {0}, cada um listado abaixo</value>
+    </data>
+    <data name="SlaAlertThreshold" xml:space="preserve">
+        <value>Alertas de prazo de correção</value>
+    </data>
+    <data name="SlaAlertThresholdHint" xml:space="preserve">
+        <value>Achados com esta severidade ou acima entram no resumo diário de achados próximos ou além do prazo de correção, e nos eventos sla.approaching e sla.breached. Desligado não envia nenhum dos dois.</value>
+    </data>
+    <data name="SlaAlertOff" xml:space="preserve">
+        <value>Desligado (sem alertas)</value>
+    </data>
+    <data name="SlaAlertAll" xml:space="preserve">
+        <value>Todas as severidades, inclusive informativas</value>
+    </data>
+    <data name="SlaAlertLowAndAbove" xml:space="preserve">
+        <value>Baixa e acima</value>
+    </data>
+    <data name="SlaAlertMediumAndAbove" xml:space="preserve">
+        <value>Média e acima</value>
+    </data>
+    <data name="SlaAlertHighAndAbove" xml:space="preserve">
+        <value>Alta e acima</value>
+    </data>
+    <data name="SlaAlertCriticalOnly" xml:space="preserve">
+        <value>Somente crítica</value>
+    </data>
+    <data name="SlaAlertSaved" xml:space="preserve">
+        <value>Configuração de alerta de prazo salva.</value>
+    </data>
+    <data name="SlaAlertSaveFailed" xml:space="preserve">
+        <value>A configuração de alerta de prazo não foi salva:</value>
+    </data>
 </root>

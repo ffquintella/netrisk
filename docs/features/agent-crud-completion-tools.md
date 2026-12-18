@@ -98,6 +98,7 @@ milestone adds it first, with the API action and its permission.
 | M104 | `create_third_party`, `update_third_party`, `delete_third_party`, `link_third_party`, `unlink_third_party` | `IThirdPartiesService` (exist) |
 | M105 | `save_data_catalogue_record`; `create_`, `update_`, `delete_legal_requirement`; `create_dpia`, `update_dpia`, `retire_dpia`, `link_dpia`, `unlink_dpia` | `IDataCatalogueService` (exist) |
 | M106 | `create_ai_model`, `update_ai_model`, `retire_ai_model`, `set_ai_model_data`, `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk`, `unlink_ai_model_risk` | `IAiGovernanceService` (exist) |
+| M108 | `list_entity_documents`, `delete_entity_document`; `delete_assessment_evidence`; `update_`, `delete_incident_timeline_entry`; `retract_risk_flag` | `IEntityDocumentsService`, `IAssessmentEvidenceService` (exist); the timeline entry methods are **new**; finding notes are left to the findings work already in progress |
 
 Every server method above exists; the only new server work in this spec is `DeleteAssessment` (M100). The three register permissions
 (`third_party_manage`, `data_catalogue_manage`, `ai_governance_manage`) are `[PermissionAuthorize]` on the writes, so the tool inventory

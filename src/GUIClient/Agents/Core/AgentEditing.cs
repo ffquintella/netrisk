@@ -200,6 +200,12 @@ public sealed class AgentEditPlan
     /// <summary>T521: the fields presence records for each touched item; null names each one created.</summary>
     public IReadOnlyList<string>? TouchedFields { get; private set; }
 
+    /// <summary>
+    /// T667: the fields presence records for each touched item when they differ from item to item (a batch over several
+    /// findings: one moved its lifecycle, another got a risk link); null when <see cref="TouchedFields"/> names them all.
+    /// </summary>
+    public IReadOnlyDictionary<AgentItemRef, IReadOnlyList<string>>? TouchedFieldsByItem { get; private set; }
+
     /// <summary>Records a batch's answer, the items it wrote and its audit line (<see cref="Result"/>).</summary>
     public void ReportResult(object result, IEnumerable<AgentItemRef>? touched = null, string? auditSummary = null,
         IReadOnlyList<string>? touchedFields = null)
@@ -208,7 +214,26 @@ public sealed class AgentEditPlan
         Touched = touched?.ToList() ?? new List<AgentItemRef>();
         AuditSummary = auditSummary;
         TouchedFields = touchedFields;
+        TouchedFieldsByItem = null;
     }
+
+    /// <summary>T667: a batch's answer with the fields it wrote on each item, in the order the items were written.</summary>
+    public void ReportResult(object result, IReadOnlyList<(AgentItemRef Item, IReadOnlyList<string> Fields)> touched,
+        string? auditSummary)
+    {
+        Result = result;
+        Touched = touched.Select(t => t.Item).Distinct().ToList();
+        AuditSummary = auditSummary;
+        TouchedFields = null;
+        var byItem = new Dictionary<AgentItemRef, IReadOnlyList<string>>();
+        foreach (var (item, fields) in touched)
+            byItem[item] = byItem.TryGetValue(item, out var earlier) ? earlier.Concat(fields).Distinct().ToList() : fields;
+        TouchedFieldsByItem = byItem;
+    }
+
+    /// <summary>The fields presence records for <paramref name="item"/>: its own (T667), else the batch's, else null.</summary>
+    public IReadOnlyList<string>? FieldsTouchedOn(AgentItemRef item) =>
+        TouchedFieldsByItem is { } byItem && byItem.TryGetValue(item, out var fields) ? fields : TouchedFields;
 
     /// <summary>
     /// T508: a plan that deletes (<c>delete_entity</c>). Only a tool that always confirms may hand one over — the dispatcher

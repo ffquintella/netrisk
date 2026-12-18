@@ -406,6 +406,8 @@ scanner outputs. Detailed specifications:
 - [x] T55 Add effective-dated SlaConfiguration per severity, seeded to CISA benchmarks
 - [x] T56 Compute SlaDueDate and DaysOverdue on open findings at read time
 - [x] T57 Automate SLA breach email/webhook notifications as a deduplicated digest
+- [x] T666 Let an administrator choose the minimum finding severity that triggers the approaching and past remediation deadline alert, or switch the alert off (S7)
+  - note: one `settings` row, `sla_alert_minimum_severity` (`off`, `all`, `low`, `medium`, `high`, `critical`), audited by the settings allowlist; absent or unreadable reads as `all`, the behaviour before the setting. Off also suppresses the unowned-findings digest to administrators. It gates the digest and the `sla.approaching`/`sla.breached` events only: due dates, the compliance widget and the CI gate's `sla-breach` policy are unchanged. A finding left out is never recorded as notified, so lowering the threshold or switching back on alerts on whatever is due at the next run. `GET`/`PUT /SlaConfigurations/alerts`, the write needing `configuration`; edited on the SLA policy tab of the desktop's findings administration screen
 
 ### [M14] CI/CD-First Integration API
 > outcome: NetRisk integrates directly into automated build pipelines.
@@ -1491,7 +1493,6 @@ decisions of 2026-12-03 recorded in S61 §12.**
   - note: server routes delivered (`/RiskIndex/Indicators`, shadow exemption as a closed list pinned by test); stays open for the observed `securityPosture` check against a live tenant and the desktop reference strip
   - note: product-owner decision of 2026-12-03 (P-1): the reference indicators are exempt from the shadow rule for `risk_index_view` holders, a deliberate deviation from S40 §11.3; every other value route stays closed in shadow
   - note: closes the gap recorded on T249 and T271; the `securityPosture` payload must be observed against a live tenant before this closes (S61 §15)
-  - note: the desktop strip is built in the Cyber Risk Overview (shadow shown under the 'not yet official' alert); still open for the observed `securityPosture` check against a live tenant; not exercised by hand in the running app
 - [x] T449 Expose `GET /RiskIndex/Indicators/History` as a daily series expanded from the piecewise-constant vendor readings, with gaps never interpolated (S61)
 - [x] T450 Add the posture, attack-surface, Workbench and custom-tag sync options to the desktop Vision One connection form (S40, S61)
   - note: the Workbench hint names the Workbench permission rather than CREM credits, following S40 §9.5's per-endpoint table over S61 §5.4's blanket line; the SecurityScorecard §6.9 fields still have no control on the form
@@ -1504,10 +1505,8 @@ decisions of 2026-12-03 recorded in S61 §12.**
   - note: `risks.overtime` still shows 90 days until T455 applies its `windowDays` setting; `RiskOverviewSourceScanTest` now also admits `ViewModels/Dashboard/RiskIndex/` (display-only snapshot probe); the Vision One connection stays null until T459
 - [x] T455 Add the customise mode — add, remove, reorder and resize panels by button and keyboard, save, cancel and restore the default — persisted per user (S61)
   - note: `risks.overtime` defaults to 90 days, not the 30 T453 assumed, because the client always sent `daysSpan=90`; users on internal audit (third line) can enter customise mode but Save and Restore default are disabled with an explanation, pending the product owner's decision on the 403; not yet exercised by hand in the running app (focus movement, keyboard, leave prompt)
-- [x] T456 Reorder dashboard panels by drag and drop, as a second path to the editor's move operation that buttons and keyboard already cover (S61)
-  - note: the drag handle is the panel's title band; a press becomes a drag after 4 px; no auto-scroll at the viewport edge, so buttons and keyboard remain the way to reach every position; not exercised by hand in the running app
-- [x] T457 Add the ICR panels to the catalogue: headline, trend, contributing categories, asset-class bands, monthly summary, risk factors, inventory visibility, data quality, Top Risks and governance indicators (S61)
-  - note: each panel reuses the Cyber Risk Overview's own view-model and control in a compact density; `icr.inventory`, risk factors and inventory take a class setting (no 'all', default devices) because the server requires one; `node_not_found` is shown as no access; deep links back into the module and nodes below the top-level units in the picker are not built; not exercised by hand in the running app
+- [ ] T456 Reorder dashboard panels by drag and drop, as a second path to the editor's move operation that buttons and keyboard already cover (S61)
+- [ ] T457 Add the ICR panels to the catalogue: headline, trend, contributing categories, asset-class bands, monthly summary, risk factors, inventory visibility, data quality, Top Risks and governance indicators (S61)
 - [x] T458 Require the owning module's permission on each `/Statistics` action and establish by test whether the statistics honour entity scope (S61)
   - note: `SecurityControls` requires `governance` and `riskmanagement`; every `StatisticsService` method honours entity scope except `EntitiesRiskValues`, which still lists out-of-scope entities with value 0; the client turns a 403 into an empty value, so an older client is safe only because release builds older than the server must upgrade before login
   - note: existing defect, reported by S61 §10.1: `StatisticsController` requires only a valid user. Product-owner decision of 2026-12-03 (P-3): restrict. Users without `riskmanagement` or `vulnerabilities` lose those panels; the permission guarding `SecurityControls` is still to be named, and the behaviour of an older desktop against the restricted routes must be checked before the restriction is switched on
@@ -1855,6 +1854,10 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [ ] T635 Add the `delete_finding` agent tool over `IVulnerabilitiesService.Delete`, refused for a finding an import keeps, the linked risks listed (S80)
 - [ ] T636 Decide whether the Findings screen creates findings by hand and, only if it does, add `create_finding` and `update_finding_fields` (S80 O2)
   - note: if it does not, record the exclusion in the coverage matrix and close this task
+- [x] T667 Add the `update_findings_status`, `update_findings_assignment` and `add_findings_note` agent tools — `update_finding_status`, `update_finding_assignment` and `add_finding_note` for up to 50 findings under one approval, each with its single tool's permission rule, always confirmed and outside the budget (S80)
+  - note: every item is checked before the dialog — shape, one item per finding, its own version, the finding read with the user's permissions and the data-class policy, the team on the list — and one failing item refuses the whole call by position, nothing written; an item already in the target state is listed as unchanged. After the approval every finding is read again before the first write; the writes go in order and stop at the first failure, earlier items standing (`*_partially`, never undone). Skipping a failing item and writing the rest was rejected: the user approves exactly what the agent sent
+- [x] T668 Add the `link_risks_to_findings` and `unlink_risks_from_findings` agent tools — `link_risk_to_finding` and `unlink_risk_from_finding` for up to 50 (finding, risk) pairs under one approval, one risk for many findings sent as repeated pairs (S80)
+  - note: same rule, reads and one answer for a risk the user cannot see as the single tools; a pair already linked is listed as `already_linked`, and the batch unlink lists a pair that is not linked as `not_linked` instead of refusing it as `unlink_risk_from_finding` does, so a batch that stopped midway can be sent again. A second input shape (one risk and a list of findings) was rejected to keep the reviewed surface to one schema
 
 ### [M100] Agent assessment creation and deletion
 > outcome: An agent can create an assessment, delete an assessment or one of its runs, one per call and reviewed on screen, closing the last gaps in the assessment structure and run tools of M87 and M88.
@@ -1925,8 +1928,8 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [ ] T656 Add the `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk` and `unlink_ai_model_risk` agent tools (S80)
   - note: an override of a reading overrides a control and awaits the product owner (S80 O5)
 
-### [M108] Agent sub-record CRUD: evidence, documents, timeline entries, notes and flags
-> outcome: Every record an agent can attach to an item — assessment evidence, entity documents, incident timeline entries, finding notes and risk flags — can also be listed, and removed or corrected wherever the screen and the server allow it, one per call, a removal reviewed on screen and the content never returned to the agent.
+### [M108] Agent sub-record CRUD: evidence, documents, timeline entries and flags
+> outcome: Every record an agent can attach to an item — assessment evidence, entity documents, incident timeline entries and risk flags — can also be listed, and removed or corrected wherever the screen and the server allow it, one per call, a removal reviewed on screen and the content never returned to the agent.
 > spec: S80, S55
 > depends-on: M96
 
@@ -1934,10 +1937,10 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [ ] T661 Add the `delete_assessment_evidence` agent tool over `IAssessmentEvidenceService.DeleteEvidenceAsync`, the run, the question and the evidence id required, always confirmed (S80)
 - [ ] T662 Add the `update_incident_timeline_entry` and `delete_incident_timeline_entry` agent tools, a server method added first where `IIncidentsService` has none, an entry written by someone else refused for a non-owner (S80)
   - note: `IIncidentsService` has `AddTimelineEntryAsync` only today, so this adds a server capability the desktop does not have either
-- [ ] T663 Add the `update_finding_note` and `delete_finding_note` agent tools, a server method added first where none exists, and add the finding's notes to `get_finding` if it does not return them (S80)
-- [ ] T664 Add the `retract_risk_flag` agent tool, the counterpart of `declare_risk_flag`, only where the flag's lifecycle allows a retraction and recording the reason (S80)
+- [ ] T663 Add the `retract_risk_flag` agent tool, the counterpart of `declare_risk_flag`, only where the flag's lifecycle allows a retraction and recording the reason (S80)
   - note: if the flag lifecycle forbids it, record the exclusion in the coverage matrix and close this task
-- [ ] T665 Extend the CRUD coverage matrix test of T626 with a row for each sub-record kind, so a record the agent can add but not list, correct or remove fails the build unless it is on the exclusion list with a reason (S80 D6)
+- [ ] T664 Extend the CRUD coverage matrix test of T626 with a row for each sub-record kind, so a record the agent can add but not list, correct or remove fails the build unless it is on the exclusion list with a reason (S80 D6)
+  - note: findings and their notes are left out on purpose — an implementation for findings is already under way, so M99's finding tasks (T635, T636) and the finding notes are reconciled with it rather than planned again here
 
 ### [M107] Agent CRUD completion: documentation and release
 > outcome: The agent product guide and the MCP spec describe the full tool set, the security review covers every new deletion, and the tools were seen running before the milestone closes.
