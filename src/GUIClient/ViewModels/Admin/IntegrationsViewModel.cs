@@ -114,6 +114,16 @@ public class IntegrationsViewModel : ViewModelBase
     public string StrSyncVulnerabilities { get; } = Localizer["SyncVulnerabilities"];
     public string StrSyncRiskScores { get; } = Localizer["SyncRiskScores"];
     public string StrSyncCustomTags { get; } = Localizer["SyncCustomTags"];
+
+    // T450 (S40 §6.9, S61 §5.4): the Vision One options that feed the risk index, each with what it needs.
+    public string StrVisionOneRiskIndexSources { get; } = Localizer["VisionOneRiskIndexSources"];
+    public string StrVisionOneRiskIndexSourcesHint { get; } = Localizer["VisionOneRiskIndexSourcesHintMSG"];
+    public string StrSyncPosture { get; } = Localizer["SyncPosture"];
+    public string StrSyncPostureHint { get; } = Localizer["SyncPostureHintMSG"];
+    public string StrSyncAttackSurfaceObjects { get; } = Localizer["SyncAttackSurfaceObjects"];
+    public string StrSyncAttackSurfaceObjectsHint { get; } = Localizer["SyncAttackSurfaceObjectsHintMSG"];
+    public string StrSyncWorkbenchAlerts { get; } = Localizer["SyncWorkbenchAlerts"];
+    public string StrSyncWorkbenchAlertsHint { get; } = Localizer["SyncWorkbenchAlertsHintMSG"];
     public string StrSyncIssues { get; } = Localizer["SyncIssues"];
     public string StrSyncInterval { get; } = Localizer["SyncIntervalHours"];
     public string StrDomain { get; } = Localizer["Domain"];
@@ -1938,16 +1948,7 @@ public class IntegrationsViewModel : ViewModelBase
 
     #region 4.4 / 4.5 POSTURE PROVIDER METHODS
 
-    private static TrendMicroConnection NewTrendMicro() => new()
-    {
-        Name = "",
-        Region = "us",
-        BaseUrl = "",
-        Enabled = true,
-        SyncIntervalHours = 24,
-        SyncVulnerabilities = true,
-        SyncRiskScores = true
-    };
+    private static TrendMicroConnection NewTrendMicro() => VisionOneConnectionDraft.New();
 
     private static SecurityScorecardConnection NewScorecard() => new()
     {
@@ -2098,25 +2099,7 @@ public class IntegrationsViewModel : ViewModelBase
     {
         if (connection == null) return;
 
-        TrendMicroDraft = new TrendMicroConnection
-        {
-            Id = connection.Id,
-            Name = connection.Name,
-            Region = connection.Region,
-            BaseUrl = connection.BaseUrl,
-            EntityId = connection.EntityId,
-            Enabled = connection.Enabled,
-            SyncIntervalHours = connection.SyncIntervalHours,
-            SyncVulnerabilities = connection.SyncVulnerabilities,
-            SyncRiskScores = connection.SyncRiskScores,
-            VirtualPatchClosesFinding = connection.VirtualPatchClosesFinding,
-            PushExemptions = connection.PushExemptions,
-            SyncCustomTags = connection.SyncCustomTags,
-            // M57 (T271–T273): no form fields yet; carried so a save from this tab does not switch them off.
-            SyncPosture = connection.SyncPosture,
-            SyncAttackSurfaceObjects = connection.SyncAttackSurfaceObjects,
-            SyncWorkbenchAlerts = connection.SyncWorkbenchAlerts
-        };
+        TrendMicroDraft = VisionOneConnectionDraft.FromView(connection);
 
         TrendMicroApiKey = "";
         TrendMicroApiKeyVault.LoadFrom(connection.ApiKeyVaultReference);

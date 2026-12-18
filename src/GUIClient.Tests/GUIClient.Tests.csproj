@@ -181,6 +181,8 @@
     <!-- How the posture sync log is assembled, including the placeholder row that makes a run the
          operator just started appear immediately instead of only after it ends. -->
     <Compile Include="..\GUIClient\Tools\IntegrationSyncLogFeed.cs" LinkBase="Tools" />
+    <!-- T450: the Vision One editor's draft. A field it leaves out is reset by any desktop save, so it is tested here. -->
+    <Compile Include="..\GUIClient\Tools\VisionOneConnectionDraft.cs" LinkBase="Tools" />
     <!-- Whether a credential field is typed in or comes from the vault. The three-way decision is
          deliberately free of Avalonia (it raises INotifyPropertyChanged from System.ComponentModel)
          precisely so it can be tested here: sending a reference where a literal was meant, or the
