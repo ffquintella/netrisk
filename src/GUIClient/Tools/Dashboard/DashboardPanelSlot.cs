@@ -74,7 +74,7 @@ public sealed class DashboardPanelSlot : ReactiveObject, IDisposable
 
     internal DashboardPanelSlot(DashboardPanel panel, DashboardPanelDescriptor? descriptor, IDashboardPanelContent? content,
         DashboardPanelStatus status, bool isReadable, AuthenticatedUserInfo? user, TextLookup text, CultureInfo culture,
-        TimeZoneInfo zone, Func<DashboardPanelSlot, Task> retry)
+        TimeZoneInfo zone, Func<DashboardPanelSlot, Task> retry, IDashboardPanelEditActions? editActions = null)
     {
         _panel = panel;
         Descriptor = descriptor;
@@ -91,6 +91,7 @@ public sealed class DashboardPanelSlot : ReactiveObject, IDisposable
         StrPartial = DashboardHostTexts.Lookup(text, DashboardHostTexts.Partial);
         StrUnofficial = DashboardHostTexts.Lookup(text, DashboardHostTexts.Unofficial);
         BtRetryClicked = ReactiveCommand.CreateFromTask(() => retry(this));
+        Edit = editActions is null ? null : new DashboardPanelEditBar(this, editActions, text, culture);
     }
 
     /// <summary>The layout entry; replaced in place when only its size changed, so the content is not read again.</summary>
@@ -104,6 +105,7 @@ public sealed class DashboardPanelSlot : ReactiveObject, IDisposable
             this.RaisePropertyChanged();
             this.RaisePropertyChanged(nameof(ColSpan));
             this.RaisePropertyChanged(nameof(RowSpan));
+            Edit?.OnPanelChanged();
         }
     }
 
@@ -131,6 +133,7 @@ public sealed class DashboardPanelSlot : ReactiveObject, IDisposable
             _status = value;
             this.RaisePropertyChanged();
             foreach (var name in Derived) this.RaisePropertyChanged(name);
+            Edit?.OnStatusChanged();
         }
     }
 
@@ -179,6 +182,9 @@ public sealed class DashboardPanelSlot : ReactiveObject, IDisposable
     /// <summary>"Try again" on the error card.</summary>
     public ReactiveCommand<RxVoid, RxVoid> BtRetryClicked { get; }
 
+    /// <summary>The customise-mode chrome (T455, S61 §6.2); null on a host without a customise mode.</summary>
+    public DashboardPanelEditBar? Edit { get; }
+
     // Scheduling, owned by the host.
     internal DateTimeOffset? LastStartedAt { get; set; }
     internal string? LoadedStamp { get; set; }
@@ -197,6 +203,7 @@ public sealed class DashboardPanelSlot : ReactiveObject, IDisposable
         Load?.Dispose();
         Load = null;
         BtRetryClicked.Dispose();
+        Edit?.Dispose();
         (Content as IDisposable)?.Dispose();
     }
 }

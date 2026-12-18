@@ -101,8 +101,10 @@ public static class DashboardPanelCatalog
             DashboardPanelRefresh.Vendor),
         new(VendorIndicators, DashboardPanelCategory.Vendors, IndexView, Strip, new(6, 1), DashboardPanelInstancing.Single,
             [Node], ["/RiskIndex/Indicators"], DashboardPanelRefresh.Vendor),
+        // 90 days: what the panel read before it was configurable (StatisticsRestService sent daysSpan=90), so a user who
+        // never configures it sees the same chart (§13, criterion 1).
         new(RisksOverTime, DashboardPanelCategory.Risks, Risks, Chart, new(6, 2), DashboardPanelInstancing.Single,
-            [Window("30")], ["/Statistics/RisksOverTime"], DashboardPanelRefresh.Statistics),
+            [Window("90")], ["/Statistics/RisksOverTime"], DashboardPanelRefresh.Statistics),
         new(RisksPanel, DashboardPanelCategory.Risks, Risks, Chart, new(6, 2), DashboardPanelInstancing.Single,
             [], ["/Statistics/Risks/Numbers", "/Statistics/Risks/TopGroups"], DashboardPanelRefresh.Statistics),
         new(VulnerabilitiesStats, DashboardPanelCategory.Vulnerabilities, Vulnerabilities, Chart, new(6, 2),

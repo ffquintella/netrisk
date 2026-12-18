@@ -13,12 +13,68 @@
     <!-- The common frame of a dashboard panel (S61 §6.6, §9.1, §9.3): the title band, the qualifiers, then exactly one
          of skeleton, content or a message card, and the date of the data. Today's quadrants used the same shell — a
          `header` band over a `Graph` surface — so the four ported panels look as they did. State is always a glyph and
-         a sentence, never colour alone. The customise bar (T455) goes under the title band. -->
-    <Border Classes="dashPanel" AutomationProperties.Name="{Binding StrTitle}">
-        <Grid RowDefinitions="Auto,Auto,*,Auto">
+         a sentence, never colour alone. In the customise mode (T455, §6.2) the frame is a tab stop named with its place
+         in the layout, and the edit bar under the title band moves, resizes, configures and removes it. -->
+    <Border Name="PanelFrame" Classes="dashPanel"
+            Classes.editing="{Binding Edit.IsEditing, FallbackValue=False}"
+            Focusable="{Binding Edit.IsEditing, FallbackValue=False}"
+            AutomationProperties.Name="{Binding Edit.AccessibleName, FallbackValue=''}">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
             <TextBlock Grid.Row="0" Classes="header" Text="{Binding StrTitle}" TextAlignment="Center"/>
 
-            <StackPanel Grid.Row="1">
+            <Border Grid.Row="1" Classes="dashEditBar" IsVisible="{Binding Edit.IsEditing, FallbackValue=False}">
+                <WrapPanel Orientation="Horizontal">
+                    <Button Classes="operation" Margin="0 0 4 0"
+                            IsEnabled="{Binding Edit.CanMoveBefore, FallbackValue=False}"
+                            ToolTip.Tip="{Binding Edit.StrMoveBefore, FallbackValue=''}"
+                            AutomationProperties.Name="{Binding Edit.MoveBeforeName, FallbackValue=''}"
+                            Command="{Binding Edit.BtMoveBeforeClicked, FallbackValue={x:Null}}">
+                        <material:MaterialIcon Kind="ChevronLeft" Width="20" Height="20"/>
+                    </Button>
+                    <Button Classes="operation" Margin="0 0 8 0"
+                            IsEnabled="{Binding Edit.CanMoveAfter, FallbackValue=False}"
+                            ToolTip.Tip="{Binding Edit.StrMoveAfter, FallbackValue=''}"
+                            AutomationProperties.Name="{Binding Edit.MoveAfterName, FallbackValue=''}"
+                            Command="{Binding Edit.BtMoveAfterClicked, FallbackValue={x:Null}}">
+                        <material:MaterialIcon Kind="ChevronRight" Width="20" Height="20"/>
+                    </Button>
+                    <!-- The sizes the type admits (Alt+Up/Down walks them); a type with one size shows it as text. -->
+                    <ComboBox Margin="0 0 8 0" MinWidth="80"
+                              IsVisible="{Binding Edit.CanResize, FallbackValue=False}"
+                              ItemsSource="{Binding Edit.Sizes, FallbackValue={x:Null}}"
+                              SelectedItem="{Binding Edit.SelectedSize, FallbackValue={x:Null}}"
+                              ToolTip.Tip="{Binding Edit.StrSize, FallbackValue=''}"
+                              AutomationProperties.Name="{Binding Edit.SizeName, FallbackValue=''}"/>
+                    <TextBlock Classes="hint" Margin="0 0 8 0" VerticalAlignment="Center"
+                               IsVisible="{Binding !Edit.CanResize, FallbackValue=False}"
+                               Text="{Binding Edit.SizeText, FallbackValue=''}"/>
+                    <ItemsControl IsVisible="{Binding Edit.HasSettings, FallbackValue=False}"
+                                  ItemsSource="{Binding Edit.Settings, FallbackValue={x:Null}}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="dash:DashboardSettingEditor">
+                                <ComboBox Margin="0 0 8 0" MinWidth="90"
+                                          ItemsSource="{Binding Options}"
+                                          SelectedItem="{Binding Selected}"
+                                          ToolTip.Tip="{Binding StrName}"
+                                          AutomationProperties.Name="{Binding AccessibleName}"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Classes="operation"
+                            ToolTip.Tip="{Binding Edit.StrRemove, FallbackValue=''}"
+                            AutomationProperties.Name="{Binding Edit.RemoveName, FallbackValue=''}"
+                            Command="{Binding Edit.BtRemoveClicked, FallbackValue={x:Null}}">
+                        <material:MaterialIcon Kind="Delete" Width="20" Height="20"/>
+                    </Button>
+                </WrapPanel>
+            </Border>
+
+            <StackPanel Grid.Row="2">
                 <!-- §5.1, P-1: a vendor reading while the index is in shadow. Fixed: no command dismisses it. -->
                 <Border Classes="riskPartialBanner" Margin="5" IsVisible="{Binding IsUnofficial}">
                     <StackPanel Orientation="Horizontal">
@@ -32,7 +88,7 @@
                 </Border>
             </StackPanel>
 
-            <Panel Grid.Row="2">
+            <Panel Grid.Row="3">
                 <Border Classes="dashSkeleton" IsVisible="{Binding IsLoading}"
                         AutomationProperties.Name="{Binding StrLoading}">
                     <ProgressBar IsIndeterminate="True" VerticalAlignment="Center" Margin="20"/>
@@ -69,11 +125,21 @@
                                 <TextBlock Text="{Binding StrRetry}"/>
                             </StackPanel>
                         </Button>
+                        <!-- §6.6: a panel the user can no longer read can be taken off the layout in one step. -->
+                        <Button Classes="type2" HorizontalAlignment="Left"
+                                IsVisible="{Binding Edit.ShowsRemoveFromDashboard, FallbackValue=False}"
+                                AutomationProperties.Name="{Binding Edit.RemoveFromDashboardName, FallbackValue=''}"
+                                Command="{Binding Edit.BtRemoveFromDashboardClicked, FallbackValue={x:Null}}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="DeleteOutline" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding Edit.StrRemoveFromDashboard, FallbackValue=''}"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </Border>
             </Panel>
 
-            <TextBlock Grid.Row="3" Classes="hint" Margin="5 0 5 2" HorizontalAlignment="Right"
+            <TextBlock Grid.Row="4" Classes="hint" Margin="5 0 5 2" HorizontalAlignment="Right"
                        Text="{Binding DataDateText}" IsVisible="{Binding HasDataDate}"/>
         </Grid>
     </Border>

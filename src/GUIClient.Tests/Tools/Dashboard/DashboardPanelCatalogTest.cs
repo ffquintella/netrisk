@@ -142,11 +142,15 @@ public class DashboardPanelCatalogTest
         Assert.Equal(settings, string.Join(",", C.Find(key)!.Settings.Select(s => s.Key)));
     }
 
+    /// <summary>
+    /// T455: today's "Risks over time" reads 90 days (the client always sent <c>daysSpan=90</c>), so the default of its
+    /// window is 90 — criterion 1, the default layout shows the same chart. T453 had assumed thirty.
+    /// </summary>
     [Fact]
-    public void TestTheIndexWindowDefaultsToNinetyDaysAndTheRisksWindowToTodaysThirty()
+    public void TestTheIndexWindowAndTheRisksWindowDefaultToTodaysNinetyDays()
     {
         Assert.Equal("90", C.Find(C.IcrTrend)!.FindSetting("windowDays")!.Default);
-        Assert.Equal("30", C.Find(C.RisksOverTime)!.FindSetting("windowDays")!.Default);
+        Assert.Equal("90", C.Find(C.RisksOverTime)!.FindSetting("windowDays")!.Default);
     }
 
     /// <summary>§6.3 and principle 3: no vendor panel draws the ICR series, and no index panel reads a vendor indicator.</summary>

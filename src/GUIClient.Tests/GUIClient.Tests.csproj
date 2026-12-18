@@ -60,6 +60,7 @@
     <Compile Include="..\GUIClient\Models\AvaliableViews.cs" LinkBase="Models" />
     <Compile Include="..\GUIClient\Navigation\NavigationTarget.cs" LinkBase="Navigation" />
     <Compile Include="..\GUIClient\Navigation\ISelectableModule.cs" LinkBase="Navigation" />
+    <Compile Include="..\GUIClient\Navigation\ModuleLeaveGuards.cs" LinkBase="Navigation" />
     <Compile Include="..\GUIClient\Tools\Navigation\*.cs" LinkBase="Tools/Navigation" />
     <!-- T453 (S61 §9.1): the main dashboard's pure half — the layout model and computed placement, the panel catalogue,
          the flow packing, the permission-derived default layout and the editor operations. No Avalonia in any of them;

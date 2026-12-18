@@ -106,6 +106,30 @@ public class StatisticsRestServiceTest : BaseServiceTest
         Assert.Equal("?daysSpan=90", _backend.LastRequest.Query);
     }
 
+    /// <summary>T455 (S61 §6.4): the dashboard panel's window setting reaches the server as the span it asks for.</summary>
+    [Theory]
+    [InlineData(30)]
+    [InlineData(365)]
+    public async Task TestGetRisksOverTimeAsyncAsksForTheWindowItIsGiven(int days)
+    {
+        _backend.OnGet("/Statistics/RisksOverTime", TwoDays());
+
+        await _service.GetRisksOverTimeAsync(days);
+
+        Assert.Equal($"?daysSpan={days}", _backend.LastRequest.Query);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-90)]
+    public async Task TestGetRisksOverTimeAsyncRefusesAWindowOfNoDaysWithoutCallingTheServer(int days)
+    {
+        _backend.OnGet("/Statistics/RisksOverTime", TwoDays());
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _service.GetRisksOverTimeAsync(days));
+        Assert.Empty(_backend.Requests);
+    }
+
     [Fact]
     public async Task TestGetRisksOverTimeAsyncAnswersAnEmptyListWhenTheServerHasNothing()
     {

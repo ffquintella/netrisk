@@ -82,6 +82,10 @@ public class GeneralServicesBootstrapper
             sp.GetRequiredService<IRestService>(),
             sp.GetRequiredService<IAuthenticationService>()));
 
+        // T455 (S61 §8.3) — the signed-in user's own dashboard layout.
+        services.AddSingleton<IDashboardLayoutsService>(sp => new DashboardLayoutsRestService(
+            sp.GetRequiredService<IRestService>()));
+
         services.AddSingleton<IAssessmentsService>(sp => new AssessmentsRestService(
             sp.GetRequiredService<IRestService>()));
 
@@ -297,6 +301,9 @@ public class GeneralServicesBootstrapper
 
         // The modules a record can be opened in (S40 §10.3): each registers itself; navigation finds it here (IX-7).
         services.AddSingleton<SelectableModules>();
+
+        // The modules that ask before their unsaved changes are discarded by a switch or a close (T455, S61 §6.2).
+        services.AddSingleton<ModuleLeaveGuards>();
 
         // Transient-feedback channel for IX-4. Singleton: the shell binds one toast host to it.
         services.AddSingleton<NotificationService>();

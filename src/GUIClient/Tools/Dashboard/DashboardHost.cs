@@ -37,8 +37,9 @@ public sealed class DashboardHostOptions
 /// <summary>
 /// The main dashboard as a panel host (S61 §6.6, §6.7): one <see cref="DashboardPanelSlot"/> per layout entry, each
 /// loading and failing on its own, each on its type's cadence, reads shared through one cache. Pure: the Avalonia
-/// view-model only drives <see cref="RefreshAsync"/> from a timer and forwards visibility; T455's customise mode calls
-/// <see cref="Show"/> with the edited layout and <see cref="SetEditingAsync"/> around the edit.
+/// view-model only drives <see cref="RefreshAsync"/> from a timer and forwards visibility; the customise mode
+/// (<see cref="DashboardCustomisation"/>, T455) starts it, calls <see cref="Show"/> with the edited layout and
+/// <see cref="SetEditingAsync"/> around the edit.
 /// </summary>
 public sealed class DashboardHost : ReactiveObject, IDisposable
 {
@@ -48,6 +49,7 @@ public sealed class DashboardHost : ReactiveObject, IDisposable
     private readonly DashboardHostOptions _options;
     private readonly ObservableCollection<DashboardPanelSlot> _slots = [];
     private readonly DashboardReadCache _cache = new();
+    private IDashboardPanelEditActions? _editActions;
     private DashboardLayout _layout = DashboardLayout.Empty;
     private DateTimeOffset? _lastUpdatedAt;
     private bool _started;
@@ -95,6 +97,16 @@ public sealed class DashboardHost : ReactiveObject, IDisposable
     /// <summary>No load starts while the dashboard is not on screen (§6.7) or is being customised (§6.2).</summary>
     public bool IsRefreshSuspended => !_visible || _editing;
 
+    /// <summary>The layout is being customised (§6.2): set by the customise mode through <see cref="SetEditingAsync"/>.</summary>
+    public bool IsEditing => _editing;
+
+    /// <summary>
+    /// T455: gives every panel created from now on an edit bar acting through <paramref name="actions"/> — the customise
+    /// mode, which attaches itself once, before the first <see cref="Start"/>.
+    /// </summary>
+    internal void AttachEditor(IDashboardPanelEditActions actions) =>
+        _editActions = actions ?? throw new ArgumentNullException(nameof(actions));
+
     internal DashboardReadCache Cache => _cache;
 
     /// <summary>A new session — sign-in, or another user: everything cached and shown belongs to the previous one.</summary>
@@ -107,6 +119,7 @@ public sealed class DashboardHost : ReactiveObject, IDisposable
         _slots.Clear();
         User = user;
         _started = true;
+        _editing = false; // a new session is never in the middle of a customisation
         LastUpdatedAt = null;
         Show(layout);
     }
@@ -242,7 +255,7 @@ public sealed class DashboardHost : ReactiveObject, IDisposable
             status = DashboardPanelStatus.Initial;
 
         return new DashboardPanelSlot(panel, descriptor, content, status, content is not null, User, _options.Text,
-            _options.Culture, _options.Clock.LocalTimeZone, RetryAsync);
+            _options.Culture, _options.Clock.LocalTimeZone, RetryAsync, _editActions);
     }
 
     private static bool IsDue(DashboardPanelSlot slot, DateTimeOffset now) =>

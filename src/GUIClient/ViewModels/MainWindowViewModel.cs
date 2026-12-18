@@ -17,6 +17,7 @@ using RxVoid = ReactiveUI.Primitives.RxVoid;
 using System.Reactive;
 using DAL.Entities;
 using Serilog;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GUIClient.ViewModels
 {
@@ -209,11 +210,36 @@ namespace GUIClient.ViewModels
         #endregion
         
         #region METHODS
-        public void OnMenuExitCommand()
+        public void OnMenuExitCommand() => _ = ExitAsync();
+
+        /// <summary>File → Exit: a module with unsaved changes asks first (S61 §6.2); "no" keeps the application open.</summary>
+        private async Task ExitAsync()
         {
+            if (!await CanCloseAsync()) return;
             GetService<GUIClient.Agents.AgentCoworkService>().Exit();
             Environment.Exit(0);
         }
+
+        /// <summary>Whether the application may close: every module holding unsaved changes is asked first (T455).</summary>
+        public async Task<bool> CanCloseAsync()
+        {
+            try
+            {
+                return LeaveGuards is not { } guards || await guards.CanCloseAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Could not ask whether to discard unsaved changes before closing");
+                return false;
+            }
+        }
+
+        /// <summary>Whether a module holds changes a close would discard.</summary>
+        public bool HasUnsavedChanges => LeaveGuards?.HasUnsavedChanges == true;
+
+        /// <summary>A host without the registry (design time, a test container) has no module to ask.</summary>
+        private static GUIClient.Navigation.ModuleLeaveGuards? LeaveGuards =>
+            Program.ServiceProvider?.GetService<GUIClient.Navigation.ModuleLeaveGuards>();
 
         /// <summary>The Agents window (Track 11, T347): the agent server switch, registrations and leases.</summary>
         public void OnMenuAgentsCommand()
@@ -307,9 +333,35 @@ namespace GUIClient.ViewModels
 
         private IDialogService _dialogService => GetService<IDialogService>();
 
-        public void NavigateTo(AvaliableViews view)
+        /// <summary>The module on screen: the one a switch leaves, and so the one asked about unsaved changes.</summary>
+        private AvaliableViews _currentView = AvaliableViews.Dashboard;
+
+        public void NavigateTo(AvaliableViews view) => _ = NavigateToAsync(view);
+
+        /// <summary>
+        /// Shows <paramref name="view"/> once the module being left agrees to discard its unsaved changes (S61 §6.2);
+        /// false when the user chose to stay. With nothing unsaved it completes at once, as before T455.
+        /// </summary>
+        public async Task<bool> NavigateToAsync(AvaliableViews view)
+        {
+            try
+            {
+                if (LeaveGuards is { } guards && !await guards.CanLeaveAsync(_currentView, view)) return false;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Could not ask whether to discard unsaved changes before leaving {View}", _currentView);
+                return false;
+            }
+
+            Show(view);
+            return true;
+        }
+
+        private void Show(AvaliableViews view)
         {
             HideAllViews();
+            _currentView = view;
             switch (view)
             {
                 case AvaliableViews.Dashboard:
@@ -343,6 +395,7 @@ namespace GUIClient.ViewModels
                     {
                         Log.Warning("Refusing to open the Cyber Risk Overview without risk_index_view");
                         ViewDashboardIsVisible = true;
+                        _currentView = AvaliableViews.Dashboard;
                         break;
                     }
 

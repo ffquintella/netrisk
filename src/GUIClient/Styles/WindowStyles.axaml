@@ -1125,6 +1125,37 @@
         <Setter Property="Margin" Value="10"/>
     </Style>
 
+    <!-- The customise mode (S61 §6.2, §9.2, T455): a panel in the mode is outlined, and the one holding keyboard focus
+         (itself or a control in its edit bar) is outlined thicker in the accent, so focus never relies on a hover. -->
+    <Style Selector="Border.dashPanel.editing">
+        <Setter Property="BorderBrush" Value="{DynamicResource NrStatusInfo}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+    <Style Selector="Border.dashPanel.editing:focus-within">
+        <Setter Property="BorderBrush" Value="{DynamicResource NrAccentCyan}"/>
+        <Setter Property="BorderThickness" Value="3"/>
+    </Style>
+    <Style Selector="Border.dashEditBar">
+        <Setter Property="Background" Value="{DynamicResource NrSurfacePanel2}"/>
+        <Setter Property="Padding" Value="4 2"/>
+    </Style>
+    <Style Selector="Border.dashToolbar">
+        <Setter Property="Background" Value="{DynamicResource NrSurfacePanel2}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NrStatusInfo}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Padding" Value="8"/>
+        <Setter Property="Margin" Value="0 0 0 6"/>
+    </Style>
+    <Style Selector="Border.dashPicker">
+        <Setter Property="Background" Value="{DynamicResource NrSurfacePanel1}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NrBorderSubtle}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Padding" Value="10"/>
+        <Setter Property="Margin" Value="0 0 0 6"/>
+    </Style>
+
     <Style Selector="avalonia|MaterialIcon.riskGlyph">
         <Setter Property="Width" Value="18"/>
         <Setter Property="Height" Value="18"/>

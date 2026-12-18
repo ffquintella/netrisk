@@ -11152,4 +11152,115 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="DashboardNoPanelsMSG" xml:space="preserve">
         <value>No panel is available for your permissions.</value>
     </data>
+    <data name="DashboardCustomise" xml:space="preserve">
+        <value>Customize</value>
+    </data>
+    <data name="DashboardCustomiseHint" xml:space="preserve">
+        <value>Add, remove, move and resize the panels of your dashboard.</value>
+    </data>
+    <data name="DashboardAddPanel" xml:space="preserve">
+        <value>Add panel</value>
+    </data>
+    <data name="DashboardUndo" xml:space="preserve">
+        <value>Undo</value>
+    </data>
+    <data name="DashboardRestoreDefault" xml:space="preserve">
+        <value>Restore default</value>
+    </data>
+    <data name="DashboardOverwrite" xml:space="preserve">
+        <value>Overwrite with mine</value>
+    </data>
+    <data name="DashboardEditKeyboardHintMSG" xml:space="preserve">
+        <value>Tab moves between panels. Alt+Left/Right moves the focused panel, Alt+Up/Down changes its size, Delete removes it and Ctrl+Z (Cmd+Z on macOS) undoes.</value>
+    </data>
+    <data name="DashboardNothingToSaveMSG" xml:space="preserve">
+        <value>Nothing has changed yet.</value>
+    </data>
+    <data name="DashboardAlreadyDefaultMSG" xml:space="preserve">
+        <value>You are already using the default layout.</value>
+    </data>
+    <data name="DashboardCustomiseServerUnsupportedMSG" xml:space="preserve">
+        <value>This server does not keep dashboard layouts yet, so the default layout is shown.</value>
+    </data>
+    <data name="DashboardLayoutLoadFailedMSG" xml:space="preserve">
+        <value>Your dashboard layout could not be loaded, so the default layout is shown.</value>
+    </data>
+    <data name="DashboardSavedLayoutUnreadableMSG" xml:space="preserve">
+        <value>Your saved layout cannot be read by this version, so the default layout is shown. Saving or restoring the default replaces it.</value>
+    </data>
+    <data name="DashboardRestoreDefaultConfirmMSG" xml:space="preserve">
+        <value>Discard your layout and go back to the default layout? This cannot be undone.</value>
+    </data>
+    <data name="DashboardDiscardChangesConfirmMSG" xml:space="preserve">
+        <value>Your dashboard changes have not been saved. Discard them?</value>
+    </data>
+    <data name="DashboardLayoutStaleMSG" xml:space="preserve">
+        <value>Your layout was changed in another session after you started editing. Reload it, discarding your changes, or overwrite it with yours.</value>
+    </data>
+    <data name="DashboardRoleCannotSaveMSG" xml:space="preserve">
+        <value>Your role cannot save a dashboard layout: you can try arrangements here, but they are not kept.</value>
+    </data>
+    <data name="DashboardSaveFailedMSG" xml:space="preserve">
+        <value>Your layout could not be saved. Your changes are still here; try again.</value>
+    </data>
+    <data name="DashboardRestoreFailedMSG" xml:space="preserve">
+        <value>The default layout could not be restored. Try again.</value>
+    </data>
+    <data name="DashboardLayoutRefused_layout_invalid" xml:space="preserve">
+        <value>The server refused the layout: one of its panels is not valid.</value>
+    </data>
+    <data name="DashboardLayoutRefused_layout_too_large" xml:space="preserve">
+        <value>The server refused the layout: it is too large.</value>
+    </data>
+    <data name="DashboardLayoutRefused_layout_schema_unsupported" xml:space="preserve">
+        <value>The server does not accept the layout format of this version.</value>
+    </data>
+    <data name="DashboardLayoutRefused_layout_too_many_panels" xml:space="preserve">
+        <value>The server refused the layout: it has too many panels.</value>
+    </data>
+    <data name="DashboardEditMoveBefore" xml:space="preserve">
+        <value>Move before</value>
+    </data>
+    <data name="DashboardEditMoveAfter" xml:space="preserve">
+        <value>Move after</value>
+    </data>
+    <data name="DashboardEditRemove" xml:space="preserve">
+        <value>Remove panel</value>
+    </data>
+    <data name="DashboardEditSize" xml:space="preserve">
+        <value>Size</value>
+    </data>
+    <data name="DashboardPanelSizeFMT" xml:space="preserve">
+        <value>{0} × {1}</value>
+    </data>
+    <data name="DashboardEditActionFMT" xml:space="preserve">
+        <value>{0}: {1}</value>
+    </data>
+    <data name="DashboardEditPanelFMT" xml:space="preserve">
+        <value>{0}, position {1} of {2}</value>
+    </data>
+    <data name="DashboardRemoveFromDashboard" xml:space="preserve">
+        <value>Remove from dashboard</value>
+    </data>
+    <data name="DashboardPickerTitle" xml:space="preserve">
+        <value>Add a panel</value>
+    </data>
+    <data name="DashboardPickerAdd" xml:space="preserve">
+        <value>Add</value>
+    </data>
+    <data name="DashboardPickerPresent" xml:space="preserve">
+        <value>On your dashboard</value>
+    </data>
+    <data name="DashboardSetting_windowDays_Name" xml:space="preserve">
+        <value>Period</value>
+    </data>
+    <data name="DashboardSetting_windowDays_30" xml:space="preserve">
+        <value>30 days</value>
+    </data>
+    <data name="DashboardSetting_windowDays_90" xml:space="preserve">
+        <value>90 days</value>
+    </data>
+    <data name="DashboardSetting_windowDays_365" xml:space="preserve">
+        <value>365 days</value>
+    </data>
 </root>

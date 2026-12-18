@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using GUIClient.Tests.Tools.RiskIndex;
+using GUIClient.Tools.Dashboard;
+using JetBrains.Annotations;
+using Xunit;
+using C = GUIClient.Tools.Dashboard.DashboardPanelCatalog;
+using LayoutCodes = Model.Layouts.DashboardLayoutRules;
+
+namespace GUIClient.Tests.Tools.Dashboard;
+
+/// <summary>T455: every word of the customise mode is in the three resource files, and each refusal has its own.</summary>
+[TestSubject(typeof(DashboardCustomiseTexts))]
+public class DashboardCustomiseTextsTest
+{
+    [Fact]
+    public void TestEveryKeyOfTheModeIsInTheThreeResourceFiles()
+    {
+        var keys = DashboardCustomiseTexts.AllKeys
+            .Concat(CustomisationFixture.Renderable.Select(C.Find).SelectMany(d => DashboardCustomiseTexts.SettingKeys(d!)))
+            .ToList();
+
+        Assert.Contains("DashboardSetting_windowDays_365", keys);
+        foreach (var file in RiskIndexTestText.ResourceFiles)
+        {
+            var texts = RiskIndexTestText.Load(file);
+            Assert.All(keys, k => Assert.False(string.IsNullOrWhiteSpace(texts.GetValueOrDefault(k)), $"{file}: {k}"));
+        }
+    }
+
+    [Fact]
+    public void TestTheFormatsTakeTheirArgumentsInEveryLanguage()
+    {
+        foreach (var file in RiskIndexTestText.ResourceFiles)
+        {
+            var text = RiskIndexTestText.Lookup(file);
+            Assert.Equal("6 × 2", string.Format(CultureInfo.InvariantCulture, text(DashboardCustomiseTexts.SizeFormat)!, 6, 2));
+            Assert.Contains("Risks", string.Format(CultureInfo.InvariantCulture, text(DashboardCustomiseTexts.ActionFormat)!, "Move", "Risks"));
+            var panel = string.Format(CultureInfo.InvariantCulture, text(DashboardCustomiseTexts.PanelFormat)!, "Risks", 2, 4);
+            Assert.Contains("2", panel);
+            Assert.Contains("4", panel);
+        }
+
+        Assert.Equal("Personalizar", RiskIndexTestText.Portuguese(DashboardCustomiseTexts.Customise));
+        Assert.Equal("Customize", RiskIndexTestText.Lookup("Localization.en-US.resx")(DashboardCustomiseTexts.Customise));
+    }
+
+    [Theory]
+    [InlineData(LayoutCodes.LayoutInvalid)]
+    [InlineData(LayoutCodes.LayoutTooLarge)]
+    [InlineData(LayoutCodes.LayoutSchemaUnsupported)]
+    [InlineData(LayoutCodes.LayoutTooManyPanels)]
+    public void TestEachRuleTheServerCanCiteHasItsOwnSentence(string code)
+    {
+        Assert.Equal(DashboardCustomiseTexts.RefusedPrefix + code, DashboardCustomiseTexts.RefusalKey(code));
+        Assert.Contains(DashboardCustomiseTexts.RefusalKey(code), DashboardCustomiseTexts.AllKeys);
+    }
+
+    /// <summary>A stale save is not a refusal sentence (it offers reload or overwrite); an unknown code is the generic failure.</summary>
+    [Theory]
+    [InlineData(LayoutCodes.LayoutStale)]
+    [InlineData("layout_from_the_future")]
+    [InlineData(null)]
+    public void TestAnythingElseIsTheGenericSaveFailure(string? code)
+    {
+        Assert.Equal(DashboardCustomiseTexts.SaveFailed, DashboardCustomiseTexts.RefusalKey(code));
+    }
+
+    [Fact]
+    public void TestTheSettingLabelsFollowTheKeyConvention()
+    {
+        Assert.Equal("DashboardSetting_windowDays_Name", DashboardCustomiseTexts.SettingNameKey("windowDays"));
+        Assert.Equal("DashboardSetting_windowDays_90", DashboardCustomiseTexts.SettingChoiceKey("windowDays", "90"));
+        Assert.Equal(
+            ["DashboardSetting_windowDays_Name", "DashboardSetting_windowDays_30", "DashboardSetting_windowDays_90", "DashboardSetting_windowDays_365"],
+            DashboardCustomiseTexts.SettingKeys(C.Find(C.RisksOverTime)!));
+        Assert.DoesNotContain(DashboardCustomiseTexts.SettingKeys(C.Find(C.VendorV1Cri)!), k => k.Contains("connection", StringComparison.Ordinal));
+        Assert.Throws<ArgumentNullException>(() => DashboardCustomiseTexts.SettingKeys(null!).ToList());
+    }
+}

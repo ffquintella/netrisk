@@ -126,6 +126,28 @@ namespace GUIClient.Views
             AvaloniaXamlLoader.Load(this);
         }
 
+        /// <summary>Set once the user agreed to discard unsaved changes, so the second close is not asked again.</summary>
+        private bool _closeConfirmed;
+
+        /// <summary>
+        /// S61 §6.2: closing the window with an unsaved dashboard customisation asks first. The close is cancelled,
+        /// the question posted, and the window closed again only on "yes". An OS shutdown is never held up.
+        /// </summary>
+        protected override void OnClosing(WindowClosingEventArgs e)
+        {
+            base.OnClosing(e);
+            if (e.Cancel || _closeConfirmed || e.CloseReason == WindowCloseReason.OSShutdown) return;
+            if (DataContext is not MainWindowViewModel { HasUnsavedChanges: true } shell) return;
+
+            e.Cancel = true;
+            Dispatcher.UIThread.Post(async () =>
+            {
+                if (!await shell.CanCloseAsync()) return;
+                _closeConfirmed = true;
+                Close();
+            });
+        }
+
         protected override void OnOpened(EventArgs e)
         {
             base.OnOpened(e);

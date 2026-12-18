@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:GUIClient.ViewModels"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:controls="clr-namespace:GUIClient.Controls"
              xmlns:dashboard="clr-namespace:GUIClient.Views.Dashboard"
              xmlns:dash="clr-namespace:GUIClient.Tools.Dashboard"
@@ -14,19 +15,200 @@
         <vm:DashboardViewModel/>
     </Design.DataContext>
 
-    <!-- The main dashboard as a panel host (S61 §6.1, §6.6, §9.3). Header: the welcome text and "last updated".
-         Body: one frame per layout entry on a 12-column flow grid, in layout order — which is also the tab order, so
-         no TabIndex is set. Each frame loads, fails and refreshes on its own. -->
-    <Grid RowDefinitions="Auto,*" Margin="5">
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0 0 0 5">
+    <!-- The main dashboard as a panel host (S61 §6.1, §6.6, §9.3). Header: the welcome text, "last updated" and
+         [Customise] (T455, §6.2). In the mode, the edit toolbar and the [Add panel] catalogue sit above the panels, and
+         each panel shows its edit bar. Panels are in layout order — also the tab order, so no TabIndex is set. -->
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="5">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0 0 0 5">
             <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding StrWelcome}"/>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Host.LastUpdatedText}"/>
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="0 0 10 0" Text="{Binding Host.LastUpdatedText}"/>
+            <Button Grid.Column="2" Name="BtCustomise" Classes="type2"
+                    IsVisible="{Binding Customisation.IsCustomiseVisible}"
+                    IsEnabled="{Binding Customisation.IsCustomiseEnabled}"
+                    ToolTip.Tip="{Binding Customisation.CustomiseToolTip}"
+                    ToolTip.ShowOnDisabled="True"
+                    Command="{Binding Customisation.BtCustomiseClicked}">
+                <StackPanel Orientation="Horizontal">
+                    <material:MaterialIcon Kind="ViewDashboardEdit" Width="20" Height="20" Margin="0 0 5 0"/>
+                    <TextBlock Text="{Binding Customisation.StrCustomise}"/>
+                </StackPanel>
+            </Button>
         </Grid>
 
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <!-- §6.5, §8.3: the layout shown is not the user's own (could not be loaded or read). -->
+        <Border Grid.Row="1" Classes="riskNotice" IsVisible="{Binding Customisation.HasNotice}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <material:MaterialIcon Grid.Column="0" Classes="riskGlyph" Kind="InformationOutline"/>
+                <TextBlock Grid.Column="1" Classes="notice" Margin="0" VerticalAlignment="Center"
+                           Text="{Binding Customisation.NoticeText}"/>
+                <Button Grid.Column="2" Classes="type2" IsVisible="{Binding Customisation.ShowsRetryLoad}"
+                        Command="{Binding Customisation.BtRetryLoadClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Reload" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding Customisation.StrRetry}"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- The edit toolbar (§6.2): add, undo and restore default on the left; save and cancel, the commit row, on the
+             right. Refusals are sentences on screen, never only a tooltip. -->
+        <Border Grid.Row="2" Name="DashboardToolbar" Classes="dashToolbar" IsVisible="{Binding Customisation.IsEditing}">
+            <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                    <WrapPanel Grid.Column="0" Orientation="Horizontal">
+                        <Button Name="BtAddPanel" Classes="type2" Margin="0 0 8 0"
+                                IsEnabled="{Binding Customisation.IsAddPanelEnabled}"
+                                Command="{Binding Customisation.BtAddPanelClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="ViewGridPlusOutline" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding Customisation.StrAddPanel}"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="type2" Margin="0 0 8 0"
+                                IsEnabled="{Binding Customisation.IsUndoEnabled}"
+                                Command="{Binding Customisation.BtUndoClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="Undo" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding Customisation.StrUndo}"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="type2"
+                                IsEnabled="{Binding Customisation.IsRestoreDefaultEnabled}"
+                                ToolTip.Tip="{Binding Customisation.RestoreDefaultToolTip}"
+                                ToolTip.ShowOnDisabled="True"
+                                Command="{Binding Customisation.BtRestoreDefaultClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="BackupRestore" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding Customisation.StrRestoreDefault}"/>
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Classes="dialog1"
+                                IsEnabled="{Binding Customisation.IsSaveEnabled}"
+                                ToolTip.Tip="{Binding Customisation.SaveToolTip}"
+                                ToolTip.ShowOnDisabled="True"
+                                Command="{Binding Customisation.BtSaveClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="ContentSave" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding Customisation.StrSave}"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="dialog2" Margin="10 0 0 0"
+                                IsEnabled="{Binding Customisation.IsCancelEnabled}"
+                                Command="{Binding Customisation.BtCancelClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="Cancel" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding Customisation.StrCancel}"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Classes="hint" Margin="0" Text="{Binding Customisation.StrKeyboardHint}"/>
+
+                <!-- T452: the third line reads layouts and never writes one; the mode stays usable, saving does not. -->
+                <Border Classes="riskPartialBanner" Margin="0" IsVisible="{Binding Customisation.RoleCannotSave}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Classes="riskGlyph" Kind="LockOutline"/>
+                        <TextBlock Classes="notice" Margin="0" Text="{Binding Customisation.StrRoleCannotSave}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- §8.1: a 409 — the layout changed in another session. Reload or overwrite, the user's call. -->
+                <Border Classes="riskPartialBanner" Margin="0" IsVisible="{Binding Customisation.IsStale}">
+                    <StackPanel Spacing="6">
+                        <StackPanel Orientation="Horizontal">
+                            <material:MaterialIcon Classes="riskGlyph" Kind="AlertOutline"/>
+                            <TextBlock Classes="notice" Margin="0" Text="{Binding Customisation.StrStale}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Classes="type2" IsEnabled="{Binding Customisation.IsStaleActionEnabled}"
+                                    Command="{Binding Customisation.BtReloadClicked}">
+                                <StackPanel Orientation="Horizontal">
+                                    <material:MaterialIcon Kind="Reload" Width="20" Height="20" Margin="0 0 5 0"/>
+                                    <TextBlock Text="{Binding Customisation.StrReload}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="type2" IsEnabled="{Binding Customisation.IsStaleActionEnabled}"
+                                    Command="{Binding Customisation.BtOverwriteClicked}">
+                                <StackPanel Orientation="Horizontal">
+                                    <material:MaterialIcon Kind="ContentSaveAlertOutline" Width="20" Height="20" Margin="0 0 5 0"/>
+                                    <TextBlock Text="{Binding Customisation.StrOverwrite}"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="riskPartialBanner" Margin="0" IsVisible="{Binding Customisation.HasEditMessage}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Classes="riskGlyph" Kind="AlertCircleOutline"/>
+                        <TextBlock Classes="notice" Margin="0" Text="{Binding Customisation.EditMessage}"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- [Add panel] (§6.2): the catalogue by category. A type the user cannot add says why, in text. -->
+        <Border Grid.Row="3" Classes="dashPicker" IsVisible="{Binding Customisation.IsPickerOpen}">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Classes="title" Margin="0" VerticalAlignment="Center"
+                               Text="{Binding Customisation.StrPickerTitle}"/>
+                    <Button Grid.Column="1" Classes="dialog2" Command="{Binding Customisation.BtClosePickerClicked}">
+                        <StackPanel Orientation="Horizontal">
+                            <material:MaterialIcon Kind="Close" Width="20" Height="20" Margin="0 0 5 0"/>
+                            <TextBlock Text="{Binding Customisation.StrClose}"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Customisation.PickerGroups}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="dash:DashboardPickerGroup">
+                            <StackPanel Margin="0 0 0 8">
+                                <TextBlock Classes="sectionCaption" Margin="0 0 0 4" Text="{Binding StrName}"/>
+                                <ItemsControl ItemsSource="{Binding Items}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="dash:DashboardPickerItem">
+                                            <Grid ColumnDefinitions="*,Auto" Margin="0 0 0 6">
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Classes="notice" Margin="0" FontWeight="Medium" Text="{Binding StrName}"/>
+                                                    <TextBlock Classes="hint" Margin="0" Text="{Binding StrDescription}"/>
+                                                    <StackPanel Orientation="Horizontal" IsVisible="{Binding HasReason}">
+                                                        <material:MaterialIcon Classes="riskGlyph" Kind="LockOutline"/>
+                                                        <TextBlock Classes="notice" Margin="0" Text="{Binding Reason}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowsPresent}">
+                                                        <material:MaterialIcon Classes="riskGlyph" Kind="CheckCircleOutline"/>
+                                                        <TextBlock Classes="notice" Margin="0" Text="{Binding StrPresent}"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Classes="type2" VerticalAlignment="Top"
+                                                        IsEnabled="{Binding IsEnabled}"
+                                                        AutomationProperties.Name="{Binding AddName}"
+                                                        Command="{Binding BtAddClicked}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <material:MaterialIcon Kind="Plus" Width="20" Height="20" Margin="0 0 5 0"/>
+                                                        <TextBlock Text="{Binding StrAdd}"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="4" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <!-- §6.5: nothing left after the default was filtered by the user's permissions. -->
-                <Border Classes="riskEmptyState" IsVisible="{Binding Host.IsEmpty}">
+                <!-- §6.5: nothing left after the default was filtered by the user's permissions, or all removed. -->
+                <Border Classes="riskEmptyState" IsVisible="{Binding Customisation.ShowsNoPanels}">
                     <TextBlock Classes="notice" Margin="0" Text="{Binding StrNoPanels}"/>
                 </Border>
 

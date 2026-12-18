@@ -13,10 +13,11 @@ public interface IStatisticsService
     List<RisksOnDay> GetRisksOverTime();
     
     /// <summary>
-    /// Get the security controls statistics
+    /// The number of open risks on each of the last <paramref name="daysSpan"/> days (the dashboard's <c>risks.overtime</c>
+    /// panel, whose <c>windowDays</c> setting picks 30, 90 or 365 — S61 §6.4, T455).
     /// </summary>
-    /// <returns></returns>
-    public Task<List<RisksOnDay>> GetRisksOverTimeAsync();
+    /// <param name="daysSpan">How many days back, at least 1; 90 when not given.</param>
+    public Task<List<RisksOnDay>> GetRisksOverTimeAsync(int daysSpan = 90);
     
     /// <summary>
     /// Get the security controls statistics

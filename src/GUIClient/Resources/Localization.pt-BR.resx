@@ -11215,4 +11215,115 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="DashboardNoPanelsMSG" xml:space="preserve">
         <value>Nenhum painel disponível para as suas permissões.</value>
     </data>
+    <data name="DashboardCustomise" xml:space="preserve">
+        <value>Personalizar</value>
+    </data>
+    <data name="DashboardCustomiseHint" xml:space="preserve">
+        <value>Adicione, remova, mova e redimensione os painéis do seu painel principal.</value>
+    </data>
+    <data name="DashboardAddPanel" xml:space="preserve">
+        <value>Adicionar painel</value>
+    </data>
+    <data name="DashboardUndo" xml:space="preserve">
+        <value>Desfazer</value>
+    </data>
+    <data name="DashboardRestoreDefault" xml:space="preserve">
+        <value>Restaurar padrão</value>
+    </data>
+    <data name="DashboardOverwrite" xml:space="preserve">
+        <value>Sobrescrever com o meu</value>
+    </data>
+    <data name="DashboardEditKeyboardHintMSG" xml:space="preserve">
+        <value>Tab passa de um painel a outro. Alt+Esquerda/Direita move o painel em foco, Alt+Cima/Baixo troca o tamanho, Delete o remove e Ctrl+Z (Cmd+Z no macOS) desfaz.</value>
+    </data>
+    <data name="DashboardNothingToSaveMSG" xml:space="preserve">
+        <value>Nada foi alterado ainda.</value>
+    </data>
+    <data name="DashboardAlreadyDefaultMSG" xml:space="preserve">
+        <value>Você já está usando o arranjo padrão.</value>
+    </data>
+    <data name="DashboardCustomiseServerUnsupportedMSG" xml:space="preserve">
+        <value>Este servidor ainda não guarda arranjos do painel principal; o arranjo padrão é exibido.</value>
+    </data>
+    <data name="DashboardLayoutLoadFailedMSG" xml:space="preserve">
+        <value>Não foi possível carregar o seu arranjo do painel principal; o arranjo padrão é exibido.</value>
+    </data>
+    <data name="DashboardSavedLayoutUnreadableMSG" xml:space="preserve">
+        <value>O seu arranjo salvo não pode ser lido por esta versão; o arranjo padrão é exibido. Salvar ou restaurar o padrão o substitui.</value>
+    </data>
+    <data name="DashboardRestoreDefaultConfirmMSG" xml:space="preserve">
+        <value>Descartar o seu arranjo e voltar ao arranjo padrão? Não é possível desfazer.</value>
+    </data>
+    <data name="DashboardDiscardChangesConfirmMSG" xml:space="preserve">
+        <value>As alterações do painel principal não foram salvas. Descartá-las?</value>
+    </data>
+    <data name="DashboardLayoutStaleMSG" xml:space="preserve">
+        <value>O seu arranjo foi alterado em outra sessão depois que você começou a editar. Recarregue-o, descartando as suas alterações, ou sobrescreva-o com o seu.</value>
+    </data>
+    <data name="DashboardRoleCannotSaveMSG" xml:space="preserve">
+        <value>O seu perfil não pode salvar um arranjo do painel principal: você pode experimentar arranjos aqui, mas eles não são guardados.</value>
+    </data>
+    <data name="DashboardSaveFailedMSG" xml:space="preserve">
+        <value>Não foi possível salvar o arranjo. As suas alterações continuam aqui; tente de novo.</value>
+    </data>
+    <data name="DashboardRestoreFailedMSG" xml:space="preserve">
+        <value>Não foi possível restaurar o arranjo padrão. Tente de novo.</value>
+    </data>
+    <data name="DashboardLayoutRefused_layout_invalid" xml:space="preserve">
+        <value>O servidor recusou o arranjo: um dos painéis não é válido.</value>
+    </data>
+    <data name="DashboardLayoutRefused_layout_too_large" xml:space="preserve">
+        <value>O servidor recusou o arranjo: ele é grande demais.</value>
+    </data>
+    <data name="DashboardLayoutRefused_layout_schema_unsupported" xml:space="preserve">
+        <value>O servidor não aceita o formato de arranjo desta versão.</value>
+    </data>
+    <data name="DashboardLayoutRefused_layout_too_many_panels" xml:space="preserve">
+        <value>O servidor recusou o arranjo: ele tem painéis demais.</value>
+    </data>
+    <data name="DashboardEditMoveBefore" xml:space="preserve">
+        <value>Mover para antes</value>
+    </data>
+    <data name="DashboardEditMoveAfter" xml:space="preserve">
+        <value>Mover para depois</value>
+    </data>
+    <data name="DashboardEditRemove" xml:space="preserve">
+        <value>Remover painel</value>
+    </data>
+    <data name="DashboardEditSize" xml:space="preserve">
+        <value>Tamanho</value>
+    </data>
+    <data name="DashboardPanelSizeFMT" xml:space="preserve">
+        <value>{0} × {1}</value>
+    </data>
+    <data name="DashboardEditActionFMT" xml:space="preserve">
+        <value>{0}: {1}</value>
+    </data>
+    <data name="DashboardEditPanelFMT" xml:space="preserve">
+        <value>{0}, posição {1} de {2}</value>
+    </data>
+    <data name="DashboardRemoveFromDashboard" xml:space="preserve">
+        <value>Remover do painel principal</value>
+    </data>
+    <data name="DashboardPickerTitle" xml:space="preserve">
+        <value>Adicionar um painel</value>
+    </data>
+    <data name="DashboardPickerAdd" xml:space="preserve">
+        <value>Adicionar</value>
+    </data>
+    <data name="DashboardPickerPresent" xml:space="preserve">
+        <value>No seu painel principal</value>
+    </data>
+    <data name="DashboardSetting_windowDays_Name" xml:space="preserve">
+        <value>Período</value>
+    </data>
+    <data name="DashboardSetting_windowDays_30" xml:space="preserve">
+        <value>30 dias</value>
+    </data>
+    <data name="DashboardSetting_windowDays_90" xml:space="preserve">
+        <value>90 dias</value>
+    </data>
+    <data name="DashboardSetting_windowDays_365" xml:space="preserve">
+        <value>365 dias</value>
+    </data>
 </root>

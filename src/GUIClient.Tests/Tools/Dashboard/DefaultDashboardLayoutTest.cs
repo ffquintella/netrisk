@@ -27,7 +27,7 @@ public class DefaultDashboardLayoutTest
         Assert.Equal(TodaysFour, Types(layout));
         Assert.All(layout.Panels, p => Assert.Equal(new DashboardPanelSize(6, 2), p.Size));
         Assert.Equal(["p1", "p2", "p3", "p4"], layout.Panels.Select(p => p.Id));
-        Assert.Equal("30", layout.Panels[0].Setting("windowDays"));
+        Assert.Equal("90", layout.Panels[0].Setting("windowDays")); // today's chart reads 90 days (T455)
     }
 
     [Fact]

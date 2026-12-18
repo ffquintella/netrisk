@@ -35,13 +35,13 @@ public sealed class NavigationService : INavigationService
 
     private IServiceProvider Services => _services ?? Program.ServiceProvider;
 
-    public void NavigateTo(AvaliableViews view)
-    {
-        if (_windowProvider.GetMainWindow().DataContext is MainWindowViewModel shell)
-        {
-            shell.NavigateTo(view);
-        }
-    }
+    public void NavigateTo(AvaliableViews view) => _ = ShowAsync(view);
+
+    /// <summary>False when the module being left kept its unsaved changes and the user stayed there (S61 §6.2).</summary>
+    private Task<bool> ShowAsync(AvaliableViews view) =>
+        _windowProvider.GetMainWindow().DataContext is MainWindowViewModel shell
+            ? shell.NavigateToAsync(view)
+            : Task.FromResult(true);
 
     public void NavigateTo(NavigationTarget target) => _ = NavigateToAsync(target);
 
@@ -70,7 +70,7 @@ public sealed class NavigationService : INavigationService
                     return;
             }
 
-            NavigateTo(target.View);
+            if (!await ShowAsync(target.View)) return;
             if (Services.GetRequiredService<SelectableModules>().Find(target.View) is { } module)
                 await module.SelectRecordAsync(target.RecordId, target.SubView);
         }

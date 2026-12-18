@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,9 +14,9 @@ using ReactiveUI;
 namespace GUIClient.ViewModels.Dashboard.Panels;
 
 /// <summary>
-/// <c>risks.overtime</c> (S61 §6.3, §9.3): today's "Risks over time" quadrant inside the common frame, unchanged — the
-/// 90 days the REST service reads, the axis opening past the first 20. The type's <c>windowDays</c> setting is not
-/// applied yet: its default (30) would change what the panel shows today, and configuring a panel is T455's.
+/// <c>risks.overtime</c> (S61 §6.3, §9.3): the "Risks over time" chart inside the common frame, over the window its
+/// <c>windowDays</c> setting picks (T455, §6.4). The default, 90 days, is the chart the dashboard showed before panels
+/// were configurable, axis included (<see cref="RisksOverTimeWindow"/>).
 /// </summary>
 public class RisksOverTimePanelViewModel : ViewModelBase, IDashboardPanelContent
 {
@@ -41,8 +42,9 @@ public class RisksOverTimePanelViewModel : ViewModelBase, IDashboardPanelContent
 
     public async Task<DashboardPanelData> LoadAsync(DashboardPanelLoad load, CancellationToken cancellationToken)
     {
-        var days = await load.ReadAsync(Route, _ => _statisticsService.GetRisksOverTimeAsync(), cancellationToken,
-            ("daysSpan", "90")) ?? new List<RisksOnDay>();
+        var window = RisksOverTimeWindow.Days(load.Settings);
+        var days = await load.ReadAsync(Route, _ => _statisticsService.GetRisksOverTimeAsync(window), cancellationToken,
+            ("daysSpan", window.ToString(CultureInfo.InvariantCulture))) ?? new List<RisksOnDay>();
         if (days.Count == 0) return load.NoData();
 
         var labels = days.Select(d => d.Day.ToShortDateString()).ToList();
@@ -61,7 +63,7 @@ public class RisksOverTimePanelViewModel : ViewModelBase, IDashboardPanelContent
                 Labels = labels,
                 TextSize = 8,
                 LabelsRotation = -45,
-                MinLimit = 20,
+                MinLimit = RisksOverTimeWindow.AxisStart(window),
                 MaxLimit = labels.Count
             }
         ];

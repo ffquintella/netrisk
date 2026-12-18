@@ -107,13 +107,14 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
         } 
     }
     
-    public async Task<List<RisksOnDay>> GetRisksOverTimeAsync()
+    public async Task<List<RisksOnDay>> GetRisksOverTimeAsync(int daysSpan = 90)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(daysSpan, 1);
         using var client = RestService.GetClient();
         
         var request = new RestRequest("/Statistics/RisksOverTime");
 
-        request.AddParameter("daysSpan", 90);
+        request.AddParameter("daysSpan", daysSpan);
         
         try
         {
