@@ -86,19 +86,19 @@
 
                                         <TextBlock Grid.Row="3" Grid.Column="0" Classes="form_label top" Text="{Binding StrDescription}"/>
                                         <TextBox TabIndex="3" Grid.Row="3" Grid.Column="1"
-                                                 MinHeight="70" TextWrapping="Wrap" AcceptsReturn="True"
+                                                 MinHeight="70" VerticalAlignment="Stretch" TextWrapping="Wrap" AcceptsReturn="True"
                                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                                  Text="{Binding Description}"/>
 
                                         <TextBlock Grid.Row="4" Grid.Column="0" Classes="form_label top" Text="{Binding StrSolution}"/>
                                         <TextBox TabIndex="4" Grid.Row="4" Grid.Column="1"
-                                                 MinHeight="70" TextWrapping="Wrap" AcceptsReturn="True"
+                                                 MinHeight="70" VerticalAlignment="Stretch" TextWrapping="Wrap" AcceptsReturn="True"
                                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                                  Text="{Binding Solution}"/>
 
                                         <TextBlock Grid.Row="5" Grid.Column="0" Classes="form_label top" Text="{Binding StrComments}"/>
                                         <TextBox TabIndex="5" Grid.Row="5" Grid.Column="1"
-                                                 MinHeight="70" TextWrapping="Wrap" AcceptsReturn="True"
+                                                 MinHeight="70" VerticalAlignment="Stretch" TextWrapping="Wrap" AcceptsReturn="True"
                                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                                  Text="{Binding Comments}"/>
 
