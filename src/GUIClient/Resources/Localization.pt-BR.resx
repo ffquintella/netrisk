@@ -7938,6 +7938,18 @@ Ligar o co-trabalho com agentes?</value>
     <data name="RiskSourcesWindowDraft" xml:space="preserve">
         <value>W rascunho (dias)</value>
     </data>
+    <data name="RiskSourcesSupersededActive" xml:space="preserve">
+        <value>Substituída por (ativo)</value>
+    </data>
+    <data name="RiskSourcesSupersededDraft" xml:space="preserve">
+        <value>Substituída por (rascunho)</value>
+    </data>
+    <data name="RiskSourcesSupersededNone" xml:space="preserve">
+        <value>(nenhuma)</value>
+    </data>
+    <data name="RiskSourcesSupersededNoteMSG" xml:space="preserve">
+        <value>Uma fonte descontinuada e substituída deixa de contar em todo host ou aplicação que a substituta lê; onde a substituta ainda não chegou ao objeto, ela continua contando. Desabilitar a substituta torna a escolha inerte.</value>
+    </data>
     <data name="RiskSourcesRunsNoteMSG" xml:space="preserve">
         <value>Conexões e última sincronização vêm das conexões e importações de cada fonte; objetos e % obsoletos são do último snapshot e só aparecem com escopo global.</value>
     </data>
@@ -8138,6 +8150,15 @@ Ligar o co-trabalho com agentes?</value>
     </data>
     <data name="RiskIssue_unknown_source" xml:space="preserve">
         <value>Fonte desconhecida {0}</value>
+    </data>
+    <data name="RiskIssue_supersession_self" xml:space="preserve">
+        <value>A fonte {0} não pode substituir a si mesma</value>
+    </data>
+    <data name="RiskIssue_supersession_not_supported" xml:space="preserve">
+        <value>A fonte {0} não pode participar de uma substituição: só as fontes de exposição de hosts e aplicações podem</value>
+    </data>
+    <data name="RiskIssue_supersession_cycle" xml:space="preserve">
+        <value>A fonte {0} está em um ciclo de substituição</value>
     </data>
     <data name="RiskIssue_incident_window_too_short" xml:space="preserve">
         <value>A janela de incidentes precisa ter pelo menos {0} dias (3 × a meia-vida)</value>
@@ -8575,6 +8596,12 @@ Ligar o co-trabalho com agentes?</value>
         <value>Fontes habilitadas</value>
     </data>
     <data name="RiskParam_fontes_habilitadas_Help" xml:space="preserve">
+        <value>Editadas na aba Fontes e frescor</value>
+    </data>
+    <data name="RiskParam_fontes_substituidas_Label" xml:space="preserve">
+        <value>Fontes substituídas</value>
+    </data>
+    <data name="RiskParam_fontes_substituidas_Help" xml:space="preserve">
         <value>Editadas na aba Fontes e frescor</value>
     </data>
     <data name="RiskParam_frescor_W_Label" xml:space="preserve">
@@ -10956,5 +10983,26 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     </data>
     <data name="PluginHistoryLoadFailed" xml:space="preserve">
         <value>Não foi possível ler o histórico.</value>
+    </data>
+    <data name="Under Review" xml:space="preserve">
+        <value>Em Revisão</value>
+    </data>
+    <data name="Awaiting Fix Verification" xml:space="preserve">
+        <value>Aguardando Verificação da Correção</value>
+    </data>
+    <data name="Needs Fix" xml:space="preserve">
+        <value>Requer Correção</value>
+    </data>
+    <data name="Ok" xml:space="preserve">
+        <value>Ok</value>
+    </data>
+    <data name="Disabled" xml:space="preserve">
+        <value>Desativado</value>
+    </data>
+    <data name="Under Maintenance" xml:space="preserve">
+        <value>Em Manutenção</value>
+    </data>
+    <data name="Unrecognized status" xml:space="preserve">
+        <value>Estado não reconhecido</value>
     </data>
 </root>

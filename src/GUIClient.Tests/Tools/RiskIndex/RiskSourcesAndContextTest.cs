@@ -139,6 +139,51 @@ public class RiskSourcesAndContextTest
         Assert.Null(noActive.WindowActive);
     }
 
+    /// <summary>T624: declaring a replacement is one change of fontes_substituidas; clearing it again is no change.</summary>
+    [Fact]
+    public void TestASupersessionIsSetAndClearedAsOneParameter()
+    {
+        var draft = new RiskIndexParameters();
+        var set = RiskSourceCatalogue.WithSupersededBy(draft, RiskIndexSources.TenableNessus, RiskIndexSources.TenableVm);
+        var cleared = RiskSourceCatalogue.WithSupersededBy(set, RiskIndexSources.TenableNessus, null);
+
+        Assert.Equal(RiskIndexSources.TenableVm, set.SupersededSources[RiskIndexSources.TenableNessus]);
+        Assert.Equal(["fontes_substituidas"], RiskIndexProfileRules.ChangedKeys(draft, set));
+        Assert.Empty(cleared.SupersededSources);
+        Assert.Empty(RiskIndexProfileRules.ChangedKeys(draft, cleared));
+        var groups = ProfileParameterRows.ChangedGroups(draft, set);
+        Assert.Contains("sources", groups);
+        Assert.DoesNotContain("time", groups);
+    }
+
+    /// <summary>T624: only an exposure source may be superseded, and only by another one; "none" comes first.</summary>
+    [Fact]
+    public void TestTheReplacementChoicesAreTheOtherExposureSources()
+    {
+        var choices = RiskSourceCatalogue.SupersessionChoices(RiskIndexSources.TenableNessus, "none");
+
+        Assert.Null(choices[0].Target);
+        Assert.Equal("none", choices[0].Label);
+        Assert.Contains(choices, c => c.Target == RiskIndexSources.TenableVm);
+        Assert.DoesNotContain(choices, c => c.Target == RiskIndexSources.TenableNessus);
+        Assert.DoesNotContain(choices, c => c.Target == RiskIndexSources.Assessments);
+        Assert.True(RiskSourceCatalogue.CanBeSuperseded(RiskIndexSources.TenableNessus));
+        Assert.False(RiskSourceCatalogue.CanBeSuperseded(RiskIndexSources.Assessments));
+        Assert.Empty(RiskSourceCatalogue.SupersessionChoices(RiskIndexSources.Assessments, "none"));
+    }
+
+    [Fact]
+    public void TestTheLinesReadTheActiveAndTheDraftReplacement()
+    {
+        var active = new RiskIndexParameters();
+        var draft = RiskSourceCatalogue.WithSupersededBy(active, RiskIndexSources.TenableNessus, RiskIndexSources.TenableVm);
+
+        var line = RiskSourceCatalogue.Lines(active, draft).Single(l => l.Source.Id == RiskIndexSources.TenableNessus);
+        Assert.Null(line.SupersededByActive);
+        Assert.Equal(RiskIndexSources.TenableVm, line.SupersededByDraft);
+        Assert.Null(RiskSourceCatalogue.Lines(active, draft).Single(l => l.Source.Id == RiskIndexSources.TenableVm).SupersededByDraft);
+    }
+
     [Fact]
     public void TestAConnectionDefaultsOnlyToAnEntityThatOwnsHosts()
     {

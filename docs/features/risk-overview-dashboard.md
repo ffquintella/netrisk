@@ -922,7 +922,7 @@ Qualidade: [⚠ Não atribuído 12% ›] [Criticidade padrão 34% ›] [Fonte ob
 | Aplicações órfãs na raiz | Contagem |
 | Objetos com criticidade padrão | Fração por peso |
 | Pseudo-hosts da SSC | Contagem |
-| Fontes obsoletas | Uma por fonte, com a data da última leitura. Conta só a leitura obsoleta de uma linha (objeto, categoria) sem nenhuma leitura vigente: onde uma leitura vigente de outra fonte mantém a linha avaliada, a antiga está superada (S39 §8.1), e uma fonte superada em todos os objetos que lê não aparece (T623) |
+| Fontes obsoletas | Uma por fonte, com a data da última leitura. Conta só a leitura obsoleta de uma linha (objeto, categoria) sem nenhuma leitura vigente: onde uma leitura vigente de outra fonte mantém a linha avaliada, a antiga está superada (S39 §8.1), e uma fonte superada em todos os objetos que lê não aparece (T623). Uma fonte declarada em `fontes_substituidas` nem chega às linhas dos objetos que a substituta lê (T624, S39 §3.4 regra 9) |
 | Ativos críticos presumidos | Contagem (crit ≥ 4) |
 | Hosts que saíram do inventário por inatividade com última leitura ruim | Contagem |
 
@@ -1480,13 +1480,14 @@ especificação para o "retire" da T250.
 | Fonte, categoria, fator, disponibilidade [H]/[C]/[N] com o defeito ou tarefa | Catálogo da S39 §3.2 no servidor, com a disponibilidade **da versão instalada**: o [C] de uma fonte passa a [H] quando a tarefa que corrige o defeito entra (por exemplo, V1-DEV depois da T237) |
 | Habilitada (vigente / rascunho) | `fontes_habilitadas` dos dois perfis |
 | W (vigente / rascunho) | `frescor_W` |
+| Substituída por (vigente / rascunho) | `fontes_substituidas` (T624, S39 §3.4 regra 9). Só as fontes de exposição de host e aplicação (V1-DEV, V1-CVE, TEN-NES, TEN-VM, TEN-AES, IMPORTERS) oferecem a escolha, entre "(nenhuma)" e as demais do mesmo conjunto. Num objeto que a substituta lê, as leituras e os achados da substituída não entram; onde ela ainda não chegou, continuam contando. Autossubstituição, fonte fora do conjunto e ciclo aparecem como erros do grupo 5 nesta aba |
 | Conexões, última sincronização, status | Conexões Vision One, SSC e Tenable; `integration_sync_logs`; para importadores, o último `scan_imports` |
 | Objetos e % obsoletos | Último snapshot. **Só com escopo irrestrito**: são contagens da organização inteira e revelariam o tamanho de inventários fora do escopo (S39 §10.4). Para os demais, as duas colunas mostram "—" com a dica "Requer escopo global" |
 | TEN-ACR e TEN-AES | Estão no catálogo como as demais fontes. Coletar ACR e AES na conexão Tenable (§6.8) só guarda as leituras em `vendor_scores`; o motor só as usa quando TEN-ACR (criticidade, S39 §5.1) ou TEN-AES (EXP.D) está em `fontes_habilitadas` do perfil do snapshot. Habilitar é nova versão, com marcador |
 
 | Comando | `Is…Enabled` | Motivo | Efeito |
 |---|---|---|---|
-| Marcar/desmarcar fonte, editar W | `risk_index_configure` ∧ fonte não [N] ∧ nenhum perfil Em aprovação | "Requer ‹tarefa›" para [N]; "Requer risk_index_configure"; "v{n} está em aprovação; rejeite-a ou aguarde" | Altera a `RiskProfileDraftSession` (§6.1); o grupo 5 do editor fica marcado como alterado |
+| Marcar/desmarcar fonte, editar W, escolher a substituta | `risk_index_configure` ∧ fonte não [N] ∧ nenhum perfil Em aprovação | "Requer ‹tarefa›" para [N]; "Requer risk_index_configure"; "v{n} está em aprovação; rejeite-a ou aguarde" | Altera a `RiskProfileDraftSession` (§6.1); o grupo 5 do editor fica marcado como alterado |
 | `BtSaveDraftClicked` (`Button.dialog1`, `ContentSave`) — **o mesmo comando da aba Rascunho** | `IsDirty ∧ ¬IsBusy` ∧ nenhum perfil Em aprovação | "Sem alterações"; "v{n} está em aprovação; rejeite-a ou aguarde" | Se não há rascunho, confirma "Criar o rascunho v{n+1} a partir do vigente?" e cria; depois **um** `PUT` com `If-Match: <revision>` de todos os parâmetros alterados nas duas abas; toast |
 | `BtResetClicked` (`Button.dialog2`, `Restore`) — o mesmo da aba Rascunho | `IsDirty` | "Sem alterações" | Descarta as alterações das duas abas, com confirmação |
 

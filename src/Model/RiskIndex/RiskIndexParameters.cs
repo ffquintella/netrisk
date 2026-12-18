@@ -174,6 +174,13 @@ public sealed record RiskIndexParameters
     [JsonPropertyName("frescor_W")]
     public IReadOnlyDictionary<string, int> FreshnessDays { get; init; } = RiskIndexSources.DefaultFreshnessDays();
 
+    /// <summary>
+    /// <c>fontes_substituidas</c>: a discontinued source → the source that replaced it (T624, S39 §3.4 rule 9). On an object
+    /// the replacement reads, the old source's readings are ignored; elsewhere they still count. Empty by default.
+    /// </summary>
+    [JsonPropertyName("fontes_substituidas")]
+    public IReadOnlyDictionary<string, string> SupersededSources { get; init; } = new Dictionary<string, string>();
+
     [JsonPropertyName("pi_prior")]
     public double PiPrior { get; init; } = 0.5;
 

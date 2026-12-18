@@ -145,6 +145,51 @@ public class RiskIndexProfileRulesTest
         })));
     }
 
+    private static RiskIndexParameters Superseding(params (string Source, string By)[] pairs) => Default with
+    {
+        SupersededSources = pairs.ToDictionary(x => x.Source, x => x.By)
+    };
+
+    /// <summary>
+    /// T624 (S39 §3.4 rule 9, §12.2): a discontinued source may be declared superseded by another exposure source, also
+    /// through a chain and also by one the profile does not enable (then inert); never by itself, by an unknown source, by
+    /// or of a source outside the exposure sources the collector supersedes, nor around a cycle.
+    /// </summary>
+    [Fact]
+    public void TestASupersessionNamesTwoExposureSourcesWithoutACycle()
+    {
+        Assert.True(Validate(Superseding((RiskIndexSources.TenableNessus, RiskIndexSources.TenableVm))).IsValid);
+        Assert.True(Validate(Superseding((RiskIndexSources.Importers, RiskIndexSources.TenableNessus),
+            (RiskIndexSources.TenableNessus, RiskIndexSources.TenableVm))).IsValid);
+        Assert.True(Validate(Superseding((RiskIndexSources.V1Device, RiskIndexSources.TenableAes))).IsValid);
+
+        var unknown = Assert.Single(Validate(Superseding((RiskIndexSources.TenableNessus, "NOPE"))).Errors);
+        Assert.Equal(("unknown_source", "fontes_substituidas", "NOPE"), (unknown.Code, unknown.ParameterKey, unknown.Args["source"]));
+        Assert.Equal(["supersession_self"],
+            Codes(Validate(Superseding((RiskIndexSources.TenableVm, RiskIndexSources.TenableVm)))));
+        var outside = Assert.Single(Validate(Superseding((RiskIndexSources.Assessments, RiskIndexSources.TenableVm))).Errors);
+        Assert.Equal(("supersession_not_supported", RiskIndexSources.Assessments), (outside.Code, outside.Args["source"]));
+        Assert.Equal(["supersession_not_supported"],
+            Codes(Validate(Superseding((RiskIndexSources.TenableNessus, RiskIndexSources.SscTotal)))));
+        var cycle = Validate(Superseding((RiskIndexSources.TenableNessus, RiskIndexSources.TenableVm),
+            (RiskIndexSources.TenableVm, RiskIndexSources.TenableNessus)));
+        Assert.Equal(["supersession_cycle", "supersession_cycle"], Codes(cycle));
+        Assert.All(cycle.Errors, e => Assert.Equal("fontes_substituidas", e.ParameterKey));
+    }
+
+    /// <summary>T624: the map is one parameter for the pace rule, in the freshness group, and never replayable.</summary>
+    [Fact]
+    public void TestASupersessionIsOneNonReplayableParameterOfTheTimeGroup()
+    {
+        var changed = RiskIndexProfileRules.ChangedKeys(Default, Superseding(
+            (RiskIndexSources.TenableNessus, RiskIndexSources.TenableVm), (RiskIndexSources.Importers, RiskIndexSources.TenableVm)));
+
+        Assert.Equal(["fontes_substituidas"], changed);
+        Assert.Equal("time", RiskIndexProfileRules.GroupOf("fontes_substituidas"));
+        Assert.False(RiskIndexProfileRules.IsReplayable(changed));
+        Assert.Contains(RiskIndexProfileRules.Schema().Items, i => i is { Key: "fontes_substituidas", Group: "time", Type: "map" });
+    }
+
     [Fact]
     public void TestAValueOutsideItsRangeIsRefusedWithItsKey()
     {

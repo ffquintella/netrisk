@@ -19,7 +19,10 @@ public sealed record RiskSourceInfo(string Id, string Feeds, RiskSourceAvailabil
 
 /// <summary>One line of the Sources and freshness tab: the active profile's and the draft's settings side by side.</summary>
 public sealed record RiskSourceLine(RiskSourceInfo Source, bool EnabledActive, bool EnabledDraft, int? WindowActive,
-    int? WindowDraft);
+    int? WindowDraft, string? SupersededByActive = null, string? SupersededByDraft = null);
+
+/// <summary>A choice of the "superseded by" column (T624): a replacement source, or none (<see cref="Target"/> null).</summary>
+public sealed record RiskSupersessionChoice(string? Target, string Label);
 
 /// <summary>
 /// The S39 §3.2 catalogue as this version ships it, and the draft edits of the Sources and freshness tab (S40 §6.5): an [N]
@@ -72,7 +75,28 @@ public static class RiskSourceCatalogue
             active?.EnabledSources.Contains(s.Id) ?? false,
             draft.EnabledSources.Contains(s.Id),
             active is not null && active.FreshnessDays.TryGetValue(s.Id, out var a) ? a : null,
-            draft.FreshnessDays.TryGetValue(s.Id, out var d) ? d : null)).ToList();
+            draft.FreshnessDays.TryGetValue(s.Id, out var d) ? d : null,
+            active is not null && active.SupersededSources.TryGetValue(s.Id, out var sa) ? sa : null,
+            draft.SupersededSources.TryGetValue(s.Id, out var sd) ? sd : null)).ToList();
+
+    /// <summary>Whether the tab offers a replacement for the source: only the exposure sources the collector supersedes (T624).</summary>
+    public static bool CanBeSuperseded(string sourceId) => RiskIndexSources.Supersedable.Contains(sourceId);
+
+    /// <summary>The replacements a source may name, "none" first; empty for a source that cannot be superseded.</summary>
+    public static IReadOnlyList<RiskSupersessionChoice> SupersessionChoices(string sourceId, string noneLabel) =>
+        !CanBeSuperseded(sourceId)
+            ? []
+            : RiskIndexSources.Supersedable.Where(s => s != sourceId).Select(s => new RiskSupersessionChoice(s, s))
+                .Prepend(new RiskSupersessionChoice(null, noneLabel)).ToList();
+
+    /// <summary>The draft with the source's replacement set, or cleared when <paramref name="replacement"/> is null.</summary>
+    public static RiskIndexParameters WithSupersededBy(RiskIndexParameters draft, string sourceId, string? replacement)
+    {
+        var map = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (source, by) in draft.SupersededSources.Where(kv => kv.Key != sourceId)) map[source] = by;
+        if (replacement is not null) map[sourceId] = replacement;
+        return draft with { SupersededSources = new Dictionary<string, string>(map, StringComparer.Ordinal) };
+    }
 
     /// <summary>
     /// Whether the user may switch the source; a [N] source that is already on may still be switched off, since leaving a

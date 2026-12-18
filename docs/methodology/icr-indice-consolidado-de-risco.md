@@ -596,6 +596,15 @@ W é a janela de validade (§8.2). "Dedup" é a regra que garante que cada fato 
 8. **Aceitação vencida ou revogada.** Entra **só** por ACC-EXP (GOV.A). A solicitação de revisão que o
    código grava no mesmo ato (`RiskAcceptancesService.cs:253`, `:284`, `:431-435`) é ignorada por
    REV-REQ. §6.4 tem a tabela completa.
+9. **Fonte descontinuada e substituída** (`fontes_substituidas`, §12.2). O perfil pode declarar que
+   uma fonte de exposição de host ou aplicação (V1-DEV, V1-CVE, TEN-NES, TEN-VM, TEN-AES, IMPORTERS)
+   foi substituída por outra do mesmo conjunto. Num objeto que a substituta lê (qualquer leitura ou
+   achado dela no host, ou na entidade da aplicação), as leituras e os achados da substituída não
+   entram: nem no valor, nem no estado, nem no SLA, nem na lista de fontes obsoletas. Onde a
+   substituta ainda não chegou ao objeto, a substituída continua contando. A substituição vale em
+   cadeia (A → B → C) e é aplicada antes das regras 1 e 4: um V1-DEV substituído deixa de ser
+   "leitura V1-DEV" para a regra 1. Com a substituta desabilitada, a declaração fica inerte. O perfil
+   recusa uma fonte que substitui a si mesma, uma fonte desconhecida ou fora do conjunto, e ciclos.
 
 ### 3.5 Sinais deliberadamente excluídos
 
@@ -1197,7 +1206,8 @@ A é julgamento sobre o cenário, reservado ao M43. Os chips só encaminham a ev
   - host Retired;
   - Vision One `lastSeen` > 30 d, depois da correção D-11;
   - CMDB `DeactivateMissing`;
-  - conexão removida.
+  - conexão removida;
+  - fonte substituída cuja substituta lê o mesmo objeto (§3.4 regra 9).
 
   Se a fonte deixa de expor o valor (conexão desabilitada), a tabela de objetos fornece o último `R`
   por até 400 dias; depois disso, só o prior.
@@ -1312,8 +1322,9 @@ Comparações entre nós só valem entre nós com o mesmo conjunto de categorias
 - pseudo-hosts SSC;
 - fontes obsoletas com a data da última leitura. Uma leitura obsoleta conta só numa linha (objeto, categoria) sem
   nenhuma leitura vigente: onde outra fonte mantém a linha avaliada (§8.1), a leitura antiga está superada. Uma fonte
-  descontinuada e substituída por outra, portanto, só aparece pelos objetos que nada mais novo lê; para desconsiderar
-  também o seu valor, ela sai de `fontes_habilitadas` no perfil;
+  descontinuada e substituída por outra, portanto, só aparece pelos objetos que nada mais novo lê. Para desconsiderar
+  também o seu valor onde a substituta já chegou, o perfil a declara em `fontes_substituidas` (§3.4 regra 9); para
+  desconsiderá-la em todo objeto, ela sai de `fontes_habilitadas`;
 - ativos críticos presumidos;
 - hosts que saíram do inventário por inatividade com última leitura ruim.
 
@@ -1969,6 +1980,7 @@ peso efetivo do registro (51% aqui), não a segunda casa decimal de ω.
 | `ewma_n` / `delta_seta` / `delta_detalhe` | 7 / 3 / 1 | [3; 30] / [1; 10] / [0,5; 5] | Tendência |
 | `top_contribuicoes` / `passos_atribuicao` / `residuo_max` | 50 / 64 / 0,05 | [10; 200] / [16; 1024] / [0,01; 0,5] | "O que mudou" |
 | `fontes_habilitadas` | Todas as fontes [H] da §3.2 | Subconjunto das fontes da §3.2 | Fontes que alimentam cada categoria. Habilitar uma fonte é nova versão de perfil, com marcador (§9.5) |
+| `fontes_substituidas` | Nenhuma | Mapa fonte → substituta, ambas entre V1-DEV, V1-CVE, TEN-NES, TEN-VM, TEN-AES e IMPORTERS; sem autossubstituição nem ciclo | Fonte descontinuada e a que a substituiu (§3.4 regra 9). Não reproduzível por replay |
 
 ### 12.3 Presets
 
@@ -2018,8 +2030,8 @@ Um perfil é recusado se violar qualquer uma destas regras:
     nenhum perfil vigorava nesse dia, o primeiro perfil aprovado no trimestre, para que duas
     aprovações seguidas no mesmo trimestre não movam ω em ±0,10;
   - **um parâmetro** é uma chave da §12.2, exceto o vetor ω, que conta como **um** parâmetro porque
-    Σω = 1 obriga a mover ao menos dois pesos; `frescor_W`, `fontes_habilitadas`, `faixas` e
-    `cotas_populacao` contam como um cada;
+    Σω = 1 obriga a mover ao menos dois pesos; `frescor_W`, `fontes_habilitadas`,
+    `fontes_substituidas`, `faixas` e `cotas_populacao` contam como um cada;
   - a **aprovação de rebaseline libera as duas travas de ritmo** (±0,05 e dois parâmetros); sem isso um
     preset nunca poderia ser aprovado, porque o Conservador sozinho muda três parâmetros;
   - as regras de ritmo **não invalidam o rascunho**: marcam a submissão como "proposta de rebaseline",

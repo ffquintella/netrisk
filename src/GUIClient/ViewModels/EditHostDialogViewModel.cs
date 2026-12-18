@@ -232,6 +232,8 @@ public class EditHostDialogViewModel: ParameterizedDialogViewModelBaseAsync<Host
         Statuses.Add(IntStatus.AwaitingFixVerification);
         Statuses.Add(IntStatus.NeedsFix);
         Statuses.Add(IntStatus.Ok);
+        Statuses.Add(IntStatus.UnderMaintenance);
+        Statuses.Add(IntStatus.Disabled);
 
         _selectedCriticality = CriticalityOptions[0];
         

@@ -1,10 +1,14 @@
-﻿using Model;
+﻿using GUIClient.ViewModels;
+using Model;
 
 namespace GUIClient.Extensions;
 
 static class IntStatusExtension
 {
-    public static string StatusString(this IntStatus status)
+    /// <summary>The status label in the active UI language (the English label is also the resource key).</summary>
+    public static string StatusString(this IntStatus status) => ViewModelBase.Localizer[StatusKey(status)];
+
+    internal static string StatusKey(IntStatus status)
     {
         switch (status)
         {
@@ -90,6 +94,12 @@ static class IntStatusExtension
                     return "Verified";
                 case IntStatus.Active:
                     return "Active";
+                case IntStatus.NeedsFix:
+                    return "Needs Fix";
+                case IntStatus.Disabled:
+                    return "Disabled";
+                case IntStatus.UnderMaintenance:
+                    return "Under Maintenance";
                 default:
                     return "Unrecognized status";
         }

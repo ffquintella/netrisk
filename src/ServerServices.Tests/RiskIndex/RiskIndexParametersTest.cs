@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -102,6 +103,7 @@ public class RiskIndexParametersTest
     [InlineData("ancoras_ssc")]
     [InlineData("frescor_W")]
     [InlineData("fontes_habilitadas")]
+    [InlineData("fontes_substituidas")]
     [InlineData("cadencia_revisao")]
     [InlineData("limites_registro")]
     [InlineData("base_cadencia")]
@@ -112,6 +114,23 @@ public class RiskIndexParametersTest
     public void TestEveryKeyIsSerializedUnderItsS39Name(string key)
     {
         Assert.True(DefaultDocument().ContainsKey(key), $"The parameters document has no '{key}'.");
+    }
+
+    /// <summary>T624: no source is superseded by default, and a declared one round-trips under the S39 name.</summary>
+    [Fact]
+    public void TestNoSourceIsSupersededByDefaultAndADeclaredOneRoundTrips()
+    {
+        Assert.Empty(new RiskIndexParameters().SupersededSources);
+
+        var declared = new RiskIndexParameters
+        {
+            SupersededSources = new Dictionary<string, string> { [RiskIndexSources.TenableNessus] = RiskIndexSources.TenableVm }
+        };
+        var json = RiskIndexParametersJson.Serialize(declared);
+
+        Assert.Contains("\"fontes_substituidas\":{\"TEN-NES\":\"TEN-VM\"}", json);
+        Assert.Equal(RiskIndexSources.TenableVm,
+            RiskIndexParametersJson.Deserialize(json).SupersededSources[RiskIndexSources.TenableNessus]);
     }
 
     [Fact]

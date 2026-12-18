@@ -5,6 +5,7 @@
              xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:vm="clr-namespace:GUIClient.ViewModels.Admin.RiskIndex"
              xmlns:views="clr-namespace:GUIClient.Views.Admin.RiskIndex"
+             xmlns:tools="clr-namespace:GUIClient.Tools.RiskIndex"
              xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
              x:DataType="vm:RiskSourcesViewModel"
@@ -62,6 +63,23 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="{Binding StrSupersededActive, Mode=OneTime}"
+                                            Binding="{Binding SupersededByActive}" IsReadOnly="True"/>
+                        <DataGridTemplateColumn Header="{Binding StrSupersededDraft, Mode=OneTime}" Width="150">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RiskSourceLineViewModel">
+                                    <ComboBox ItemsSource="{Binding SupersessionChoices}" SelectedItem="{Binding SupersededByDraft}"
+                                              IsVisible="{Binding CanBeSuperseded}" IsEnabled="{Binding IsSupersessionEnabled}"
+                                              HorizontalAlignment="Stretch">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="tools:RiskSupersessionChoice">
+                                                <TextBlock Text="{Binding Label}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTextColumn Header="{Binding StrConnections, Mode=OneTime}"
                                             Binding="{Binding Status.Connections}" IsReadOnly="True"/>
                         <DataGridTextColumn Header="{Binding StrLastSync, Mode=OneTime}" Binding="{Binding Status.LastSync}"
@@ -89,7 +107,10 @@
                     </DataGrid.Columns>
                 </DataGrid>
 
-                <TextBlock Grid.Row="4" Classes="hint" Text="{Binding StrRunsNote}" TextWrapping="Wrap" Margin="0 6 0 0"/>
+                <StackPanel Grid.Row="4" Margin="0 6 0 0" Spacing="4">
+                    <TextBlock Classes="hint" Text="{Binding StrRunsNote}" TextWrapping="Wrap"/>
+                    <TextBlock Classes="hint" Text="{Binding StrSupersededNote}" TextWrapping="Wrap"/>
+                </StackPanel>
 
                 <TextBlock Grid.Row="5" Classes="sectionCaption" Text="{Binding StrRuns}" Margin="0 8 0 0"/>
                 <StackPanel Grid.Row="6">

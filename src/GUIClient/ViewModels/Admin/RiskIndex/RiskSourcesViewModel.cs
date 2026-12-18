@@ -64,6 +64,37 @@ public sealed class RiskSourceLineViewModel : ReactiveObject
         }
     }
 
+    private string _supersededByActive = "—";
+
+    /// <summary>The source that replaces this one in the active profile (T624), or a dash.</summary>
+    public string SupersededByActive { get => _supersededByActive; private set => this.RaiseAndSetIfChanged(ref _supersededByActive, value); }
+
+    /// <summary>Whether this source may be declared superseded: only an exposure source the collector supersedes (T624).</summary>
+    public bool CanBeSuperseded => RiskSourceCatalogue.CanBeSuperseded(Source.Id);
+
+    private IReadOnlyList<RiskSupersessionChoice> _supersessionChoices = [];
+
+    public IReadOnlyList<RiskSupersessionChoice> SupersessionChoices
+    {
+        get => _supersessionChoices;
+        private set => this.RaiseAndSetIfChanged(ref _supersessionChoices, value);
+    }
+
+    private RiskSupersessionChoice? _supersededByDraft;
+
+    public RiskSupersessionChoice? SupersededByDraft
+    {
+        get => _supersededByDraft;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _supersededByDraft, value);
+            if (!_loading && value is not null)
+                _session.Edit(p => RiskSourceCatalogue.WithSupersededBy(p, Source.Id, value.Target));
+        }
+    }
+
+    public bool IsSupersessionEnabled => CanBeSuperseded && CanEditDraft;
+
     private Gate ToggleGate => RiskSourceCatalogue.Toggle(Source, EnabledDraft, CanEditDraft);
 
     /// <summary>A source can be edited when the user configures and no version is pending approval (S40 §6.5).</summary>
@@ -96,6 +127,13 @@ public sealed class RiskSourceLineViewModel : ReactiveObject
             WindowActive = line.WindowActive is { } w ? RiskAdminText.Format("RiskAdminDaysFMT", w) : "—";
             EnabledDraft = line.EnabledDraft;
             WindowDraft = line.WindowDraft;
+            SupersededByActive = line.SupersededByActive ?? "—";
+            // A replacement the catalogue does not offer (set through the API) is still shown, so validation can name it.
+            var choices = RiskSourceCatalogue.SupersessionChoices(Source.Id, RiskAdminText.Text("RiskSourcesSupersededNone"));
+            if (line.SupersededByDraft is { } target && choices.All(c => c.Target != target))
+                choices = [.. choices, new RiskSupersessionChoice(target, target)];
+            SupersessionChoices = choices;
+            SupersededByDraft = choices.FirstOrDefault(c => c.Target == line.SupersededByDraft);
         }
         finally
         {
@@ -105,6 +143,7 @@ public sealed class RiskSourceLineViewModel : ReactiveObject
         this.RaisePropertyChanged(nameof(IsToggleEnabled));
         this.RaisePropertyChanged(nameof(ToggleReason));
         this.RaisePropertyChanged(nameof(IsWindowEnabled));
+        this.RaisePropertyChanged(nameof(IsSupersessionEnabled));
     }
 }
 
@@ -125,6 +164,9 @@ public class RiskSourcesViewModel : RiskAdminViewModelBase
     public string StrEnabledDraft { get; } = Localizer["RiskSourcesEnabledDraft"];
     public string StrWindowActive { get; } = Localizer["RiskSourcesWindowActive"];
     public string StrWindowDraft { get; } = Localizer["RiskSourcesWindowDraft"];
+    public string StrSupersededActive { get; } = Localizer["RiskSourcesSupersededActive"];
+    public string StrSupersededDraft { get; } = Localizer["RiskSourcesSupersededDraft"];
+    public string StrSupersededNote { get; } = Localizer["RiskSourcesSupersededNoteMSG"];
     public string StrSaveDraft { get; } = Localizer["RiskAdminSaveDraft"];
     public string StrReset { get; } = Localizer["RiskAdminDiscardChanges"];
     public string StrRunsNote { get; } = Localizer["RiskSourcesRunsNoteMSG"];

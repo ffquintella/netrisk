@@ -159,7 +159,8 @@ public static class RiskIndexProfileRules
         ("ancoras_severidade", "normalization", "map"), ("heuristica_ip_publico", "normalization", "bool"),
         ("faixas_publicas_internas", "normalization", "list"), ("ancoras_ssc", "normalization", "map"),
         ("ancoras_incidente_categoria", "normalization", "map"), ("ancoras_incidente_severidade", "normalization", "map"),
-        ("fontes_habilitadas", "time", "list"), ("frescor_W", "time", "map"), ("tipos_avaliaveis", "time", "list"),
+        ("fontes_habilitadas", "time", "list"), ("frescor_W", "time", "map"), ("fontes_substituidas", "time", "map"),
+        ("tipos_avaliaveis", "time", "list"),
         ("cadencia_revisao", "governance", "object"), ("limites_registro", "governance", "object"),
         ("base_cadencia", "governance", "enum")
     ];
@@ -271,7 +272,7 @@ public static class RiskIndexProfileRules
     }
 
     /// <summary>The §12.2 keys whose value differs: ω counts once, and so do <c>frescor_W</c>, <c>fontes_habilitadas</c>,
-    /// <c>faixas</c> and <c>cotas_populacao</c>; each <c>u.‹factor›</c> and <c>s.‹signal›</c> is a key of its own.</summary>
+    /// <c>fontes_substituidas</c>, <c>faixas</c> and <c>cotas_populacao</c>; each <c>u.‹factor›</c> and <c>s.‹signal›</c> is a key of its own.</summary>
     public static IReadOnlyList<string> ChangedKeys(RiskIndexParameters a, RiskIndexParameters b)
     {
         var left = TopLevel(a);
@@ -432,6 +433,8 @@ public static class RiskIndexProfileRules
                 errors.Add(Issue("parameter_out_of_range", "frescor_W." + source, ("value", Format(days)), ("min", "1"), ("max", "730")));
         }
 
+        SupersessionRules(p.SupersededSources, errors);
+
         if (p.IncidentWindowDays < 3 * p.IncidentHalfLifeDays)
             errors.Add(Issue("incident_window_too_short", "janela_incidente",
                 ("minimum", (3 * p.IncidentHalfLifeDays).ToString(CultureInfo.InvariantCulture))));
@@ -512,6 +515,22 @@ public static class RiskIndexProfileRules
         yield return ("omega.CTL", before.Omega.Ctl, after.Omega.Ctl);
         yield return ("omega.GOV", before.Omega.Gov, after.Omega.Gov);
         yield return ("omega.TER", before.Omega.Ter, after.Omega.Ter);
+    }
+
+    /// <summary>T624 (S39 §3.4 rule 9): both sides known exposure sources, distinct, and no cycle among the replacements.</summary>
+    private static void SupersessionRules(IReadOnlyDictionary<string, string> map, List<RiskIndexValidationIssueDto> errors)
+    {
+        const string key = "fontes_substituidas";
+        foreach (var (source, by) in map.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            var unknown = !KnownSources.Contains(source) ? source : !KnownSources.Contains(by) ? by : null;
+            var outside = !RiskIndexSources.Supersedable.Contains(source) ? source
+                : !RiskIndexSources.Supersedable.Contains(by) ? by : null;
+            if (unknown is not null) errors.Add(Issue("unknown_source", key, ("source", unknown)));
+            else if (source == by) errors.Add(Issue("supersession_self", key, ("source", source)));
+            else if (outside is not null) errors.Add(Issue("supersession_not_supported", key, ("source", outside)));
+            else if (RiskIndexSupersession.OnCycle(map, source)) errors.Add(Issue("supersession_cycle", key, ("source", source)));
+        }
     }
 
     private static JsonObject TopLevel(RiskIndexParameters p) =>

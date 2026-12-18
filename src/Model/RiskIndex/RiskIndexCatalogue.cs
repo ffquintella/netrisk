@@ -94,6 +94,9 @@ public static class RiskIndexSources
         EntityCriticality, EntityClassification, EntityInternetFacing, ThirdPartyRegister
     ];
 
+    /// <summary>The sources <c>fontes_substituidas</c> may name, on either side: those of a host's or an application's exposure (T624).</summary>
+    public static readonly IReadOnlyList<string> Supersedable = [V1Device, V1Cve, TenableNessus, TenableVm, TenableAes, Importers];
+
     /// <summary>
     /// The default of <c>fontes_habilitadas</c>, "every [H] source" (S39 §12.2) read against the installed version (S40
     /// §6.5): the sources that feed a factor, a weight or the criticality and need no new integration. The [N] ones

@@ -57,4 +57,6 @@ public enum IntStatus
     InProgress = 53,
     Done = 54,
     Skipped = 56,
+    Disabled = 57,
+    UnderMaintenance = 58,
 }

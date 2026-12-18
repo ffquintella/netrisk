@@ -42,7 +42,7 @@ public static class ProfileParameterRows
 
     /// <summary>Keys edited outside the generic rows: the bands grid, and the Sources and freshness tab (S40 §6.5).</summary>
     public static readonly IReadOnlySet<string> EditedElsewhere =
-        new HashSet<string>(StringComparer.Ordinal) { "faixas", "fontes_habilitadas", "frescor_W" };
+        new HashSet<string>(StringComparer.Ordinal) { "faixas", "fontes_habilitadas", "frescor_W", "fontes_substituidas" };
 
     public static string GroupLabelKey(string group) => "RiskParamGroup_" + group;
 
@@ -265,7 +265,7 @@ public static class ProfileParameterRows
     /// <summary>The groups whose parameters differ between the last saved draft and the edit (the editor's change marks).</summary>
     public static IReadOnlySet<string> ChangedGroups(RiskIndexParameters saved, RiskIndexParameters edited) =>
         RiskIndexProfileRules.ChangedKeys(saved, edited)
-            .Select(key => key is "fontes_habilitadas" or "frescor_W" ? "sources" : RiskIndexProfileRules.GroupOf(key))
+            .Select(key => key is "fontes_habilitadas" or "frescor_W" or "fontes_substituidas" ? "sources" : RiskIndexProfileRules.GroupOf(key))
             .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>A value as the diff and the read-only cells show it (invariant numbers, no JSON quotes).</summary>

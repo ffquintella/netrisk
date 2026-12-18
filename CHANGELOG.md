@@ -12,6 +12,17 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.87.0] - 2026-12-18
+
+### Added
+
+- Let a risk index profile declare a discontinued exposure source superseded by the source that replaced it, in Admin → Risk index → Sources and freshness, so the old source's readings and findings stop counting on every host or application the replacement reads and keep counting where it has not arrived yet (T624, S39, S40)
+
+### Fixed
+
+- Translate status names in the desktop app, offer Disabled and Under Maintenance as host statuses, and tidy the Edit Host dialog layout
+- Label a host's scan reading with the source of the finding that dates it, so the risk overview no longer names one scanner beside another scanner's date (T624)
+
 ## [2.86.0] - 2026-12-18
 
 ### Added

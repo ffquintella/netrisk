@@ -163,7 +163,11 @@ public static partial class RiskIndexObjectCollector
 
         foreach (var h in hosts.OrderBy(h => h.Id))
         {
+            // T624 (S39 §3.4 rule 9): a source fontes_substituidas retires leaves the host wherever its replacement reads it.
             var own = byHost.GetValueOrDefault(h.Id) ?? [];
+            var superseded = SupersededOn(run, own, h.RiskScore is null ? null : RiskIndexSources.V1Device,
+                run.TenableAes.ContainsKey(h.Id) ? RiskIndexSources.TenableAes : null);
+            own = Without(own, superseded);
             var cmdbLinked = cmdb.ContainsKey(h.Id);
             var (crit, critSource) = HostCriticality(run, h.Id, h.Criticality, h.CriticalitySource, h.ExternalProvider,
                 h.Environment);
@@ -175,7 +179,7 @@ public static partial class RiskIndexObjectCollector
             var internet = HostInternetFacing(run, h.InternetFacing, h.InternetFacingSource, h.InternetFacingSeenAt, h.Ip);
 
             var readings = new List<Reading>();
-            var hasDevice = deviceOn && h.RiskScore is not null;
+            var hasDevice = deviceOn && h.RiskScore is not null && !superseded.Contains(RiskIndexSources.V1Device);
             if (hasDevice)
             {
                 var age = h.RiskScoreUpdatedAt is { } at ? IcrMath.Days(at, run.Now) : double.PositiveInfinity;
@@ -186,7 +190,7 @@ public static partial class RiskIndexObjectCollector
 
             // EXP.D from Tenable AES/1000, MAX with V1-DEV through the row's max over readings (S39 §3.2, §3.4 rule 4).
             (double Value, DateTime ReadAt) aes = default;
-            var hasAes = aesOn && run.TenableAes.TryGetValue(h.Id, out aes);
+            var hasAes = aesOn && !superseded.Contains(RiskIndexSources.TenableAes) && run.TenableAes.TryGetValue(h.Id, out aes);
             if (hasAes)
                 readings.Add(new Reading(RiskIndexFactors.ExpDevice, RiskIndexFactorType.C, IcrMath.Clamp01(aes.Value / 1000.0),
                     IcrMath.Validity(IcrMath.Days(aes.ReadAt, run.Now), run.W(RiskIndexSources.TenableAes)),
@@ -254,11 +258,34 @@ public static partial class RiskIndexObjectCollector
         }
     }
 
-    /// <summary>The source of a scan reading: Tenable VM, then the <c>.nessus</c> importer, then the other importers.</summary>
+    private static readonly string[] ScanPrecedence =
+        [RiskIndexSources.TenableVm, RiskIndexSources.TenableNessus, RiskIndexSources.Importers];
+
+    /// <summary>
+    /// The source of a scan reading: that of the finding that dates it (the latest detection), so the label and the date
+    /// name the same scan (T624); a tie goes to Tenable VM, then the <c>.nessus</c> importer, then the other importers.
+    /// </summary>
     private static string ScanSourceOf(IReadOnlyCollection<FindingRow> findings) =>
-        findings.Any(f => FindingSource(f.ImportSource) == RiskIndexSources.TenableVm) ? RiskIndexSources.TenableVm
-        : findings.Any(f => FindingSource(f.ImportSource) == RiskIndexSources.TenableNessus) ? RiskIndexSources.TenableNessus
-        : RiskIndexSources.Importers;
+        findings.Select(f => FindingSource(f.ImportSource) ?? RiskIndexSources.Importers)
+            .Zip(findings, (source, f) => (Source: source, f.LastDetection))
+            .OrderByDescending(x => x.LastDetection)
+            .ThenBy(x => Array.IndexOf(ScanPrecedence, x.Source) is var i && i < 0 ? int.MaxValue : i)
+            .Select(x => x.Source).FirstOrDefault() ?? RiskIndexSources.Importers;
+
+    /// <summary>T624: the sources <c>fontes_substituidas</c> retires on one object, read from the enabled sources that read it.</summary>
+    private static IReadOnlySet<string> SupersededOn(Run run, IEnumerable<FindingRow> findings, params string?[] others)
+    {
+        if (run.P.SupersededSources.Count == 0) return NoneSuperseded;
+        var present = findings.Select(f => FindingSource(f.ImportSource)).Concat(others).OfType<string>().Where(run.On)
+            .ToHashSet(StringComparer.Ordinal);
+        return RiskIndexSupersession.On(run.P.SupersededSources, present);
+    }
+
+    private static readonly IReadOnlySet<string> NoneSuperseded = new HashSet<string>(StringComparer.Ordinal);
+
+    private static List<FindingRow> Without(List<FindingRow> findings, IReadOnlySet<string> superseded) =>
+        superseded.Count == 0 ? findings
+        : findings.Where(f => FindingSource(f.ImportSource) is not { } s || !superseded.Contains(s)).ToList();
 
     /// <summary>
     /// A host's own criticality (S39 §5.1): manual and CMDB first, then Tenable ACR as <c>⌈ACR/2⌉</c> while TEN-ACR is
@@ -543,7 +570,15 @@ public static partial class RiskIndexObjectCollector
     private static async Task CollectApplicationsAsync(NRDbContext db, Run run, List<FindingRow> findings,
         Func<FindingRow, bool> exposed, Func<FindingRow, bool> openForSla, HashSet<string> kev, CancellationToken ct)
     {
-        var hostless = findings.Where(f => f.HostId is null && exposed(f)).ToList();
+        // T624: an application's findings of a retired source leave it once its replacement reads the same entity.
+        var supersededByEntity = run.P.SupersededSources.Count == 0
+            ? new Dictionary<int, IReadOnlySet<string>>()
+            : findings.Where(f => f.HostId is null && f.EntityId is not null).GroupBy(f => f.EntityId!.Value)
+                .ToDictionary(g => g.Key, g => SupersededOn(run, g));
+        bool Kept(FindingRow f) => f.EntityId is not { } e || !supersededByEntity.TryGetValue(e, out var off) ||
+                                   FindingSource(f.ImportSource) is not { } s || !off.Contains(s);
+
+        var hostless = findings.Where(f => f.HostId is null && exposed(f) && Kept(f)).ToList();
         if (hostless.Count == 0) return;
 
         var entityIds = hostless.Where(f => f.EntityId is not null).Select(f => f.EntityId!.Value).Distinct().ToList();
@@ -584,7 +619,7 @@ public static partial class RiskIndexObjectCollector
                 AssetClass = RiskIndexAssetClass.Application
             });
 
-            var open = findings.Where(f => f.HostId is null && openForSla(f) &&
+            var open = findings.Where(f => f.HostId is null && openForSla(f) && Kept(f) &&
                                            (entity is null ? f.EntityId is null && f.ImportSource == first.ImportSource &&
                                                              f.LastImportId == first.LastImportId
                                                : f.EntityId == entity)).ToList();

@@ -1379,6 +1379,9 @@ decisions of 2026-12-03 recorded in S61 §12.**
 - [x] T463 Let a holder of the special `risk_index_exceptional_publish` permission approve and publish the first profile without the approval rite, recording who did it in a durable audit record (S40)
   - note: `GET …/ExceptionalRegime`, `POST …/{id}/ApproveByException` and `POST …/{id}/PublishByException` re-read a direct `permission_to_user` grant, so neither the Admin flag, a role nor a token claim counts (`RiskIndexProfilesServiceTest`, `ExceptionalPublishPolicyTest`); "a profile was ever approved" is wider than S40 §11.4.1's `approved_at` (also any Active or Retired profile), and the approval inserts the `settings` row `risk_index_exception_used` (PRIMARY KEY) in its own save, so a concurrent second approval collides and rolls back (`TestTheLoserOfARaceOnTheSentinelIsRefused`, `RiskIndexExceptionalRegimeIntegrationTests`); the exceptional publication is once per profile and spent too by the committee's own change of the publication (`risk_index_exception_published_<id>`, `exception_publication_spent`), and the committee's retry after losing that race has no race test; the justification refuses Cc/Cf/Zl/Zp characters and text with no letter or digit (`justification_invalid`); `committee_decision_ref` is `''` rather than NULL because of `ck_risk_index_profiles_approved`; the durable record is two retention-exempt `audit_logs` entries (`RetainedAuditEntries`) plus the profile's own marks and the sentinels, with no new table and the entry text in English; the approval tab still needs `risk_index_view`
   - note: residuals — any administrator can grant the key to themselves and approve and publish alone (self-grant deliberately allowed: a fresh install has one administrator), bounded by the `permission_grant_events` row, the explicit entries and the once-only rule; the bulk-grant exclusion is client-side only (desktop list and "Selecionar todos", console `user`), the server accepts the key in any administrator's permission list (`PUT /Users/{id}/permissions`, `…/with-permissions`) and `GET /Users/permissions` still lists it; the key's seed is schema version 122, layered on the uncommitted 121, which must be committed with or before it, or 122 renumbered; the ESI decisions on a direct user grant (G-002 asks for profiles or groups) and on step-up MFA for the act are open
+- [x] T624 Let a profile declare a discontinued exposure source superseded by the one that replaced it, so its readings and findings stop counting on every host or application the replacement reads and keep counting elsewhere, and label a scan reading by the finding that dates it (S39, S40)
+  - note: `fontes_substituidas` is a source → replacement map in the existing `risk_index_profiles.parameters` JSON, so no schema version; it is versioned, diffed and approved like `fontes_habilitadas` and counts as one parameter for the pace rule. Both sides must be one of V1-DEV, V1-CVE, TEN-NES, TEN-VM, TEN-AES or IMPORTERS; self-supersession, an unknown or unsupported source and a cycle are errors (`supersession_self`, `supersession_not_supported`, `supersession_cycle`, `unknown_source`) (`RiskIndexProfileRulesTest`). With the replacement switched off the declaration is inert, without a warning
+  - note: "the replacement reads the object" means any finding of it on the host (any status), a device score for V1-DEV or an AES reading for TEN-AES, and for an application any host-less finding of it under the same entity; a host the replacement scanned and found clean has no such evidence, so the old source still counts there. Supersession is applied before S39 §3.4 rules 1 and 4, so a superseded V1-DEV lets V1-CVE findings in (`RiskIndexSupersededSourcesTest`). An application's reading keeps its old label precedence; only the host scan reading is labelled by its newest finding
 
 ### [M56] Tenable integration
 > outcome: Tenable Vulnerability Management (cloud, with the Tenable One licence) findings, assets,
@@ -1804,6 +1807,75 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [x] T600 Add `ip` (exact) and `fqdn` (contains) to `search_hosts`, so an agent finds the host an address belongs to before registering one (S78)
   - note: implemented and tested on 2026-12-18, not committed; the duplicate check and the search see only the hosts the user can see (S78 "Not covered")
 
+### [M96] Agent CRUD completion: the deletion contract and the coverage matrix
+> outcome: One reusable deletion contract every agent delete tool is built on, and a test that fails when any item kind lacks a create, read, update or delete tool without a recorded reason — so "full CRUD" is checked, not claimed.
+> spec: S80, S55, S78
+> depends-on: M91
+
+- [ ] T625 Extract the deletion contract from `delete_host` into a shared helper — the item's `version` and the expected count of what goes with it required, always confirmed and outside the budget, the dependants listed in the dialog, everything re-read and classified again after the approval, ids to the agent and names to the user only (S80 D1, D3)
+- [ ] T626 Add the CRUD coverage matrix test — every item kind against create, read, update and delete, a missing cell failing unless it is on a recorded exclusion list with a reason, and `TestOnlyTheUnlinkToolsDeleteAnyRow` extended to name each allowed deleter (S80 D6)
+  - note: starts with the exclusions the spec records (risk reviews, login accounts, roles); each later milestone removes its own cells from the list
+
+### [M97] Agent risk and mitigation deletion
+> outcome: With a read-and-edit lease an agent can delete a risk or a mitigation task, one per call, every deletion approved on screen with what goes with it listed, a risk with reviews or an approved mitigation refused until the product owner relaxes it.
+> spec: S80
+> depends-on: M96
+
+- [ ] T627 Add the `delete_risk` agent tool — the version and the expected count of links, reviews and mitigation tasks, refused for a risk with reviews or an approved mitigation, listing what goes with it, under the permission the Risks screen's delete route needs (S80 O1, O4)
+- [ ] T628 Add the `delete_mitigation_task` agent tool over `IMitigationTasksService.DeleteAsync`, with the same contract (S80)
+
+### [M98] Agent incident and response plan deletion
+> outcome: An agent can delete an incident, a response plan or one of its tasks under the permissions their screens need, each deletion reviewed on screen, a plan in use by a risk or an execution refused with the reason.
+> spec: S80
+> depends-on: M96
+
+- [ ] T629 Add the `delete_incident` agent tool over `IIncidentsService.DeleteByIdAsync` (S80)
+- [ ] T630 Add the `delete_response_plan` agent tool over `IIncidentResponsePlansService.DeleteAsync`, refused for a plan a risk or a running execution points to, naming ids only (S80)
+- [ ] T631 Add the `delete_response_plan_task` agent tool over `DeleteTaskAsync` (S80)
+
+### [M99] Agent people and findings
+> outcome: An agent can find, read, change and delete a person's record and delete a finding, under the permissions the Users and Findings screens need, never a login account and never an access change.
+> spec: S80
+> depends-on: M96
+
+- [ ] T632 Add the `search_people` and `get_person` read tools with the data-class exclusion applied (S80 D3)
+- [ ] T633 Add the `update_person` agent tool — name and contact fields, the version checked, nothing cleared, outside the budget (S80)
+- [ ] T634 Add the `delete_person` agent tool over `IUsersService.DeleteUser`, refused for a login account and for a person who owns open items, listing what they own (S80 D5, O4)
+- [ ] T635 Add the `delete_finding` agent tool over `IVulnerabilitiesService.Delete`, refused for a finding an import keeps, the linked risks listed (S80)
+- [ ] T636 Decide whether the Findings screen creates findings by hand and, only if it does, add `create_finding` and `update_finding_fields` (S80 O2)
+  - note: if it does not, record the exclusion in the coverage matrix and close this task
+
+### [M100] Agent assessment creation and deletion
+> outcome: An agent can create an assessment, delete an assessment or one of its runs, one per call and reviewed on screen, closing the last gaps in the assessment structure and run tools of M87 and M88.
+> spec: S80, S55
+> depends-on: M96, M88
+
+- [ ] T637 Add the `create_assessment` agent tool, always confirmed as a new item (S80)
+- [ ] T638 Add `IAssessmentsService.DeleteAssessment` on the server (service, API action and its permission, with tests) and the `delete_assessment` agent tool, listing the questions, runs and answers that go with it (S80)
+  - note: no assessment-level delete exists today (`DeleteRun`, `DeleteQuestion` and `DeleteAnswer` only), so this adds a server capability the desktop does not have either
+- [ ] T639 Add the `delete_assessment_run` agent tool over `IAssessmentsService.DeleteRun` (S80)
+
+### [M101] Agent risk-governance items
+> outcome: An agent can read, create, change and delete the risk-governance items the Risk Governance screen manages — appetite, governance tasks and reviewer assignments — one per call, every write approved on screen, under the permissions that screen's routes need.
+> spec: S80
+> depends-on: M96
+
+- [ ] T640 Confirm with the product owner what "risk governance" covers and read the create and update surface of `IRiskGovernanceService`, then record the tool list in S80 before any tool is written (S80 O3)
+  - note: this task gates T641–T644; only the delete methods (`DeleteAppetiteAsync`, `DeleteTaskAsync`, `RemoveReviewerAsync`) were seen when the spec was written
+- [ ] T641 Add the read tools for appetite, governance tasks and reviewer assignments (S80)
+- [ ] T642 Add the create and update agent tools for appetite and governance tasks (S80)
+- [ ] T643 Add the delete agent tools for appetite and governance tasks over `DeleteAppetiteAsync` and `DeleteTaskAsync` (S80)
+- [ ] T644 Add the assign and remove tools for reviewer assignments over `RemoveReviewerAsync` and its counterpart (S80)
+
+### [M102] Agent CRUD completion: documentation and release
+> outcome: The agent product guide and the MCP spec describe the full tool set, the security review covers every new deletion, and the tools were seen running before the milestone closes.
+> spec: S80, S55
+> depends-on: M97, M98, M99, M100, M101
+
+- [ ] T645 Update `docs/features/agent-mcp-server.md`, `docs/product-guides/agent-co-work.md` and the tool tables of the per-area specs, and the CHANGELOG entries for every tool shipped (S80)
+- [ ] T646 Run the security review of every new delete tool and observe each one on a running desktop, ending with the ESI and DPO decision on deleting personal data (S80 O4)
+  - note: no tool of M97–M101 counts as done until it has been seen running
+
 ## Track 12 — Platform Currency
 
 Keeps the codebase on a supported .NET release. A platform upgrade touches every tier and the
@@ -2200,3 +2272,4 @@ mechanism. The decisions S79 takes:
 | S77 | Systemic API for entities and hosts, delegated API-token permissions and scope confinement, and the desktop screens to issue, rotate and revoke tokens | docs/features/systemic-api-entities-hosts.md |
 | S78 | Agent tools for a host's lifecycle: register, change and delete one host, each write approved on screen, a host an import keeps and one with open findings left to the user, ids to the agent and names to the user only | docs/features/agent-host-lifecycle-tools.md |
 | S79 | Plugin extensions: an embedded manifest approved per capability before the first load, a host-mediated read-only data API under the current user, and declarative navigation items and windows drawn by the host | docs/features/plugin-extensions.md |
+| S80 | Agent tools completing create, read, update and delete across every item kind: one deletion contract, a coverage matrix test, and the missing tools for risks, incidents, response plans, findings, people, assessments and risk-governance items | docs/features/agent-crud-completion-tools.md |

@@ -7931,6 +7931,18 @@ Switch agent co-work on?</value>
     <data name="RiskSourcesWindowDraft" xml:space="preserve">
         <value>W draft (days)</value>
     </data>
+    <data name="RiskSourcesSupersededActive" xml:space="preserve">
+        <value>Superseded by (active)</value>
+    </data>
+    <data name="RiskSourcesSupersededDraft" xml:space="preserve">
+        <value>Superseded by (draft)</value>
+    </data>
+    <data name="RiskSourcesSupersededNone" xml:space="preserve">
+        <value>(none)</value>
+    </data>
+    <data name="RiskSourcesSupersededNoteMSG" xml:space="preserve">
+        <value>A discontinued source superseded by its replacement stops counting on every host or application the replacement reads; where the replacement has not reached the object it still counts. Switching the replacement off makes the choice inert.</value>
+    </data>
     <data name="RiskSourcesRunsNoteMSG" xml:space="preserve">
         <value>Connections and last sync come from each source's connections and imports; object counts and the stale share are the latest snapshot's, shown with global scope only.</value>
     </data>
@@ -8131,6 +8143,15 @@ Switch agent co-work on?</value>
     </data>
     <data name="RiskIssue_unknown_source" xml:space="preserve">
         <value>Unknown source {0}</value>
+    </data>
+    <data name="RiskIssue_supersession_self" xml:space="preserve">
+        <value>Source {0} cannot supersede itself</value>
+    </data>
+    <data name="RiskIssue_supersession_not_supported" xml:space="preserve">
+        <value>Source {0} cannot take part in a supersession: only host and application exposure sources can</value>
+    </data>
+    <data name="RiskIssue_supersession_cycle" xml:space="preserve">
+        <value>Source {0} is on a supersession cycle</value>
     </data>
     <data name="RiskIssue_incident_window_too_short" xml:space="preserve">
         <value>The incident window must be at least {0} days (3 × the half-life)</value>
@@ -8568,6 +8589,12 @@ Switch agent co-work on?</value>
         <value>Enabled sources</value>
     </data>
     <data name="RiskParam_fontes_habilitadas_Help" xml:space="preserve">
+        <value>Edited in the Sources and freshness tab</value>
+    </data>
+    <data name="RiskParam_fontes_substituidas_Label" xml:space="preserve">
+        <value>Superseded sources</value>
+    </data>
+    <data name="RiskParam_fontes_substituidas_Help" xml:space="preserve">
         <value>Edited in the Sources and freshness tab</value>
     </data>
     <data name="RiskParam_frescor_W_Label" xml:space="preserve">
@@ -10949,5 +10976,26 @@ The override is recorded in the audit trail with your name and justification, an
     </data>
     <data name="PluginHistoryLoadFailed" xml:space="preserve">
         <value>The history could not be read.</value>
+    </data>
+    <data name="Under Review" xml:space="preserve">
+        <value>Under Review</value>
+    </data>
+    <data name="Awaiting Fix Verification" xml:space="preserve">
+        <value>Awaiting Fix Verification</value>
+    </data>
+    <data name="Needs Fix" xml:space="preserve">
+        <value>Needs Fix</value>
+    </data>
+    <data name="Ok" xml:space="preserve">
+        <value>Ok</value>
+    </data>
+    <data name="Disabled" xml:space="preserve">
+        <value>Disabled</value>
+    </data>
+    <data name="Under Maintenance" xml:space="preserve">
+        <value>Under Maintenance</value>
+    </data>
+    <data name="Unrecognized status" xml:space="preserve">
+        <value>Unrecognized status</value>
     </data>
 </root>
