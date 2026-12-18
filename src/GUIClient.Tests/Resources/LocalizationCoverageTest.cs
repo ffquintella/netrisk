@@ -51,7 +51,6 @@ public class LocalizationCoverageTest
         // when it finds nothing. Wrong for a Portuguese user, harmless for an English one.
         ["Assignee"] = "key name reads as its own English label",
         ["Configuration"] = "key name reads as its own English label",
-        ["Ok"] = "key name reads as its own English label",
         ["Parallel"] = "key name reads as its own English label",
         ["User"] = "key name reads as its own English label",
 
