@@ -370,7 +370,7 @@ A tarefa tem duas etapas, e a segunda só existe se a primeira encontrar a rota:
 | `risks.panel` | Painel de riscos (painel atual) | `/Statistics/Risks/Numbers`, `/Risks/TopGroups` | `riskmanagement` | uma | — | 6×2 |
 | `vulnerabilities.stats` | Vulnerabilidades (painel atual) | `/Statistics/Vulnerabilities/*` | `vulnerabilities` | uma | — | 6×2 |
 | `vulnerabilities.sla` | Conformidade de SLA por severidade (painel atual) | `GET /Vulnerabilities/sla/compliance` | `vulnerabilities` (já exigida hoje) | uma | — | 6×2 |
-| `controls.security` | Controles de segurança por framework | `/Statistics/SecurityControls` | a definir na T458 (§10.1) | uma | — | 6×2 |
+| `controls.security` | Controles de segurança por framework | `/Statistics/SecurityControls` | `governance` + `riskmanagement` (T458, §10.1) | uma | — | 6×2 |
 
 Regras do catálogo:
 
@@ -670,8 +670,34 @@ que falha no código atual.
 | `Vulnerabilities`, `Vulnerabilities/Distribution`, `/VerifiedPercentage`, `/Numbers`, `/NumbersByStatus`, `/NumbersByTime`, `/Sources`, `VulnerabilitiesSeverityByImport` | `vulnerabilities` |
 | `RisksOverTime`, `RisksVsCosts`, `RisksImpactVsProbability`, `Risks/Numbers`, `Risks/Top`, `Risks/TopGroups`, `Risks/TopEntities` | `riskmanagement` |
 | `EntitiesRiskValues` | `riskmanagement` |
-| `SecurityControls` | A permissão do módulo de controles e governança — **a nomear na T458**: nenhum controlador usa hoje um `[PermissionAuthorize]` para esse módulo, então a tarefa primeiro estabelece qual permissão guarda as telas de controles e usa a mesma |
-| `GET /Statistics` (raiz, `StatisticsController.cs:39`) | A tarefa estabelece o que ela devolve e aplica a permissão do dado; se for agregado de vários módulos, a mais restritiva |
+| `SecurityControls` | `governance` **e** `riskmanagement` (decidido na T458; ver abaixo) |
+| `GET /Statistics` (raiz) | `riskmanagement` **e** `vulnerabilities` **e** `governance` (decidido na T458; ver abaixo) |
+
+**Decisões da T458.**
+
+- **`SecurityControls` → `governance` + `riskmanagement`.** Nenhum controlador tinha permissão para
+  controles, e não há tela de controles no cliente atual. A permissão existente mais próxima é
+  `governance` ("acesso ao menu Governança"): todas as permissões de escrita de frameworks e controles
+  (`add_new_frameworks`, `modify_controls`, …) se descrevem como operações desse menu, e nenhuma outra
+  permissão de módulo nomeia controles. Mas a resposta traz, por controle, a soma das pontuações dos
+  riscos abertos (`TotalRisk`) — dado do registro de riscos, que `Risks/Numbers` já protege com
+  `riskmanagement`. Pela regra da raiz (dados de vários módulos → a mais restritiva), exigem-se as duas,
+  como `icr.toprisks` já exige `risk_index_view` + `riskmanagement`. Alternativa rejeitada: só
+  `governance`, que deixaria quem não lê riscos somar riscos por controle.
+- **Raiz → as três.** Devolve só a lista fixa de nomes de estatísticas de três módulos, sem número
+  algum; nenhum cliente a chama. Como os três módulos não se contêm, "a mais restritiva" é a conjunção.
+- Constantes em `StatisticsController` (`RisksPermission`, `VulnerabilitiesPermission`,
+  `ControlsPermission`); o mapa exato por ação e o 403 observado no middleware de autorização estão em
+  `API.Tests/Security/StatisticsControllerAuthorizationTest`.
+
+**Escopo de entidade — constatado na T458.** As estatísticas **respeitam** o escopo: todos os métodos
+de `StatisticsService` e `GetSecurityControls` leem pelos filtros de consulta do modelo (`Risk`,
+`Vulnerability`, `Mitigation`, `RiskChainLink`) e nenhum os contorna. Estabelecido por
+`ServerServices.Tests/Security/StatisticsEntityScopeTest` (um caso por método, usuário escopado à
+unidade A contra o mesmo dado na unidade B, e o usuário sem atribuição) e, para `SecurityControls`,
+por `StatisticsControllerAuthorizationTest`. Ressalva: o mapa de entidades não tem escopo de leitura,
+então `EntitiesRiskValues` ainda lista as unidades fora do escopo, com a soma só dos riscos visíveis
+(zero); a tabela de entidades não tem filtro de escopo em `NRDbContext.EntityScope`.
 
 - O papel Admin passa, como em todo `[PermissionAuthorize]`.
 - **Escopo de entidade.** Não foi verificado se `StatisticsService` filtra por escopo. A tarefa começa
@@ -685,6 +711,20 @@ que falha no código atual.
 - **Cliente antigo contra servidor novo:** o painel 2×2 fixo de uma versão anterior recebe 403 nesses
   quadrantes. A T458 confere que essa versão mostra o quadrante vazio, e não um erro que derrube a
   tela; se derrubar, a restrição só é ligada junto com a versão que traz a T454.
+  - **Conferido na T458: a versão anterior derruba.** `StatisticsRestService` levantava o 403 como erro
+    de servidor. A leitura síncrona das fontes de vulnerabilidades (`VulnerabilityImportSourcesViewModel`)
+    roda dentro do evento `AuthenticationSucceeded`: para um usuário sem `vulnerabilities`, a exceção
+    interrompe os assinantes seguintes (as telas declaradas depois do painel em `MainWindow.axaml`) e
+    sobe ao comando de login, que não a trata. A falha de `Risks/Numbers` também deixava sem carga o
+    painel de SLA e sem o temporizador de recarga.
+  - **Correção e ordem.** O cliente desta versão devolve o 403 como valor vazio, sem descartar a sessão
+    (`ClientServices.Tests/Services/StatisticsRestServiceForbiddenTest`: cada leitura, nos dois modos do
+    cliente REST; um 500 continua sendo erro). Basta que ele saia **na mesma versão** que a restrição,
+    sem esperar a T454: um desktop Release mais antigo que o servidor não chega ao login —
+    `MainWindow.LoadCheckAsync` exige antes a atualização (`SystemRestService.IsServerVersionNewer`).
+    Ficam expostos o build Debug, que não confere versão, e a plataforma aposentada (macOS Intel,
+    T341), que segue com o cliente instalado. Sem chave de configuração: desligar a restrição
+    reabriria o defeito para todos para poupar esses dois casos.
 
 ---
 

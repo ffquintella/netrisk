@@ -109,7 +109,8 @@ public static class DashboardPanelCatalog
             DashboardPanelInstancing.Single, [], ["/Statistics/Vulnerabilities"], DashboardPanelRefresh.Statistics),
         new(VulnerabilitiesSla, DashboardPanelCategory.Vulnerabilities, Vulnerabilities, Chart, new(6, 2),
             DashboardPanelInstancing.Single, [], ["/Vulnerabilities/sla/compliance"], DashboardPanelRefresh.Statistics),
-        // S61 §10.1: the permission guarding /Statistics/SecurityControls is named by T458; until then, fail closed.
+        // S61 §10.1: T458 named the route's permissions — governance and riskmanagement. The panel stays pending (fail closed)
+        // until T459 wires it with them.
         new(ControlsSecurity, DashboardPanelCategory.GovernanceAndControls, [], Chart, new(6, 2), DashboardPanelInstancing.Single,
             [], ["/Statistics/SecurityControls"], DashboardPanelRefresh.Statistics) { PermissionPending = true }
     ];

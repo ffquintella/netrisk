@@ -20,7 +20,20 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
     {
         _authenticationService = authenticationService;
     }
-    
+
+    /// <summary>
+    /// T458 (S61 §10.1): the server requires the module's permission on each <c>/Statistics</c> route, and answers 403 to
+    /// a user without it. That is the user's answer, not a failure, so a read gives it back as the empty figure and keeps
+    /// the session: raised, the synchronous import-sources read failed the sign-in event the dashboard listens to.
+    /// </summary>
+    private static bool IsForbidden(HttpRequestException ex) => ex.StatusCode == HttpStatusCode.Forbidden;
+
+    private T NoAccess<T>(T empty, string statistic)
+    {
+        Logger.Debug("No permission to read {Statistic}; answering it empty", statistic);
+        return empty;
+    }
+
     public List<RisksOnDay> GetRisksOverTime()
     {
         using var client = RestService.GetClient();
@@ -41,6 +54,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             
             return response;
             
+        }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new List<RisksOnDay>(), "risks over time");
         }
         catch (HttpRequestException ex)
         {
@@ -75,6 +92,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             return response;
             
         }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new VulnerabilityNumbersByTime(), "vulnerabilities over time");
+        }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
@@ -107,6 +128,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             return response;
             
         }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new List<RisksOnDay>(), "risks over time");
+        }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
@@ -138,6 +163,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             
             return response;
             
+        }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new List<ImportSeverity>(), "vulnerabilities severity by import");
         }
         catch (HttpRequestException ex)
         {
@@ -176,6 +205,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             return response;
             
         }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new List<ValueName>(), "vulnerabilities distribution");
+        }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
@@ -206,6 +239,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             return response;
             
         }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new List<ValueName>(), "vulnerabilities import sources");
+        }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
@@ -229,6 +266,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             
             return response;
             
+        }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(0f, "vulnerabilities verified percentage");
         }
         catch (HttpRequestException ex)
         {
@@ -260,6 +301,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             return response;
             
         }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new RisksNumbers(), "risks numbers");
+        }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
@@ -290,6 +335,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             
             return response;
             
+        }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new List<RiskGroup>(), "risks top groups");
         }
         catch (HttpRequestException ex)
         {
@@ -327,6 +376,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             return response;
             
         }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new List<RiskEntity>(), "risks top entities");
+        }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
@@ -356,6 +409,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             
             return response;
             
+        }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new VulnerabilityNumbers(), "vulnerabilities numbers");
         }
         catch (HttpRequestException ex)
         {
@@ -387,6 +444,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             return response;
             
         }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new VulnerabilityNumbersByStatus(), "vulnerabilities numbers by status");
+        }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
@@ -417,6 +478,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             return response;
             
         }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new SecurityControlsStatistics(), "security control statistics");
+        }
         catch (Exception ex)
         {
             Logger.Error("Error getting security control statistics message:{ExMessage}", ex.Message);
@@ -443,6 +508,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             
             return response;
             
+        }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new SecurityControlsStatistics(), "security control statistics");
         }
         catch (Exception ex)
         {
@@ -472,6 +541,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             
             return response;
             
+        }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new List<LabeledPoints>(), "risks vs costs");
         }
         catch (HttpRequestException ex)
         {
@@ -511,6 +584,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             return response;
             
         }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new List<LabeledPoints>(), "risks impact vs probability");
+        }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
@@ -547,6 +624,10 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
             
             return response;
             
+        }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            return NoAccess(new List<ValueNameType>(), "entities risk values");
         }
         catch (HttpRequestException ex)
         {
