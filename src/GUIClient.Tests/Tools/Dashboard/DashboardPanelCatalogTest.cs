@@ -127,12 +127,31 @@ public class DashboardPanelCatalogTest
         Assert.Equal(["30", "90", "365"], C.WindowChoices);
         Assert.Equal(["icr", "reg", "exp", "ame", "ctl", "gov", "ter"], C.SeriesChoices);
         Assert.Equal(["all", "devices", "internetfacing", "identities", "applications", "clouds"], C.ClassChoices);
+        Assert.Equal(["devices", "internetfacing", "identities", "applications", "clouds"], C.TabClassChoices);
+    }
+
+    /// <summary>
+    /// T457: the server reads risk factors and inventory one class at a time (a tab is required, S40 §8.2), so those two
+    /// panels offer the classes without "all" and start on the module's first tab; the monthly summary keeps "all".
+    /// </summary>
+    [Theory]
+    [InlineData(C.IcrRiskFactors, "devices", false)]
+    [InlineData(C.IcrInventory, "devices", false)]
+    [InlineData(C.IcrMonthly, "all", true)]
+    public void TestTheClassSettingOffersAllOnlyWhereTheRouteReadsIt(string key, string @default, bool offersAll)
+    {
+        var setting = C.Find(key)!.FindSetting("class")!;
+
+        Assert.Equal(@default, setting.Default);
+        Assert.Equal(offersAll, setting.Accepts("all"));
+        Assert.True(setting.Accepts("clouds"));
     }
 
     [Theory]
     [InlineData(C.IcrTrend, "node,windowDays,series")]
     [InlineData(C.IcrMonthly, "node,class")]
     [InlineData(C.IcrRiskFactors, "node,class")]
+    [InlineData(C.IcrInventory, "node,class")]
     [InlineData(C.VendorV1Cri, "connection,windowDays")]
     [InlineData(C.RisksOverTime, "windowDays")]
     [InlineData(C.RisksPanel, "")]

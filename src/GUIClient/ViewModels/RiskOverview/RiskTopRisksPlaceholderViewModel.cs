@@ -123,6 +123,31 @@ public class RiskTopRisksPlaceholderViewModel : ViewModelBase
         IsBusy = false;
     }
 
+    /// <summary>
+    /// The density (S61 §6.3, §13): the dashboard's Top Risks panel lists the scenarios without the title, the "›" to the
+    /// detail and the per-panel states — the panel's frame shows those.
+    /// </summary>
+    public bool IsCompact { get; init; }
+
+    /// <summary>Shows Top Risks read elsewhere (the dashboard's cache, S61 §6.7): the same list, no read of its own.</summary>
+    public void Show(RiskIndexTopRisksDto top)
+    {
+        _generation++;
+        ErrorMessage = null;
+        IsBusy = false;
+        IsActive = true;
+        ShowRows(top);
+    }
+
+    private void ShowRows(RiskIndexTopRisksDto top)
+    {
+        Rows.Clear();
+        foreach (var row in FullModeFormatter.TopRisks(top, Text, CultureInfo.CurrentCulture))
+            Rows.Add(new RiskTopRiskRowViewModel(row, OpenRow));
+        this.RaisePropertyChanged(nameof(HasRows));
+        StateText = FullModeFormatter.TopRisksState(top, Text);
+    }
+
     public Task LoadAsync(RiskIndexOverviewDto overview, SemaphoreSlim gate, CancellationToken token)
     {
         Clear();
@@ -154,11 +179,7 @@ public class RiskTopRisksPlaceholderViewModel : ViewModelBase
             }
 
             if (generation != _generation || token.IsCancellationRequested) return;
-            Rows.Clear();
-            foreach (var row in FullModeFormatter.TopRisks(top, Text, CultureInfo.CurrentCulture))
-                Rows.Add(new RiskTopRiskRowViewModel(row, OpenRow));
-            this.RaisePropertyChanged(nameof(HasRows));
-            StateText = FullModeFormatter.TopRisksState(top, Text);
+            ShowRows(top);
         }
         catch (Exception ex) when (generation == _generation && !token.IsCancellationRequested)
         {

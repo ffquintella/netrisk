@@ -1,0 +1,148 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
+             xmlns:vm="clr-namespace:GUIClient.ViewModels.RiskOverview"
+             mc:Ignorable="d" d:DesignWidth="700" d:DesignHeight="260"
+             x:DataType="vm:RiskAssetClassTabViewModel"
+             x:Class="GUIClient.Views.RiskOverview.RiskVisibilityBlock">
+
+    <!-- S40 §5.5.1 (T253, T256): the attack-surface visibility of node ∩ class — per source, then the general bar
+         and the R distribution. The module's tab and the dashboard's inventory panel (S61 §6.3, T457) both show this
+         control; the compact density drops the block's title (the panel's frame carries it). -->
+    <StackPanel Spacing="4">
+        <WrapPanel Classes="riskToolbar">
+            <StackPanel Orientation="Horizontal" IsVisible="{Binding !IsCompact}">
+                <TextBlock Classes="label-nm" Margin="0 0 6 4" VerticalAlignment="Center"
+                           Text="{Binding StrVisibilityTitle}"/>
+                <Border Classes="tooltip" Margin="0 0 12 4" VerticalAlignment="Center"
+                        ToolTip.Tip="{Binding StrVisibilityHelp}">
+                    <material:MaterialIcon Classes="riskGlyph" Kind="InformationOutline"/>
+                </Border>
+            </StackPanel>
+            <TextBlock Margin="0 0 12 4" VerticalAlignment="Center" Text="{Binding InventoryText}"/>
+            <progRing:ProgressRing Classes="busy" Width="20" Height="20" Margin="0 0 0 4"
+                                   IsActive="{Binding IsVisibilityBusy}"
+                                   IsVisible="{Binding IsVisibilityBusy}"/>
+        </WrapPanel>
+        <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding VisibilityError}"
+                   IsVisible="{Binding HasVisibilityError}"/>
+        <StackPanel Spacing="4" IsVisible="{Binding HasVisibility}">
+            <!-- Per source (§5.5.1, T256): current, stale, expired and no reading, each
+                 counted and with its glyph; a source the profile does not enable says so. -->
+            <TextBlock Classes="label-nm" Margin="0" Text="{Binding StrSourcesTitle}"/>
+            <TextBlock Classes="hint" Margin="0" Text="{Binding StrNoSources}"
+                       IsVisible="{Binding HasNoSources}"/>
+            <ItemsControl ItemsSource="{Binding SourceRows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SourceVisibilityRowView">
+                        <Grid ColumnDefinitions="220,*" Margin="0 2">
+                            <TextBlock Grid.Column="0" Margin="0 0 8 0" VerticalAlignment="Top"
+                                       TextWrapping="Wrap" Text="{Binding Label}"/>
+                            <StackPanel Grid.Column="1" Spacing="2" IsVisible="{Binding IsEnabled}">
+                                <ItemsControl ItemsSource="{Binding Segments}" IsVisible="{Binding HasBar}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:VisibilitySegmentView">
+                                            <Border Classes="visibilitySegment" Width="{Binding Width}"
+                                                    Classes.current="{Binding IsCurrent}"
+                                                    Classes.stale="{Binding IsStale}"
+                                                    Classes.expired="{Binding IsExpired}"
+                                                    Classes.noReading="{Binding IsNoReading}"
+                                                    ToolTip.Tip="{Binding Label}"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding Segments}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Classes="riskToolbar"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:VisibilitySegmentView">
+                                            <StackPanel Orientation="Horizontal" Margin="0 0 14 0">
+                                                <material:MaterialIcon Classes="riskGlyph" Kind="{Binding Glyph}"/>
+                                                <TextBlock VerticalAlignment="Center" Text="{Binding Label}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Classes="hint" Margin="0" Text="{Binding LastReadingText}"
+                                           IsVisible="{Binding HasLastReading}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" IsVisible="{Binding IsDisabled}">
+                                <material:MaterialIcon Classes="riskGlyph" Kind="CloudOffOutline"/>
+                                <TextBlock Classes="hint" Margin="0" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" Text="{Binding DisabledText}"/>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- The general bar (S39 §8.1): assessed, stale, presumed and not assessed. -->
+            <TextBlock Classes="label-nm" Margin="0 6 0 0" Text="{Binding StrOverallTitle}"/>
+            <ItemsControl ItemsSource="{Binding Segments}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VisibilitySegmentView">
+                        <Border Classes="visibilitySegment" Width="{Binding Width}"
+                                Classes.assessed="{Binding IsAssessed}" Classes.stale="{Binding IsStale}"
+                                Classes.presumed="{Binding IsPresumed}"
+                                Classes.notAssessed="{Binding IsNotAssessed}"
+                                ToolTip.Tip="{Binding Label}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ItemsControl ItemsSource="{Binding Segments}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Classes="riskToolbar"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VisibilitySegmentView">
+                        <StackPanel Orientation="Horizontal" Margin="0 0 14 0">
+                            <material:MaterialIcon Classes="riskGlyph" Kind="{Binding Glyph}"/>
+                            <TextBlock VerticalAlignment="Center" Text="{Binding Label}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <WrapPanel Classes="riskToolbar">
+                <TextBlock Margin="0 0 8 4" VerticalAlignment="Center" Text="{Binding StrDistributionTitle}"/>
+                <ItemsControl ItemsSource="{Binding Distribution}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Classes="riskToolbar"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DistributionItem">
+                            <Border Classes="riskBand" Margin="0 0 6 4"
+                                    Classes.b1="{Binding IsBandStep1}" Classes.b2="{Binding IsBandStep2}"
+                                    Classes.b3="{Binding IsBandStep3}" Classes.b4="{Binding IsBandStep4}"
+                                    Classes.b5="{Binding IsBandStep5}">
+                                <StackPanel Orientation="Horizontal">
+                                    <material:MaterialIcon Classes="riskGlyph" Kind="{Binding Glyph}"/>
+                                    <TextBlock Classes="riskBandText" Text="{Binding Text}"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </WrapPanel>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

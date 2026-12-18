@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using GUIClient.Models.Dashboard;
 using GUIClient.Tools.RiskIndex;
@@ -42,27 +44,45 @@ public sealed record DashboardSettingOption(string Value, string Label)
 }
 
 /// <summary>
-/// One closed-list setting of a panel (§6.4: window, series, class) as the edit bar offers it. Picking a value
-/// configures the entry; the node and the connection need a picker of their own and are not offered here (T457, T459).
+/// The values a setting without a closed list offers this user (the node, §6.4), read when the customise mode opens.
+/// The index panels' provider is <c>ViewModels/Dashboard/RiskIndex/DashboardIcrNodeChoices</c> (T457).
+/// </summary>
+public delegate Task<IReadOnlyList<DashboardSettingOption>> DashboardSettingChoices(DashboardPanelSetting setting,
+    CancellationToken cancellationToken);
+
+/// <summary>
+/// One setting of a panel as the edit bar offers it (§6.4): a closed list (window, series, class), or the node, whose
+/// values are read when the customise mode opens. Picking a value configures the entry. The connection needs a picker
+/// of its own and is not offered here (T459).
 /// </summary>
 public sealed class DashboardSettingEditor : ReactiveObject
 {
     private readonly string _panelId;
+    private readonly DashboardPanelSetting _setting;
     private readonly IDashboardPanelEditActions _actions;
+    private readonly DashboardSettingChoices? _choices;
+    private readonly Action<string, Exception>? _reportFailure;
+    private readonly ObservableCollection<DashboardSettingOption> _options;
     private DashboardSettingOption? _selected;
+    private bool _choicesRead;
 
     internal DashboardSettingEditor(string panelId, string title, DashboardPanelSetting setting, string? current,
-        IDashboardPanelEditActions actions, TextLookup text, CultureInfo culture)
+        IDashboardPanelEditActions actions, TextLookup text, CultureInfo culture, DashboardSettingChoices? choices = null,
+        Action<string, Exception>? reportFailure = null)
     {
         _panelId = panelId;
+        _setting = setting;
         _actions = actions;
+        _choices = setting.Kind == DashboardSettingKind.Choice ? null : choices;
+        _reportFailure = reportFailure;
         Key = setting.Key;
         StrName = DashboardHostTexts.Lookup(text, DashboardCustomiseTexts.SettingNameKey(setting.Key));
         AccessibleName = string.Format(culture, DashboardHostTexts.Lookup(text, DashboardCustomiseTexts.ActionFormat), StrName, title);
-        Options = setting.Choices
-            .Select(c => new DashboardSettingOption(c, DashboardHostTexts.Lookup(text, DashboardCustomiseTexts.SettingChoiceKey(setting.Key, c))))
-            .ToList();
-        _selected = Options.FirstOrDefault(o => string.Equals(o.Value, current, StringComparison.Ordinal));
+        _options = setting.Kind == DashboardSettingKind.Choice
+            ? new(setting.Choices.Select(c =>
+                new DashboardSettingOption(c, DashboardHostTexts.Lookup(text, DashboardCustomiseTexts.SettingChoiceKey(setting.Key, c)))))
+            : new(current is null ? [] : [new DashboardSettingOption(current, OpenValueLabel(setting, current, text))]);
+        _selected = _options.FirstOrDefault(o => string.Equals(o.Value, current, StringComparison.Ordinal));
     }
 
     public string Key { get; }
@@ -72,7 +92,8 @@ public sealed class DashboardSettingEditor : ReactiveObject
     /// <summary>"Period: Risks over time".</summary>
     public string AccessibleName { get; }
 
-    public IReadOnlyList<DashboardSettingOption> Options { get; }
+    /// <summary>The values to pick from; a node setting holds only its current value until its choices are read.</summary>
+    public IReadOnlyList<DashboardSettingOption> Options => _options;
 
     /// <summary>The value the panel reads. Setting another one configures the entry (and reads it again after the edit).</summary>
     public DashboardSettingOption? Selected
@@ -86,6 +107,45 @@ public sealed class DashboardSettingEditor : ReactiveObject
             _actions.Configure(_panelId, Key, value.Value);
         }
     }
+
+    /// <summary>
+    /// Reads the values of a setting without a closed list, once: the current value stays offered (and selected) even
+    /// when the list no longer has it, so opening the mode never changes what the panel reads. A failure keeps the
+    /// current value alone and is reported; the next customise session tries again.
+    /// </summary>
+    internal async Task LoadChoicesAsync(CancellationToken cancellationToken)
+    {
+        if (_choices is null || _choicesRead) return;
+        try
+        {
+            var read = await _choices(_setting, cancellationToken);
+            if (cancellationToken.IsCancellationRequested) return;
+            _choicesRead = true;
+            var current = _selected;
+            _options.Clear();
+            if (current is not null && read.All(o => !string.Equals(o.Value, current.Value, StringComparison.Ordinal)))
+                _options.Add(current);
+            foreach (var option in read) _options.Add(option);
+            _selected = current is null
+                ? null
+                : _options.First(o => string.Equals(o.Value, current.Value, StringComparison.Ordinal));
+            this.RaisePropertyChanged(nameof(Selected));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The mode closed before the read ended: the next session reads again.
+        }
+        catch (Exception failure)
+        {
+            _reportFailure?.Invoke("the choices of " + Key, failure);
+        }
+    }
+
+    /// <summary>The label of an open-list value before its choices are read: the organization by name, else the key.</summary>
+    private static string OpenValueLabel(DashboardPanelSetting setting, string value, TextLookup text) =>
+        setting.Kind == DashboardSettingKind.Node && value == NodeKeyRules.Organization
+            ? DashboardHostTexts.Lookup(text, DashboardCustomiseTexts.SettingChoiceKey(setting.Key, value))
+            : value;
 }
 
 /// <summary>
@@ -104,8 +164,10 @@ public sealed class DashboardPanelEditBar : ReactiveObject, IDisposable
     private int _count;
     private bool _isEditing;
     private bool _isCustomisable;
+    private CancellationTokenSource? _choicesRead;
 
-    internal DashboardPanelEditBar(DashboardPanelSlot slot, IDashboardPanelEditActions actions, TextLookup text, CultureInfo culture)
+    internal DashboardPanelEditBar(DashboardPanelSlot slot, IDashboardPanelEditActions actions, TextLookup text, CultureInfo culture,
+        DashboardSettingChoices? choices = null, Action<string, Exception>? reportFailure = null)
     {
         _slot = slot;
         _actions = actions;
@@ -130,9 +192,10 @@ public sealed class DashboardPanelEditBar : ReactiveObject, IDisposable
         Settings = descriptor is null
             ? []
             : descriptor.Settings
-                .Where(s => s.Kind == DashboardSettingKind.Choice)
+                .Where(s => s.Kind == DashboardSettingKind.Choice || (s.Kind == DashboardSettingKind.Node && choices is not null))
                 .Select(s => new DashboardSettingEditor(slot.Id, title, s,
-                    DashboardPanelSettings.Effective(descriptor, slot.Panel)[s.Key], actions, text, culture))
+                    DashboardPanelSettings.Effective(descriptor, slot.Panel)[s.Key], actions, text, culture, choices,
+                    reportFailure))
                 .ToList();
 
         BtMoveBeforeClicked = ReactiveCommand.Create(() => _actions.MoveBy(_slot.Id, -1));
@@ -235,6 +298,23 @@ public sealed class DashboardPanelEditBar : ReactiveObject, IDisposable
         _isEditing = editing;
         _isCustomisable = customisable;
         foreach (var name in Positional) this.RaisePropertyChanged(name);
+        if (editing) ReadChoices();
+        else CancelChoices();
+    }
+
+    /// <summary>The node's choices are read when the mode opens, never on a dashboard that is only being looked at.</summary>
+    private void ReadChoices()
+    {
+        if (_choicesRead is not null) return;
+        _choicesRead = new CancellationTokenSource();
+        foreach (var editor in Settings) _ = editor.LoadChoicesAsync(_choicesRead.Token);
+    }
+
+    private void CancelChoices()
+    {
+        _choicesRead?.Cancel();
+        _choicesRead?.Dispose();
+        _choicesRead = null;
     }
 
     internal void OnPanelChanged()
@@ -247,6 +327,7 @@ public sealed class DashboardPanelEditBar : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        CancelChoices();
         BtMoveBeforeClicked.Dispose();
         BtMoveAfterClicked.Dispose();
         BtRemoveClicked.Dispose();

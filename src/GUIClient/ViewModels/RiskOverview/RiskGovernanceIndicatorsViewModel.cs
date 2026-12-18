@@ -113,6 +113,31 @@ public class RiskGovernanceIndicatorsViewModel : ViewModelBase
         IsMyScope = true;
     }
 
+    /// <summary>
+    /// The density (S61 §6.3, §13): the dashboard's governance panel shows the indicators without their "›" to the
+    /// modules, and leaves the partial banner and errors to the panel's frame.
+    /// </summary>
+    public bool IsCompact { get; init; }
+
+    /// <summary>Shows indicators read elsewhere (the dashboard's cache, S61 §6.7): the same strip, no read of its own.</summary>
+    public void Show(RiskIndexGovernanceIndicatorsDto indicators, RiskIndexProvenance provenance)
+    {
+        _generation++;
+        ErrorMessage = null;
+        IsBusy = false;
+        IsPartial = provenance == RiskIndexProvenance.PartialRestricted;
+        ShowItems(indicators);
+    }
+
+    private void ShowItems(RiskIndexGovernanceIndicatorsDto indicators)
+    {
+        var user = AuthenticationService.AuthenticatedUserInfo;
+        Items.Clear();
+        foreach (var indicator in GovernanceIndicatorsFormatter.Items(indicators, view => ModuleAccess.CanOpen(view, user), Text,
+                     CultureInfo.CurrentCulture))
+            Items.Add(new RiskGovernanceIndicatorViewModel(indicator, OpenModule));
+    }
+
     public Task LoadAsync(RiskIndexOverviewDto overview, SemaphoreSlim gate, CancellationToken token)
     {
         Clear();
@@ -145,11 +170,7 @@ public class RiskGovernanceIndicatorsViewModel : ViewModelBase
             }
 
             if (generation != _generation || token.IsCancellationRequested) return;
-            var user = AuthenticationService.AuthenticatedUserInfo;
-            Items.Clear();
-            foreach (var indicator in GovernanceIndicatorsFormatter.Items(indicators, view => ModuleAccess.CanOpen(view, user), Text,
-                         CultureInfo.CurrentCulture))
-                Items.Add(new RiskGovernanceIndicatorViewModel(indicator, OpenModule));
+            ShowItems(indicators);
         }
         catch (Exception ex) when (generation == _generation && !token.IsCancellationRequested)
         {

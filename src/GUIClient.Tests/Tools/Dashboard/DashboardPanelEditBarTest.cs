@@ -72,6 +72,88 @@ public class DashboardPanelEditBarTest
 
     private static string E(string key) => CustomisationFixture.E(key);
 
+    private sealed class NodeFixture : System.IDisposable
+    {
+        public NodeFixture(string? node, params DashboardSettingOption[] choices)
+        {
+            Host = new DashboardHost(new DashboardHostOptions
+            {
+                Text = RiskIndexTestText.English,
+                Culture = CultureInfo.InvariantCulture,
+                Clock = new DashboardClock(),
+                CreateContent = (_, _) => new FakePanelContent(),
+                SettingChoices = (setting, _) =>
+                {
+                    Reads.Add(setting.Key);
+                    return Task.FromResult<IReadOnlyList<DashboardSettingOption>>(choices);
+                }
+            });
+            Host.AttachEditor(Actions);
+            var settings = node is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["node"] = node };
+            Host.Start(Everything(), new DashboardLayout([new DashboardPanel("h", C.IcrHeadline, 3, 1, settings)]));
+        }
+
+        public List<string> Reads { get; } = [];
+
+        public RecordingActions Actions { get; } = new();
+
+        public DashboardHost Host { get; }
+
+        public DashboardPanelEditBar Bar => Host.Slots.Single().Edit!;
+
+        public DashboardSettingEditor Node => Bar.Settings.Single(s => s.Key == "node");
+
+        public void Dispose() => Host.Dispose();
+    }
+
+    /// <summary>
+    /// T457 (S61 §6.4): an index panel's node is offered in the edit bar. Its values are read when the mode opens — never
+    /// on a dashboard only being looked at — and the current value stays offered and selected even when the list no
+    /// longer has it, so opening the mode never changes what the panel reads.
+    /// </summary>
+    [Fact]
+    public void TestTheNodeIsReadWhenTheModeOpensAndKeepsTheCurrentValue()
+    {
+        using var f = new NodeFixture("e:9", new DashboardSettingOption("org", "Organization"),
+            new DashboardSettingOption("e:1", "Unit A"));
+
+        Assert.Equal(["e:9"], f.Node.Options.Select(o => o.Value));
+        Assert.Empty(f.Reads);
+
+        f.Bar.Update(0, 1, editing: true, customisable: true);
+
+        Assert.Equal(["node"], f.Reads);
+        Assert.Equal(["e:9", "org", "e:1"], f.Node.Options.Select(o => o.Value));
+        Assert.Equal("e:9", f.Node.Selected?.Value);
+        Assert.Empty(f.Actions.Calls);
+    }
+
+    [Fact]
+    public void TestPickingANodeConfiguresThePanelAndTheChoicesAreReadOnce()
+    {
+        using var f = new NodeFixture("org", new DashboardSettingOption("org", "Organization"),
+            new DashboardSettingOption("e:1", "Unit A"));
+        Assert.Equal(E("DashboardSetting_node_org"), f.Node.Options.Single().Label);
+
+        f.Bar.Update(0, 1, editing: true, customisable: true);
+        f.Node.Selected = f.Node.Options.Single(o => o.Value == "e:1");
+        f.Bar.Update(0, 1, editing: false, customisable: true);
+        f.Bar.Update(0, 1, editing: true, customisable: true);
+
+        Assert.Equal(["configure h node=e:1"], f.Actions.Calls);
+        Assert.Equal(["node"], f.Reads);
+        Assert.Equal(["org", "e:1"], f.Node.Options.Select(o => o.Value));
+    }
+
+    [Fact]
+    public void TestAHostWithoutChoicesOffersNoNode()
+    {
+        using var f = new Fixture(new DashboardLayout([new DashboardPanel("h", C.IcrHeadline, 3, 1,
+            new Dictionary<string, string> { ["node"] = "org" })]), Everything());
+
+        Assert.DoesNotContain(f.Bar("h").Settings, s => s.Key == "node");
+    }
+
     [Fact]
     public void TestWithoutACustomiseModeAPanelHasNoEditBar()
     {

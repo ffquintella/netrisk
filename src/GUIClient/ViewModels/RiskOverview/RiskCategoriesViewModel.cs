@@ -91,14 +91,23 @@ public class RiskCategoriesViewModel : ViewModelBase
     private bool _showsTerNote;
     public bool ShowsTerNote { get => _showsTerNote; private set => this.RaiseAndSetIfChanged(ref _showsTerNote, value); }
 
-    public void Apply(RiskIndexOverviewDto overview)
+    /// <summary>
+    /// The density (S61 §6.3, §13): the dashboard's panel lists code, name, value, band and meter, and leaves weight,
+    /// points, holder, coverage and the notes to the module. The same rows, never a copy.
+    /// </summary>
+    public bool IsCompact { get; init; }
+
+    public void Apply(RiskIndexOverviewDto overview) => Apply(overview.Categories, overview.Bands);
+
+    /// <summary>The rows of a node's categories, from the overview or from the dashboard's summary (S61 §6.3).</summary>
+    public void Apply(IReadOnlyList<RiskIndexCategoryDto> categories, IReadOnlyList<RiskIndexBandDto> bands)
     {
         Rows.Clear();
-        foreach (var row in CategoryRowFormatter.Rows(overview.Categories, overview.Bands, RiskHeadlineViewModel.Text,
+        foreach (var row in CategoryRowFormatter.Rows(categories, bands, RiskHeadlineViewModel.Text,
                      CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture))
             Rows.Add(new RiskCategoryRowViewModel(row, MeterWidth, BtCategoryDetailClicked));
         HasRows = Rows.Count > 0;
-        ShowsTerNote = HasRows && CategoryRowFormatter.ShowsTerNote(overview.Categories);
+        ShowsTerNote = HasRows && CategoryRowFormatter.ShowsTerNote(categories);
     }
 
     public void Clear()

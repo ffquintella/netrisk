@@ -48,6 +48,7 @@ public class DashboardViewModel : ViewModelBase, IModuleLeaveGuard
             Culture = CultureInfo.CurrentCulture,
             CreateContent = DashboardPanelRegistry.Create,
             LatestSnapshotStamp = DashboardRiskIndexReads.LatestSnapshotStamp(Program.ServiceProvider),
+            SettingChoices = DashboardIcrNodeChoices.For(Program.ServiceProvider, Text),
             ReportFailure = (what, ex) => Logger.Warning("Dashboard read {What} failed: {Message}", what, ex.Message)
         });
 

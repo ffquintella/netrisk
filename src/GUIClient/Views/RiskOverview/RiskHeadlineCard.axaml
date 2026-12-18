@@ -14,10 +14,14 @@
     <!-- S40 §5.2 (T251): the headline card. Every value here was computed by the server; the
          card formats it. The band is text and glyph first; its fill (b1…b5, the ramp step) only
          reinforces (§10.6, ui-standard §2.6). -->
+    <!-- The compact density (S61 §6.3, the dashboard's headline panel) keeps the value, band, change and quality;
+         the panel's frame shows the title, the partial flag and the errors. -->
     <Grid RowDefinitions="Auto,Auto,Auto,*">
-        <Border Grid.Row="0" Classes="riskPartialBanner" IsVisible="{Binding IsPartial}" ToolTip.Tip="{Binding PartialHint}">
-            <TextBlock Classes="notice" Text="{Binding StrPartialBanner}"/>
-        </Border>
+        <Panel Grid.Row="0" IsVisible="{Binding !IsCompact}">
+            <Border Classes="riskPartialBanner" IsVisible="{Binding IsPartial}" ToolTip.Tip="{Binding PartialHint}">
+                <TextBlock Classes="notice" Text="{Binding StrPartialBanner}"/>
+            </Border>
+        </Panel>
 
         <Border Grid.Row="1" Classes="riskEmptyState" IsVisible="{Binding HasError}">
             <StackPanel Orientation="Horizontal" Spacing="10">
@@ -42,11 +46,11 @@
             </progRing:ProgressRing.IsVisible>
         </progRing:ProgressRing>
 
-        <Border Grid.Row="3" Classes="riskHeadline" VerticalAlignment="Stretch" IsVisible="{Binding HasContent}"
-                AutomationProperties.Name="{Binding AccessibleName}">
+        <Border Grid.Row="3" Classes="riskHeadline" Classes.compact="{Binding IsCompact}" VerticalAlignment="Stretch"
+                IsVisible="{Binding HasContent}" AutomationProperties.Name="{Binding AccessibleName}">
             <Panel>
                 <StackPanel Spacing="6">
-                    <StackPanel Orientation="Horizontal">
+                    <StackPanel Orientation="Horizontal" IsVisible="{Binding !IsCompact}">
                         <TextBlock Classes="sectionCaption" Margin="0" VerticalAlignment="Center"
                                    Text="{Binding StrHeadlineTitle}"/>
                         <Border Classes="tooltip" Margin="6 0 0 0" ToolTip.Tip="{Binding StrHeadlineHint}">
@@ -115,6 +119,7 @@
                         <TextBlock Text="{Binding IntervalText}"/>
                     </Border>
 
+                    <StackPanel Spacing="6" IsVisible="{Binding !IsCompact}">
                     <TextBlock Classes="hint" Margin="0" Text="{Binding BranchText}"
                                IsVisible="{Binding BranchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                     <TextBlock Classes="notice" Margin="0" Text="{Binding UnflooredText}"
@@ -163,6 +168,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock Classes="hint" Margin="0" Text="{Binding StrNoChips}" IsVisible="{Binding !HasChips}"/>
+                    </StackPanel>
                 </StackPanel>
 
                 <progRing:ProgressRing Classes="busy" Width="40" Height="40" ZIndex="1000"

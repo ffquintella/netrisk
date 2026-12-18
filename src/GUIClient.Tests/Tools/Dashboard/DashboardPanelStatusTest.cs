@@ -135,12 +135,26 @@ public class DashboardPanelStatusTest
     public void TestANotFoundWithoutACodeIsAnOlderServerButWithACodeIsAnError()
     {
         var missingRoute = new RestComunicationException("x", new HttpRequestException("nf", null, HttpStatusCode.NotFound));
-        var namedRefusal = new InvalidHttpRequestException("nf", "/RiskIndex/Tree", "GET")
-            { StatusCode = HttpStatusCode.NotFound, ErrorCode = "node_not_found" };
+        var namedRefusal = new InvalidHttpRequestException("nf", "/RiskIndex/Object", "GET")
+            { StatusCode = HttpStatusCode.NotFound, ErrorCode = RiskApiCodes.ObjectNotFound };
 
         Assert.Equal(DashboardFailureKind.Unsupported, DashboardPanelFailures.Classify(missingRoute));
         Assert.Equal(DashboardFailureKind.Unsupported, DashboardPanelFailures.Classify(new DataNotFoundException("route", "x")));
         Assert.Equal(DashboardFailureKind.Error, DashboardPanelFailures.Classify(namedRefusal));
+    }
+
+    /// <summary>
+    /// T457, S61 §6.4: a panel's node that no longer exists or left the user's scope is a "no access" card (with "remove
+    /// from dashboard"), not an error with a retry that can never succeed. T454 had classified it as an error.
+    /// </summary>
+    [Fact]
+    public void TestANodeTheUserNoLongerSeesIsNoAccess()
+    {
+        var vanished = new InvalidHttpRequestException("nf", "/RiskIndex/Summary", "GET")
+            { StatusCode = HttpStatusCode.NotFound, ErrorCode = RiskApiCodes.NodeNotFound };
+
+        Assert.Equal(DashboardFailureKind.NoAccess, DashboardPanelFailures.Classify(vanished));
+        Assert.Equal(DashboardFailureKind.NoAccess, DashboardPanelFailures.Classify(new RestComunicationException("x", vanished)));
     }
 
     [Fact]

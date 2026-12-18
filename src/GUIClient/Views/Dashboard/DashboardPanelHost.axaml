@@ -6,6 +6,8 @@
              xmlns:dash="clr-namespace:GUIClient.Tools.Dashboard"
              xmlns:panels="clr-namespace:GUIClient.ViewModels.Dashboard.Panels"
              xmlns:panelViews="clr-namespace:GUIClient.Views.Dashboard.Panels"
+             xmlns:icr="clr-namespace:GUIClient.ViewModels.Dashboard.RiskIndex"
+             xmlns:riskViews="clr-namespace:GUIClient.Views.RiskOverview"
              mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="360"
              x:DataType="dash:DashboardPanelSlot"
              x:Class="GUIClient.Views.Dashboard.DashboardPanelHost">
@@ -110,6 +112,62 @@
                         </DataTemplate>
                         <DataTemplate DataType="panels:SlaCompliancePanelViewModel">
                             <panelViews:SlaCompliancePanel/>
+                        </DataTemplate>
+
+                        <!-- The ICR panels (S61 §6.3, T457): the Cyber Risk Overview's own controls in their compact
+                             density, never a copy (§13). The frame above shows the title and the states. -->
+                        <DataTemplate DataType="icr:IcrHeadlinePanelViewModel" x:DataType="icr:IcrHeadlinePanelViewModel">
+                            <riskViews:RiskHeadlineCard DataContext="{Binding Headline}"/>
+                        </DataTemplate>
+                        <DataTemplate DataType="icr:IcrTrendPanelViewModel" x:DataType="icr:IcrTrendPanelViewModel">
+                            <riskViews:RiskTrendChart DataContext="{Binding Trend}"/>
+                        </DataTemplate>
+                        <DataTemplate DataType="icr:IcrCategoriesPanelViewModel" x:DataType="icr:IcrCategoriesPanelViewModel">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <riskViews:RiskCategoriesPanel DataContext="{Binding Categories}"/>
+                            </ScrollViewer>
+                        </DataTemplate>
+                        <DataTemplate DataType="icr:IcrAssetClassesPanelViewModel" x:DataType="icr:IcrAssetClassesPanelViewModel">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding Classes}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <riskViews:RiskAssetClassHeader Margin="0 0 16 6"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DataTemplate>
+                        <DataTemplate DataType="icr:IcrMonthlyPanelViewModel" x:DataType="icr:IcrMonthlyPanelViewModel">
+                            <riskViews:RiskMonthlySummary DataContext="{Binding Monthly}"/>
+                        </DataTemplate>
+                        <DataTemplate DataType="icr:IcrRiskFactorsPanelViewModel" x:DataType="icr:IcrRiskFactorsPanelViewModel">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <riskViews:RiskFactorsBlock DataContext="{Binding Tab}"/>
+                            </ScrollViewer>
+                        </DataTemplate>
+                        <DataTemplate DataType="icr:IcrInventoryPanelViewModel" x:DataType="icr:IcrInventoryPanelViewModel">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <riskViews:RiskVisibilityBlock DataContext="{Binding Tab}"/>
+                            </ScrollViewer>
+                        </DataTemplate>
+                        <DataTemplate DataType="icr:IcrQualityPanelViewModel" x:DataType="icr:IcrQualityPanelViewModel">
+                            <riskViews:RiskQualityStrip DataContext="{Binding Quality}"/>
+                        </DataTemplate>
+                        <DataTemplate DataType="icr:IcrTopRisksPanelViewModel" x:DataType="icr:IcrTopRisksPanelViewModel">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <riskViews:RiskTopRisksPlaceholder DataContext="{Binding TopRisks}"/>
+                            </ScrollViewer>
+                        </DataTemplate>
+                        <DataTemplate DataType="icr:IcrGovernancePanelViewModel" x:DataType="icr:IcrGovernancePanelViewModel">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <riskViews:RiskGovernanceIndicatorsStrip DataContext="{Binding Governance}"/>
+                            </ScrollViewer>
                         </DataTemplate>
                     </ContentControl.DataTemplates>
                 </ContentControl>

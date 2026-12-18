@@ -70,6 +70,8 @@
     <!-- T454 (S61 §6.7): the host's snapshot probe — the dashboard's only index read. Pure: a ClientServices interface in,
          a version stamp out. -->
     <Compile Include="..\GUIClient\ViewModels\Dashboard\RiskIndex\DashboardRiskIndexReads.cs" LinkBase="ViewModels/Dashboard/RiskIndex" />
+    <Compile Include="..\GUIClient\ViewModels\Dashboard\RiskIndex\DashboardIcrReads.cs" LinkBase="ViewModels/Dashboard/RiskIndex" />
+    <Compile Include="..\GUIClient\ViewModels\Dashboard\RiskIndex\DashboardIcrNodeChoices.cs" LinkBase="ViewModels/Dashboard/RiskIndex" />
     <!-- The desktop mirror of the server's Admin role claim (the admin flag), which the Track 9 access rules and the
          device approval screen gate on. Pure: AuthenticatedUserInfo in, bool out. -->
     <Compile Include="..\GUIClient\Tools\AdminRoleClaim.cs" LinkBase="Tools" />

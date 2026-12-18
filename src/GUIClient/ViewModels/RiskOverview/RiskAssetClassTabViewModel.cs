@@ -100,6 +100,7 @@ public class RiskAssetClassTabViewModel : ViewModelBase
     public string StrFactorsVolumeNote { get; } = Localizer["RiskFactorsVolumeNote"];
     public string StrFactorsNone { get; } = Localizer["RiskFactorsNone"];
     public string StrFactorsPoints { get; } = Localizer["RiskFactorsPoints"];
+    public string StrFactorObjectsHint { get; } = Localizer["RiskFactorsOpenObjectsHint"];
     public string StrVisibilityTitle { get; } = Localizer["RiskVisibilityTitle"];
     public string StrVisibilityHelp { get; } = Localizer["RiskVisibilityHelp"];
     public string StrDistributionTitle { get; } = Localizer["RiskVisibilityDistribution"];
@@ -152,6 +153,12 @@ public class RiskAssetClassTabViewModel : ViewModelBase
     }
 
     #region PROPERTIES
+
+    /// <summary>
+    /// The density (S61 §6.3, §13): the dashboard's class, factor and inventory panels show this tab's header, factors or
+    /// visibility without the block titles, "›" links and per-block states — the panel's frame shows those.
+    /// </summary>
+    public bool IsCompact { get; init; }
 
     public RiskIndexTabGroup Tab { get; }
     public MaterialIconKind Icon { get; }
@@ -420,7 +427,8 @@ public class RiskAssetClassTabViewModel : ViewModelBase
         }
     }
 
-    private void ApplyLevel(AssetTabLevel level)
+    /// <summary>Shows a level formatted elsewhere: the header's pill, also on the dashboard's asset-class panel.</summary>
+    public void ApplyLevel(AssetTabLevel level)
     {
         LevelText = level.Text;
         LevelGlyph = level.Glyph;
@@ -483,12 +491,7 @@ public class RiskAssetClassTabViewModel : ViewModelBase
         {
             var lines = await OneAtATime(t => RiskIndexService.GetRiskFactorsAsync(_node, Tab, _date, t));
             if (token.IsCancellationRequested) return;
-            var culture = CultureInfo.CurrentCulture;
-            Factors.Clear();
-            foreach (var line in lines)
-                Factors.Add(new RiskFactorLine(line.Count.ToString("N0", culture), Text(line.LabelKey) ?? line.FactorKey,
-                    line.Points.ToString(culture), line.ObjectFilter, BtFactorObjectsClicked));
-            HasNoFactors = Factors.Count == 0;
+            ShowFactors(lines);
         }
         catch (Exception ex) when (!token.IsCancellationRequested)
         {
@@ -517,19 +520,7 @@ public class RiskAssetClassTabViewModel : ViewModelBase
         {
             var inventory = await OneAtATime(t => RiskIndexService.GetInventoryAsync(_node, Tab, _date, t));
             if (token.IsCancellationRequested) return;
-            var culture = CultureInfo.CurrentCulture;
-            InventoryText = AssetTabFormatter.InventoryText(inventory, Text, culture);
-            SourceRows.Clear();
-            foreach (var row in AssetTabFormatter.Sources(inventory, Text, culture))
-                SourceRows.Add(new SourceVisibilityRowView(row, VisibilitySegmentView.Of(row.Segments, VisibilityWidth)));
-            HasNoSources = SourceRows.Count == 0;
-            Segments.Clear();
-            foreach (var segment in VisibilitySegmentView.Of(AssetTabFormatter.Overall(inventory.Overall, Text, culture), VisibilityWidth))
-                Segments.Add(segment);
-            Distribution.Clear();
-            foreach (var (text, glyph, bandClass) in AssetTabFormatter.Distribution(inventory, _bands, culture, CultureInfo.CurrentUICulture))
-                Distribution.Add(new DistributionItem(text, glyph, bandClass));
-            HasVisibility = true;
+            ShowInventory(inventory, _bands);
         }
         catch (Exception ex) when (!token.IsCancellationRequested)
         {
@@ -546,6 +537,37 @@ public class RiskAssetClassTabViewModel : ViewModelBase
         {
             IsVisibilityBusy = false;
         }
+    }
+
+    /// <summary>The factor lines of node ∩ tab, read here or by the dashboard's panel (S61 §6.3).</summary>
+    public void ShowFactors(IReadOnlyList<RiskIndexRiskFactorDto> lines)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        FactorsError = null;
+        Factors.Clear();
+        foreach (var line in lines)
+            Factors.Add(new RiskFactorLine(line.Count.ToString("N0", culture), Text(line.LabelKey) ?? line.FactorKey,
+                line.Points.ToString(culture), line.ObjectFilter, BtFactorObjectsClicked));
+        HasNoFactors = Factors.Count == 0;
+    }
+
+    /// <summary>The visibility of node ∩ tab, read here or by the dashboard's panel (S61 §6.3).</summary>
+    public void ShowInventory(RiskIndexInventoryDto inventory, IReadOnlyList<RiskIndexBandDto> bands)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        VisibilityError = null;
+        InventoryText = AssetTabFormatter.InventoryText(inventory, Text, culture);
+        SourceRows.Clear();
+        foreach (var row in AssetTabFormatter.Sources(inventory, Text, culture))
+            SourceRows.Add(new SourceVisibilityRowView(row, VisibilitySegmentView.Of(row.Segments, VisibilityWidth)));
+        HasNoSources = SourceRows.Count == 0;
+        Segments.Clear();
+        foreach (var segment in VisibilitySegmentView.Of(AssetTabFormatter.Overall(inventory.Overall, Text, culture), VisibilityWidth))
+            Segments.Add(segment);
+        Distribution.Clear();
+        foreach (var (text, glyph, bandClass) in AssetTabFormatter.Distribution(inventory, bands, culture, CultureInfo.CurrentUICulture))
+            Distribution.Add(new DistributionItem(text, glyph, bandClass));
+        HasVisibility = true;
     }
 
     private string Explain(Exception ex) => ex is InvalidHttpRequestException { ErrorCode: { Length: > 0 } code } refusal

@@ -11329,4 +11329,58 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="DashboardSetting_windowDays_365" xml:space="preserve">
         <value>365 dias</value>
     </data>
+    <data name="DashboardSetting_node_Name" xml:space="preserve">
+        <value>Unidade</value>
+    </data>
+    <data name="DashboardSetting_node_org" xml:space="preserve">
+        <value>Organização</value>
+    </data>
+    <data name="DashboardSetting_series_Name" xml:space="preserve">
+        <value>Série</value>
+    </data>
+    <data name="DashboardSetting_series_icr" xml:space="preserve">
+        <value>ICR</value>
+    </data>
+    <data name="DashboardSetting_series_reg" xml:space="preserve">
+        <value>REG — Cenários do registro</value>
+    </data>
+    <data name="DashboardSetting_series_exp" xml:space="preserve">
+        <value>EXP — Exposição técnica</value>
+    </data>
+    <data name="DashboardSetting_series_ame" xml:space="preserve">
+        <value>AME — Ameaça e eventos</value>
+    </data>
+    <data name="DashboardSetting_series_ctl" xml:space="preserve">
+        <value>CTL — Controles e conformidade</value>
+    </data>
+    <data name="DashboardSetting_series_gov" xml:space="preserve">
+        <value>GOV — Governança e tratamento</value>
+    </data>
+    <data name="DashboardSetting_series_ter" xml:space="preserve">
+        <value>TER — Terceiros</value>
+    </data>
+    <data name="DashboardSetting_class_Name" xml:space="preserve">
+        <value>Classe de ativo</value>
+    </data>
+    <data name="DashboardSetting_class_all" xml:space="preserve">
+        <value>Todas as classes</value>
+    </data>
+    <data name="DashboardSetting_class_devices" xml:space="preserve">
+        <value>Dispositivos</value>
+    </data>
+    <data name="DashboardSetting_class_internetfacing" xml:space="preserve">
+        <value>Internet-facing</value>
+    </data>
+    <data name="DashboardSetting_class_identities" xml:space="preserve">
+        <value>Identidades</value>
+    </data>
+    <data name="DashboardSetting_class_applications" xml:space="preserve">
+        <value>Aplicações</value>
+    </data>
+    <data name="DashboardSetting_class_clouds" xml:space="preserve">
+        <value>Nuvem</value>
+    </data>
+    <data name="DashboardIcrChooseNodeMSG" xml:space="preserve">
+        <value>Seu escopo tem mais de uma unidade: escolha uma nas configurações deste painel (Personalizar).</value>
+    </data>
 </root>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GUIClient.Tools.RiskIndex;
 
 namespace GUIClient.Tools.Dashboard;
 
@@ -92,14 +93,16 @@ public static class DashboardCustomiseTexts
     /// <summary>The label of one value of a closed-list setting (<c>DashboardSetting_‹key›_‹value›</c>).</summary>
     public static string SettingChoiceKey(string settingKey, string value) => $"DashboardSetting_{settingKey}_{value}";
 
-    /// <summary>The labels a panel type's closed-list settings need: its name and one per value.</summary>
+    /// <summary>The labels a panel type's settings need: each name, one per closed-list value, and the organization.</summary>
     public static IEnumerable<string> SettingKeys(DashboardPanelDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        foreach (var setting in descriptor.Settings.Where(s => s.Kind == DashboardSettingKind.Choice))
+        foreach (var setting in descriptor.Settings.Where(s => s.Kind != DashboardSettingKind.Connection))
         {
             yield return SettingNameKey(setting.Key);
             foreach (var choice in setting.Choices) yield return SettingChoiceKey(setting.Key, choice);
+            // The node's values are read, not listed (T457): only the organization is named before they arrive.
+            if (setting.Kind == DashboardSettingKind.Node) yield return SettingChoiceKey(setting.Key, NodeKeyRules.Organization);
         }
     }
 }
