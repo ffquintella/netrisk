@@ -1501,7 +1501,8 @@ decisions of 2026-12-03 recorded in S61 §12.**
   - note: client-side limits duplicate T452's; `RiskOverviewSourceScanTest` keeps `Model.RiskIndex` out of the dashboard, so T454/T457 need a decision on its allowlist
 - [x] T454 Rebuild the main dashboard as a panel host with per-panel loading, empty, partial, shadow, no-access and error states and a per-panel refresh cadence, porting the four existing panels (S61)
   - note: `risks.overtime` still shows 90 days until T455 applies its `windowDays` setting; `RiskOverviewSourceScanTest` now also admits `ViewModels/Dashboard/RiskIndex/` (display-only snapshot probe); the Vision One connection stays null until T459
-- [ ] T455 Add the customise mode — add, remove, reorder and resize panels by button and keyboard, save, cancel and restore the default — persisted per user (S61)
+- [x] T455 Add the customise mode — add, remove, reorder and resize panels by button and keyboard, save, cancel and restore the default — persisted per user (S61)
+  - note: `risks.overtime` defaults to 90 days, not the 30 T453 assumed, because the client always sent `daysSpan=90`; users on internal audit (third line) can enter customise mode but Save and Restore default are disabled with an explanation, pending the product owner's decision on the 403; not yet exercised by hand in the running app (focus movement, keyboard, leave prompt)
 - [ ] T456 Reorder dashboard panels by drag and drop, as a second path to the editor's move operation that buttons and keyboard already cover (S61)
 - [ ] T457 Add the ICR panels to the catalogue: headline, trend, contributing categories, asset-class bands, monthly summary, risk factors, inventory visibility, data quality, Top Risks and governance indicators (S61)
 - [x] T458 Require the owning module's permission on each `/Statistics` action and establish by test whether the statistics honour entity scope (S61)

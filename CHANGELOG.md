@@ -14,6 +14,7 @@ follow [SemVer](http://semver.org/).
 
 ### Added
 
+- Add the dashboard customise mode: add, remove, reorder and resize panels by button and keyboard, save, cancel and restore the default, persisted per user (T455, S61)
 - Rebuild the main dashboard as a panel host with per-panel loading, empty, shadow, no-access and error states, porting the four existing panels (T454, S61)
 - Add the posture, attack-surface and Workbench sync options to the desktop Vision One connection form (T450)
 - Expose `GET /RiskIndex/Indicators/History` as a daily series that never interpolates across gaps (T449)
