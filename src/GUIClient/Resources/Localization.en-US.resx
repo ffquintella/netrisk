@@ -5527,10 +5527,10 @@ Save anyway?</value>
         <value>Indicative</value>
     </data>
     <data name="RiskTab_IdentitiesUnavailable" xml:space="preserve">
-        <value>Unavailable — requires Vision One accounts (T272).</value>
+        <value>No objects — enable the Vision One attack-surface object sync and the V1-ACC source in the profile.</value>
     </data>
     <data name="RiskTab_CloudsUnavailable" xml:space="preserve">
-        <value>Unavailable — requires Vision One cloud assets (T272).</value>
+        <value>No objects — enable the Vision One attack-surface object sync and the V1-CLD source in the profile.</value>
     </data>
     <data name="RiskTab_NoObjects" xml:space="preserve">
         <value>Unavailable — no object of this class in the node.</value>

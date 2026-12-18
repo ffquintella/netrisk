@@ -5590,10 +5590,10 @@ Salvar mesmo assim?</value>
         <value>Indicativo</value>
     </data>
     <data name="RiskTab_IdentitiesUnavailable" xml:space="preserve">
-        <value>Indisponível — requer contas do Vision One (T272).</value>
+        <value>Sem objetos — ative a sincronização de objetos da superfície de ataque no Vision One e a fonte V1-ACC no perfil.</value>
     </data>
     <data name="RiskTab_CloudsUnavailable" xml:space="preserve">
-        <value>Indisponível — requer ativos de nuvem do Vision One (T272).</value>
+        <value>Sem objetos — ative a sincronização de objetos da superfície de ataque no Vision One e a fonte V1-CLD no perfil.</value>
     </data>
     <data name="RiskTab_NoObjects" xml:space="preserve">
         <value>Indisponível — nenhum objeto desta classe no nó.</value>
