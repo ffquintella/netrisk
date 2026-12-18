@@ -352,7 +352,17 @@ public static class AgentToolInventory
         // T578 (S76 D4): POST and DELETE /Vulnerabilities/{id}/Risks/{riskId} (class vulnerabilities + vulnerabilities_create
         // + RequireRiskmanagement), GET /Vulnerabilities/{id} (vulnerabilities), GET /Risks (RequireRiskmanagement).
         new ReviewedAgentTool("link_risk_to_finding", FindingRiskRule + NotThirdLine, true, AlwaysConfirms: true),
-        new ReviewedAgentTool("unlink_risk_from_finding", FindingRiskRule + NotThirdLine, true, AlwaysConfirms: true)
+        new ReviewedAgentTool("unlink_risk_from_finding", FindingRiskRule + NotThirdLine, true, AlwaysConfirms: true),
+
+        // ---- M91 (T597–T599, S78) a host's whole life. Every write always waits for the user (S78 D2). T597: GET /Hosts
+        // (class hosts), GET /Teams and GET /Entities/{id} (valid user), POST /Hosts ([PermissionAuthorize(hosts_create)]) —
+        // a creation, so it also spends the write budget.
+        new ReviewedAgentTool("create_host", "permission hosts and permission hosts_create" + NotThirdLine, true, AlwaysConfirms: true),
+        // T598: the same reads and PUT /Hosts/{id} (hosts_create): outside the budget, as every reviewed change.
+        new ReviewedAgentTool("update_host", "permission hosts and permission hosts_create" + NotThirdLine, true, AlwaysConfirms: true),
+        // T599: GET /Hosts, /Hosts/{id}/Services and /Hosts/{id}/VulnerabilitySummary (class hosts) and DELETE /Hosts/{id}
+        // ([PermissionAuthorize(hosts_delete)]): a reviewed deletion, with acknowledgement boxes (S78 D7).
+        new ReviewedAgentTool("delete_host", "permission hosts and permission hosts_delete" + NotThirdLine, true, AlwaysConfirms: true)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
     /// <summary>T577 (S72 D9): RequireAssessmentAccess and RequireRiskmanagement, both.</summary>

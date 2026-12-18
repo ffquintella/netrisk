@@ -375,6 +375,47 @@ public class AgentDataClassExclusionTest
         world.AssertNothingWritten();
     }
 
+    [Theory]
+    [InlineData("create_host")]
+    [InlineData("update_host")]
+    [InlineData("delete_host")]
+    public async Task TestAHostToolRefusesAHostOrEntityThatBecameWithheldWhileTheDialogWasOpen(string tool)
+    {
+        // M91 (T597–T599): the portal (22) — the new host's entity, or the entity of the host changed or deleted — is
+        // reclassified while the dialog is open; a fresh classification view at the write refuses it.
+        var world = new ClassifiedWorld();
+        var prompter = ReclassifyingThePortal(world);
+
+        var answer = await world.Rig(prompter).CallAsync(tool, world.EditArguments(tool, excluded: false));
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        world.AssertNothingWritten();
+    }
+
+    [Theory]
+    [InlineData("203.0.113.40", null)]
+    [InlineData(null, "clinic01.example.com")]
+    public async Task TestCreateHostNamesNoWithheldHostThatSharesAnAddress(string? ip, string? fqdn)
+    {
+        // M91 (T597, S78 D9): the clinic's host (entity 20, withheld) has the address: the answer is withheld, never its id.
+        var world = new ClassifiedWorld();
+        var clinic = world.Hosts.First(h => h.Id == 2);
+        (clinic.Ip, clinic.Fqdn) = ("203.0.113.40", "clinic01.example.com");
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var arguments = new JsonObject { ["host_name"] = "portal03", ["ip"] = ip ?? "203.0.113.41" };
+        if (fqdn is not null) arguments["fqdn"] = fqdn;
+
+        var answer = await world.Rig(prompter).CallAsync("create_host", arguments);
+
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain("#2", answer.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        Assert.Empty(prompter.WritePrompts);
+        world.AssertNothingWritten();
+    }
+
     [Fact]
     public async Task TestAnAnswerLinkOnAWithheldRunIsWithheldBeforeSayingWhetherTheQuestionIsAnswered()
     {
@@ -1139,6 +1180,18 @@ internal sealed class ClassifiedWorld
             .Returns(c => (HostsFor(c.ArgAt<string?>(2)), Hosts.Count));
         HostsService.GetAllHostServiceAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<HostsService>()));
         HostsService.GetVulnerabilitySummaryAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new HostVulnerabilitySummaryDto()));
+        // M91 (T597): the server files a host with no entity under the user's only claim, as it does a risk.
+        HostsService.Create(Arg.Any<Host>()).Returns(c =>
+        {
+            var sent = c.Arg<Host>();
+            var created = new Host
+            {
+                Id = 50, HostName = sent.HostName, Ip = sent.Ip, Source = sent.Source, Status = sent.Status,
+                EntityId = sent.EntityId ?? FileNewItemsUnder
+            };
+            Hosts.Add(created);
+            return Task.FromResult<Host?>(created);
+        });
 
         RiskIndex.GetOverviewAsync(Arg.Any<string?>(), Arg.Any<DateOnly?>(), Arg.Any<CancellationToken>())
             .Returns(c => Task.FromResult(Overview(c.ArgAt<string?>(0))));
@@ -1265,6 +1318,14 @@ internal sealed class ClassifiedWorld
             "create_assessment_run" => new JsonObject { ["assessment_id"] = 1, ["entity_id"] = excluded ? 20 : 31 },
             "update_entity_fields" => new JsonObject { ["entity_id"] = entity.Id, ["version"] = AgentVersions.Entity(entity), ["description"] = "New" },
             "update_host_fields" => new JsonObject { ["host_id"] = host.Id, ["version"] = AgentVersions.Host(host), ["comment"] = "New" },
+            // M91 (T597–T599): a host under the portal (22) or the withheld clinic application (20); the portal's host or
+            // the clinic's, renamed or deleted.
+            "create_host" => new JsonObject { ["host_name"] = "portal02", ["ip"] = "203.0.113.30", ["entity_id"] = excluded ? 20 : 22 },
+            "update_host" => new JsonObject { ["host_id"] = host.Id, ["version"] = AgentVersions.Host(host), ["status"] = "active" },
+            "delete_host" => new JsonObject
+            {
+                ["host_id"] = host.Id, ["version"] = AgentVersions.Host(host), ["expected_finding_count"] = 0
+            },
             "add_incident_timeline_entry" => new JsonObject { ["incident_id"] = incident.Id, ["text"] = "Contained" },
             // A creation names no existing item: what makes one withheld is where the server files it (FileNewItemsUnder).
             "create_risk" => new JsonObject { ["subject"] = "New portal risk", ["category_id"] = 1, ["source_id"] = 1 },
@@ -1529,7 +1590,9 @@ internal sealed class ClassifiedWorld
         EntitiesService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IEntitiesService.SaveEntityAsync)
             or nameof(IEntitiesService.CreateEntityAsync) or nameof(IEntitiesService.DeleteAsync)) +
         DocumentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IAgentEntityDocumentStore.UploadAsync)) +
-        HostsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IHostsService.UpdateHostAsync)) +
+        HostsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IHostsService.UpdateHostAsync)
+            or nameof(IHostsService.Create) or nameof(IHostsService.DeleteHostAsync) or nameof(IHostsService.Delete)
+            or nameof(IHostsService.UpdateAsync)) +
         Signals.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IExploitationSignalsService.AddRiskTechniqueAsync)
             or nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync)) +
         // M77: the mitigation, flag and review-request writes.

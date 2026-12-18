@@ -34,6 +34,23 @@ public class ApiTokensService(ILogger logger, IDalService dalService) : ServiceB
         return await IssueAsync(db, name, scopes, actsAsUserId, createdByUserId, expiresAt, entityId, rateLimitPerMinute);
     }
 
+    public async Task<IssuedApiToken> IssueRequestedAsync(int issuerUserId, int? actsAsUserId, string name, string scopes,
+        DateTime? expiresAt = null, int? entityId = null, int? rateLimitPerMinute = null)
+    {
+        var ownerId = actsAsUserId ?? issuerUserId;
+
+        var decision = await ApiTokenOnBehalfPolicy.EvaluateAsync(DalService, issuerUserId, ownerId);
+        if (decision != ApiTokenOnBehalfDecision.Allowed)
+        {
+            // The reason is logged here and never answered: the caller learns only "unavailable" or "more privileged".
+            Logger.Warning("User {Issuer} refused an API token acting as user {Owner}: {Reason}", issuerUserId, ownerId,
+                decision);
+            throw new ApiTokenIssuanceRefusedException(decision);
+        }
+
+        return await IssueAsync(name, scopes, ownerId, issuerUserId, expiresAt, entityId, rateLimitPerMinute);
+    }
+
     /// <summary>
     /// Issues through the caller's context, so the token row joins the caller's transaction (S57, T402: the plugin-sync
     /// provisioner writes the token row and its ciphertext together).

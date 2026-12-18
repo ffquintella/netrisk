@@ -538,17 +538,28 @@ public static class AgentReadToolCatalog
             });
 
         yield return new AgentReadTool<AgentPage<AgentHostSummary>>("search_hosts",
-            "Search hosts (devices) by host name, optionally by status, sorted by host name.",
+            "Search hosts (devices) by host name, IP address or FQDN, optionally by status, sorted by host name. Use ip " +
+            "and fqdn to find the host a server address belongs to, and before create_host.",
             hosts,
             AgentSchema.Object(new[]
             {
                 AgentSchema.Text("query", AgentResultLimits.MaxQueryLength, "Text to find in the host name."),
+                // T600 (S78 D8): the exact address and a part of the FQDN, so an agent finds a host before registering one.
+                AgentSchema.Text("ip", AgentResultLimits.MaxQueryLength, "The exact IP address."),
+                AgentSchema.Text("fqdn", AgentResultLimits.MaxQueryLength, "Text to find in the FQDN, ignoring case."),
                 AgentSchema.Int("status", 0, 1000, "Exact host status id.")
             }.Concat(AgentSchema.Paging()).ToArray()),
             async (call, args, ct) =>
             {
                 var filter = HostsFilterComposer.Compose(args.Text("query", AgentResultLimits.MaxQueryLength),
                     args.OptionalInt("status", 0, 1000), null, null, null);
+                var clauses = new List<string>(3);
+                if (filter.Length > 0) clauses.Add(filter);
+                if (args.Text("ip", AgentResultLimits.MaxQueryLength) is { Length: > 0 } ip)
+                    clauses.Add("ip==" + HostsFilterComposer.Escape(ip.Trim()));
+                if (args.Text("fqdn", AgentResultLimits.MaxQueryLength) is { Length: > 0 } fqdn)
+                    clauses.Add("fqdn@=*" + HostsFilterComposer.Escape(fqdn.Trim()));
+                filter = string.Join(",", clauses);
                 var (page, pageSize) = args.Paging();
                 var (items, total) = await s.Hosts.GetFilteredAsync(pageSize, page, filter, IHostsService.DefaultSort);
                 var pageItems = (items ?? throw AgentToolErrors.NoAnswerError()).Take(pageSize).ToList();

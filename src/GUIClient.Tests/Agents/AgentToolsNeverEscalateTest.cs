@@ -261,7 +261,13 @@ public class AgentToolsNeverEscalateTest
         ["link_risk_to_finding"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_create"))
                                         && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
         ["unlink_risk_from_finding"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_create"))
-                                            && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u)
+                                            && (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        // M91 (T597, T598, S78 D3): GET /Hosts (class hosts), POST /Hosts and PUT /Hosts/{id} ([PermissionAuthorize(hosts_create)]);
+        // GET /Teams and GET /Entities/{id} need a valid user only.
+        ["create_host"] = u => (AdminClaim(u) || Holds(u, "hosts")) && (AdminClaim(u) || Holds(u, "hosts_create")) && !ThirdLine(u),
+        ["update_host"] = u => (AdminClaim(u) || Holds(u, "hosts")) && (AdminClaim(u) || Holds(u, "hosts_create")) && !ThirdLine(u),
+        // M91 (T599): GET /Hosts, /Services and /VulnerabilitySummary (class hosts), DELETE /Hosts/{id} ([PermissionAuthorize(hosts_delete)]).
+        ["delete_host"] = u => (AdminClaim(u) || Holds(u, "hosts")) && (AdminClaim(u) || Holds(u, "hosts_delete")) && !ThirdLine(u)
     };
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
@@ -699,7 +705,11 @@ public class AgentToolsNeverEscalateTest
         { "link_risk_to_finding", "vulnerabilities" }, { "link_risk_to_finding", "vulnerabilities_create" },
         { "link_risk_to_finding", "riskmanagement" }, { "link_risk_to_finding", "third-line" },
         { "unlink_risk_from_finding", "vulnerabilities" }, { "unlink_risk_from_finding", "vulnerabilities_create" },
-        { "unlink_risk_from_finding", "riskmanagement" }, { "unlink_risk_from_finding", "third-line" }
+        { "unlink_risk_from_finding", "riskmanagement" }, { "unlink_risk_from_finding", "third-line" },
+        // M91 (T597–T599): each piece of every host lifecycle tool's rule.
+        { "create_host", "hosts" }, { "create_host", "hosts_create" }, { "create_host", "third-line" },
+        { "update_host", "hosts" }, { "update_host", "hosts_create" }, { "update_host", "third-line" },
+        { "delete_host", "hosts" }, { "delete_host", "hosts_delete" }, { "delete_host", "third-line" }
     };
 
     [Fact]

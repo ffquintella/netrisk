@@ -171,7 +171,9 @@ public class AuditableContext(DbContextOptions<NRDbContext> options) : NRDbConte
     private static readonly IReadOnlySet<(Type Entity, string Property)> ValueExcludedProperties =
         new HashSet<(Type, string)>
         {
-            (typeof(User), nameof(User.Password))
+            (typeof(User), nameof(User.Password)),
+            // S77 G7: an API token's secret hash, written on issuance.
+            (typeof(ApiToken), nameof(ApiToken.SecretHash))
         };
 
     private static bool IsValueExcluded(Type entityType, string propertyName) =>

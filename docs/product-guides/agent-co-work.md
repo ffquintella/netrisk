@@ -163,6 +163,15 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   would create**; the evidence dialog shows the file's real path, size and SHA-256. Only questions their rule shows are
   answered; an answered question is never changed (the same answer is reported as already given), a comment is only added
   where there is none, and nothing is cleared. The agent never submits: the run stays open for you to review and submit.
+- **Hosts** (with **Read and edit**, unless you are in the third line): the agent can find a host by its exact IP address
+  or its FQDN, register a host (you need `hosts` and `hosts_create`), change its name, addresses, status, team or entity
+  (the same), and delete it (you need `hosts` and `hosts_delete`). **Every one of these always asks you**, whatever you
+  chose for confirmations. A host NetRisk already has with the same name, address and FQDN is reported with its id instead
+  of being registered twice; one sharing only some of them is refused, naming it. A host an import or an integration
+  keeps keeps its name and addresses and is never deleted by the agent, since the next import would register it again; a
+  host with open findings is never deleted by the agent either. A **deletion is permanent** (NetRisk keeps no copy): the
+  dialog lists the findings and network services that go with the host, and you tick that you understand before
+  **Approve** arms. Moving a host to another entity changes who can see it.
 
 The agent sees the edit tools you are allowed to use even before you grant anything, because AI clients read the tool
 list once when they connect and do not ask again. Seeing them gives it nothing: under a read grant, or with no grant, an

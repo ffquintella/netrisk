@@ -6756,6 +6756,12 @@ Salvar mesmo assim?</value>
     <data name="RiskSource_ASM" xml:space="preserve">
         <value>Avaliações</value>
     </data>
+    <data name="ToolsMenu" xml:space="preserve">
+        <value>Ferramentas</value>
+    </data>
+    <data name="ToolsConnectAgentMenu" xml:space="preserve">
+        <value>Conectar Claude, Copilot e Codex…</value>
+    </data>
     <data name="AgentsMenu" xml:space="preserve">
         <value>Agentes de IA…</value>
     </data>
@@ -10662,5 +10668,20 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     </data>
     <data name="AgentUnlinkRiskFromFindingSideEffectsMSG" xml:space="preserve">
         <value>O NetRisk remove apenas este vínculo: o achado, seus demais riscos e o risco permanecem como estão, e o vínculo pode ser refeito.</value>
+    </data>
+    <data name="AgentCreateHostSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk registra o host como cadastrado à mão (origem manual), registrado e verificado agora. Sem entidade, um usuário cujo acesso se limita a uma entidade tem o host registrado nela. Uma importação posterior que encontre o mesmo endereço IP pode atualizar este host em vez de cadastrar outro.</value>
+    </data>
+    <data name="AgentUpdateHostEntitySideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk registra esta entidade como definida à mão: as sincronizações de mapeamento de entidades deixam de mover o host. Quem vê o host segue a sua entidade: quem vê apenas a anterior deixa de vê-lo. O NetRisk recusa uma entidade fora do seu escopo.</value>
+    </data>
+    <data name="AgentDeleteHostSideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. O host é removido com seus serviços de rede, seus achados, seus comentários, seus vínculos com aplicações, suas identidades externas, suas leituras de fornecedores e seus vínculos na cadeia de risco. As execuções de avaliação do host permanecem, sem host.</value>
+    </data>
+    <data name="AgentAckDeleteHostPermanentMSG" xml:space="preserve">
+        <value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o host nem o que remove com ele.</value>
+    </data>
+    <data name="AgentAckDeleteHostFindingsMSG" xml:space="preserve">
+        <value>Entendo que os achados do host, inclusive os fechados, são excluídos com ele e o seu histórico se perde.</value>
     </data>
 </root>

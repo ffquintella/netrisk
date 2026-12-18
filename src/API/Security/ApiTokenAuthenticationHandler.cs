@@ -132,8 +132,10 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
         foreach (var permission in principal.PermissionKeys.Where(p => !string.IsNullOrEmpty(p)))
             claims.Add(new Claim("Permission", permission));
 
-        if (user.RoleId != 0 && principal.RoleName != null)
-            claims.Add(new Claim(ClaimTypes.Role, principal.RoleName));
+        // No role claim of any kind (T582, S77 G2). Role names are policies of their own: the seeded role is named
+        // Administrator, which RequireAdminOnly accepts, so carrying it made a token of that role's members an
+        // administrator. Every role-name policy also admits a permission key, which the claims above carry.
+        // Pinned through the pipeline by ApiTokenAdminOnlyRefusalTest.
 
         // Admin is deliberately NOT granted through a token, even when the user it acts as is one.
         // A CI runner holding a credential that bypasses every permission check is the outcome

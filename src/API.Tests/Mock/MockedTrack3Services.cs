@@ -264,24 +264,12 @@ public static class MockedApiTokensService
 
         service.IssueAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int?>(),
                 Arg.Any<DateTime?>(), Arg.Any<int?>(), Arg.Any<int?>())
-            .Returns(call =>
-            {
-                var name = call.ArgAt<string>(0);
-                var scopes = call.ArgAt<string>(1);
+            .Returns(call => Issue(call.ArgAt<string>(0), call.ArgAt<string>(1)));
 
-                if (string.IsNullOrWhiteSpace(name))
-                    throw new InvalidParameterException("name", "An API token requires a name.");
-
-                if (string.IsNullOrWhiteSpace(scopes))
-                    throw new InvalidParameterException("scopes",
-                        "An API token must grant at least one scope.");
-
-                return Task.FromResult(new IssuedApiToken
-                {
-                    Id = 1, Name = name, KeyId = "deadbeefdeadbeef", Secret = IssuedSecret,
-                    Scopes = ApiTokenScopes.Parse(scopes)
-                });
-            });
+        // The controller's path since T583: the on-behalf rule is the real service's, covered by ApiTokensControllerTest.
+        service.IssueRequestedAsync(Arg.Any<int>(), Arg.Any<int?>(), Arg.Any<string>(), Arg.Any<string>(),
+                Arg.Any<DateTime?>(), Arg.Any<int?>(), Arg.Any<int?>())
+            .Returns(call => Issue(call.ArgAt<string>(2), call.ArgAt<string>(3)));
 
         service.GetTokensAsync(Arg.Any<bool>()).Returns(call =>
             Task.FromResult(call.ArgAt<bool>(0)
@@ -309,6 +297,22 @@ public static class MockedApiTokensService
         });
 
         return service;
+    }
+
+    private static Task<IssuedApiToken> Issue(string name, string scopes)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new InvalidParameterException("name", "An API token requires a name.");
+
+        if (string.IsNullOrWhiteSpace(scopes))
+            throw new InvalidParameterException("scopes",
+                "An API token must grant at least one scope.");
+
+        return Task.FromResult(new IssuedApiToken
+        {
+            Id = 1, Name = name, KeyId = "deadbeefdeadbeef", Secret = IssuedSecret,
+            Scopes = ApiTokenScopes.Parse(scopes)
+        });
     }
 
     private static ApiToken Token(int id, bool revoked) => new()

@@ -107,8 +107,9 @@ public class AgentToolInventoryTest
         // plus the eight assessment structure tools. T559: plus link_entity_applications and unlink_entity_applications.
         // M88: plus create_assessment_run (T563), answer_assessment_questions (T564) and attach_assessment_evidence (T565).
         // T573: plus assign_entity_responsible and unassign_entity_responsible. T575: plus create_person. M89 (T576–T578):
-        // plus set_risk_entity, unlink_risk_from_entity and the six run, answer and finding risk-link tools.
-        Assert.Equal(55, edits.Count);
+        // plus set_risk_entity, unlink_risk_from_entity and the six run, answer and finding risk-link tools. M91 (T597–T599):
+        // plus create_host, update_host and delete_host.
+        Assert.Equal(58, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -128,9 +129,10 @@ public class AgentToolInventoryTest
         // M88 (T563, S74 O3): create_assessment_run opens a run — always confirmed, and it spends the write budget once.
         // M88 (T565, S74 D9): attach_assessment_evidence adds a file — always confirmed, one write per attempt that reads one.
         // T575 (S75 amendment): create_person registers a person's record by name — always confirmed, and it spends the budget.
+        // M91 (T597, S78 D2): create_host registers a host — always confirmed, and it spends the budget.
         Assert.Equal(new[] { "add_assessment_options", "attach_assessment_evidence", "attach_entity_document",
-            "create_assessment_questions", "create_assessment_run", "create_entities", "create_entity", "create_incident",
-            "create_person", "create_response_plan", "create_risk" }, creating);
+            "create_assessment_questions", "create_assessment_run", "create_entities", "create_entity", "create_host",
+            "create_incident", "create_person", "create_response_plan", "create_risk" }, creating);
         Assert.All(Catalog().Where(t => t.Name.StartsWith("create_", StringComparison.Ordinal)),
             t => Assert.True(((IAgentEditTool)t).CreatesItems, t.Name));
     }
@@ -245,8 +247,16 @@ public class AgentToolInventoryTest
             ["unassign_entity_responsible"] = new[] { new DecisionArgument("person_ids", "array", true) },
             // T575 (S75 amendment): where a new person's record sits — an integer id from the entity map, checked against the
             // parent type's allowed children and the classification policy, shown by name; on a creation the user approves whole.
-            ["create_person"] = new[] { new DecisionArgument("parent_id", "integer", true, CreatesItems: true) }
+            ["create_person"] = new[] { new DecisionArgument("parent_id", "integer", true, CreatesItems: true) },
+            // M91 (T597, T598, S78 D5): a host's status — one of the seven the Hosts screen's dialog offers (never Retired,
+            // which the imports set), on a creation the user approves whole and on a change every write of which is shown.
+            ["create_host"] = new[] { new DecisionArgument("status", "string", true, CreatesItems: true, Enum: HostStatuses) },
+            ["update_host"] = new[] { new DecisionArgument("status", "string", true, Enum: HostStatuses) }
         };
+
+    /// <summary>M91 (S78 D5): EditHostDialogViewModel's statuses, by the names the agent sends.</summary>
+    private static readonly string[] HostStatuses =
+        { "active", "under_review", "new", "awaiting_fix", "awaiting_fix_verification", "needs_fix", "ok" };
 
     /// <summary>M72 D1: the risk-review tools, each always confirmed and outside the write budget (T464).</summary>
     private static readonly IReadOnlySet<string> RiskReviewTools = new HashSet<string>(StringComparer.Ordinal)
@@ -269,7 +279,9 @@ public class AgentToolInventoryTest
         "answer_assessment_question", "answer_assessment_questions",
         // M89 (T576–T578, S76 D9): a risk's entity and its links — always confirmed, outside the budget.
         "set_risk_entity", "unlink_risk_from_entity", "link_risk_to_assessment_run", "unlink_risk_from_assessment_run",
-        "link_risk_to_assessment_answer", "unlink_risk_from_assessment_answer", "link_risk_to_finding", "unlink_risk_from_finding"
+        "link_risk_to_assessment_answer", "unlink_risk_from_assessment_answer", "link_risk_to_finding", "unlink_risk_from_finding",
+        // M91 (T598, T599, S78 D2): a host's change and its deletion — always confirmed, outside the budget.
+        "update_host", "delete_host"
     };
 
     /// <summary>
@@ -549,6 +561,8 @@ public class AgentToolInventoryTest
             "delete_assessment_question -> " + nameof(IAssessmentsService.DeleteQuestionAsync),
             // M79 (T508): the one tool that deletes a record, every call shown with each entity it removes and approved.
             "delete_entity -> " + nameof(IEntitiesService.DeleteAsync),
+            // M91 (T599): one host, shown with its finding and service counts and approved with the acknowledgement boxes.
+            "delete_host -> " + nameof(IHostsService.DeleteHostAsync),
             "set_risk_response_plan(clear) -> " + nameof(IRisksService.UnlinkIncidentResponsePlanAsync),
             // M89 (T576–T578): one association each — a risk's entity, a run's, an answer's and a finding's link to a risk.
             "unlink_risk_from_assessment_answer -> " + nameof(IAssessmentsService.UnlinkAnswerRiskAsync),
@@ -768,6 +782,45 @@ public class AgentToolInventoryTest
         Assert.All(expected, e => Assert.False(NamesForbiddenAction(e.Tool), e.Tool));
     }
 
+    [Fact]
+    public void TestTheHostToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes()
+    {
+        // M91 (T597–T599, S78 D3, D5): each schema pinned whole — no criticality, environment, owner, exposure, MAC, source
+        // or date can be added quietly — each rule the AND of the routes the tool calls, every write always confirmed.
+        var catalog = Catalog();
+        string[] Properties(string name) => catalog.Single(t => t.Name == name).InputSchema()["properties"]!.AsObject()
+            .Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        string[] Required(string name) => catalog.Single(t => t.Name == name).InputSchema()["required"]!.AsArray()
+            .Select(n => (string)n!).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        const string createRule = "permission hosts and permission hosts_create and not the third line";
+        var expected = new (string Tool, string[] Arguments, string[] Required, string Rule, bool Creates)[]
+        {
+            ("create_host", new[] { "comment", "entity_id", "fqdn", "host_name", "ip", "os", "status", "team_id" },
+                new[] { "host_name", "ip" }, createRule, true),
+            ("update_host", new[] { "entity_id", "fqdn", "host_id", "host_name", "ip", "status", "team_id", "version" },
+                new[] { "host_id", "version" }, createRule, false),
+            ("delete_host", new[] { "expected_finding_count", "host_id", "version" },
+                new[] { "expected_finding_count", "host_id", "version" },
+                "permission hosts and permission hosts_delete and not the third line", false)
+        };
+
+        foreach (var (name, arguments, required, rule, creates) in expected)
+        {
+            var tool = Assert.IsAssignableFrom<IAgentEditTool>(catalog.Single(t => t.Name == name));
+            Assert.Equal(arguments, Properties(name));
+            Assert.Equal(required, Required(name));
+            Assert.Equal(rule, tool.Permission.Description);
+            Assert.Equal(rule, AgentToolInventory.Reviewed[name].Permission);
+            Assert.True(tool.AlwaysConfirms && AgentToolInventory.Reviewed[name].AlwaysConfirms, name);
+            Assert.Equal(creates, tool.CreatesItems);
+            Assert.Equal(creates, tool.CountsTowardsWriteBudget);
+            Assert.Equal(typeof(AgentEditResult), tool.ResultType);
+        }
+        // update_host_fields keeps its contract: the comment and the OS text only, under the same rule as update_host.
+        Assert.Equal(new[] { "comment", "host_id", "os", "version" }, Properties("update_host_fields"));
+        Assert.Equal(createRule, catalog.Single(t => t.Name == "update_host_fields").Permission.Description);
+    }
+
     [Theory]
     [InlineData("reviewed_confirming_but_quiet")]
     [InlineData("unreviewed_confirming")]
@@ -825,7 +878,9 @@ public class AgentToolInventoryTest
     }
 
     /// <summary>M79 (T508), M87 (T553): the only tools whose name says delete, in ordinal order.</summary>
-    private static readonly string[] ReviewedDeletions = { "delete_assessment_option", "delete_assessment_question", "delete_entity" };
+    // M91 (T599, S78 D7): delete_host, on the owner's request — a host, never one an import keeps or one with open findings.
+    private static readonly string[] ReviewedDeletions =
+        { "delete_assessment_option", "delete_assessment_question", "delete_entity", "delete_host" };
 
     [Fact]
     public async Task TestEveryListedEditToolSaysItNeedsAReadWriteLeaseAndNoReadToolDoes()

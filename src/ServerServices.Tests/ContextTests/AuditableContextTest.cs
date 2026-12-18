@@ -262,6 +262,30 @@ public class AuditableContextTest
         AssertNoHash(audit);
     }
 
+    /// <summary>
+    /// [R] S77 G7 (issuance part): an API token's create audit records the token, never its secret hash. The hash of a
+    /// 256-bit secret is not reversible, so this is hygiene: the trail is read by more people than the token table.
+    /// </summary>
+    [Fact]
+    public async Task TestTheTokenHashNeverReachesTheTrail()
+    {
+        const string hash = "feedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedface";
+        await using var context = CreateContext();
+        await context.ApiTokens.AddAsync(new ApiToken
+        {
+            Name = "pipeline", KeyId = "0011223344556677", SecretHash = hash, Scopes = "vulnerabilities:read",
+            UserId = 7, CreatedAt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)
+        });
+
+        await context.SaveChangesAsync();
+
+        var audit = Assert.Single(context.Audits.Where(a => a.TableName == nameof(ApiToken)).ToList());
+        Assert.Equal("Create", audit.Type);
+        Assert.Contains("0011223344556677", audit.NewValues);
+        Assert.DoesNotContain(hash, audit.NewValues);
+        Assert.DoesNotContain(nameof(ApiToken.SecretHash), audit.NewValues);
+    }
+
     /// <summary>The exclusion is that one column: the user's other columns are audited, values and all, as before.</summary>
     [Fact]
     public async Task TestOtherColumnsOfTheUserAreStillAudited()

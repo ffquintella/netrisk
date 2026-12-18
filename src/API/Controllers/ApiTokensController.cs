@@ -74,6 +74,7 @@ public class ApiTokensController(
     [Route("")]
     [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(IssuedApiToken))]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IssuedApiToken>> Issue([FromBody] ApiTokenIssueRequest request)
     {
         var user = GetUser();
@@ -85,16 +86,21 @@ public class ApiTokensController(
             // Defaults to acting as the requesting user. Naming another user is allowed — a shared
             // service account is the usual arrangement — but it is an explicit choice, not the
             // default, because a token silently acting as somebody else is a confusing audit trail.
+            // Whom the caller may name is the service's rule (T583, S77 G3); this only maps its answer.
             var actsAs = request.ActsAsUserId ?? user.Value;
 
-            var issued = await tokensService.IssueAsync(request.Name ?? string.Empty,
-                request.Scopes ?? string.Empty, actsAs, user.Value, request.ExpiresAt, request.EntityId,
+            var issued = await tokensService.IssueRequestedAsync(user.Value, request.ActsAsUserId,
+                request.Name ?? string.Empty, request.Scopes ?? string.Empty, request.ExpiresAt, request.EntityId,
                 request.RateLimitPerMinute);
 
             Logger.Information("User:{User} issued API token {KeyId} acting as user {ActsAs}",
                 user.Value, issued.KeyId, actsAs);
 
             return Created($"ApiTokens/{issued.Id}", issued);
+        }
+        catch (ApiTokenIssuanceRefusedException ex)
+        {
+            return StatusCode(ex.StatusCode, new { error = ex.Error, message = ex.Message });
         }
         catch (InvalidParameterException ex)
         {

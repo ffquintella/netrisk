@@ -187,9 +187,19 @@ public class AgentScreenGuardTest
             "update_entity_fields" => new[] { "name", "description", "objective", "technology" },
             "create_entity" => new[] { "description", "objective" },
             "update_host_fields" => new[] { "comment", "os" },
+            // M91 (T597): the free texts a new host may carry; its name, addresses, status, team and entity are set already.
+            "create_host" => new[] { "comment", "os" },
             _ => Array.Empty<string>()
         };
         foreach (var name in texts) arguments[name] = "Agent text for " + name;
+        if (tool == "update_host")
+        {
+            // M91 (T598): every field update_host can write — a name, an FQDN, a team and an entity beyond the fixture's.
+            arguments["host_name"] = "app-01-renamed";
+            arguments["fqdn"] = "app-01.example.org";
+            arguments["team_id"] = 3;
+            arguments["entity_id"] = 2;
+        }
         return arguments;
     }
 

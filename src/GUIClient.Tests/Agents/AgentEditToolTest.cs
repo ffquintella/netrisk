@@ -69,6 +69,11 @@ public partial class AgentEditToolTest
         f.Documents.DidNotReceive().UploadAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>());
         Assert.Empty(f.Uploads);
         f.Hosts.DidNotReceive().UpdateHostAsync(Arg.Any<Host>());
+        // M91 (T597, T599): a new host and a deletion, and never the async-void writes the screen uses.
+        f.Hosts.DidNotReceive().Create(Arg.Any<Host>());
+        f.Hosts.DidNotReceive().DeleteHostAsync(Arg.Any<int>());
+        f.Hosts.DidNotReceive().Delete(Arg.Any<int>());
+        f.Hosts.DidNotReceive().UpdateAsync(Arg.Any<Host>());
         f.Risks.DidNotReceive().CreateRisk(Arg.Any<Risk>());
         f.Risks.DidNotReceive().CreateRiskScoring(Arg.Any<RiskScoring>());
         f.Incidents.DidNotReceive().CreateAsync(Arg.Any<Incident>());
@@ -792,6 +797,11 @@ public partial class AgentEditToolTest
                 f.Entity.EntitiesProperties.Single(p => p.Type == "criticality").Value = "5";
                 break;
             case "update_host_fields": f.Host.Status = 2; f.Host.TeamId = 4; break;
+            // M91 (T597–T599): someone registers a host with the same address, or saves the host the dialog shows.
+            case "create_host":
+                f.HostMap.Add(new Host { Id = 70, HostName = "app-09", Ip = "203.0.113.20", Source = "manual" });
+                break;
+            case "update_host" or "delete_host": f.ManualHost.Comment = "Changed by someone else"; break;
             // T354: another risk took the subject, another incident took the number, someone changed the incident.
             case "create_risk": f.Risks.RiskSubjectExists("Payroll phishing").Returns(true); break;
             case "create_incident": f.NextIncidentSequence++; break;

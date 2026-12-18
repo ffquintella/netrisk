@@ -588,6 +588,33 @@ Detailed specifications: [docs/roadmap/TRACK_4_INTEGRATIONS.md](docs/roadmap/TRA
 - [x] T495 Ask a SAML account's security key as a second factor after its identity provider's sign-in, with no session until one of its own keys answers a ceremony bound to the account and to the client registration, and let administrators register, revoke and require keys for SAML accounts (S60)
   - note: D9 revised: the key never replaces the identity provider's credential nor signs the account in alone; the pending state is in memory (a restart cancels a waiting sign-in); the SAML browser cookie of such an account is confined to the approval page, which also closes a local-login NameID collision; enrolment codes, the return to password and the console reset stay refused for SAML accounts; not observed with a real identity provider, browser and key; UI tests not run (S54 §3)
 
+### [M90] Systemic API for entities and hosts, with delegated token permissions
+> outcome: Another system reads, creates and updates entities and hosts in its token's entity scope
+> through a versioned `/Systemic/v1` contract, with a token that carries only the permissions it was
+> given and reaches only the actions its scopes declare; a user manages their own tokens and an
+> administrator manages everyone's from the desktop.
+> spec: S77
+> depends-on: M14, M68
+
+- [ ] T580 Register the API-token gaps S77 found — a role name that passes `RequireAdminOnly`, unchecked on-behalf issuance, a binding that overrides its owner's scope, a deleted entity that unbinds a token, an unenforced per-token rate limit, an audit row per request — in the findings register, each with a test seen failing on the current code (S77)
+- [ ] T581 Add database version 136: the delegation, entity-bound, rotation, revocation-reason and last-used-address columns on `api_tokens`, the `api_token_permissions` table, the `api_tokens_own` permission and the token policy settings (S77)
+- [x] T582 Withhold every role claim from API tokens, so no token passes `RequireAdminOnly` or a role-name policy, proven through the pipeline with a user in the seeded `Administrator` role (S77)
+  - note: G2 (NR-2026-040); seen failing first: `ApiTokenAdminOnlyRefusalTest` answered 0 (past the middleware) instead of 403 on four admin-only routes, and `ApiTokenAuthenticationHandlerTest.TestATokenOfAUserInTheAdministratorRoleCarriesNoRoleClaim` found the `Administrator` role claim; every role-name policy also admits a permission key, so a token of a role member keeps what its permissions grant and loses only the role-name shortcuts; not observed against a running API
+- [ ] T583 Refuse to issue an API token on behalf of an unknown or more privileged user or bound outside the issuer's or the owner's scope, and refuse a bound token whose entity was deleted or lies outside its owner's current scope (S77)
+  - note: the on-behalf part shipped (G3, NR-2026-041): `ApiTokenOnBehalfPolicy` refuses an unknown or disabled owner (400 `owner_unavailable`) and, for a non-administrator issuer, an administrator owner or one holding a permission key or an entity outside the issuer's (403 `owner_more_privileged`); seen failing first in `ApiTokensControllerTest` (a token was created in every refusal case); the binding checks (G4) and a deleted bound entity (G5) remain open
+- [ ] T584 Carry a new token's delegated permissions intersected with its owner's live permissions, global scope only when delegated and no role claim, leaving legacy tokens on their owner's permissions (S77)
+- [ ] T585 Confine API tokens to the actions that declare one of their scopes, enforced for delegated tokens and observed or enforced for legacy tokens by setting, with an inventory test (S77)
+- [ ] T586 Enforce each API token's own rate limit keyed by token id, and record its last use and address at most once a minute without an audit row per request or the secret hash in the trail (S77)
+  - note: the secret hash no longer reaches the trail (`AuditableContext.ValueExcludedProperties`, `AuditableContextTest.TestTheTokenHashNeverReachesTheTrail`, seen failing first); the rate limit, the address and the audit row per request remain open
+- [ ] T587 Add the `entities:read`, `entities:write`, `hosts:read` and `hosts:write` scopes and the scope catalogue with each scope's description and required and optional permissions (S77)
+- [ ] T588 Add `/Systemic/v1/Entities` reads and writes, scoped to the token, with the entity property policy moved from the desktop to `SharedServices`, ETags and strict request schemas (S77)
+- [ ] T589 Add `/Systemic/v1/Hosts` reads and writes and `/Systemic/v1/Whoami`, never projecting a host's free-form properties (S77)
+- [ ] T590 Add self-service token management under `api_tokens_own` (`/ApiTokens/mine`), rotation with overlap, delegable-permission and scope-catalogue reads, and owner and state filters on the administration endpoints (S77)
+- [ ] T591 Record token writes in the audit trail as the owner via the token's key id, and notify an owner in-app when someone else issues, rotates or revokes a token acting as them (S77)
+- [ ] T592 Rebuild the desktop token screens: one token list for the Account window's API tokens tab and Administration, the issue dialog with scopes, delegated permissions and entity binding, the one-time secret dialog, and rotate and revoke confirmations, every string in the three resx files (S77)
+- [ ] T593 Document the systemic API for integrators and the token policy for operators, and write the change document carrying S77's FGV items for the ESI (S77)
+- [ ] T594 Observe the systemic API and the token screens against a running API: a confined token refused, a delegated token narrowed, rotation overlap, a 429, a deleted bound entity (S77)
+
 ## Track 5 — Native Packaging & Release Engineering
 
 Automates artifact production for secure, seamless software distribution. Detailed specifications:
@@ -1760,6 +1787,20 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [x] T579 Add the `assessmentRunId` findings filter, `assessment_run_id` on `search_findings` and `risk_ids` on `get_finding`, so an agent lists the findings a run raised and the risks a finding is linked to (S76)
   - note: implemented and tested on 2026-12-17, not committed; no reverse read (the runs and findings citing a risk) was added (S76 D12, O3)
 
+### [M91] Agent host lifecycle
+> outcome: With a read-and-edit lease an agent can find a host by its exact address, register a host, change its name, addresses, status, team or entity, and delete it — one host per call, every write approved on screen, a duplicate answered or refused before any dialog, a host an import keeps and a host with open findings left to the user — under the permissions the Hosts screen's routes need and never the third line.
+> spec: S78, S55
+> depends-on: M79
+
+- [x] T597 Add the `create_host` agent tool — name and IPv4 address required, FQDN, OS, comment, status, team and entity optional, recorded as the Hosts screen's manual host, a visible identical host answered `already_exists` with no dialog, a partial match refused naming its id and a withheld match naming nothing, a person's record refused, the duplicate check, team and entity repeated after the approval with a fresh classification view, always confirmed and spending the budget under `hosts` + `hosts_create` (S78)
+  - note: implemented and tested on 2026-12-18, not committed; not seen running; FQDN and team are optional, unlike the screen's dialog (S78 D5, O3); UI tests not run (S54 §3)
+- [x] T598 Add the `update_host` agent tool — name, IPv4 address, FQDN, status, team and entity, nothing cleared, a host an import keeps refusing its name and addresses, a name or address another host has refused naming it, the version checked and the host, duplicates, team and entity again after the approval, always confirmed and outside the budget under `hosts` + `hosts_create`, with `update_host_fields` pointing to it (S78)
+  - note: implemented and tested on 2026-12-18, not committed; not seen running; the source and dates are kept, unlike the screen's dialog, which rewrites them on every save (S78 D4, "Not covered")
+- [x] T599 Add the `delete_host` agent tool and the awaited `IHostsService.DeleteHostAsync` — a reviewed physical deletion taking the version and the expected finding count, refused for a host an import keeps or one with open findings, listing what goes with the host, a permanence box and a findings box, everything re-read and classified again after the approval, under `hosts` + `hosts_delete` (S78)
+  - note: implemented and tested on 2026-12-18, not committed; not seen running; deleting a host an import keeps or one with open findings is an open question (S78 O1, O2) and the agent deletion awaits the ESI (O4)
+- [x] T600 Add `ip` (exact) and `fqdn` (contains) to `search_hosts`, so an agent finds the host an address belongs to before registering one (S78)
+  - note: implemented and tested on 2026-12-18, not committed; the duplicate check and the search see only the hosts the user can see (S78 "Not covered")
+
 ## Track 12 — Platform Currency
 
 Keeps the codebase on a supported .NET release. A platform upgrade touches every tier and the
@@ -1865,6 +1906,8 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 
 ## Backlog
 
+- [x] T601 Add a Tools menu to the desktop window (in-window on Windows and Linux, the global menu bar on macOS) whose "Connect Claude, Copilot and Codex…" command opens the existing "Connect an agent" window, so the MCP integration no longer hides behind the Agents window (S55)
+  - note: implemented 2026-12-18, not committed; reuses `AgentConnectWindow` (M65), whose client table already writes the merge-only `netrisk` entry for Claude Code, Claude Desktop, VS Code, GitHub Copilot and Codex/ChatGPT (`~/.codex/config.toml`); new keys `ToolsMenu` and `ToolsConnectAgentMenu` in all three `Resources/Localization*.resx`; the menu was not seen running and has no unit test because `GUIClient.Tests` does not reference `GUIClient`
 - [x] T557 Make the entity screen's bottom block (risk governance, continuity, process documentation) resizable with a splitter and collapsible under one header
   - note: height is kept across collapse and expand, a collapsed block takes only its header, and the block hides when no panel applies; the Expander's stretch inside the sized row was not seen running, UI tests not run (S54 §3)
 - [ ] T502 Make an incident response plan's executions workable through the API: `IncidentResponsePlansService.GetTaskExecutionsByIdAsync` filters by the execution's `Id` where its callers pass a task id, `GET /{id}/Tasks/{taskId}/Executions/{executionId}` answers a list where its client reads one object, no route or screen moves a plan execution to `Active` although the task-execution `POST` and `PUT` require it, `IncidentResponsePlansRestService.CreateExecutionAsync` and `CreateTaskExecutionAsync` expect `201` where the controller answers `200`, `POST /{id}/Executions` names the plan's newest activating incident rather than the one the caller means, and `GET /{id}` ignores `includeTasks` (so `get_response_plan` lists no tasks) (S55)
@@ -1980,6 +2023,8 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
   - note: found while building T517: `EntitiesService.AuthorizeEntityWrite` checks scope, the parent's existence and cycles but never the types, so the API accepts a root activity or a sub-process under a unit; decide first what to do with entities already stored where the configuration does not allow them (refuse only a parent change, or report them)
 - [x] T486 Put the saved entity back in `EntitiesRestService`'s cached lists, so the lists and the entity form's dropdowns keep showing it (S64)
   - note: `SaveEntityAsync` removed the entity from the "All" cache and nothing re-added it; it now puts the server's copy in the place the old one held, in "All" and in its definition's list when those are loaded, adds it when a loaded list lacks it, and no longer throws when no list was loaded (it used to fail the call after the server had saved); `EntitiesRestServiceTest` pinned the defect as a known limitation, now replaced by five tests that failed on the old code (ClientServices.Tests 1895 passed); not observed in the running client, whose three `ClearCache` calls (reload, edit, delete) stay
+- [ ] T595 Send an API token's owner an in-app message 14 days before the token expires, and again when it has expired unrotated (S77)
+- [ ] T596 Let an API token be restricted to a list of client networks, refused from anywhere else, as FGV's annual-rotation exception requires (S77)
 ## Specs
 
 | ID | Title | Path |
@@ -2060,3 +2105,5 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S74 | Agent tools to conduct an assessment run: create the run, answer every question type and attach a local PDF as evidence, each write approved on screen | docs/features/agent-assessment-run-tools.md |
 | S75 | Agent tools to name an entity's responsible people: assign or unassign person records that already exist, ids to the agent and names to the user only, each write approved on screen | docs/features/agent-entity-responsible-tool.md |
 | S76 | Agent tools to connect a risk: its entity (scope and Entity field), assessment runs and run answers, and findings, one link per call, ids to the agent and names to the user only, each write approved on screen | docs/features/agent-risk-link-tools.md |
+| S77 | Systemic API for entities and hosts, delegated API-token permissions and scope confinement, and the desktop screens to issue, rotate and revoke tokens | docs/features/systemic-api-entities-hosts.md |
+| S78 | Agent tools for a host's lifecycle: register, change and delete one host, each write approved on screen, a host an import keeps and one with open findings left to the user, ids to the agent and names to the user only | docs/features/agent-host-lifecycle-tools.md |

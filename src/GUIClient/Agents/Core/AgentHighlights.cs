@@ -147,9 +147,18 @@ public static class AgentHighlightScreens
         ("lifecycle_status", "Timeline"), ("justification", "Timeline"), ("fix_team", "FixTeam"), ("note", "Actions")),
         Array.Empty<string>(), new[] { EditTools.AgentRiskLinkTools.LinkedFieldPrefix, EditTools.AgentRiskLinkTools.UnlinkedFieldPrefix });
 
-    /// <summary>The host detail panel (HostsView).</summary>
+    /// <summary>
+    /// The host detail panel (HostsView). M91 (T597–T599): the name, addresses, status, team and entity update_host writes,
+    /// and delete_host's counts, light no control there; they are named in the notice.
+    /// </summary>
     public static AgentHighlightScreen Hosts { get; } = new("hosts", AgentItemKinds.Host, Map(
-        ("comment", "Comment"), ("os", "Os")), Array.Empty<string>());
+        ("comment", "Comment"), ("os", "Os")),
+        new[]
+        {
+            EditTools.AgentHostTools.HostNameField, EditTools.AgentHostTools.IpField, EditTools.AgentHostTools.FqdnField,
+            EditTools.AgentHostTools.StatusField, EditTools.AgentHostTools.TeamField, EditTools.AgentHostTools.EntityField,
+            EditTools.AgentHostTools.FindingsDeletedField, EditTools.AgentHostTools.ServicesDeletedField
+        });
 
     /// <summary>The entity form (EntityForm): a field's control is the property field of the same key.</summary>
     // M79 (T506–T508): the type, the parent, the values NetRisk sets on a new entity, a batch's tree and its items, and a

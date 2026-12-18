@@ -37,6 +37,7 @@ These are placeholder stubs — contributions welcome.
 - [Authentication](authentication.md)
 - [Enterprise authentication: SSO, SCIM and WebAuthn](enterprise-authentication.md)
   - [Security-key sign-in (FIDO2 / YubiKey) in place of the password](security-key-login.md)
+  - [Planned: systemic API for entities and hosts, delegated API-token permissions and the token screens](systemic-api-entities-hosts.md)
 - [Global scope without administration: the `global_scope` permission](global-scope-permission.md)
 - [Closing a risk past the governance rules: the `risk_administrator` permission](risk-administrator-permission.md)
 - [Notification channels](notification-channels.md)

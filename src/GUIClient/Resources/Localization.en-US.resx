@@ -6693,6 +6693,12 @@ Save anyway?</value>
     <data name="RiskSource_ASM" xml:space="preserve">
         <value>Assessments</value>
     </data>
+    <data name="ToolsMenu" xml:space="preserve">
+        <value>Tools</value>
+    </data>
+    <data name="ToolsConnectAgentMenu" xml:space="preserve">
+        <value>Connect Claude, Copilot and Codex…</value>
+    </data>
     <data name="AgentsMenu" xml:space="preserve">
         <value>AI agents…</value>
     </data>
@@ -10599,5 +10605,20 @@ The override is recorded in the audit trail with your name and justification, an
     </data>
     <data name="AgentUnlinkRiskFromFindingSideEffectsMSG" xml:space="preserve">
         <value>NetRisk removes only this link: the finding, its other risks and the risk stay as they are, and the link can be made again.</value>
+    </data>
+    <data name="AgentCreateHostSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk records the host as entered by hand (source manual), registered and verified now. Without an entity, a user whose access is limited to one entity has the host filed under it. A later import that finds the same IP address may update this host rather than register another.</value>
+    </data>
+    <data name="AgentUpdateHostEntitySideEffectsMSG" xml:space="preserve">
+        <value>NetRisk records this entity as set by hand: entity-mapping syncs no longer move the host. Who can see the host follows its entity: people who see only the previous one will no longer see it. NetRisk refuses an entity outside your scope.</value>
+    </data>
+    <data name="AgentDeleteHostSideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. The host is removed with its network services, its findings, its comments, its application links, its external identities, its vendor readings and its risk-chain links. Assessment runs of the host stay, without a host.</value>
+    </data>
+    <data name="AgentAckDeleteHostPermanentMSG" xml:space="preserve">
+        <value>I understand this deletion is permanent and NetRisk cannot restore the host or what it removes with it.</value>
+    </data>
+    <data name="AgentAckDeleteHostFindingsMSG" xml:space="preserve">
+        <value>I understand the host's findings, closed ones included, are deleted with it and their history is lost.</value>
     </data>
 </root>

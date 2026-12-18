@@ -138,7 +138,14 @@ public interface IHostsService
     /// </summary>
     /// <param name="hostId"></param>
     public void Delete(int hostId);
-    
+
+    /// <summary>
+    /// T599 (S78): deletes a host and completes when the server has answered — <see cref="Delete"/> is <c>async void</c>, so
+    /// nobody can know whether it worked; the agent's <c>delete_host</c> must. Sent once; a 404 (missing, or outside the
+    /// caller's scope) is a <see cref="Model.Exceptions.DataNotFoundException"/>, any other refusal keeps its status.
+    /// </summary>
+    public Task DeleteHostAsync(int hostId);
+
     /// <summary>
     /// Gets a host service
     /// </summary>

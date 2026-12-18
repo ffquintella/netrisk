@@ -238,6 +238,33 @@ public class ApiTokenAuthenticationHandlerTest
     }
 
     /// <summary>
+    /// T582 (S77 G2): a token carries no role claim at all. The seeded role 1 is named <c>Administrator</c>, which
+    /// <see cref="AdminClaims.IsAdministrator"/> — the <c>RequireAdminOnly</c> rule — accepts, so a role-name claim made a
+    /// token of any member of that role an administrator although the Admin claim itself was withheld. The owner's
+    /// permission keys still come through the role.
+    /// </summary>
+    [Fact]
+    public async Task TestATokenOfAUserInTheAdministratorRoleCarriesNoRoleClaim()
+    {
+        await using (var db = _dal.GetContext())
+        {
+            db.Roles.Add(new Role { Value = 1, Name = "Administrator", Admin = true });
+            await db.SaveChangesAsync();
+        }
+
+        var owner = NewUser(OwnerId, "roleadmin", "A Role Administrator");
+        owner.RoleId = 1;
+        Seed(owner);
+
+        var principal = await AuthenticateAsync();
+
+        Assert.Empty(principal.FindAll(ClaimTypes.Role));
+        Assert.False(AdminClaims.IsAdministrator(principal));
+        Assert.Contains(principal.FindAll("Permission"), c => c.Value == "riskmanagement");
+        Assert.Equal(OwnerId, Sid(principal));
+    }
+
+    /// <summary>
     /// T237 (S39): <c>scope=global</c> is now also what the job host's principal carries, so the request path must not
     /// hand it to a user who is neither an administrator nor a holder of <c>global_scope</c> (T410). Such a user's token
     /// carries its user's entity assignments and no global scope.

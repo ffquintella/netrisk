@@ -454,6 +454,32 @@ public class HostsRestService: RestServiceBase, IHostsService
         }
     }
 
+    public async Task DeleteHostAsync(int hostId)
+    {
+        var route = $"/Hosts/{hostId}";
+        const string failure = "Error deleting host";
+        // A write is sent once: the plain client, reporting error responses so a refusal keeps its status (T599).
+        using var client = MutatingClient(reportErrorResponses: true);
+        RestResponse response;
+        try
+        {
+            response = await client.ExecuteAsync(new RestRequest(route, Method.Delete));
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("DELETE {Route} failed: {Error}", route, ex.GetType().Name);
+            throw new RestComunicationException(failure, ex);
+        }
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            Logger.Warning("DELETE {Route} refused: not found", route);
+            throw new DataNotFoundException("hosts", route);
+        }
+        ThrowIfRefused(response, route, "DELETE", failure);
+        ClearCache();
+    }
+
     public HostsService GetHostService(int hostId, int serviceId)
     {
 

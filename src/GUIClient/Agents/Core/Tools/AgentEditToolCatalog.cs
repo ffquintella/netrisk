@@ -225,6 +225,18 @@ public static class AgentWritePermissions
     // Class [PermissionAuthorize("hosts")] + PUT /Hosts/{id} [PermissionAuthorize("hosts_create")].
     public static AgentToolPermission Host { get; } = AgentToolPermission.Granted("hosts")
         .And(AgentToolPermission.Granted("hosts_create")).And(AgentToolPermission.NotThirdLine);
+
+    // T597 (S78 D3): GET /Hosts (class hosts), GET /Teams and GET /Entities/{id} (valid user) and POST /Hosts
+    // ([PermissionAuthorize(hosts_create)]); the server files the host under a sole claim and refuses an entity out of scope.
+    public static AgentToolPermission CreateHost { get; } = Host;
+
+    // T598 (S78 D3): the same reads and PUT /Hosts/{id} (hosts_create) — update_host_fields' rule exactly.
+    public static AgentToolPermission UpdateHost { get; } = Host;
+
+    // T599 (S78 D3): GET /Hosts, /Hosts/{id}/Services and /Hosts/{id}/VulnerabilitySummary (class hosts) and DELETE /Hosts/{id}
+    // ([PermissionAuthorize(hosts_delete)]); the server's scope filter answers 404 for a host outside the caller's scope.
+    public static AgentToolPermission DeleteHost { get; } = AgentToolPermission.Granted("hosts")
+        .And(AgentToolPermission.Granted("hosts_delete")).And(AgentToolPermission.NotThirdLine);
 }
 
 /// <summary>
@@ -281,6 +293,8 @@ public static class AgentEditToolCatalog
             .Concat(AgentEntityResponsibleTools.Edits(s))
             // T576–T578 (S76): a risk's entity, and its links to assessment runs, run answers and findings.
             .Concat(AgentRiskEntityTools.Edits(s)).Concat(AgentRiskLinkTools.Edits(s))
+            // T597–T599 (S78): a host's whole life — create, update, delete.
+            .Concat(AgentHostTools.Edits(s))
             .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =
@@ -461,7 +475,7 @@ public static class AgentEditToolCatalog
     /// T354, T362: what a creation made, read back fresh. The server may file a new item under the user's only entity
     /// (Track 2 scope); one the policy withholds — or one that cannot be read back to tell — is reported without its id.
     /// </summary>
-    private static async Task<AgentCreatedItem> CreatedAsync<T>(AgentToolCall call, int id, Func<Task<T>> fresh,
+    internal static async Task<AgentCreatedItem> CreatedAsync<T>(AgentToolCall call, int id, Func<Task<T>> fresh,
         Func<T, AgentItemLinks> links, Func<T, Task<string>> version, IReadOnlyList<string> notWritten,
         System.Threading.CancellationToken ct)
     {
@@ -936,8 +950,8 @@ public static class AgentEditToolCatalog
             });
 
         yield return new AgentEditTool("update_host_fields",
-            "Change the comment or the operating-system text of one host. Name, addresses, status, team, entity and " +
-            "scanner properties stay with the user and the imports.",
+            "Change the comment or the operating-system text of one host. Name, addresses, status, team and entity: " +
+            "update_host (S78); scanner properties stay with the user and the imports.",
             AgentWritePermissions.Host,
             AgentSchema.Object(AgentSchema.Id("host_id", "The host id."), VersionArgument,
                 Text("comment", AgentEditLimits.NoteLength, "New comment."),
@@ -973,7 +987,7 @@ public static class AgentEditToolCatalog
             });
     }
 
-    private static async Task<Host> FreshHost(AgentEditServices s, int id)
+    internal static async Task<Host> FreshHost(AgentEditServices s, int id)
     {
         // The filtered list endpoint, by id: always the API with this session (IHostsService.GetOne reads a cache).
         var (items, _) = await s.Hosts.GetFilteredAsync(1, 1, Tools.Navigation.RecordNavigation.HostFilter(id), null);
@@ -994,7 +1008,7 @@ public static class AgentEditToolCatalog
         new(AgentToolErrors.Invalid, "No field to change was given. Nothing was written.");
 
     /// <summary>The item's version after the write; null (not a failure) when the read-back itself fails.</summary>
-    private static async Task<string?> TryVersion(Func<Task<string>> read)
+    internal static async Task<string?> TryVersion(Func<Task<string>> read)
     {
         try
         {

@@ -24,6 +24,14 @@ public interface IApiTokensService
         int? createdByUserId, DateTime? expiresAt, int? entityId, int? rateLimitPerMinute);
 
     /// <summary>
+    /// Issues a token a person asked for (the administration endpoint): for <paramref name="issuerUserId"/> when
+    /// <paramref name="actsAsUserId"/> is null or names them, otherwise only as <c>ApiTokenOnBehalfPolicy</c> allows
+    /// (T583, S77 G3). Throws <see cref="Model.Exceptions.ApiTokenIssuanceRefusedException"/> before anything is written.
+    /// </summary>
+    Task<IssuedApiToken> IssueRequestedAsync(int issuerUserId, int? actsAsUserId, string name, string scopes,
+        DateTime? expiresAt = null, int? entityId = null, int? rateLimitPerMinute = null);
+
+    /// <summary>
     /// Resolves a presented <c>nrk_…</c> token to its record, or null when it is malformed, unknown,
     /// revoked, or expired. Never says which — a caller holding a bad token learns only that it does
     /// not work.

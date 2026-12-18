@@ -108,7 +108,7 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Vulnerabilities & findings | search (filter `assessmentRunId` for a run's findings, M89), get (with `risk_ids`, M89), lifecycle | update status/assignment, add note |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
 | Assessments | runs, answers (with the answers version, M88), evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554); open a run, answer up to 50 questions of every type per approval, attach a local PDF as evidence (M88; run viewer co-work T566) |
-| Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79); link and unlink existing applications (T559); name or remove an entity's responsible people (T573); register a person's record by name only, under a unit (T575) |
+| Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79); link and unlink existing applications (T559); name or remove an entity's responsible people (T573); register a person's record by name only, under a unit (T575); register, change and delete a host, and find one by address (M91) |
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
 
@@ -124,6 +124,8 @@ M79 removes *delete* from that list for exactly one tool, `delete_entity`, alway
 every other delete, and every bulk delete, stays never exposed ([Entity structure through an agent (M79)](#entity-structure-through-an-agent-m79)).
 M87 (built, S73) adds two more reviewed deletions, `delete_assessment_question` and `delete_assessment_option`, each
 always confirmed with acknowledgement boxes and one target per approval ([Assessment structure through an agent (M87)](#assessment-structure-through-an-agent-m87)).
+M91 (S78) adds one more, `delete_host`, always confirmed with acknowledgement boxes, never for a host an import keeps or
+one with open findings ([Host lifecycle through an agent (M91)](#host-lifecycle-through-an-agent-m91)).
 T521 added the first tool that makes NetRisk **read a file from the user's disk**; since the owner's decision of 2026-12-14
 (T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
 ([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)). Reading any other kind
@@ -447,7 +449,7 @@ Evidence: `AgentEditToolTest`, `AgentWriteConfirmationTest`, `AgentCoworkExperie
 | `answer_assessment_question` | `GetAssessmentRuns`, `GetAssessmentQuestions`, `GetAssessmentAnswers`, `GetAssessmentRunAnsers`, `CreateRunAnswer` | claim `assessments` | an answer option of that question, for an unanswered question only | an existing answer (changing one needs a delete), questions, options, run status |
 | `comment_assessment_run` | `GetAssessmentRuns`, `UpdateAssessmentRun` | claim `assessments` | the run's comments (the server also makes the caller the run's analyst: shown and approved as an `analyst` line of the diff) | status, progress, answers |
 | `update_entity_fields` | `GetAllFromServerAsync`, `SaveEntityAsync` | `entities_manage` | `name`, `description`, `objective`, `technology` where the type has them | risk context (criticality, internetFacing, securityClassification), parent (moves access), status, links (`Definition(…)` properties), flags/integers, a property whose current value is withheld, any `person` record |
-| `update_host_fields` | `GetFilteredAsync` (by id), `UpdateHostAsync` | `hosts` + `hosts_create` | comment, OS text | name, addresses, status, team, entity (scope), source, scanner `Properties` (may hold credentials) |
+| `update_host_fields` | `GetFilteredAsync` (by id), `UpdateHostAsync` | `hosts` + `hosts_create` | comment, OS text | name, addresses, status, team, entity (scope) — since M91 `update_host`, always confirmed (S78) — source, scanner `Properties` (may hold credentials) |
 
 - **Concurrency token — client-side, a deviation.** None of these records has a server-side token (only risk-index
   profiles and committee decisions do). Each item's read tool now returns a `version` (`AgentVersions`: a truncated
@@ -2372,6 +2374,23 @@ answered `already_linked` with no dialog; a risk the user cannot see, missing or
 answer carries ids only (`AgentRiskLinkResult`). `get_finding` gains `risk_ids`; `search_findings` gains
 `assessment_run_id` and the `assessmentRunId` filter. `PUT /Risks/{id}` now answers 403 (not 500) for an entity outside the
 caller's scope (S76 D15).
+
+## Host lifecycle through an agent (M91)
+
+Status: **implemented in code and tests on 2026-12-18 (T597–T600); not committed, not seen running; UI tests not run
+(S54 §3).** Design, decisions D1–D10, the security claims with their tests and the open questions:
+[agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md) (S78).
+
+| Tool | Writes | Rule | Confirmation |
+|---|---|---|---|
+| `create_host` | one host (`POST /Hosts`), source `manual`, as the Hosts screen | `hosts` + `hosts_create`, not third line | always, spends the budget |
+| `update_host` | name, IPv4 address, FQDN, status, team, entity (`PUT /Hosts/{id}`); nothing cleared; source and dates kept | the same | always, outside the budget |
+| `delete_host` | the host and what cascades with it (`DELETE /Hosts/{id}`, awaited) | `hosts` + `hosts_delete`, not third line | always, outside the budget, with acknowledgement boxes |
+
+A visible host with the same name, address and FQDN is answered `already_exists` with no dialog; a partial match is
+refused naming its id. A host an import keeps (an integration link, or a source other than `manual`) keeps its name and
+addresses and is never deleted by an agent; a host with open findings is never deleted by an agent; `delete_host` takes
+the finding count the agent read and refuses any other. `search_hosts` gains `ip` (exact) and `fqdn` (contains).
 
 ## Out of scope (first release)
 

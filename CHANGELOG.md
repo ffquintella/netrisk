@@ -12,6 +12,27 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.85.0] - 2026-12-18
+
+### Added
+
+- Add a Tools menu with a command that opens the "Connect an agent" window, to connect Claude, GitHub Copilot and Codex to the NetRisk MCP server (T601, S55)
+- Let an agent register a host with its name and IPv4 address, and optionally its FQDN, OS, comment, status, team and entity, approved on screen, a visible identical host answered with its id and a partial match refused naming it (T597, S78)
+- Let an agent change a host's name, addresses, status, team or entity, each change approved on screen, a host an import keeps refusing its name and addresses (T598, S78)
+- Let an agent delete a host it was shown, approved on screen with a box acknowledging the deletion is permanent, through a new awaited client call that reports the server's refusal (T599, S78)
+- Let `search_hosts` find a host by its exact IP address or by its FQDN (T600, S78)
+
+### Changed
+
+- Point `update_host_fields` to `update_host` for a host's name, addresses, status, team and entity, which it leaves to the user (T598, S78)
+
+### Security
+
+- Refuse an agent's deletion of a host an import keeps, of a host with open findings, or of a host whose findings changed since the agent counted them, and re-read and classify the host again after the user approves (T599, S78)
+- Withhold every role claim from API tokens, so a token of a member of the `Administrator` role no longer passes `RequireAdminOnly` or any role-name policy (T582, S77)
+- Refuse to issue an API token acting as another user who is unknown or disabled (400 `owner_unavailable`, no longer a 500) or who is an administrator, holds a permission or reaches an entity the non-administrator issuer does not (403 `owner_more_privileged`) (T583, S77)
+- Keep an API token's secret hash out of the audit trail when the token is issued (T586, S77)
+
 ## [2.84.0] - 2026-12-17
 
 ### Added

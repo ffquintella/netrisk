@@ -127,6 +127,31 @@ internal sealed class AgentEditFixtures
 
     public Host Host { get; } = new() { Id = 1, HostName = "web01", Ip = "10.0.0.1", Source = "scan", Comment = "old", Os = "Linux" };
 
+    /// <summary>
+    /// M91 (T597–T599): a host a person entered (source manual), on team Blue under Payroll — the one update_host and
+    /// delete_host change by default. <see cref="Host"/> came from a scan, so the import keeps its name and addresses.
+    /// </summary>
+    public Host ManualHost { get; } = new()
+    {
+        Id = 2, HostName = "app-01", Ip = "203.0.113.10", Fqdn = "app-01.example.com", Source = "manual", Status = 42,
+        TeamId = 2, EntityId = 1, Os = "Linux", RegistrationDate = new DateTime(2026, 6, 1)
+    };
+
+    /// <summary>M91: every host GET /Hosts answers, by id or by filter; what create_host made lands here.</summary>
+    public List<Host> HostMap { get; } = new();
+
+    /// <summary>M91 (T599): GET /Hosts/{id}/VulnerabilitySummary per host; a host missing here has no finding.</summary>
+    public Dictionary<int, HostVulnerabilitySummaryDto> HostSummaries { get; } = new();
+
+    /// <summary>M91 (T599): GET /Hosts/{id}/Services per host; a host missing here has none.</summary>
+    public Dictionary<int, List<HostsService>> HostServices { get; } = new();
+
+    /// <summary>M91 (T597): what reached POST /Hosts, in order.</summary>
+    public List<Host> HostCreations { get; } = new();
+
+    /// <summary>M91: the filters GET /Hosts was asked, in order.</summary>
+    public List<string?> HostFilters { get; } = new();
+
     /// <summary>The run's answers as the server holds them now; question 2 is answered, question 1 is not.</summary>
     public List<AssessmentRunsAnswer> RunAnswers { get; } = new() { new() { Id = 1, RunId = 1, QuestionId = 2, AnswerId = 3 } };
 
@@ -1067,8 +1092,43 @@ internal sealed class AgentEditFixtures
         });
         Entities.SaveEntityAsync(Arg.Any<EntityDto>()).Returns(_ => Task.FromResult<Entity?>(Entity));
 
-        Hosts.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<string?>())
-            .Returns(_ => (new List<Host> { Host }, 1));
+        // M91: by id (RecordNavigation.HostFilter), or every host for any other filter — the tools compare the values
+        // themselves, so a filter the server would answer more narrowly loses nothing here.
+        HostMap.AddRange(new[] { Host, ManualHost });
+        Hosts.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<string?>()).Returns(c =>
+        {
+            var filter = c.ArgAt<string?>(2);
+            HostFilters.Add(filter);
+            var items = filter is { } f && f.StartsWith("id==", StringComparison.Ordinal)
+                ? HostMap.Where(h => h.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) == f[4..]).ToList()
+                : HostMap.ToList();
+            return (items, items.Count);
+        });
+        Hosts.GetVulnerabilitySummaryAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            HostSummaries.GetValueOrDefault(c.Arg<int>()) ?? new HostVulnerabilitySummaryDto { HostId = c.Arg<int>() }));
+        Hosts.GetAllHostServiceAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            HostServices.GetValueOrDefault(c.Arg<int>()) ?? new List<HostsService>()));
+        Hosts.Create(Arg.Any<Host>()).Returns(c =>
+        {
+            var sent = c.Arg<Host>();
+            HostCreations.Add(sent);
+            WriteScopes.Add((nameof(IHostsService.Create), ClientServices.Http.AgentCallContext.Current));
+            var created = new Host
+            {
+                Id = 60 + HostCreations.Count, HostName = sent.HostName, Ip = sent.Ip, Fqdn = sent.Fqdn, Os = sent.Os,
+                Comment = sent.Comment, Status = sent.Status, TeamId = sent.TeamId, Source = sent.Source,
+                EntityId = sent.EntityId ?? FiledUnderEntity, RegistrationDate = sent.RegistrationDate,
+                LastVerificationDate = sent.LastVerificationDate
+            };
+            HostMap.Add(created);
+            return Task.FromResult<Host?>(created);
+        });
+        Hosts.DeleteHostAsync(Arg.Any<int>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IHostsService.DeleteHostAsync), ClientServices.Http.AgentCallContext.Current));
+            HostMap.RemoveAll(h => h.Id == c.Arg<int>());
+            return Task.CompletedTask;
+        });
 
         // M72: the techniques routes and the catalogue, as the server answers them (a link gets the catalogue's name).
         Signals.GetAttackCatalogueStatusAsync().Returns(_ => Task.FromResult(new AttackCatalogueStatusDto
@@ -1197,6 +1257,20 @@ internal sealed class AgentEditFixtures
             ["entity_id"] = 1, ["version"] = AgentVersions.Entity(Entity), ["description"] = "Runs the monthly payroll"
         },
         "update_host_fields" => new JsonObject { ["host_id"] = 1, ["version"] = AgentVersions.Host(Host), ["comment"] = "DMZ" },
+        // M91 (T597–T599): a new host, a change of the manual host's address and status, and its deletion (no finding).
+        "create_host" => new JsonObject
+        {
+            ["host_name"] = "app-02", ["ip"] = "203.0.113.20", ["fqdn"] = "app-02.example.com", ["status"] = "active",
+            ["team_id"] = 2, ["entity_id"] = 1
+        },
+        "update_host" => new JsonObject
+        {
+            ["host_id"] = 2, ["version"] = AgentVersions.Host(ManualHost), ["ip"] = "203.0.113.11", ["status"] = "under_review"
+        },
+        "delete_host" => new JsonObject
+        {
+            ["host_id"] = 2, ["version"] = AgentVersions.Host(ManualHost), ["expected_finding_count"] = 0
+        },
         "create_risk" => new JsonObject
         {
             ["subject"] = "Payroll phishing", ["notes"] = "From the awareness review", ["category_id"] = 1, ["source_id"] = 2

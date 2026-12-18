@@ -42,6 +42,8 @@ namespace GUIClient.ViewModels
         public string StrExitMn { get; }
         public string StrAbout { get; } = Localizer["About"];
         public string StrAgentsMn { get; } = Localizer["AgentsMenu"];
+        public string StrToolsMn { get; } = Localizer["ToolsMenu"];
+        public string StrToolsConnectAgentMn { get; } = Localizer["ToolsConnectAgentMenu"];
         public string StrDebug { get; } = Localizer["Debug"];
 
         #endregion
@@ -220,6 +222,16 @@ namespace GUIClient.ViewModels
                 .ShowAuxiliaryWindow<GUIClient.Views.Agents.AgentsWindow>(() => new GUIClient.ViewModels.Agents.AgentsViewModel());
         }
         
+        /// <summary>
+        /// Tools → connect Claude (Code and Desktop), GitHub Copilot and Codex/ChatGPT to the NetRisk MCP server: opens the
+        /// "Connect an agent" window (M65), which previews and writes the merge-only <c>netrisk</c> entry in each client's file.
+        /// </summary>
+        public void OnMenuConnectAgentCommand()
+        {
+            GetService<GUIClient.Navigation.INavigationService>()
+                .ShowAuxiliaryWindow<GUIClient.Views.Agents.AgentConnectWindow>(() => new GUIClient.ViewModels.Agents.AgentConnectViewModel());
+        }
+
         private void ExecuteOpenReports()
         {
             var parent = ParentWindow;

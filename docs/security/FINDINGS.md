@@ -13,6 +13,9 @@
 > **Updated 2026-11-30:** NR-2026-038 (Medium, an API token is not confined to the actions that declare
 > its scope) raised and **open**, reported and not fixed. NR-2026-039 (Medium, the same gap for the
 > plugin-sync token) raised and fixed for that one token (T406, S57).
+> **Updated 2026-12-18:** NR-2026-040 (High, an API token of a member of the `Administrator` role passed
+> `RequireAdminOnly`) and NR-2026-041 (High, on-behalf token issuance took any user id) raised by the S77
+> design review and fixed (T582, T583's on-behalf part), each with regression tests seen failing first.
 > Severity by the [OWASP Risk Rating Methodology](https://owasp.org/www-community/OWASP_Risk_Rating_Methodology) — likelihood × impact, stated per finding rather than asserted.
 > Method and boundaries: [THREAT_MODEL.md](THREAT_MODEL.md) · Requirement-by-requirement checklist: [ASVS_L2_CHECKLIST.md](ASVS_L2_CHECKLIST.md) · Burn-down: [BURN_DOWN.md](BURN_DOWN.md)
 
@@ -45,11 +48,11 @@ the reason stated — the same discipline the product's own risk-acceptance feat
 | Severity | Total | Fixed | Open | Accepted |
 |---|---|---|---|---|
 | Critical | 3 | 3 | 0 | 0 |
-| High | 10 | 10 | 0 | 0 |
+| High | 12 | 12 | 0 | 0 |
 | Medium | 21 | 19 | 1 | 1 |
 | Low | 3 | 2 | 0 | 1 |
 | Informational | 2 | 0 | 0 | 2 |
-| **Total** | **39** | **34** | **1** | **4** |
+| **Total** | **41** | **36** | **1** | **4** |
 
 **Open:** NR-2026-038.
 **Accepted:** NR-2026-024, NR-2026-027, NR-2026-029, NR-2026-030.
@@ -934,6 +937,24 @@ what the code now does.
 * **Regression tests:** [`API.Tests/Security/PluginSyncTokenConfinementTest.cs`](../../src/API.Tests/Security/PluginSyncTokenConfinementTest.cs) — `APluginsSyncTokenIsRefusedOnAnActionThatDoesNotDeclareTheScope` (every controller action), `APluginsSyncTokenReachesTheSyncActions`, `AHumanRequestIsUnaffected`, `TheConfinementFailsClosedWithoutARequest`, `EveryPolicyTheApiBuildsCarriesTheConfinement`, `ThroughThePipelineEveryRouteRefusesTheSyncTokenAndTheSyncRouteAdmitsIt`. They were written with the change; **a run against pre-fix code is not recorded here.**
 * **Not observed at runtime** against a running API (T404 is open).
 * **Scope of the fix:** that one token only. `OtherTokensAreUnaffected` exists to keep it so; the general gap is NR-2026-038.
+
+### NR-2026-040 — An API token of a member of the `Administrator` role passed `RequireAdminOnly` *(High, fixed)*
+* **Tier:** API · [`src/API/Security/ApiTokenAuthenticationHandler.cs`](../../src/API/Security/ApiTokenAuthenticationHandler.cs) `BuildClaimsAsync` · [`src/API/Security/AdminClaims.cs`](../../src/API/Security/AdminClaims.cs) · **Task:** T582 (S77 G2)
+* **Severity:** High (likelihood: medium — any token whose owner is in the seeded role 1, named `Administrator`, with any scope but the sync one; impact: high — every admin-only action that declares no scope, including another user's permissions, user deletion, roles and configuration).
+* **Established by reading the code**, then by the tests below, both **seen failing on the pre-fix code**: through the pipeline the token passed the authorization middleware (status 0, into MVC) on `PUT /Users/{id}/permissions`, `DELETE /Users/{id}`, `GET /Users/permissions` and `GET /Users/{id}/permissions`, and the handler's principal carried the role claim `Administrator`.
+* **What was wrong.** The handler withheld the `Admin` role claim from tokens but added the owner's role **name** as a role claim. `AdminClaims.IsAdministrator`, the `RequireAdminOnly` rule, accepts the role name `Administrator`, so the withholding covered the `Admin` claim only.
+* **Fix.** A token carries no role claim of any kind. Every other role-name policy (`RequireRiskmanagement`, `RequirePlanMitigations`, `RequireContinuityRead`, …) also admits a permission key, which the token keeps, so a token of a role member loses only the role-name shortcuts. The only other readers of a token's role name were `FaceIDController`'s administrator check and the SCIM controller's `scim_provisioner` role, which a token must not pass either; entity scope reads `entity_id` and `scope=global` (and the `Admin` claim, never on a token), and the services that need a role read it from the database.
+* **Regression tests:** [`API.Tests/Security/ApiTokenAdminOnlyRefusalTest.cs`](../../src/API.Tests/Security/ApiTokenAdminOnlyRefusalTest.cs) — the real handler behind the `headerSelector` forward, the real policy provider and the middleware: `TestATokenOfAnAdministratorRoleMemberIsRefusedOnPutUserPermissions`, `TestATokenOfAnAdministratorRoleMemberIsRefusedOnAdminOnlyActions` (three routes), and the control `TestTheSameTokenStillReachesAValidUserAction`; [`ApiTokenAuthenticationHandlerTest.TestATokenOfAUserInTheAdministratorRoleCarriesNoRoleClaim`](../../src/API.Tests/Security/ApiTokenAuthenticationHandlerTest.cs).
+* **Not observed at runtime** against a running API and MariaDB.
+
+### NR-2026-041 — On-behalf token issuance took any user id *(High, fixed)*
+* **Tier:** API, ServerServices · [`src/API/Controllers/ApiTokensController.cs`](../../src/API/Controllers/ApiTokensController.cs) `Issue` · [`src/ServerServices/Findings/ApiTokenOnBehalfPolicy.cs`](../../src/ServerServices/Findings/ApiTokenOnBehalfPolicy.cs) · **Task:** T583, on-behalf part (S77 G3)
+* **Severity:** High (likelihood: medium — needs the `configuration` permission, which is not administration; impact: high — a token acting as an administrator carries their permission keys and global scope, and with NR-2026-040 their admin-only actions).
+* **Established by reading the code**, then by `ApiTokensControllerTest`, whose seven refusal cases each **created a token on the pre-fix code** (an unknown owner too: the in-memory store has no foreign key; MariaDB answered it with a 500).
+* **What was wrong.** `Issue` passed `ActsAsUserId` to the service unchecked.
+* **Fix.** `ApiTokensService.IssueRequestedAsync` runs `ApiTokenOnBehalfPolicy` before anything is written, reading the rows outside the caller's entity scope. Issuing for oneself is unchanged. An unknown or disabled owner is 400 `owner_unavailable`, one answer for both; for an issuer who is not an administrator (admin flag, or a role name `RequireAdminOnly` accepts), an owner who is an administrator (also a role flagged admin), holds a permission key the issuer lacks, or has an entity assignment outside the issuer's scope (descendants included) is 403 `owner_more_privileged`, one message for the three, the reason logged. An administrator issues for any enabled user. This reveals nothing `GET /Users/{id}` does not already show any valid user.
+* **Regression tests:** [`API.Tests/APITests/ApiTokensControllerTest.cs`](../../src/API.Tests/APITests/ApiTokensControllerTest.cs) — `TestOnBehalfOfAnAdministratorIsRefusedToANonAdministrator`, `TestOnBehalfOfAnAdministratorRoleMemberIsRefusedToANonAdministrator`, `TestOnBehalfOfAnUnknownUserIs400`, `TestOnBehalfOfADisabledUserIs400LikeAnUnknownOne`, `TestOnBehalfOfAMorePrivilegedUserIsRefused`, `TestAnAdministratorIssuingForAnUnknownUserIs400` (all seen failing first), with the allowed paths `TestOnBehalfOfALesserUserIsIssued`, `TestAnAdministratorMayIssueForAnyEnabledUser`, `TestIssuingForOneselfIsUnchanged`; [`ServerServices.Tests/Track3/ApiTokenOnBehalfPolicyTest.cs`](../../src/ServerServices.Tests/Track3/ApiTokenOnBehalfPolicyTest.cs) for each branch, written with the fix.
+* **Not fixed here:** an entity binding outside the issuer's or owner's scope (S77 G4) and a deleted bound entity (G5), the rest of T583. **Not observed at runtime.**
 
 ---
 
