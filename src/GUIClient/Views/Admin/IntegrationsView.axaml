@@ -1001,6 +1001,32 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- T450 (S40 §6.9, S61 §5.4): the options that feed the risk index, off by default. Each hint
+                             names the credit or API permission its endpoint needs. -->
+                        <Border Classes="formCard">
+                            <StackPanel>
+                                <TextBlock Text="{Binding StrVisionOneRiskIndexSources}" Classes="sectionCaption"/>
+
+                                <CheckBox IsChecked="{Binding TrendMicroDraft.SyncPosture}">
+                                    <TextBlock Text="{Binding StrSyncPosture}" TextWrapping="Wrap"/>
+                                </CheckBox>
+                                <TextBlock Text="{Binding StrSyncPostureHint}" Classes="hint" Margin="0 0 0 10"/>
+
+                                <CheckBox IsChecked="{Binding TrendMicroDraft.SyncAttackSurfaceObjects}">
+                                    <TextBlock Text="{Binding StrSyncAttackSurfaceObjects}" TextWrapping="Wrap"/>
+                                </CheckBox>
+                                <TextBlock Text="{Binding StrSyncAttackSurfaceObjectsHint}" Classes="hint"
+                                           Margin="0 0 0 10"/>
+
+                                <CheckBox IsChecked="{Binding TrendMicroDraft.SyncWorkbenchAlerts}">
+                                    <TextBlock Text="{Binding StrSyncWorkbenchAlerts}" TextWrapping="Wrap"/>
+                                </CheckBox>
+                                <TextBlock Text="{Binding StrSyncWorkbenchAlertsHint}" Classes="hint" Margin="0 0 0 10"/>
+
+                                <TextBlock Text="{Binding StrVisionOneRiskIndexSourcesHint}" Classes="hint"/>
+                            </StackPanel>
+                        </Border>
+
                         <StackPanel Orientation="Horizontal" Margin="0 4 0 0">
                             <Button Classes="dialog1" Command="{Binding BtSaveTrendMicroClicked}"
                                     ToolTip.Tip="{Binding StrSave}">

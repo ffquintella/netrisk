@@ -8906,6 +8906,30 @@ Switch agent co-work on?</value>
     <data name="SyncCustomTags" xml:space="preserve">
         <value>Collect the devices' custom tags and apply the tag → entity rules (Administration › Risk index › Sources)</value>
     </data>
+    <data name="VisionOneRiskIndexSources" xml:space="preserve">
+        <value>Risk index sources</value>
+    </data>
+    <data name="VisionOneRiskIndexSourcesHintMSG" xml:space="preserve">
+        <value>Off by default. After saving, Test connection checks each enabled option and names any missing permission or credit.</value>
+    </data>
+    <data name="SyncPosture" xml:space="preserve">
+        <value>Posture and asset groups: the Vision One Cyber Risk Index, its categories and the asset-group indexes, read as reference indicators</value>
+    </data>
+    <data name="SyncPostureHintMSG" xml:space="preserve">
+        <value>Uses Cyber Risk Exposure Management (CREM) credits and needs the "Third-party auditing (API only)" API permission; asset groups use no credits. Without it the Vision One CRI dashboard panel stays empty.</value>
+    </data>
+    <data name="SyncAttackSurfaceObjects" xml:space="preserve">
+        <value>Internet-facing domains and IP addresses, accounts, cloud assets and local apps, scored as risk index objects</value>
+    </data>
+    <data name="SyncAttackSurfaceObjectsHintMSG" xml:space="preserve">
+        <value>Uses Cyber Risk Exposure Management (CREM) credits: Flex credits must be allocated to CREM. A risk index profile scores these objects only once it enables their sources.</value>
+    </data>
+    <data name="SyncWorkbenchAlerts" xml:space="preserve">
+        <value>Workbench alerts of the last 30 days, counted as an attack-intensity indicator, never as a score</value>
+    </data>
+    <data name="SyncWorkbenchAlertsHintMSG" xml:space="preserve">
+        <value>Needs the Workbench permission on the API key.</value>
+    </data>
     <data name="RiskSourcesConnections" xml:space="preserve">
         <value>Connections</value>
     </data>

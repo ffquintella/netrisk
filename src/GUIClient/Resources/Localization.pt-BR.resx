@@ -8913,6 +8913,30 @@ Ligar o co-trabalho com agentes?</value>
     <data name="SyncCustomTags" xml:space="preserve">
         <value>Coletar as tags personalizadas dos dispositivos e aplicar as regras tag → entidade (Administração › Índice de risco › Fontes)</value>
     </data>
+    <data name="VisionOneRiskIndexSources" xml:space="preserve">
+        <value>Fontes do índice de risco</value>
+    </data>
+    <data name="VisionOneRiskIndexSourcesHintMSG" xml:space="preserve">
+        <value>Desligadas por padrão. Depois de salvar, o teste de conexão verifica cada opção ligada e informa a permissão ou o crédito que faltar.</value>
+    </data>
+    <data name="SyncPosture" xml:space="preserve">
+        <value>Postura e grupos de ativos: o Cyber Risk Index do Vision One, suas categorias e os índices dos grupos de ativos, lidos como indicadores de referência</value>
+    </data>
+    <data name="SyncPostureHintMSG" xml:space="preserve">
+        <value>Consome créditos do Cyber Risk Exposure Management (CREM) e exige a permissão de API "Third-party auditing (API only)"; os grupos de ativos não consomem créditos. Sem esta opção o painel do CRI do Vision One fica vazio.</value>
+    </data>
+    <data name="SyncAttackSurfaceObjects" xml:space="preserve">
+        <value>Domínios e endereços IP expostos à internet, contas, ativos de nuvem e aplicativos locais, pontuados como objetos do índice de risco</value>
+    </data>
+    <data name="SyncAttackSurfaceObjectsHintMSG" xml:space="preserve">
+        <value>Consome créditos do Cyber Risk Exposure Management (CREM): é preciso alocar créditos Flex ao CREM. Um perfil do índice só pontua estes objetos depois de habilitar as fontes deles.</value>
+    </data>
+    <data name="SyncWorkbenchAlerts" xml:space="preserve">
+        <value>Alertas do Workbench dos últimos 30 dias, contados como indicador de intensidade de ataque, nunca como pontuação</value>
+    </data>
+    <data name="SyncWorkbenchAlertsHintMSG" xml:space="preserve">
+        <value>Exige a permissão de Workbench na chave de API.</value>
+    </data>
     <data name="RiskSourcesConnections" xml:space="preserve">
         <value>Conexões</value>
     </data>
