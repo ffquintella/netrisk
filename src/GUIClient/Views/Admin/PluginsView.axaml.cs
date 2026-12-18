@@ -32,6 +32,31 @@ public partial class PluginsView : UserControl
         _ = viewModel.DeletePluginAsync(plugin);
     }
 
+    /// <summary>Review in a pending row: opens the approval dialog for that installation (S79 D2.3, T608).</summary>
+    private void ReviewApproval_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PluginsViewModel viewModel) return;
+        if ((sender as Button)?.DataContext is not PluginApprovalRequestView request) return;
+
+        _ = viewModel.ReviewApprovalAsync(request);
+    }
+
+    private void PendingHistory_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PluginsViewModel viewModel) return;
+        if ((sender as Button)?.DataContext is not PluginApprovalRequestView request) return;
+
+        _ = viewModel.ShowApprovalHistoryAsync(request.PluginKey, request.PluginName);
+    }
+
+    private void PluginHistory_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PluginsViewModel viewModel) return;
+        if ((sender as Button)?.DataContext is not PluginInfo { PluginKey: { } key } plugin) return;
+
+        _ = viewModel.ShowApprovalHistoryAsync(key, plugin.Name);
+    }
+
     private bool _psOldValue = false;
     private bool _psInitialized = false;
 

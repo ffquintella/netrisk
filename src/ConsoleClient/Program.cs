@@ -113,7 +113,14 @@ public class Program
 
                 // Track 3 (ASPM). The CI gate reads an import's counts, which means the ingestion
                 // service; that in turn needs the dedup engine and the SLA policy resolver.
-                services.AddScoped<IPluginsService, PluginsService>();
+                // S79 D2.8 (T606): the console loads an approved manifest plugin and never writes approval state, as the
+                // job host does; a manifest plugin it finds unapproved is skipped, not registered.
+                services.AddScoped<ServerServices.Plugins.Approval.IPluginApprovalService,
+                    ServerServices.Plugins.Approval.PluginApprovalService>();
+                services.AddScoped<IPluginsService>(sp => new PluginsService(sp.GetRequiredService<Serilog.ILogger>(),
+                    sp.GetRequiredService<IDalService>(), sp.GetRequiredService<ISettingsService>(),
+                    sp.GetRequiredService<ServerServices.Plugins.Approval.IPluginApprovalService>(),
+                    ServerServices.Plugins.Approval.PluginHostRole.JobHost));
                 services.AddScoped<IDeduplicationService, DeduplicationService>();
                 services.AddScoped<ISlaService, SlaService>();
                 services.AddScoped<IFindingIngestionService, FindingIngestionService>();

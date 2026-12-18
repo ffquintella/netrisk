@@ -12,6 +12,33 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.86.0] - 2026-12-18
+
+### Added
+
+- Read the manifest a plugin assembly embeds without loading the assembly, refuse a package whose manifest breaks a schema 1 rule, and keep treating a plugin without one exactly as before (T602, S79)
+- Add database version 136 with the plugin installation and capability grant tables and the append-only grant and data-access event tables, whose rows the database refuses to update or delete (T603, S79)
+- Add a fixture extension plugin with an embedded manifest, and manifest fixtures that each break one rule, for the plugin approval tests (T604, S79)
+- Record each plugin upload or package found on disk as waiting for approval, grant each requested capability only as asked or narrower, carry grants over to an upgrade that asks for nothing new but never to a downgrade, and write every registration, decision, acknowledgement, switch, revocation and uninstall as an event (T605, S79)
+- Add administrator endpoints to list, decide, reject, revoke and verify again a plugin installation and to page through a plugin's approval history, and return the approval request from the plugin upload (T607, S79)
+- Add an approval dialog to Admin → Plugins that explains each requested capability in NetRisk's own words, lets the administrator grant, narrow or deny each one, shows the verified signer beside the declared publisher and what an upgrade adds, and asks for the unsigned and high-risk acknowledgements, with a list of plugins waiting for approval and a per-plugin approval history (T608, S79)
+
+### Changed
+
+- Remove Unicode format characters from the labels, help and default values a vault plugin declares, and drop the space left before the ellipsis of a cut one (T602, S79)
+
+### Fixed
+
+- Count a stale reading among the risk overview's "Fontes obsoletas", and list an object under that item, only where no current reading of another source keeps the same object and category assessed, so a scanner replaced by another is no longer reported stale for the objects its replacement now reads (T623)
+
+### Security
+
+- Load a plugin that embeds a manifest, on the API and on the job host, only once an administrator has approved it and only while its package digest, manifest digest and signature still match, and refuse one whose name, version or capability interfaces differ from its manifest (T606, S79)
+- Refuse switching on a manifest plugin that is not approved (409 `not_approved`), and close the approval endpoints and the plugin upload to every API token, an administrator's included (T607, S79)
+- Require a plugin manifest version of dotted numbers, treat a version that cannot be ordered against the approved one as a downgrade, and refuse the second of two simultaneous decisions on one plugin with 409 `changed_concurrently` (T602, T605, S79)
+- Load an approved plugin once and only from its approved directory, keep a broken version from being restored while another version is active, retire a plugin's legacy copies when its manifest version is approved, stop offering a broken binding's changed files for review, and refuse an unreadable plugin assembly without ending the load pass (T606, S79)
+- Close plugin uninstall, enable and disable to every API token, since each records an approval decision (T607, S79)
+
 ## [2.85.0] - 2026-12-18
 
 ### Added

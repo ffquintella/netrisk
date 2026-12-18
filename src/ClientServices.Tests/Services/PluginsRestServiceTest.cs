@@ -403,4 +403,136 @@ public class PluginsRestServiceTest : BaseServiceTest, IDisposable
 
         Assert.True(result.Success);
     }
+
+    // ---------------- S79 D2 (T608): approvals ----------------
+
+    private static PluginApprovalDecision ApproveAll() => new()
+    {
+        ManifestSha256 = "ABCDEF0123", AcknowledgeUnsigned = true, EnableNow = true,
+        Decisions =
+        [
+            new PluginCapabilityDecisionInput { Capability = PluginCapabilityIds.UiNavigation, Grant = true },
+            new PluginCapabilityDecisionInput
+            {
+                Capability = PluginCapabilityIds.RisksRead, Grant = true,
+                Parameters = new PluginCapabilityParameters { FieldSet = "summary", MaxRows = 20 }
+            }
+        ]
+    };
+
+    [Fact]
+    public async Task PendingApprovalsAreListed()
+    {
+        _backend.OnGet("/PluginApprovals/pending", new List<PluginApprovalRequestView>
+        {
+            new() { InstallationId = 7, PluginName = "ExampleBoardPlugin", ManifestSha256 = "ABCDEF0123" }
+        });
+
+        var pending = await _service.GetPendingApprovalsAsync();
+
+        Assert.Equal(7, Assert.Single(pending).InstallationId);
+        Assert.Equal("GET /PluginApprovals/pending", _backend.LastRequest.ToString());
+    }
+
+    /// <summary>The decision travels whole: the manifest digest the dialog showed, each decision, the acknowledgements.</summary>
+    [Fact]
+    public async Task ADecisionRoundTripsAndReturnsTheResult()
+    {
+        _backend.OnPost("/PluginApprovals/7/decision", new PluginApprovalResult
+        {
+            InstallationId = 7, PluginKey = "example.board", State = DAL.Enums.PluginInstallationState.PartiallyApproved,
+            Message = "Approved."
+        });
+
+        var response = await _service.DecideApprovalAsync(7, ApproveAll());
+
+        Assert.True(response.Success);
+        Assert.Equal(DAL.Enums.PluginInstallationState.PartiallyApproved, response.Result!.State);
+        Assert.Equal("POST /PluginApprovals/7/decision", _backend.LastRequest.ToString());
+        var sent = System.Text.Json.JsonSerializer.Deserialize<PluginApprovalDecision>(_backend.LastRequest.Body,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal("ABCDEF0123", sent.ManifestSha256);
+        Assert.True(sent.AcknowledgeUnsigned);
+        Assert.True(sent.EnableNow);
+        Assert.Equal(20, sent.Decisions[1].Parameters!.MaxRows);
+    }
+
+    /// <summary>A refusal comes back with the server's code and sentence, not "Request failed with status code 409".</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict, "manifest_digest_mismatch")]
+    [InlineData(HttpStatusCode.UnprocessableEntity, "widens")]
+    [InlineData(HttpStatusCode.NotFound, "not_found")]
+    public async Task ARefusedDecisionCarriesTheServersReason(HttpStatusCode status, string code)
+    {
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
+        var service = ServiceRegistration.GetServiceProvider(s =>
+        {
+            s.AddSingleton<IRestService>(backend);
+            s.AddSingleton(_authentication);
+        }).GetRequiredService<IPluginsService>();
+        backend.OnPost("/PluginApprovals/7/decision",
+            new PluginApprovalError { Code = code, Message = "The package changed after the dialog opened." }, status);
+
+        var response = await service.DecideApprovalAsync(7, ApproveAll());
+
+        Assert.False(response.Success);
+        Assert.Equal(code, response.Error!.Code);
+        Assert.Equal("The package changed after the dialog opened.", response.Error.Message);
+    }
+
+    [Fact]
+    public async Task ARefusalWithNoBodyStillSaysSomething()
+    {
+        _backend.OnStatus(Method.Post, "/PluginApprovals/7/reject", HttpStatusCode.InternalServerError);
+
+        var response = await _service.RejectApprovalAsync(7);
+
+        Assert.False(response.Success);
+        Assert.False(string.IsNullOrWhiteSpace(response.Error!.Message));
+    }
+
+    [Fact]
+    public async Task RejectRevokeAndVerifyUseTheirRoutes()
+    {
+        var result = new PluginApprovalResult { InstallationId = 7, Message = "done" };
+        _backend.OnPost("/PluginApprovals/7/reject", result);
+        _backend.OnPost("/PluginApprovals/7/revoke", result);
+        _backend.OnPost("/PluginApprovals/7/verify", result);
+
+        Assert.True((await _service.RejectApprovalAsync(7)).Success);
+        Assert.Equal("POST /PluginApprovals/7/reject", _backend.LastRequest.ToString());
+
+        Assert.True((await _service.RevokeApprovalAsync(7, PluginRevokeRequest.All)).Success);
+        Assert.Equal("POST /PluginApprovals/7/revoke", _backend.LastRequest.ToString());
+        Assert.Contains("\"all\"", _backend.LastRequest.Body);
+
+        Assert.True((await _service.VerifyApprovalAsync(7)).Success);
+        Assert.Equal("POST /PluginApprovals/7/verify", _backend.LastRequest.ToString());
+    }
+
+    [Fact]
+    public async Task HistoryIsRequestedByPluginKeyAndPage()
+    {
+        _backend.OnGet("/PluginApprovals/example.board/history", new PluginGrantEventPage
+        {
+            Page = 2, PageSize = 25, Total = 30,
+            Items = [new PluginGrantEventView { Id = 3, PluginKey = "example.board", Actor = "admin" }]
+        });
+
+        var page = await _service.GetApprovalHistoryAsync("example.board", 2, 25);
+
+        Assert.Equal(30, page.Total);
+        Assert.Equal("admin", Assert.Single(page.Items).Actor);
+        Assert.Equal("GET /PluginApprovals/example.board/history?page=2&pageSize=25", _backend.LastRequest.ToString());
+    }
+
+    [Fact]
+    public async Task AnExpiredSessionOnADecisionDiscardsTheToken()
+    {
+        _backend.OnStatus(Method.Post, "/PluginApprovals/7/decision", HttpStatusCode.Unauthorized);
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.DecideApprovalAsync(7, ApproveAll()));
+
+        _authentication.Received().DiscardAuthenticationToken();
+    }
 }

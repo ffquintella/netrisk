@@ -10684,4 +10684,277 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentAckDeleteHostFindingsMSG" xml:space="preserve">
         <value>Entendo que os achados do host, inclusive os fechados, são excluídos com ele e o seu histórico se perde.</value>
     </data>
+    <data name="PluginCapUiNavigationTitle" xml:space="preserve">
+        <value>Adicionar itens à barra de navegação</value>
+    </data>
+    <data name="PluginCapUiNavigationText" xml:space="preserve">
+        <value>Mostra botões do próprio plugin na barra de navegação. Cada botão abre uma das janelas do plugin, e quem não pode abrir essa janela não vê o botão.</value>
+    </data>
+    <data name="PluginCapUiWindowsTitle" xml:space="preserve">
+        <value>Abrir janelas próprias</value>
+    </data>
+    <data name="PluginCapUiWindowsText" xml:space="preserve">
+        <value>O NetRisk desenha as janelas que o plugin descreve, somente com controles do próprio NetRisk, e executa as consultas do plugin por trás delas. Os links dessas janelas abrem somente os nomes de host permitidos abaixo.</value>
+    </data>
+    <data name="PluginCapRisksReadTitle" xml:space="preserve">
+        <value>Ler riscos</value>
+    </data>
+    <data name="PluginCapRisksReadText" xml:space="preserve">
+        <value>Lê riscos em nome do usuário conectado, nunca mais do que esse usuário pode ver. Um usuário sem a permissão de gestão de riscos não recebe nada.</value>
+    </data>
+    <data name="PluginCapVulnerabilitiesReadTitle" xml:space="preserve">
+        <value>Ler vulnerabilidades</value>
+    </data>
+    <data name="PluginCapVulnerabilitiesReadText" xml:space="preserve">
+        <value>Lê vulnerabilidades (achados) em nome do usuário conectado, nunca mais do que esse usuário pode ver. Um usuário sem a permissão de vulnerabilidades não recebe nada.</value>
+    </data>
+    <data name="PluginCapIncidentsReadTitle" xml:space="preserve">
+        <value>Ler incidentes</value>
+    </data>
+    <data name="PluginCapIncidentsReadText" xml:space="preserve">
+        <value>Lê incidentes em nome do usuário conectado, nunca mais do que esse usuário pode ver. Um usuário sem a permissão de gestão de incidentes não recebe nada, e uma verificação FaceID é exigida enquanto o FaceID estiver ligado.</value>
+    </data>
+    <data name="PluginCapHostsReadTitle" xml:space="preserve">
+        <value>Ler computadores (hosts)</value>
+    </data>
+    <data name="PluginCapHostsReadText" xml:space="preserve">
+        <value>Lê hosts em nome do usuário conectado, nunca mais do que esse usuário pode ver. Um usuário sem a permissão de hosts não recebe nada.</value>
+    </data>
+    <data name="PluginCapPermissionsReadTitle" xml:space="preserve">
+        <value>Ler as permissões do próprio usuário conectado</value>
+    </data>
+    <data name="PluginCapPermissionsReadText" xml:space="preserve">
+        <value>Lê as permissões e o escopo de entidades do usuário que está usando o plugin, e de mais ninguém.</value>
+    </data>
+    <data name="PluginCapNetOutboundTitle" xml:space="preserve">
+        <value>Conectar-se a servidores externos</value>
+    </data>
+    <data name="PluginCapNetOutboundText" xml:space="preserve">
+        <value>Permite que as consultas do plugin chamem os nomes de host https listados abaixo, e nenhum outro. A política de saída do NetRisk continua verificando cada endereço.</value>
+    </data>
+    <data name="PluginCapUnknownTitle" xml:space="preserve">
+        <value>Uma capacidade que este NetRisk não suporta</value>
+    </data>
+    <data name="PluginCapUnknownText" xml:space="preserve">
+        <value>Esta versão do NetRisk não conhece esta capacidade. Ela é registrada como negada; se o plugin a exigir, o plugin não pode ser aprovado.</value>
+    </data>
+    <data name="PluginDeltaFirstReview" xml:space="preserve">
+        <value>Primeira revisão</value>
+    </data>
+    <data name="PluginDeltaNew" xml:space="preserve">
+        <value>Nova</value>
+    </data>
+    <data name="PluginDeltaWidened" xml:space="preserve">
+        <value>Ampliada</value>
+    </data>
+    <data name="PluginDeltaUnchanged" xml:space="preserve">
+        <value>Inalterada (mantida)</value>
+    </data>
+    <data name="PluginDeltaNoLongerRequested" xml:space="preserve">
+        <value>Não é mais solicitada</value>
+    </data>
+    <data name="PluginApprovalBlockerCannotBeApproved" xml:space="preserve">
+        <value>O plugin exige uma capacidade que este NetRisk não suporta, então ele só pode ser rejeitado.</value>
+    </data>
+    <data name="PluginApprovalBlockerRequiredDenied" xml:space="preserve">
+        <value>Uma capacidade obrigatória está negada. Conceda-a ou rejeite o plugin.</value>
+    </data>
+    <data name="PluginApprovalBlockerEmptySelection" xml:space="preserve">
+        <value>Uma capacidade concedida não tem nada marcado em uma de suas listas. Marque ao menos um valor ou negue a capacidade.</value>
+    </data>
+    <data name="PluginApprovalBlockerUnsignedNotAcknowledged" xml:space="preserve">
+        <value>Confirme que aceita um pacote que não está assinado por um publicador confiável.</value>
+    </data>
+    <data name="PluginApprovalBlockerHighRiskNotAcknowledged" xml:space="preserve">
+        <value>Confirme que aceita um plugin que lê dados do NetRisk e se conecta a servidores externos.</value>
+    </data>
+    <data name="PluginStatePendingApproval" xml:space="preserve">
+        <value>Aguardando aprovação</value>
+    </data>
+    <data name="PluginStateApproved" xml:space="preserve">
+        <value>Aprovado</value>
+    </data>
+    <data name="PluginStatePartiallyApproved" xml:space="preserve">
+        <value>Aprovado parcialmente</value>
+    </data>
+    <data name="PluginStateRejected" xml:space="preserve">
+        <value>Rejeitado</value>
+    </data>
+    <data name="PluginStateRevoked" xml:space="preserve">
+        <value>Revogado</value>
+    </data>
+    <data name="PluginStateBindingBroken" xml:space="preserve">
+        <value>Arquivos alterados desde a aprovação</value>
+    </data>
+    <data name="PluginStateSuperseded" xml:space="preserve">
+        <value>Substituído por uma versão mais nova</value>
+    </data>
+    <data name="PluginStateUninstalled" xml:space="preserve">
+        <value>Desinstalado</value>
+    </data>
+    <data name="PluginEventRegistered" xml:space="preserve">
+        <value>Registrado</value>
+    </data>
+    <data name="PluginEventGranted" xml:space="preserve">
+        <value>Concedida</value>
+    </data>
+    <data name="PluginEventDenied" xml:space="preserve">
+        <value>Negada</value>
+    </data>
+    <data name="PluginEventCarriedOver" xml:space="preserve">
+        <value>Mantida da versão anterior</value>
+    </data>
+    <data name="PluginEventRejected" xml:space="preserve">
+        <value>Rejeitado</value>
+    </data>
+    <data name="PluginEventRevoked" xml:space="preserve">
+        <value>Revogada</value>
+    </data>
+    <data name="PluginEventBindingBroken" xml:space="preserve">
+        <value>Arquivos não correspondem mais à aprovação</value>
+    </data>
+    <data name="PluginEventBindingRestored" xml:space="preserve">
+        <value>Arquivos verificados novamente</value>
+    </data>
+    <data name="PluginEventSuperseded" xml:space="preserve">
+        <value>Substituído por uma versão mais nova</value>
+    </data>
+    <data name="PluginEventUninstalled" xml:space="preserve">
+        <value>Desinstalado</value>
+    </data>
+    <data name="PluginEventEnabled" xml:space="preserve">
+        <value>Ligado</value>
+    </data>
+    <data name="PluginEventDisabled" xml:space="preserve">
+        <value>Desligado</value>
+    </data>
+    <data name="PluginEventUnsignedAcknowledged" xml:space="preserve">
+        <value>Pacote sem assinatura aceito</value>
+    </data>
+    <data name="PluginEventHighRiskAcknowledged" xml:space="preserve">
+        <value>Leitura de dados com conexões externas aceita</value>
+    </data>
+    <data name="PluginApprovalListItems" xml:space="preserve">
+        <value>Itens de navegação</value>
+    </data>
+    <data name="PluginApprovalListWindows" xml:space="preserve">
+        <value>Janelas</value>
+    </data>
+    <data name="PluginApprovalListLinkHosts" xml:space="preserve">
+        <value>Nomes de host que seus links podem abrir</value>
+    </data>
+    <data name="PluginApprovalListHosts" xml:space="preserve">
+        <value>Nomes de host aos quais pode se conectar</value>
+    </data>
+    <data name="PluginSignerTrusted" xml:space="preserve">
+        <value>Assinado por um publicador confiável</value>
+    </data>
+    <data name="PluginSignerUntrusted" xml:space="preserve">
+        <value>Assinado, mas não por um publicador confiável</value>
+    </data>
+    <data name="PluginSignerUnsigned" xml:space="preserve">
+        <value>Sem assinatura</value>
+    </data>
+    <data name="PluginWindowReadsNothing" xml:space="preserve">
+        <value>Nenhum dado do NetRisk</value>
+    </data>
+    <data name="PluginApprovalTitleFMT" xml:space="preserve">
+        <value>Revisar o plugin {0} {1}</value>
+    </data>
+    <data name="PluginApprovalKey" xml:space="preserve">
+        <value>Identificador do plugin</value>
+    </data>
+    <data name="PluginApprovalDeclaredPublisher" xml:space="preserve">
+        <value>Publicador, como o pacote declara</value>
+    </data>
+    <data name="PluginApprovalVerifiedSigner" xml:space="preserve">
+        <value>Assinatura, como o NetRisk verificou</value>
+    </data>
+    <data name="PluginApprovalThumbprintFMT" xml:space="preserve">
+        <value>Impressão digital {0}</value>
+    </data>
+    <data name="PluginApprovalPackageDigest" xml:space="preserve">
+        <value>Resumo do pacote</value>
+    </data>
+    <data name="PluginApprovalUpgradeFMT" xml:space="preserve">
+        <value>Atualização da versão {0} para a versão {1}</value>
+    </data>
+    <data name="PluginApprovalDowngradeFMT" xml:space="preserve">
+        <value>Retorno da versão {0} para a versão {1}: todas as capacidades são revisadas novamente</value>
+    </data>
+    <data name="PluginApprovalCapabilities" xml:space="preserve">
+        <value>O que o plugin solicita</value>
+    </data>
+    <data name="PluginApprovalRequired" xml:space="preserve">
+        <value>Obrigatória</value>
+    </data>
+    <data name="PluginApprovalGrant" xml:space="preserve">
+        <value>Conceder</value>
+    </data>
+    <data name="PluginApprovalPublisherSays" xml:space="preserve">
+        <value>O publicador diz</value>
+    </data>
+    <data name="PluginApprovalFieldSet" xml:space="preserve">
+        <value>Campos</value>
+    </data>
+    <data name="PluginApprovalFieldSetSummary" xml:space="preserve">
+        <value>Somente campos de resumo</value>
+    </data>
+    <data name="PluginApprovalFieldSetDetail" xml:space="preserve">
+        <value>Campos de detalhe</value>
+    </data>
+    <data name="PluginApprovalMaxRows" xml:space="preserve">
+        <value>Máximo de linhas por leitura</value>
+    </data>
+    <data name="PluginApprovalMaxRowsHintFMT" xml:space="preserve">
+        <value>Entre 1 e {0}</value>
+    </data>
+    <data name="PluginApprovalCarriedOver" xml:space="preserve">
+        <value>Mantida da versão aprovada: nada a decidir.</value>
+    </data>
+    <data name="PluginApprovalNotSupported" xml:space="preserve">
+        <value>Registrada como negada.</value>
+    </data>
+    <data name="PluginApprovalWindowReads" xml:space="preserve">
+        <value>O que cada janela lê</value>
+    </data>
+    <data name="PluginApprovalAckUnsigned" xml:space="preserve">
+        <value>Aceito um pacote que não está assinado por um publicador confiável.</value>
+    </data>
+    <data name="PluginApprovalAckHighRisk" xml:space="preserve">
+        <value>Aceito que este plugin leia dados do NetRisk e se conecte a servidores externos.</value>
+    </data>
+    <data name="PluginApprovalEnableNow" xml:space="preserve">
+        <value>Ligar o plugin depois de aprovado</value>
+    </data>
+    <data name="PluginApprovalRejectConfirmFMT" xml:space="preserve">
+        <value>Rejeitar {0} {1}? Os arquivos são removidos e ele não é carregado.</value>
+    </data>
+    <data name="PluginApprovalFailedMSG" xml:space="preserve">
+        <value>A decisão não foi salva.</value>
+    </data>
+    <data name="PluginApprovalPendingHeader" xml:space="preserve">
+        <value>Aguardando aprovação</value>
+    </data>
+    <data name="PluginApprovalReview" xml:space="preserve">
+        <value>Revisar</value>
+    </data>
+    <data name="PluginHistoryTitleFMT" xml:space="preserve">
+        <value>Histórico de aprovação de {0}</value>
+    </data>
+    <data name="PluginHistoryEmpty" xml:space="preserve">
+        <value>Nada registrado ainda.</value>
+    </data>
+    <data name="PluginHistoryEvent" xml:space="preserve">
+        <value>Evento</value>
+    </data>
+    <data name="PluginHistoryCapability" xml:space="preserve">
+        <value>Capacidade</value>
+    </data>
+    <data name="PluginHistoryParameters" xml:space="preserve">
+        <value>Parâmetros</value>
+    </data>
+    <data name="PluginHistoryLoadFailed" xml:space="preserve">
+        <value>Não foi possível ler o histórico.</value>
+    </data>
 </root>

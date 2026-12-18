@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An extension plugin with an embedded netrisk-plugin.json and no behaviour, built so ServerServices.Tests
+    can read a real manifest out of a real assembly and drive the install-time approval (T604, S79). Same
+    reasoning as FixtureVaultPlugin: only an assembly loaded off disk proves the loader path. Test
+    scaffolding, not a feature.
+  -->
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>13</LangVersion>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>FixtureExtensionPlugin</AssemblyName>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- S79 D1.1: the manifest is an embedded resource with exactly this logical name, never a file beside the DLL. -->
+    <EmbeddedResource Include="netrisk-plugin.json" LogicalName="netrisk-plugin.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared with the host, never copied beside the plugin: see FixtureVaultPlugin.csproj. -->
+    <ProjectReference Include="..\..\..\libs\netrisk-plugin-sdk\Contracts\Contracts.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+  </ItemGroup>
+</Project>

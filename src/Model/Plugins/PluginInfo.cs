@@ -22,4 +22,10 @@ public class PluginInfo
     /// </summary>
     public string? IncompatibilityReason { get; set; }
 
+    /// <summary>
+    /// The manifest <c>id</c> of a manifest plugin (S79), the key its approvals and history are stored under; null for a
+    /// legacy plugin, which has none.
+    /// </summary>
+    public string? PluginKey { get; set; }
+
 }

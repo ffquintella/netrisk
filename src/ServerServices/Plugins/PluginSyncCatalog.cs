@@ -237,7 +237,7 @@ public sealed class PluginSyncCatalog(ILogger logger, IPluginsService plugins) :
     /// dot-directories are skipped (no plugin needs one, and their names fail <see cref="SafePathTool.IsSafeSegment"/>);
     /// a link anywhere refuses the directory, because following it could serve a file from outside the plugins root.
     /// </summary>
-    private static string? Collect(DirectoryInfo directory, string prefix, List<(string, string)> found)
+    internal static string? Collect(DirectoryInfo directory, string prefix, List<(string, string)> found)
     {
         var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false };
 

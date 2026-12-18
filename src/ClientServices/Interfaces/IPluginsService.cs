@@ -31,4 +31,23 @@ public interface IPluginsService
     /// operator needs to be told rather than left to discover.
     /// </returns>
     public Task<PluginUninstallResult> UninstallPluginAsync(string pluginName);
+
+    // ---- S79 D2 (T608): install-time approval of manifest plugins ----
+
+    /// <summary>The manifest plugins waiting for an administrator's decision.</summary>
+    public Task<List<PluginApprovalRequestView>> GetPendingApprovalsAsync();
+
+    /// <summary>Decides every requested capability of a pending installation; a refusal carries the server's sentence.</summary>
+    public Task<PluginApprovalResponse> DecideApprovalAsync(int installationId, PluginApprovalDecision decision);
+
+    public Task<PluginApprovalResponse> RejectApprovalAsync(int installationId);
+
+    /// <summary>Revokes one granted capability, or every one with <see cref="PluginRevokeRequest.All"/>.</summary>
+    public Task<PluginApprovalResponse> RevokeApprovalAsync(int installationId, string capability);
+
+    /// <summary>"Verify again": the server re-hashes a broken installation and restores it if the files match.</summary>
+    public Task<PluginApprovalResponse> VerifyApprovalAsync(int installationId);
+
+    /// <summary>One page of a plugin's approval history, newest first.</summary>
+    public Task<PluginGrantEventPage> GetApprovalHistoryAsync(string pluginKey, int page = 1, int pageSize = 50);
 }

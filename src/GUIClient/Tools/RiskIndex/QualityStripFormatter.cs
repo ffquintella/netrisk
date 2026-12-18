@@ -102,7 +102,10 @@ public static class QualityStripFormatter
         new(DefaultCriticality, RiskText.Get(text, prefix + DefaultCriticality), Percent(quality.DefaultCriticalityWeightFraction, culture),
             false, false, null, RiskIndexQualityFilters.Filter(RiskIndexQualityFilters.DefaultCriticality));
 
-    /// <summary>"Fonte obsoleta: Vision One — dispositivos, 27/09/2026" per source, each opening the objects it reads.</summary>
+    /// <summary>
+    /// "Fonte obsoleta: Vision One — dispositivos, 27/09/2026" per source, each opening the objects it leaves stale or
+    /// presumed — not those a newer reading of another source keeps assessed (T623).
+    /// </summary>
     private static IEnumerable<QualityItem> StaleSourceItems(RiskIndexQualityDto quality, string prefix, TextLookup text,
         CultureInfo culture)
     {
@@ -120,7 +123,7 @@ public static class QualityStripFormatter
                 RiskText.Format(text, prefix + StaleSource + "FMT", culture, NodeKeyDisplay.SourceLabel(source.SourceKey, text), date),
                 // The strip's chip names the source and date only (§5.12.1); the detail counts it in its value column.
                 prefix == "RiskQualityPanel_" ? RiskText.Get(text, "RiskQualityPanel_OneSource") : "", true, false, null,
-                "source=" + source.SourceKey);
+                "staleSource=" + source.SourceKey);
         }
     }
 

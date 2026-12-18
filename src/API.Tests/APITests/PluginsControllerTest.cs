@@ -12,6 +12,7 @@ using Model.Plugins;
 using Model.Services;
 using NSubstitute;
 using ServerServices.Interfaces;
+using ServerServices.Plugins.Approval;
 using Xunit;
 
 namespace API.Tests.APITests;
@@ -20,6 +21,7 @@ namespace API.Tests.APITests;
 public class PluginsControllerTest : BaseControllerTest
 {
     private readonly IPluginsService _pluginsService = Substitute.For<IPluginsService>();
+    private readonly IPluginApprovalService _approvals = API.Tests.Mock.MockedPluginApprovalService.Create();
     private readonly PluginsController _controller;
 
     public PluginsControllerTest()
@@ -48,7 +50,11 @@ public class PluginsControllerTest : BaseControllerTest
         _pluginsService.PluginIsEnabledAsync("enabledPlugin").Returns(true);
         _pluginsService.PluginIsEnabledAsync("disabledPlugin").Returns(false);
 
-        _controller = ResolveController<PluginsController>(s => s.AddSingleton(_pluginsService));
+        _controller = ResolveController<PluginsController>(s =>
+        {
+            s.AddSingleton(_pluginsService);
+            s.AddSingleton(_approvals);
+        });
     }
 
     [Fact]
@@ -151,6 +157,88 @@ public class PluginsControllerTest : BaseControllerTest
         _ = _pluginsService.DidNotReceive().SetPluginEnabledStatusAsync("ghostPlugin", Arg.Any<bool>());
     }
 
+    // ---------------- S79 D2 (T607): enable switch and approval records ----------------
+
+    /// <summary>[R] A manifest plugin whose installation is not active cannot be switched on, even when this process lists it.</summary>
+    [Fact]
+    public async Task EnablingAPendingManifestPluginIsRefused()
+    {
+        _pluginsService.GetPluginsAsync().Returns(new List<PluginInfo>
+        {
+            new() { Name = "disabledPlugin", Version = "2.0.0", IsEnabled = false, PluginKey = "example.disabled" }
+        });
+        _approvals.GetEnableRefusalAsync("disabledPlugin")
+            .Returns(Task.FromResult<string?>("Plugin disabledPlugin has a manifest and no approved installation."));
+
+        var result = await _controller.EnablePlugin("disabledPlugin");
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result);
+        var error = Assert.IsType<PluginApprovalError>(conflict.Value);
+        Assert.Equal("not_approved", error.Code);
+        Assert.Contains("no approved installation", error.Message);
+        _ = _pluginsService.DidNotReceive().SetPluginEnabledStatusAsync("disabledPlugin", Arg.Any<bool>());
+    }
+
+    /// <summary>
+    /// While a manifest version of a plugin waits for approval, the legacy copy of it is what serves, and its switch is
+    /// the administrator's as before: the pending row must not lock it.
+    /// </summary>
+    [Fact]
+    public async Task TheLegacyCopyOfAPluginWhoseManifestVersionWaitsCanStillBeSwitched()
+    {
+        _approvals.GetEnableRefusalAsync("disabledPlugin")
+            .Returns(Task.FromResult<string?>("Plugin disabledPlugin has a manifest and no approved installation."));
+
+        var result = await _controller.EnablePlugin("disabledPlugin");
+
+        Assert.IsType<OkResult>(result);
+        _ = _pluginsService.Received(1).SetPluginEnabledStatusAsync("disabledPlugin", true);
+    }
+
+    [Fact]
+    public async Task SwitchingAPluginRecordsWhoSwitchedIt()
+    {
+        await _controller.EnablePlugin("disabledPlugin");
+        await _controller.DisablePlugin("enabledPlugin");
+
+        _ = _approvals.Received(1).RecordSwitchAsync("disabledPlugin", true, Arg.Is<PluginApprovalActor>(a => a.UserId == 1));
+        _ = _approvals.Received(1).RecordSwitchAsync("enabledPlugin", false, Arg.Is<PluginApprovalActor>(a => a.UserId == 1));
+    }
+
+    [Fact]
+    public async Task AnUploadIsRegisteredInTheSignedInAdministratorsName()
+    {
+        _pluginsService.InstallPluginPackageAsync(Arg.Any<Stream>(), "Board.zip", Arg.Any<PluginApprovalActor>())
+            .Returns(new PluginInstallResult { Success = true, PackageName = "BoardPlugin" });
+
+        await _controller.Upload(new InMemoryFormFile("Board.zip", Encoding.UTF8.GetBytes("PK-not-really")));
+
+        _ = _pluginsService.Received(1).InstallPluginPackageAsync(Arg.Any<Stream>(), "Board.zip",
+            Arg.Is<PluginApprovalActor>(a => a.UserId == 1 && !string.IsNullOrEmpty(a.Name)));
+    }
+
+    [Fact]
+    public async Task UninstallingMarksTheApprovalRecordsInTheAdministratorsName()
+    {
+        _pluginsService.UninstallPluginAsync("enabledPlugin")
+            .Returns(new PluginUninstallResult { Success = true, PluginName = "enabledPlugin" });
+
+        await _controller.Uninstall("enabledPlugin");
+
+        _ = _approvals.Received(1).MarkUninstalledAsync("enabledPlugin", Arg.Is<PluginApprovalActor>(a => a.UserId == 1));
+    }
+
+    [Fact]
+    public async Task AFailedUninstallLeavesTheApprovalRecordsAlone()
+    {
+        _pluginsService.UninstallPluginAsync("disabledPlugin")
+            .Returns(new PluginUninstallResult { Success = false, PluginName = "disabledPlugin", Message = "locked" });
+
+        await _controller.Uninstall("disabledPlugin");
+
+        _ = _approvals.DidNotReceiveWithAnyArgs().MarkUninstalledAsync(default!, default!);
+    }
+
     #region UPLOAD
 
     /// <summary>
@@ -176,7 +264,7 @@ public class PluginsControllerTest : BaseControllerTest
     [Fact]
     public async Task TestUploadInstallsThePackage()
     {
-        _pluginsService.InstallPluginPackageAsync(Arg.Any<Stream>(), "MyVault.Plugin.zip")
+        _pluginsService.InstallPluginPackageAsync(Arg.Any<Stream>(), "MyVault.Plugin.zip", Arg.Any<PluginApprovalActor>())
             .Returns(new PluginInstallResult
             {
                 Success = true,
@@ -206,8 +294,10 @@ public class PluginsControllerTest : BaseControllerTest
         var value = Assert.IsType<PluginInstallResult>(bad.Value);
 
         Assert.False(value.Success);
-        _ = _pluginsService.DidNotReceive()
-            .InstallPluginPackageAsync(Arg.Any<Stream>(), Arg.Any<string>());
+        _ = _pluginsService.DidNotReceiveWithAnyArgs()
+            .InstallPluginPackageAsync(default!, default!, default!);
+        _ = _pluginsService.DidNotReceiveWithAnyArgs()
+            .InstallPluginPackageAsync(default!, default!);
     }
 
     [Fact]
@@ -216,8 +306,10 @@ public class PluginsControllerTest : BaseControllerTest
         var result = await _controller.Upload(new InMemoryFormFile("empty.zip", []));
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
-        _ = _pluginsService.DidNotReceive()
-            .InstallPluginPackageAsync(Arg.Any<Stream>(), Arg.Any<string>());
+        _ = _pluginsService.DidNotReceiveWithAnyArgs()
+            .InstallPluginPackageAsync(default!, default!, default!);
+        _ = _pluginsService.DidNotReceiveWithAnyArgs()
+            .InstallPluginPackageAsync(default!, default!);
     }
 
     /// <summary>
@@ -228,7 +320,7 @@ public class PluginsControllerTest : BaseControllerTest
     [Fact]
     public async Task TestUploadReturnsTheRefusalReason()
     {
-        _pluginsService.InstallPluginPackageAsync(Arg.Any<Stream>(), "notaplugin.zip")
+        _pluginsService.InstallPluginPackageAsync(Arg.Any<Stream>(), "notaplugin.zip", Arg.Any<PluginApprovalActor>())
             .Returns(new PluginInstallResult
             {
                 Success = false,

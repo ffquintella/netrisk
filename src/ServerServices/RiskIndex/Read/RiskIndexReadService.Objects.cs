@@ -11,8 +11,8 @@ public sealed partial class RiskIndexReadService
     /// <summary>The filters <c>GET /RiskIndex/Objects</c> accepts (S40 §8.2), and nothing else.</summary>
     public static readonly IReadOnlySet<string> ObjectFilterKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "category", "state", "kind", "assetClass", "source", "criticality", "environment", "label", "isPresumed", "seal", "factor",
-        RiskIndexQualityFilters.Key
+        "category", "state", "kind", "assetClass", "source", "staleSource", "criticality", "environment", "label", "isPresumed",
+        "seal", "factor", RiskIndexQualityFilters.Key
     };
 
     /// <summary>
@@ -196,6 +196,10 @@ public sealed partial class RiskIndexReadService
                 "kind" => Enum<RiskIndexObjectKind>(value, out var k) ? r => r.Dto.Object.Object.Kind == k : Invalid(name),
                 "assetclass" => Enum<RiskIndexAssetClass>(value, out var a) ? r => r.Dto.AssetClass == a.ToString() : Invalid(name),
                 "source" => r => r.Dto.Sources.Contains(value, StringComparer.Ordinal),
+                // A stale source's item (S39 §8.6; T623): the rows the source reads that no current reading keeps assessed.
+                // A row where another source's newer reading supersedes it is assessed and stays out, like an SLA row.
+                "stalesource" => r => r.Dto.Sources.Contains(value, StringComparer.Ordinal) &&
+                                      r.Dto.State is RiskIndexObjectState.Stale or RiskIndexObjectState.Presumed,
                 "criticality" => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
                     ? r => r.Dto.Criticality == n
                     : Invalid(name),

@@ -1,0 +1,212 @@
+<dialogs:DialogWindowBase x:TypeArguments="results:DialogResultBase"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        xmlns:dialogs="clr-namespace:GUIClient.ViewModels.Dialogs"
+        xmlns:results="clr-namespace:GUIClient.ViewModels.Dialogs.Results"
+        xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
+        mc:Ignorable="d" d:DesignWidth="760" d:DesignHeight="720"
+        x:DataType="dialogs:PluginApprovalDialogViewModel"
+        x:Class="GUIClient.Views.Dialogs.PluginApprovalDialog"
+        Title="{Binding StrTitle}"
+        Width="760" Height="720" MinWidth="560" MinHeight="420" CanResize="True"
+        WindowStartupLocation="CenterOwner">
+
+    <!-- S79 D2.3 (T608): every capability in the host's words; the publisher's text only inside its captioned box.
+         The title and the action row are pinned so a long request never pushes Approve out of reach. -->
+    <Panel>
+        <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="10">
+            <TextBlock Grid.Row="0" Classes="header" Text="{Binding StrTitle}"/>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="8" Margin="0 0 8 0">
+                    <Border Classes="formCard">
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="fieldLabel" Margin="0 5 12 0" Text="{Binding StrKey}"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1" Classes="formData" Text="{Binding PluginKey}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="fieldLabel" Margin="0 5 12 0" Text="{Binding StrVersion}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Classes="formData" Text="{Binding Version}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Classes="fieldLabel" Margin="0 5 12 0" Text="{Binding StrDeclaredPublisher}"
+                                       IsVisible="{Binding HasDeclaredPublisher}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Classes="formData" Text="{Binding DeclaredPublisher}"
+                                       IsVisible="{Binding HasDeclaredPublisher}"/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Classes="fieldLabel" Margin="0 5 12 0" Text="{Binding StrVerifiedSigner}"/>
+                            <StackPanel Grid.Row="3" Grid.Column="1">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <material:MaterialIcon Kind="ShieldAlertOutline" Classes="cautionIcon" Width="16" Height="16"
+                                                           Margin="0 5 0 0" IsVisible="{Binding IsNotTrusted}"/>
+                                    <TextBlock Classes="formData" Text="{Binding Signer}"/>
+                                </StackPanel>
+                                <TextBlock Classes="agentFingerprint" Text="{Binding Thumbprint}" IsVisible="{Binding HasThumbprint}"/>
+                            </StackPanel>
+                            <TextBlock Grid.Row="4" Grid.Column="0" Classes="fieldLabel" Margin="0 5 12 0" Text="{Binding StrPackageDigest}"/>
+                            <TextBlock Grid.Row="4" Grid.Column="1" Classes="formData" Text="{Binding ShortDigest}"
+                                       ToolTip.Tip="{Binding FullDigest}"/>
+                            <TextBlock Grid.Row="5" Grid.Column="0" Classes="fieldLabel" Margin="0 5 12 0" Text="{Binding StrDescription}"
+                                       IsVisible="{Binding HasDescription}"/>
+                            <TextBlock Grid.Row="5" Grid.Column="1" Classes="formData" Text="{Binding Description}"
+                                       IsVisible="{Binding HasDescription}"/>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Classes="sectionCaption" Margin="0 6 0 0" Text="{Binding StrCapabilities}"/>
+                    <ItemsControl ItemsSource="{Binding Capabilities}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="dialogs:PluginCapabilityRowViewModel">
+                                <Border Classes="formCard" Margin="0 0 0 8">
+                                    <StackPanel Spacing="4">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Classes="header2" Text="{Binding Title}"/>
+                                                <TextBlock Classes="hint" Text="{Binding CapabilityId}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                                                <Border Classes="chip" IsVisible="{Binding ShowDelta}">
+                                                    <TextBlock Text="{Binding Delta}"/>
+                                                </Border>
+                                                <Border Classes="chip" IsVisible="{Binding Required}">
+                                                    <TextBlock Text="{Binding $parent[Window].((dialogs:PluginApprovalDialogViewModel)DataContext).StrRequired}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock Classes="form_long_text" TextWrapping="Wrap" Text="{Binding Explanation}"/>
+                                        <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Status}" IsVisible="{Binding HasStatus}"/>
+
+                                        <CheckBox IsChecked="{Binding Granted}" IsVisible="{Binding CanBeDecided}"
+                                                  Content="{Binding $parent[Window].((dialogs:PluginApprovalDialogViewModel)DataContext).StrGrant}"/>
+
+                                        <StackPanel Spacing="6" Margin="24 0 0 0" IsVisible="{Binding ShowNarrowing}">
+                                            <ItemsControl ItemsSource="{Binding Lists}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="dialogs:PluginChoiceListViewModel">
+                                                        <StackPanel Margin="0 0 0 4">
+                                                            <TextBlock Classes="fieldLabel" Text="{Binding Caption}"/>
+                                                            <ItemsControl ItemsSource="{Binding Choices}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="dialogs:PluginChoiceViewModel">
+                                                                        <CheckBox IsChecked="{Binding IsSelected}" Content="{Binding Value}"/>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasFieldSet}">
+                                                <TextBlock Classes="fieldLabel" VerticalAlignment="Center"
+                                                           Text="{Binding $parent[Window].((dialogs:PluginApprovalDialogViewModel)DataContext).StrFieldSet}"/>
+                                                <ComboBox MinWidth="220" ItemsSource="{Binding FieldSetOptions}" SelectedItem="{Binding FieldSet}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="dialogs:PluginFieldSetOption">
+                                                            <TextBlock Text="{Binding Label}"/>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasMaxRows}">
+                                                <TextBlock Classes="fieldLabel" VerticalAlignment="Center"
+                                                           Text="{Binding $parent[Window].((dialogs:PluginApprovalDialogViewModel)DataContext).StrMaxRows}"/>
+                                                <NumericUpDown MinWidth="140" Minimum="1" Maximum="{Binding MaxRowsLimit}" Increment="1"
+                                                               FormatString="0" Value="{Binding MaxRows}"/>
+                                                <TextBlock Classes="hint" VerticalAlignment="Center" Text="{Binding MaxRowsHint}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <Border Classes="card" Margin="0 4 0 0" IsVisible="{Binding HasPublisherWhy}">
+                                            <StackPanel>
+                                                <TextBlock Classes="sectionCaption" Margin="0 0 0 4"
+                                                           Text="{Binding $parent[Window].((dialogs:PluginApprovalDialogViewModel)DataContext).StrPublisherSays}"/>
+                                                <TextBlock Classes="form_long_text" TextWrapping="Wrap" Text="{Binding PublisherWhy}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <StackPanel IsVisible="{Binding HasWindows}">
+                        <TextBlock Classes="sectionCaption" Text="{Binding StrWindowReads}"/>
+                        <ItemsControl ItemsSource="{Binding Windows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dialogs:PluginWindowReadsRow">
+                                    <Grid ColumnDefinitions="220,*" Margin="0 0 0 4">
+                                        <TextBlock Grid.Column="0" Classes="fieldLabel" Text="{Binding Title}"/>
+                                        <TextBlock Grid.Column="1" Classes="formData" Margin="0" Text="{Binding Reads}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <Border Classes="formCard caution" IsVisible="{Binding NeedsUnsignedAcknowledgement}">
+                        <CheckBox IsChecked="{Binding AcknowledgeUnsigned}">
+                            <TextBlock TextWrapping="Wrap" Text="{Binding StrAckUnsigned}"/>
+                        </CheckBox>
+                    </Border>
+                    <Border Classes="formCard caution" IsVisible="{Binding NeedsHighRiskAcknowledgement}">
+                        <CheckBox IsChecked="{Binding AcknowledgeHighRisk}">
+                            <TextBlock TextWrapping="Wrap" Text="{Binding StrAckHighRisk}"/>
+                        </CheckBox>
+                    </Border>
+
+                    <CheckBox IsChecked="{Binding EnableNow}">
+                        <TextBlock TextWrapping="Wrap" Text="{Binding StrEnableNow}"/>
+                    </CheckBox>
+                </StackPanel>
+            </ScrollViewer>
+
+            <StackPanel Grid.Row="2" Spacing="6" Margin="0 8 0 0">
+                <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding Blockers}" IsVisible="{Binding !CanApprove}"/>
+                <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"/>
+                <Border Classes="formCard caution" IsVisible="{Binding IsConfirmingReject}">
+                    <StackPanel Spacing="8">
+                        <TextBlock TextWrapping="Wrap" Text="{Binding RejectQuestion}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Classes="dialog1" Command="{Binding BtConfirmRejectClicked}">
+                                <StackPanel Orientation="Horizontal">
+                                    <material:MaterialIcon Kind="Cancel" Width="20" Height="20" Margin="0 0 5 0"/>
+                                    <TextBlock Text="{Binding StrReject}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="dialog2" Command="{Binding BtKeepClicked}">
+                                <StackPanel Orientation="Horizontal">
+                                    <material:MaterialIcon Kind="Close" Width="20" Height="20" Margin="0 0 5 0"/>
+                                    <TextBlock Text="{Binding StrCancel}"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Margin="0 10 0 0">
+                <Button Classes="dialog1" Command="{Binding BtApproveClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Check" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrApprove}"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="dialog2" Command="{Binding BtRejectClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Cancel" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrReject}"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="dialog2" Command="{Binding BtCancelClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Close" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrCancel}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <progRing:ProgressRing Classes="busy" Width="100" Height="100" ZIndex="1000"
+                               IsActive="{Binding IsBusy}" IsVisible="{Binding IsBusy}"/>
+    </Panel>
+</dialogs:DialogWindowBase>

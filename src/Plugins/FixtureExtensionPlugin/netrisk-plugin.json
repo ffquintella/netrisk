@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "netrisk.fixture.extension",
+  "name": "FixtureExtensionPlugin",
+  "version": "1.0.0",
+  "publisher": "NetRisk test fixtures",
+  "minHostVersion": "2.0.0",
+  "description": { "text": "Test fixture: an extension plugin with a manifest and no behaviour." },
+  "provides": ["uiExtension"],
+  "capabilities": [
+    { "id": "ui.navigation", "required": true, "parameters": { "items": ["board"] } },
+    { "id": "ui.windows", "required": true, "parameters": { "windows": ["board"] } },
+    { "id": "data.risks.read", "required": false, "parameters": { "fieldSet": "summary", "maxRows": 50 },
+      "why": { "text": "Counts the open risks shown on the board." } },
+    { "id": "net.outbound", "required": false, "parameters": { "hosts": ["api.example.com"] },
+      "why": { "text": "Fetches a score from the publisher's service." } }
+  ],
+  "ui": {
+    "navigation": [
+      { "id": "board", "label": { "text": "Fixture board" }, "icon": "ViewDashboard", "window": "board" }
+    ],
+    "windows": [
+      { "id": "board", "title": { "text": "Fixture board" }, "size": "standard", "presentation": "auxiliary",
+        "sources": [ { "id": "totals", "reads": ["risks"] } ],
+        "components": [
+          { "id": "intro", "kind": "text", "text": { "text": "A fixture window." } },
+          { "id": "kpis", "kind": "metrics", "source": "totals" }
+        ] }
+    ]
+  }
+}

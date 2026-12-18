@@ -105,22 +105,25 @@ public sealed partial class RiskIndexReadService
     }
 
     /// <summary>
-    /// "Fontes obsoletas" (S39 §8.6): an enabled source with readings in the node of which none is current (every
-    /// <c>v &lt; 1</c>), with the date of its freshest reading. A source with no reading in the node is not listed.
+    /// "Fontes obsoletas" (S39 §8.6): an enabled source with readings in the node (one list per row), none current, dated
+    /// by its freshest. A stale reading on a row a current reading keeps assessed is superseded (S39 §8.1; T623); a source
+    /// with only such readings, or none, is not listed.
     /// </summary>
-    internal static IReadOnlyList<RiskIndexStaleSourceDto> StaleSources(IEnumerable<StoredFactor> readings, RiskIndexParameters p)
+    internal static IReadOnlyList<RiskIndexStaleSourceDto> StaleSources(IEnumerable<IReadOnlyList<StoredFactor>> rows,
+        RiskIndexParameters p)
     {
         var enabled = p.EnabledSources.ToHashSet(StringComparer.Ordinal);
-        return readings.Where(f => f.Source is { Length: > 0 } source && enabled.Contains(source))
-            .GroupBy(f => f.Source!, StringComparer.Ordinal)
-            .Where(g => g.All(f => f.V < 1))
-            .Select(g => new RiskIndexStaleSourceDto(g.Key, g.Max(f => f.ReadAt)))
+        return rows.SelectMany(row => row.Select(f => (Reading: f, Superseded: row.Any(o => o.V >= 1))))
+            .Where(r => r.Reading.Source is { Length: > 0 } source && enabled.Contains(source))
+            .GroupBy(r => r.Reading.Source!, StringComparer.Ordinal)
+            .Where(g => g.All(r => r.Reading.V < 1) && g.Any(r => !r.Superseded))
+            .Select(g => new RiskIndexStaleSourceDto(g.Key, g.Max(r => r.Reading.ReadAt)))
             .OrderBy(s => s.SourceKey, StringComparer.Ordinal)
             .ToList();
     }
 
-    /// <summary>The stored factor readings of the node's visible (object, category) rows; the caller's hidden rows never enter.</summary>
-    private static async Task<IReadOnlyList<StoredFactor>> ReadingsAsync(NRDbContext db, Day day,
+    /// <summary>The stored factor readings of each visible (object, category) row of the node; hidden rows never enter.</summary>
+    private static async Task<IReadOnlyList<IReadOnlyList<StoredFactor>>> ReadingsAsync(NRDbContext db, Day day,
         IReadOnlyList<RiskIndexObjectRow> rows, CancellationToken ct)
     {
         var keys = rows.Select(r => (r.Key, r.Category)).ToHashSet();
@@ -128,7 +131,7 @@ public sealed partial class RiskIndexReadService
             .Select(o => new { o.ObjectKind, o.ObjectRef, o.Category, o.Factors })
             .ToListAsync(ct);
         return stored.Where(o => keys.Contains((new IcrObjectKey(o.ObjectKind, o.ObjectRef), o.Category)))
-            .SelectMany(o => RiskIndexStoredJson.Deserialize<List<StoredFactor>>(o.Factors) ?? [])
+            .Select(o => (IReadOnlyList<StoredFactor>)(RiskIndexStoredJson.Deserialize<List<StoredFactor>>(o.Factors) ?? []))
             .ToList();
     }
 }

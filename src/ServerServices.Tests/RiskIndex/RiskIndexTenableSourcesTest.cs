@@ -104,6 +104,37 @@ public class RiskIndexTenableSourcesTest : RiskIndexSeedTestBase
         Assert.Contains(Exp(both, VmOnly).Factors, f => f.Source == RiskIndexSources.TenableVm);
     }
 
+    /// <summary>
+    /// T623: Nessus files and Tenable VM feed one EXP.V reading per host, dated by its freshest detection, so a host Tenable
+    /// now scans is assessed although Nessus stopped 45 days ago — but the old findings still score while TEN-NES is on.
+    /// Switching TEN-NES off in the profile is how a discontinued scanner is retired: its findings then leave the index.
+    /// </summary>
+    [Fact]
+    public async Task TestARetiredScannersFindingsLeaveTheIndexOnceItsSourceIsSwitchedOff()
+    {
+        var nessus = Finding(VmOnly, "nessus", cvss3: 9.8f, cve: "CVE-2026-1003", lastSeen: Now.AddDays(-45));
+        SeedUnscoped(ctx => ctx.Vulnerabilities.Add(nessus));
+
+        var both = await Collect(RiskIndexSources.TenableVm);
+        var reading = Assert.Single(Exp(both, VmOnly).Factors);
+        Assert.Equal((RiskIndexFactors.ExpVulnerabilities, RiskIndexSources.TenableVm, 1.0),
+            (reading.Factor, reading.Source, reading.Validity));
+        Assert.Equal(RiskIndexObjectState.Assessed, Exp(both, VmOnly).State);
+        Assert.Contains(Exp(both, VmOnly).Signals, s => s.Id == $"finding:{nessus.Id}");
+
+        var p = new RiskIndexParameters
+        {
+            EnabledSources = RiskIndexSources.DefaultEnabled().Append(RiskIndexSources.TenableVm)
+                .Where(s => s != RiskIndexSources.TenableNessus).ToList()
+        };
+        await using var db = OpenContext();
+        var retired = await RiskIndexObjectCollector.CollectAsync(db, p, RiskIndexMode.Interim, Now);
+
+        Assert.DoesNotContain(Exp(retired, VmOnly).Signals, s => s.Id == $"finding:{nessus.Id}");
+        Assert.Contains(Exp(retired, VmOnly).Signals, s => s.Id.StartsWith("finding:", StringComparison.Ordinal));
+        Assert.DoesNotContain(retired.Rows, r => RiskIndexSourceBits.Has(r.SourceMask, RiskIndexSources.TenableNessus));
+    }
+
     [Fact]
     public async Task TestTenableFindingsDoNotScoreUntilTenVmIsEnabled()
     {

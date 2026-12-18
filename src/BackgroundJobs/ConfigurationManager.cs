@@ -66,9 +66,14 @@ public static class ConfigurationManager
         // scoped registration was one root-cached instance that loaded once and that plugin sync never reloaded: a host
         // whose jobs looked before sync installed a plugin reported it "not installed" until restarted. The receiver
         // reloads this instance (SyncedPluginReachesJobsTest). Its settings service is its own, not a captured scope's.
+        // S79 D2.8/D2.10 (T606): the job host consults the shared approval state and never writes it.
+        services.AddSingleton<ServerServices.Plugins.Approval.IPluginApprovalService,
+            ServerServices.Plugins.Approval.PluginApprovalService>();
         services.AddSingleton(sp => new PluginsService(sp.GetRequiredService<ILogger>(),
             sp.GetRequiredService<IDalService>(),
-            new SettingsService(sp.GetRequiredService<ILogger>(), sp.GetRequiredService<IDalService>())));
+            new SettingsService(sp.GetRequiredService<ILogger>(), sp.GetRequiredService<IDalService>()),
+            sp.GetRequiredService<ServerServices.Plugins.Approval.IPluginApprovalService>(),
+            ServerServices.Plugins.Approval.PluginHostRole.JobHost));
         // T462: what the jobs get is that instance behind one throttled plugin sync pass on a by-name miss. The receiver
         // takes the instance itself (RegisterPluginSync), so a pass never goes through the recovery it serves.
         services.AddSingleton<IPluginsService>(sp => new RecoveringPluginsService(

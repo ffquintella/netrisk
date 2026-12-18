@@ -1,0 +1,1 @@
+{ "schema": 1, "id": "org.example.fixture", "name": "FixturePlugin", "version": "1.0.0", "capabilities": [ { "id": "net.outbound", "parameters": { "hosts": ["a.example.com","b.example.com","c.example.com","d.example.com","e.example.com","f.example.com"] } } ] }

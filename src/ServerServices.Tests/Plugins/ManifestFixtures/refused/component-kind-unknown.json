@@ -1,0 +1,1 @@
+{ "schema": 1, "id": "org.example.fixture", "name": "FixturePlugin", "version": "1.0.0", "ui": { "windows": [ { "id": "w", "title": { "text": "W" }, "sources": [], "components": [ { "id": "c", "kind": "iframe" } ] } ] } }

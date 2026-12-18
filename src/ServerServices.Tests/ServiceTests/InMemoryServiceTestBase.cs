@@ -126,6 +126,8 @@ public abstract class InMemoryServiceTestBase
         // that does not exist in a test run and contributes no strategies or importers, which is
         // exactly the built-ins-only configuration these tests want.
         services.AddTransient<IPluginsService, PluginsService>();
+        // S79 (T605): the approval store the load gate and the approval endpoints share, on this test's database.
+        services.AddTransient<ServerServices.Plugins.Approval.IPluginApprovalService, ServerServices.Plugins.Approval.PluginApprovalService>();
         services.AddTransient<IDeduplicationService, DeduplicationService>();
         services.AddTransient<IImporterRegistry, ImporterRegistry>();
         services.AddTransient<ISlaService, SlaService>();

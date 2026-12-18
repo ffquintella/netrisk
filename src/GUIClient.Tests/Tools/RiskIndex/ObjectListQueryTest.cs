@@ -120,7 +120,9 @@ public class ObjectListQueryTest
     [InlineData("chip=unassigned-above", true)]
     [InlineData("isPresumed=true", true)]
     [InlineData("chip=default_criticality", true)]
-    [InlineData("source=V1-DEV", true)] // a stale source's quality item (T256)
+    [InlineData("source=V1-DEV", true)]
+    [InlineData("staleSource=V1-DEV", true)] // a stale source's quality item (T256, T623)
+    [InlineData("stalesource=V1-DEV", false)]
     [InlineData("label=x", false)]
     [InlineData("factor=", false)]
     [InlineData("=EXP.V", false)]

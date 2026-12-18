@@ -168,6 +168,10 @@ public partial class NRDbContext
         // M53 review (S40 §6.4, §11.4) — who granted the watched permissions; organization-wide, no scope.
         ConfigurePermissionGrants(modelBuilder);
 
+        // M92, T603 (S79 D2.11) — plugin installations, their capability grants and the two append-only trails; plugin
+        // configuration is organization-wide, so no scope filter.
+        ConfigurePluginExtensions(modelBuilder);
+
         // M55, T264 (S40 §6.7, §8.5) — the justification of each risk-context batch. The entity map has no scope filter,
         // and the batch is written with global scope only; the notes follow the map.
         ConfigureEntityRiskContext(modelBuilder);

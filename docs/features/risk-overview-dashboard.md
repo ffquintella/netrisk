@@ -922,7 +922,7 @@ Qualidade: [⚠ Não atribuído 12% ›] [Criticidade padrão 34% ›] [Fonte ob
 | Aplicações órfãs na raiz | Contagem |
 | Objetos com criticidade padrão | Fração por peso |
 | Pseudo-hosts da SSC | Contagem |
-| Fontes obsoletas | Uma por fonte, com a data da última leitura |
+| Fontes obsoletas | Uma por fonte, com a data da última leitura. Conta só a leitura obsoleta de uma linha (objeto, categoria) sem nenhuma leitura vigente: onde uma leitura vigente de outra fonte mantém a linha avaliada, a antiga está superada (S39 §8.1), e uma fonte superada em todos os objetos que lê não aparece (T623) |
 | Ativos críticos presumidos | Contagem (crit ≥ 4) |
 | Hosts que saíram do inventário por inatividade com última leitura ruim | Contagem |
 
@@ -1964,9 +1964,11 @@ leitura sem ela, §6.0). Regras comuns:
 | `GET /RiskIndex/Runs` | `kind` (Snapshot/Retention/Preview), `limit` | `List<IntegrationSyncLog>` | Escopo irrestrito (contagens de linhas da organização inteira) | `403 runs_require_global_scope` |
 
 Filtros aceitos em `/RiskIndex/Objects` (mapa em `ApplicationEntityFilterMapperProvider`): `category`,
-`state`, `kind`, `assetClass`, `source`, `criticality`, `environment`, `label`, `factor`, `isPresumed`,
-`seal`, `chip`. O filtro `label` casa só rótulos que o usuário pode ver (redação, §11.3): buscar pelo
-título de um cenário redigido não revela a linha.
+`state`, `kind`, `assetClass`, `source`, `staleSource`, `criticality`, `environment`, `label`, `factor`,
+`isPresumed`, `seal`, `chip`. O filtro `label` casa só rótulos que o usuário pode ver (redação, §11.3): buscar pelo
+título de um cenário redigido não revela a linha. `staleSource=<fonte>` é a lista do item "Fonte obsoleta"
+(§5.12.1): as linhas que a fonte lê e que ficaram obsoletas ou presumidas, sem as que uma leitura vigente de outra
+fonte mantém avaliadas (T623); `source=<fonte>` continua listando toda linha que a fonte lê.
 Ordenações: `label`, `r`, `contribution`, `criticality`, `lastReading`. **Não há** ordenação por
 sensibilidade nem por Δ (S39 §1.3); o mapa não as declara, e um teste garante isso (§12.3).
 

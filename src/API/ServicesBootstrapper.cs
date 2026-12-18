@@ -94,6 +94,9 @@ public static class ServicesBootstrapper
         services.AddHostedService<API.Tools.SecurityKeyStartupCheck>();
         services.AddHostedService<API.Tools.EnrolmentTicketJanitor>();
         services.AddSingleton<IAssessmentsService, AssessmentsService>();
+        // S79 D2 (T605/T606): install-time approval of manifest plugins; the API is the only host that writes it.
+        services.AddSingleton<ServerServices.Plugins.Approval.IPluginApprovalService,
+            ServerServices.Plugins.Approval.PluginApprovalService>();
         services.AddSingleton<IPluginsService, PluginsService>();
         // T395/T396 (S57): one catalogue per process, over the singleton IPluginsService whose load passes invalidate it.
         services.AddSingleton<IPluginSyncCatalog, ServerServices.Plugins.PluginSyncCatalog>();

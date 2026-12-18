@@ -241,18 +241,11 @@ public static class PluginFieldSpecProjection
     }
 
     /// <summary>
-    /// Bounds a string the host is about to render and strips the control characters that would let
-    /// a declaration draw outside its own control. Truncation is marked, so a label that was cut
-    /// does not read as a label that was written that way.
+    /// Bounds a string the host is about to render with the shared plugin-text rule (S79 D1.6) in ADR 0001's mode: a
+    /// control character, a line break included, is removed rather than turned into a space. Two changes from the rule
+    /// this replaced: Unicode format characters (bidirectional overrides, zero-width joiners) are removed too, and a cut
+    /// drops the space left before its ellipsis (<c>StripsFormatCharactersAndTheSpaceBeforeACut</c>).
     /// </summary>
-    private static string? Sanitize(string? value, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return null;
-
-        var cleaned = new string(value.Where(c => !char.IsControl(c)).ToArray()).Trim();
-
-        if (cleaned.Length == 0) return null;
-
-        return cleaned.Length <= maxLength ? cleaned : cleaned[..(maxLength - 1)] + "…";
-    }
+    private static string? Sanitize(string? value, int maxLength) =>
+        ServerServices.Plugins.PluginText.SanitizeRemovingControls(value, maxLength);
 }

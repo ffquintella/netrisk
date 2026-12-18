@@ -150,6 +150,25 @@ public class PluginFieldSpecProjectionTest
     }
 
     /// <summary>
+    /// S79 D1.6 moved declared fields onto the shared plugin-text rule, which changed two outputs: a format character
+    /// (a bidirectional override reorders what the operator reads) is removed, and a cut that lands after a space does
+    /// not keep the space before the ellipsis.
+    /// </summary>
+    [Fact]
+    public void StripsFormatCharactersAndTheSpaceBeforeACut()
+    {
+        var cap = SecretVaultDefaults.MaxFieldLabelLength;
+        var projection = PluginFieldSpecProjection.Project(
+        [
+            new PluginFieldSpec { Key = "environment", Label = "Envi\u202Eron\u200Dment" },
+            new PluginFieldSpec { Key = "region", Label = new string('a', cap - 2) + " " + new string('b', 10) }
+        ], null);
+
+        Assert.Equal("Environment", projection.Fields[0].Label);
+        Assert.Equal(new string('a', cap - 2) + "\u2026", projection.Fields[1].Label);
+    }
+
+    /// <summary>
     /// Plugin text does not go through the host's three .resx files — a plugin cannot add a key to
     /// them, and a lookup that missed would render as the key name. So it carries its own.
     /// </summary>

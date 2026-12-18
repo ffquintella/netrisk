@@ -10677,4 +10677,277 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentAckDeleteHostFindingsMSG" xml:space="preserve">
         <value>I understand the host's findings, closed ones included, are deleted with it and their history is lost.</value>
     </data>
+    <data name="PluginCapUiNavigationTitle" xml:space="preserve">
+        <value>Add items to the navigation bar</value>
+    </data>
+    <data name="PluginCapUiNavigationText" xml:space="preserve">
+        <value>Shows the plugin's own buttons in the navigation bar. Each button opens one of the plugin's windows, and a user who may not open that window does not see the button.</value>
+    </data>
+    <data name="PluginCapUiWindowsTitle" xml:space="preserve">
+        <value>Open its own windows</value>
+    </data>
+    <data name="PluginCapUiWindowsText" xml:space="preserve">
+        <value>NetRisk draws the windows the plugin describes, with NetRisk's own controls only, and runs the plugin's queries behind them. Links in those windows open only the host names allowed below.</value>
+    </data>
+    <data name="PluginCapRisksReadTitle" xml:space="preserve">
+        <value>Read risks</value>
+    </data>
+    <data name="PluginCapRisksReadText" xml:space="preserve">
+        <value>Reads risks on behalf of the signed-in user, never more than that user may see. A user without the risk management permission gets nothing.</value>
+    </data>
+    <data name="PluginCapVulnerabilitiesReadTitle" xml:space="preserve">
+        <value>Read vulnerabilities</value>
+    </data>
+    <data name="PluginCapVulnerabilitiesReadText" xml:space="preserve">
+        <value>Reads vulnerabilities (findings) on behalf of the signed-in user, never more than that user may see. A user without the vulnerabilities permission gets nothing.</value>
+    </data>
+    <data name="PluginCapIncidentsReadTitle" xml:space="preserve">
+        <value>Read incidents</value>
+    </data>
+    <data name="PluginCapIncidentsReadText" xml:space="preserve">
+        <value>Reads incidents on behalf of the signed-in user, never more than that user may see. A user without the incident management permission gets nothing, and a FaceID check is needed while FaceID is on.</value>
+    </data>
+    <data name="PluginCapHostsReadTitle" xml:space="preserve">
+        <value>Read computers (hosts)</value>
+    </data>
+    <data name="PluginCapHostsReadText" xml:space="preserve">
+        <value>Reads hosts on behalf of the signed-in user, never more than that user may see. A user without the hosts permission gets nothing.</value>
+    </data>
+    <data name="PluginCapPermissionsReadTitle" xml:space="preserve">
+        <value>Read the signed-in user's own permissions</value>
+    </data>
+    <data name="PluginCapPermissionsReadText" xml:space="preserve">
+        <value>Reads the permissions and the entity scope of the user who is using the plugin, and nobody else's.</value>
+    </data>
+    <data name="PluginCapNetOutboundTitle" xml:space="preserve">
+        <value>Connect to external servers</value>
+    </data>
+    <data name="PluginCapNetOutboundText" xml:space="preserve">
+        <value>Lets the plugin's queries call the https host names listed below, and no other. NetRisk's outbound policy still checks every address.</value>
+    </data>
+    <data name="PluginCapUnknownTitle" xml:space="preserve">
+        <value>A capability this NetRisk does not support</value>
+    </data>
+    <data name="PluginCapUnknownText" xml:space="preserve">
+        <value>This version of NetRisk does not know this capability. It is recorded as denied; if the plugin requires it, the plugin cannot be approved.</value>
+    </data>
+    <data name="PluginDeltaFirstReview" xml:space="preserve">
+        <value>First review</value>
+    </data>
+    <data name="PluginDeltaNew" xml:space="preserve">
+        <value>New</value>
+    </data>
+    <data name="PluginDeltaWidened" xml:space="preserve">
+        <value>Widened</value>
+    </data>
+    <data name="PluginDeltaUnchanged" xml:space="preserve">
+        <value>Unchanged (carried over)</value>
+    </data>
+    <data name="PluginDeltaNoLongerRequested" xml:space="preserve">
+        <value>No longer requested</value>
+    </data>
+    <data name="PluginApprovalBlockerCannotBeApproved" xml:space="preserve">
+        <value>The plugin requires a capability this NetRisk does not support, so it can only be rejected.</value>
+    </data>
+    <data name="PluginApprovalBlockerRequiredDenied" xml:space="preserve">
+        <value>A required capability is denied. Grant it, or reject the plugin.</value>
+    </data>
+    <data name="PluginApprovalBlockerEmptySelection" xml:space="preserve">
+        <value>A granted capability has nothing ticked in one of its lists. Tick at least one value, or deny the capability.</value>
+    </data>
+    <data name="PluginApprovalBlockerUnsignedNotAcknowledged" xml:space="preserve">
+        <value>Confirm that you accept a package that is not signed by a trusted publisher.</value>
+    </data>
+    <data name="PluginApprovalBlockerHighRiskNotAcknowledged" xml:space="preserve">
+        <value>Confirm that you accept a plugin that reads NetRisk data and connects to external servers.</value>
+    </data>
+    <data name="PluginStatePendingApproval" xml:space="preserve">
+        <value>Waiting for approval</value>
+    </data>
+    <data name="PluginStateApproved" xml:space="preserve">
+        <value>Approved</value>
+    </data>
+    <data name="PluginStatePartiallyApproved" xml:space="preserve">
+        <value>Partially approved</value>
+    </data>
+    <data name="PluginStateRejected" xml:space="preserve">
+        <value>Rejected</value>
+    </data>
+    <data name="PluginStateRevoked" xml:space="preserve">
+        <value>Revoked</value>
+    </data>
+    <data name="PluginStateBindingBroken" xml:space="preserve">
+        <value>Files changed since approval</value>
+    </data>
+    <data name="PluginStateSuperseded" xml:space="preserve">
+        <value>Replaced by a newer version</value>
+    </data>
+    <data name="PluginStateUninstalled" xml:space="preserve">
+        <value>Uninstalled</value>
+    </data>
+    <data name="PluginEventRegistered" xml:space="preserve">
+        <value>Registered</value>
+    </data>
+    <data name="PluginEventGranted" xml:space="preserve">
+        <value>Granted</value>
+    </data>
+    <data name="PluginEventDenied" xml:space="preserve">
+        <value>Denied</value>
+    </data>
+    <data name="PluginEventCarriedOver" xml:space="preserve">
+        <value>Carried over from the previous version</value>
+    </data>
+    <data name="PluginEventRejected" xml:space="preserve">
+        <value>Rejected</value>
+    </data>
+    <data name="PluginEventRevoked" xml:space="preserve">
+        <value>Revoked</value>
+    </data>
+    <data name="PluginEventBindingBroken" xml:space="preserve">
+        <value>Files no longer match the approval</value>
+    </data>
+    <data name="PluginEventBindingRestored" xml:space="preserve">
+        <value>Files verified again</value>
+    </data>
+    <data name="PluginEventSuperseded" xml:space="preserve">
+        <value>Replaced by a newer version</value>
+    </data>
+    <data name="PluginEventUninstalled" xml:space="preserve">
+        <value>Uninstalled</value>
+    </data>
+    <data name="PluginEventEnabled" xml:space="preserve">
+        <value>Switched on</value>
+    </data>
+    <data name="PluginEventDisabled" xml:space="preserve">
+        <value>Switched off</value>
+    </data>
+    <data name="PluginEventUnsignedAcknowledged" xml:space="preserve">
+        <value>Unsigned package accepted</value>
+    </data>
+    <data name="PluginEventHighRiskAcknowledged" xml:space="preserve">
+        <value>Data reads with external connections accepted</value>
+    </data>
+    <data name="PluginApprovalListItems" xml:space="preserve">
+        <value>Navigation items</value>
+    </data>
+    <data name="PluginApprovalListWindows" xml:space="preserve">
+        <value>Windows</value>
+    </data>
+    <data name="PluginApprovalListLinkHosts" xml:space="preserve">
+        <value>Host names its links may open</value>
+    </data>
+    <data name="PluginApprovalListHosts" xml:space="preserve">
+        <value>Host names it may connect to</value>
+    </data>
+    <data name="PluginSignerTrusted" xml:space="preserve">
+        <value>Signed by a trusted publisher</value>
+    </data>
+    <data name="PluginSignerUntrusted" xml:space="preserve">
+        <value>Signed, but not by a trusted publisher</value>
+    </data>
+    <data name="PluginSignerUnsigned" xml:space="preserve">
+        <value>Unsigned</value>
+    </data>
+    <data name="PluginWindowReadsNothing" xml:space="preserve">
+        <value>No NetRisk data</value>
+    </data>
+    <data name="PluginApprovalTitleFMT" xml:space="preserve">
+        <value>Review plugin {0} {1}</value>
+    </data>
+    <data name="PluginApprovalKey" xml:space="preserve">
+        <value>Plugin id</value>
+    </data>
+    <data name="PluginApprovalDeclaredPublisher" xml:space="preserve">
+        <value>Publisher, as the package declares it</value>
+    </data>
+    <data name="PluginApprovalVerifiedSigner" xml:space="preserve">
+        <value>Signature, as NetRisk verified it</value>
+    </data>
+    <data name="PluginApprovalThumbprintFMT" xml:space="preserve">
+        <value>Thumbprint {0}</value>
+    </data>
+    <data name="PluginApprovalPackageDigest" xml:space="preserve">
+        <value>Package digest</value>
+    </data>
+    <data name="PluginApprovalUpgradeFMT" xml:space="preserve">
+        <value>Upgrade from version {0} to version {1}</value>
+    </data>
+    <data name="PluginApprovalDowngradeFMT" xml:space="preserve">
+        <value>Downgrade from version {0} to version {1}: every capability is reviewed again</value>
+    </data>
+    <data name="PluginApprovalCapabilities" xml:space="preserve">
+        <value>What the plugin asks for</value>
+    </data>
+    <data name="PluginApprovalRequired" xml:space="preserve">
+        <value>Required</value>
+    </data>
+    <data name="PluginApprovalGrant" xml:space="preserve">
+        <value>Grant</value>
+    </data>
+    <data name="PluginApprovalPublisherSays" xml:space="preserve">
+        <value>The publisher says</value>
+    </data>
+    <data name="PluginApprovalFieldSet" xml:space="preserve">
+        <value>Fields</value>
+    </data>
+    <data name="PluginApprovalFieldSetSummary" xml:space="preserve">
+        <value>Summary fields only</value>
+    </data>
+    <data name="PluginApprovalFieldSetDetail" xml:space="preserve">
+        <value>Detail fields</value>
+    </data>
+    <data name="PluginApprovalMaxRows" xml:space="preserve">
+        <value>Most rows per read</value>
+    </data>
+    <data name="PluginApprovalMaxRowsHintFMT" xml:space="preserve">
+        <value>Between 1 and {0}</value>
+    </data>
+    <data name="PluginApprovalCarriedOver" xml:space="preserve">
+        <value>Carried over from the approved version: nothing to decide.</value>
+    </data>
+    <data name="PluginApprovalNotSupported" xml:space="preserve">
+        <value>Recorded as denied.</value>
+    </data>
+    <data name="PluginApprovalWindowReads" xml:space="preserve">
+        <value>What each window reads</value>
+    </data>
+    <data name="PluginApprovalAckUnsigned" xml:space="preserve">
+        <value>I accept a package that is not signed by a trusted publisher.</value>
+    </data>
+    <data name="PluginApprovalAckHighRisk" xml:space="preserve">
+        <value>I accept that this plugin reads NetRisk data and connects to external servers.</value>
+    </data>
+    <data name="PluginApprovalEnableNow" xml:space="preserve">
+        <value>Switch the plugin on once approved</value>
+    </data>
+    <data name="PluginApprovalRejectConfirmFMT" xml:space="preserve">
+        <value>Reject {0} {1}? Its files are removed and it is not loaded.</value>
+    </data>
+    <data name="PluginApprovalFailedMSG" xml:space="preserve">
+        <value>The decision was not saved.</value>
+    </data>
+    <data name="PluginApprovalPendingHeader" xml:space="preserve">
+        <value>Waiting for approval</value>
+    </data>
+    <data name="PluginApprovalReview" xml:space="preserve">
+        <value>Review</value>
+    </data>
+    <data name="PluginHistoryTitleFMT" xml:space="preserve">
+        <value>Approval history of {0}</value>
+    </data>
+    <data name="PluginHistoryEmpty" xml:space="preserve">
+        <value>Nothing recorded yet.</value>
+    </data>
+    <data name="PluginHistoryEvent" xml:space="preserve">
+        <value>Event</value>
+    </data>
+    <data name="PluginHistoryCapability" xml:space="preserve">
+        <value>Capability</value>
+    </data>
+    <data name="PluginHistoryParameters" xml:space="preserve">
+        <value>Parameters</value>
+    </data>
+    <data name="PluginHistoryLoadFailed" xml:space="preserve">
+        <value>The history could not be read.</value>
+    </data>
 </root>

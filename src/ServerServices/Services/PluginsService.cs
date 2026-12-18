@@ -8,6 +8,8 @@ using Model.Services;
 using Serilog;
 using ServerServices.Interfaces;
 using ServerServices.Plugins;
+using ServerServices.Plugins.Approval;
+using ServerServices.Plugins.Manifest;
 using ServerServices.Security;
 using Tools.Security;
 
@@ -56,12 +58,21 @@ public class PluginsService: ServiceBase, IPluginsService
     /// removal: a plugin is a directory under <c>Plugins/</c>, and both "which installation is this
     /// row" and "what does deleting this plugin delete" are unanswerable from a loader alone.
     /// </summary>
-    private sealed record LoadedPluginAssembly(PluginLoader Loader, string Directory);
+    private sealed record LoadedPluginAssembly(PluginLoader Loader, string Directory, string? PluginKey = null);
 
-    public PluginsService(ILogger logger, IDalService dalService, ISettingsService settingsService) : base(logger, dalService)
+    /// <summary>S79 D2: the approval state the load gate consults. Null on a host with none: no manifest plugin loads there.</summary>
+    private readonly IPluginApprovalService? _approvals;
+
+    /// <summary>Only the API writes approval state; the job host's copy may be the one at fault (D2.8, D2.10).</summary>
+    private readonly PluginHostRole _role;
+
+    public PluginsService(ILogger logger, IDalService dalService, ISettingsService settingsService,
+        IPluginApprovalService? approvals = null, PluginHostRole role = PluginHostRole.Api) : base(logger, dalService)
     {
         SettingsService = settingsService;
         _signatureVerifier = new PluginSignatureVerifier(logger);
+        _approvals = approvals;
+        _role = role;
     }
 
     /// <summary>
@@ -260,9 +271,11 @@ public class PluginsService: ServiceBase, IPluginsService
         var (requireSignature, trustedPublishers) = await ReadSignaturePolicyAsync();
 
         var pDlls = GetPluginsDlls();
+        var packageDigests = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var loadedDirectories = new List<LoadedPluginDirectory>();
         var pluginLoaders = new List<LoadedPluginAssembly>();
         var plugins = new List<string>();
+        var loadedKeys = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var pDll in pDlls)
         {
@@ -293,6 +306,31 @@ public class PluginsService: ServiceBase, IPluginsService
                     "full authority. Set '{Setting}' to true once your plugins are signed.",
                     pDll.Path, signature.Detail ?? "no trusted signature.", RequireSignatureSetting);
 
+            // S79 D2.8: a manifest plugin loads only as the active installation approved it. A legacy one is untouched.
+            // A gate that cannot decide refuses this one assembly; it never ends the pass for the others.
+            GateVerdict gate;
+            try
+            {
+                gate = await GateAsync(pDll.Path, signature, trusted, packageDigests);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "REFUSING plugin assembly {Path}: the load gate could not check it", pDll.Path);
+                continue;
+            }
+
+            if (gate.Skip) continue;
+            var manifest = gate.Manifest;
+
+            // One copy per plugin key in a pass: two would answer every lookup with an undefined choice (D2.1).
+            if (manifest is not null && loadedKeys.Contains(manifest.Id))
+            {
+                Log.Warning("Skipping plugin {Key} in {Path}: another copy of it is already loaded", manifest.Id, pDll.Path);
+                continue;
+            }
+
+            PluginLoader? manifestLoader = null;
+
             try
             {
                 // REMEMBER TO ADD THE PLUGINS INTERFACES HERE
@@ -309,7 +347,8 @@ public class PluginsService: ServiceBase, IPluginsService
                     typeof(INetriskIntegrationConnectorPlugin)
                 });
                 var loadedFrom = Path.GetDirectoryName(pDll.Path) ?? string.Empty;
-                pluginLoaders.Add(new LoadedPluginAssembly(pluginLoader, loadedFrom));
+                if (manifest is null) pluginLoaders.Add(new LoadedPluginAssembly(pluginLoader, loadedFrom));
+                else manifestLoader = pluginLoader;
                 _directoriesEverLoaded.Add(new DirectoryInfo(loadedFrom).Name);
 
                 var pluginTypes = pluginLoader.LoadDefaultAssembly()
@@ -317,11 +356,10 @@ public class PluginsService: ServiceBase, IPluginsService
                     .Where(t => typeof(INetriskPlugin).IsAssignableFrom(t));
 
                 var identities = new List<LoadedPluginIdentity>();
+                var instances = new List<INetriskPlugin>();
 
-                foreach (var pluginType in pluginTypes)
+                void Record(INetriskPlugin plugin)
                 {
-                    var plugin = (INetriskPlugin)Activator.CreateInstance(pluginType)! as INetriskPlugin;
-
                     // A name is recorded once even when two directories hold the same plugin: the
                     // list is asked "does this plugin exist", and answering it twice served no
                     // caller while making every duplicate installation look like two plugins.
@@ -329,6 +367,32 @@ public class PluginsService: ServiceBase, IPluginsService
                     identities.Add(new LoadedPluginIdentity(plugin.PluginName, plugin.PluginVersion));
 
                     Log.Information($"Plugin {plugin.PluginName} loaded");
+                }
+
+                foreach (var pluginType in pluginTypes)
+                {
+                    var plugin = (INetriskPlugin)Activator.CreateInstance(pluginType)! as INetriskPlugin;
+
+                    if (manifest is null) Record(plugin);
+                    else instances.Add(plugin);
+                }
+
+                // D2.8 step 3: a manifest plugin that is not what its manifest says is discarded before it is listed.
+                if (manifest is not null)
+                {
+                    var refusal = PluginIdentityCheck.Refusal(manifest, instances);
+                    if (refusal is not null)
+                    {
+                        Log.Error("REFUSING plugin assembly {Path} ({Key}): {Refusal}. It is not loaded.", pDll.Path,
+                            manifest.Id, refusal);
+                        pluginLoader.Dispose();
+                        continue;
+                    }
+
+                    pluginLoaders.Add(new LoadedPluginAssembly(pluginLoader, loadedFrom, manifest.Id));
+                    loadedKeys.Add(manifest.Id);
+                    manifestLoader = null;
+                    instances.ForEach(Record);
                 }
 
                 // Recorded only once every plugin type instantiated: the sync catalogue offers what actually loaded.
@@ -341,6 +405,7 @@ public class PluginsService: ServiceBase, IPluginsService
             catch (Exception e)
             {
                 Log.Error(e, $"Error loading plugin {pDll}");
+                manifestLoader?.Dispose();
             }
         }
     
@@ -351,6 +416,125 @@ public class PluginsService: ServiceBase, IPluginsService
         Volatile.Write(ref _initialized, true);
     }
     
+    /// <summary>What the load gate decided for one assembly: skip it, or load it (with its manifest, or as a legacy plugin).</summary>
+    private readonly record struct GateVerdict(bool Skip, PluginManifest? Manifest);
+
+    /// <summary>
+    /// S79 D2.8 steps 1 and 2, before any code of the assembly runs. A legacy plugin (no manifest) passes unchanged
+    /// (D2.9). A manifest plugin loads only when its files are the active installation's: same package digest, manifest
+    /// digest and signature thumbprint. Every failure to tell is a refusal.
+    /// </summary>
+    private async Task<GateVerdict> GateAsync(string assemblyPath, PluginSignatureResult signature, bool trusted,
+        Dictionary<string, string?> packageDigests)
+    {
+        var read = PluginManifestReader.ReadFromAssembly(assemblyPath);
+        if (read.Status == PluginManifestStatus.Legacy) return new GateVerdict(false, null);
+        if (read.Status != PluginManifestStatus.Valid || read.Manifest is null)
+        {
+            Log.Error("REFUSING plugin assembly {Path}: its manifest is refused: {Error}", assemblyPath, read.Error);
+            return new GateVerdict(true, null);
+        }
+
+        var manifest = read.Manifest;
+        if (_approvals is null)
+        {
+            Log.Error("REFUSING plugin assembly {Path} ({Key}): this host has no approval service to check it against",
+                assemblyPath, manifest.Id);
+            return new GateVerdict(true, null);
+        }
+
+        var directory = Path.GetDirectoryName(Path.GetFullPath(assemblyPath)) ?? string.Empty;
+        if (!packageDigests.TryGetValue(directory, out var packageSha256))
+        {
+            packageSha256 = PluginPackageDigest.Compute(directory, out var problem);
+            if (packageSha256 is null)
+                Log.Error("REFUSING plugin assembly {Path} ({Key}): its package cannot be digested: {Problem}",
+                    assemblyPath, manifest.Id, problem);
+            packageDigests[directory] = packageSha256;
+        }
+
+        if (packageSha256 is null) return new GateVerdict(true, null);
+
+        var observed = new PluginBindingObservation(read.ManifestSha256, packageSha256,
+            signature.IsSigned ? signature.Thumbprint : null);
+        var directoryName = new DirectoryInfo(directory).Name;
+
+        try
+        {
+            var binding = await _approvals.GetActiveBindingAsync(manifest.Id);
+            var differs = binding is null ? null : PluginApprovalService.Differs(binding, observed);
+            var ownDirectory = binding is not null && SameName(binding.InstallDirectory, directoryName);
+
+            if (binding is not null && differs is null)
+            {
+                // The API loads the approved directory only: an identical copy elsewhere would be a second, independently
+                // switched instance. The job host's synced copies carry names of their own, so there the digest decides.
+                if (_role != PluginHostRole.Api || ownDirectory) return new GateVerdict(false, manifest);
+                Log.Warning("Skipping plugin {Key} {Version} in {Directory}: a copy of the approved package, which loads from {Approved}",
+                    manifest.Id, manifest.Version, directory, binding.InstallDirectory);
+                return new GateVerdict(true, null);
+            }
+
+            // The approved directory itself no longer holds what was approved: tampered, or half-replaced by hand.
+            if (binding is not null && ownDirectory)
+            {
+                Log.Error("REFUSING plugin {Key} {Version} in {Directory}: its {Differs} differs from the approved package",
+                    manifest.Id, manifest.Version, directory, differs);
+                if (_role == PluginHostRole.Api) await _approvals.MarkBindingBrokenAsync(binding.InstallationId, differs!);
+                return new GateVerdict(true, null);
+            }
+
+            if (_role != PluginHostRole.Api)
+            {
+                Log.Warning("Skipping plugin {Key} {Version} in {Directory}: it is not the approved package{Detail}",
+                    manifest.Id, manifest.Version, directory,
+                    binding is null ? " (no installation of it is approved)" : $" ({differs} differs)");
+                return new GateVerdict(true, null);
+            }
+
+            // A directory whose recorded installation no longer matches its files (a broken binding's, typically) is not
+            // offered for review by the load pass: the changed files would read as an ordinary new request. Only an
+            // administrator's upload, or "Verify again" once the files are put back, brings that plugin back.
+            var recorded = await _approvals.GetBindingByDirectoryAsync(directoryName);
+            if (recorded is not null && PluginApprovalService.Differs(recorded, observed) is { } changed)
+            {
+                Log.Error("REFUSING plugin {Key} {Version} in {Directory}: its {Differs} differs from what was recorded for that " +
+                          "directory ({Recorded} {RecordedVersion}); upload the package to have it reviewed",
+                    manifest.Id, manifest.Version, directory, changed, recorded.PluginKey, recorded.PluginVersion);
+                return new GateVerdict(true, null);
+            }
+
+            // Found on disk by the API: registered for review (or carried over, D2.5) under the host's own name.
+            var registration = await _approvals.RegisterAsync(new PluginPackageCandidate(manifest, read.ManifestJson!,
+                read.ManifestSha256!, packageSha256, trusted, observed.SignatureThumbprint, directoryName), PluginApprovalActor.System);
+
+            if (registration.IsActive)
+            {
+                // Loaded only as the active installation's own directory, the same rule as above.
+                var active = await _approvals.GetActiveBindingAsync(manifest.Id);
+                if (active is not null && active.InstallationId == registration.Request.InstallationId &&
+                    SameName(active.InstallDirectory, directoryName) && PluginApprovalService.Differs(active, observed) is null)
+                    return new GateVerdict(false, manifest);
+
+                Log.Warning("Skipping plugin {Key} {Version} in {Directory}: it is approved in another directory",
+                    manifest.Id, manifest.Version, directory);
+                return new GateVerdict(true, null);
+            }
+
+            Log.Information("Plugin {Key} {Version} in {Directory} waits for approval ({State}); it is not loaded",
+                manifest.Id, manifest.Version, directory, registration.Request.State);
+            return new GateVerdict(true, null);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "REFUSING plugin {Key} in {Directory}: its approval could not be checked", manifest.Id, directory);
+            return new GateVerdict(true, null);
+        }
+    }
+
+    private static bool SameName(string? left, string? right) =>
+        string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+
     public async Task<ServiceInformation> GetInfoAsync()
     {
         return await Task.Run(() =>
@@ -409,7 +593,7 @@ public class PluginsService: ServiceBase, IPluginsService
                     {
                         Name = name ?? pluginType.Name, Version = version ?? string.Empty,
                         IsEnabled = await PluginIsEnabledAsync(name ?? pluginType.Name), PackageName = packageName,
-                        IncompatibilityReason = reason
+                        IncompatibilityReason = reason, PluginKey = loaded.PluginKey
                     });
                     continue;
                 }
@@ -422,6 +606,7 @@ public class PluginsService: ServiceBase, IPluginsService
                     Version = version!,
                     IsEnabled = await PluginIsEnabledAsync(name!),
                     PackageName = packageName,
+                    PluginKey = loaded.PluginKey,
                     IncompatibilityReason = (netriskPlugin as INetriskIntegrationConnectorPlugin) is { } connector
                         ? ConnectorCompatibility.Refusal(connector) ??
                           (census ??= TakeConnectorCensus()).KindRefusal(connector, name!)
@@ -763,7 +948,125 @@ public class PluginsService: ServiceBase, IPluginsService
         }
     }
 
-    public async Task<PluginInstallResult> InstallPluginPackageAsync(Stream package, string fileName)
+    public Task<PluginInstallResult> InstallPluginPackageAsync(Stream package, string fileName) =>
+        InstallPluginPackageAsync(package, fileName, PluginApprovalActor.System);
+
+    /// <summary>
+    /// The file side of an approval decision (S79 D2.4–D2.6): removes the directories the decision retired, switches a
+    /// revoked plugin off, and reloads so the gate sees the new state.
+    /// </summary>
+    public async Task ApplyApprovalOutcomeAsync(PluginApprovalOutcome outcome)
+    {
+        var remove = outcome.DirectoriesToRemove.ToList();
+        foreach (var legacy in LegacyCopiesOf(outcome))
+            if (!remove.Contains(legacy, StringComparer.OrdinalIgnoreCase))
+            {
+                Log.Information("Retiring the legacy copy {Directory} of plugin {Name}: its manifest version was approved",
+                    legacy, outcome.PluginName);
+                remove.Add(legacy);
+            }
+
+        foreach (var name in remove)
+        {
+            string directory;
+            try
+            {
+                directory = SafePathTool.CombineWithin(PluginsRoot, name);
+            }
+            catch (ArgumentException ex)
+            {
+                Log.Error(ex, "Refused to remove the plugin directory {Directory}: it is not inside the plugins root", name);
+                continue;
+            }
+
+            if (!Directory.Exists(directory)) continue;
+            TryDelete(directory);
+            if (Directory.Exists(directory)) MarkUninstalled(directory);
+        }
+
+        if (outcome.DisablePlugin) await SetPluginEnabledStatusAsync(outcome.PluginName, false);
+
+        await LoadPluginsAsync();
+    }
+
+    /// <summary>
+    /// D2.9 to D2.5: the legacy (no manifest) directories an approval retires. An upload left them serving while its
+    /// manifest version waited; once that version is active they would load beside it under one plugin name. Found
+    /// by the same assembly file name, as an upload finds what it supersedes, or by providing the approved plugin's name.
+    /// </summary>
+    private List<string> LegacyCopiesOf(PluginApprovalOutcome outcome)
+    {
+        if (outcome.ActivatedDirectory is null) return [];
+
+        string activated;
+        try
+        {
+            activated = SafePathTool.CombineWithin(PluginsRoot, outcome.ActivatedDirectory);
+        }
+        catch (ArgumentException)
+        {
+            return [];
+        }
+
+        if (!Directory.Exists(activated)) return [];
+
+        var assemblyNames = SafeEnumerate(activated, d => Directory.GetFiles(d, "*" + PluginPackageInstaller.PluginAssemblySuffix))
+            .Select(Path.GetFileName).Where(f => f is not null).Select(f => f!).ToList();
+
+        return SupersededDirectories(PluginsRoot, outcome.ActivatedDirectory, assemblyNames)
+            .Concat(DirectoriesProviding(outcome.PluginName))
+            .Where(d => !SameDirectory(d, activated) && IsLegacyDirectory(d))
+            .Select(d => new DirectoryInfo(d).Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>A directory whose plugin assemblies all carry no manifest; a manifest package is never retired this way.</summary>
+    private static bool IsLegacyDirectory(string directory)
+    {
+        var assemblies = SafeEnumerate(directory, d => Directory.GetFiles(d, "*" + PluginPackageInstaller.PluginAssemblySuffix));
+        return assemblies.Length > 0 &&
+               assemblies.All(a => PluginManifestReader.ReadFromAssembly(a).Status == PluginManifestStatus.Legacy);
+    }
+
+    /// <summary>"Verify again" (D2.8): re-hashes a broken installation's directory and restores it if the files match.</summary>
+    public async Task<PluginApprovalOutcome> VerifyInstallationAsync(int installationId, PluginApprovalActor actor)
+    {
+        var approvals = _approvals ?? throw new InvalidOperationException("This host has no plugin approval service.");
+        var binding = await approvals.GetBindingAsync(installationId) ?? throw new Model.Exceptions.PluginApprovalRefusedException(
+            Model.Exceptions.PluginApprovalRefusedException.NotFound, $"There is no plugin installation {installationId}.");
+
+        var observed = Observe(binding.InstallDirectory);
+        var outcome = await approvals.RestoreBindingAsync(installationId, observed, actor);
+        await LoadPluginsAsync();
+        return outcome;
+    }
+
+    /// <summary>What the files of one installation directory hash to now; nulls where they cannot be read.</summary>
+    private PluginBindingObservation Observe(string directoryName)
+    {
+        string directory;
+        try
+        {
+            directory = SafePathTool.CombineWithin(PluginsRoot, directoryName);
+        }
+        catch (ArgumentException)
+        {
+            return new PluginBindingObservation(null, null, null);
+        }
+
+        var assembly = Directory.Exists(directory)
+            ? Directory.GetFiles(directory, "*" + PluginPackageInstaller.PluginAssemblySuffix).OrderBy(f => f, StringComparer.Ordinal).FirstOrDefault()
+            : null;
+        if (assembly is null) return new PluginBindingObservation(null, null, null);
+
+        var read = PluginManifestReader.ReadFromAssembly(assembly);
+        var signature = _signatureVerifier.Verify(assembly);
+        return new PluginBindingObservation(read.ManifestSha256, PluginPackageDigest.Compute(directory, out _),
+            signature.IsSigned ? signature.Thumbprint : null);
+    }
+
+    public async Task<PluginInstallResult> InstallPluginPackageAsync(Stream package, string fileName, PluginApprovalActor actor)
     {
         var fallbackName = PluginPackageInstaller.DerivePackageName(fileName);
         var packageName = fallbackName;
@@ -865,9 +1168,30 @@ public class PluginsService: ServiceBase, IPluginsService
                     (backup is not null ? " The previous version was restored." : string.Empty));
             }
 
+            // S79 D2: a package with a manifest is registered for approval before anything of it loads. Pending, it leaves
+            // every earlier installation in place: the approved version keeps serving until the new one is decided (D2.5).
+            PluginRegistration? registration;
+            try
+            {
+                registration = await RegisterUploadAsync(targetDirectory, packageName, actor);
+            }
+            catch (Exception ex)
+            {
+                if (ex is not PackageRefusedException)
+                    Log.Error(ex, "Could not register plugin package {Package} for approval", packageName);
+
+                TryDelete(targetDirectory);
+                if (backup is not null) Directory.Move(backup, targetDirectory);
+                return Failure(packageName, ex is PackageRefusedException
+                    ? ex.Message
+                    : "The package could not be registered for approval. Check the server log.");
+            }
+
             if (backup is not null) TryDelete(backup);
 
             var removedDirectories = new List<string>();
+
+            if (registration is { IsActive: false }) superseded = [];
 
             foreach (var directory in superseded)
             {
@@ -892,6 +1216,20 @@ public class PluginsService: ServiceBase, IPluginsService
             // read the log.
             var loaded = PluginNamesInDirectory(targetDirectory);
 
+            if (registration is { IsActive: false })
+                return new PluginInstallResult
+                {
+                    Success = true,
+                    PackageName = packageName,
+                    ReplacedExisting = false,
+                    InstalledFiles = written,
+                    LoadedPlugins = loaded,
+                    RemovedDirectories = removedDirectories,
+                    ApprovalRequest = registration.Request,
+                    Message = $"Uploaded {registration.Request.PluginName} {registration.Request.PluginVersion} from " +
+                              $"{packageName}. It is not loaded until an administrator approves what it asks for."
+                };
+
             Log.Information(
                 "Plugin package {Package} installed into {Directory} ({Count} files); plugins now loaded: {Loaded}",
                 packageName, targetDirectory, written.Count, string.Join(", ", loaded));
@@ -904,6 +1242,7 @@ public class PluginsService: ServiceBase, IPluginsService
                 InstalledFiles = written,
                 LoadedPlugins = loaded,
                 RemovedDirectories = removedDirectories,
+                ApprovalRequest = registration?.Request,
                 Message = DescribeInstall(packageName, replaced, loaded, removedDirectories)
             };
         }
@@ -924,6 +1263,41 @@ public class PluginsService: ServiceBase, IPluginsService
             TryDeleteFile(tempFile);
             Interlocked.Increment(ref _catalogueGeneration);
         }
+    }
+
+    /// <summary>A package the installer refuses after extracting it; the message is the operator's.</summary>
+    private sealed class PackageRefusedException(string message) : Exception(message);
+
+    /// <summary>
+    /// Registers an extracted package whose assembly carries a manifest; null for a legacy package. Throws
+    /// <see cref="PackageRefusedException"/> for a manifest the host refuses, or when there is nothing to register it with.
+    /// </summary>
+    private async Task<PluginRegistration?> RegisterUploadAsync(string directory, string directoryName, PluginApprovalActor actor)
+    {
+        var assemblies = Directory.GetFiles(directory, "*" + PluginPackageInstaller.PluginAssemblySuffix);
+        var manifests = assemblies.Select(a => (Path: a, Read: PluginManifestReader.ReadFromAssembly(a)))
+            .Where(m => m.Read.Status != PluginManifestStatus.Legacy).ToList();
+        if (manifests.Count == 0) return null;
+
+        if (manifests.Count > 1 || assemblies.Length > 1)
+            throw new PackageRefusedException("A package with a manifest must carry exactly one plugin assembly.");
+
+        var (path, read) = manifests[0];
+        if (read.Status != PluginManifestStatus.Valid || read.Manifest is null)
+            throw new PackageRefusedException($"The plugin manifest is refused: {read.Error}");
+
+        if (_approvals is null)
+            throw new PackageRefusedException("This server cannot approve plugins with a manifest.");
+
+        var packageSha256 = PluginPackageDigest.Compute(directory, out var problem)
+                            ?? throw new PackageRefusedException($"The package cannot be digested: {problem}");
+
+        var (_, trustedPublishers) = await ReadSignaturePolicyAsync();
+        var signature = _signatureVerifier.Verify(path);
+        var trusted = PluginSignatureVerifier.IsTrusted(signature, trustedPublishers);
+
+        return await _approvals.RegisterAsync(new PluginPackageCandidate(read.Manifest, read.ManifestJson!, read.ManifestSha256!,
+            packageSha256, trusted, signature.IsSigned ? signature.Thumbprint : null, directoryName), actor);
     }
 
     /// <summary>

@@ -58,6 +58,14 @@ public sealed class RecoveringPluginsService(IPluginsService inner, IMissingPlug
     public Task<PluginInstallResult> InstallPluginPackageAsync(Stream package, string fileName) =>
         inner.InstallPluginPackageAsync(package, fileName);
 
+    public Task<PluginInstallResult> InstallPluginPackageAsync(Stream package, string fileName,
+        Approval.PluginApprovalActor actor) => inner.InstallPluginPackageAsync(package, fileName, actor);
+
+    public Task ApplyApprovalOutcomeAsync(Approval.PluginApprovalOutcome outcome) => inner.ApplyApprovalOutcomeAsync(outcome);
+
+    public Task<Approval.PluginApprovalOutcome> VerifyInstallationAsync(int installationId, Approval.PluginApprovalActor actor) =>
+        inner.VerifyInstallationAsync(installationId, actor);
+
     public Task<PluginUninstallResult> UninstallPluginAsync(string pluginName) => inner.UninstallPluginAsync(pluginName);
 
     public IReadOnlyList<LoadedPluginDirectory> GetLoadedDirectories() => inner.GetLoadedDirectories();

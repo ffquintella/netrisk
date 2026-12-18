@@ -129,6 +129,29 @@ public class RiskIndexQualityReadTest : RiskIndexSeedTestBase
         Assert.Equal(listed.Total, listed.Rows.Select(r => r.Object.Object).Distinct().Count());
     }
 
+    /// <summary>
+    /// T623: a stale source's item lists the rows the source leaves without a current reading — stale or presumed — not
+    /// every row it reads: an assessed row and an SLA row read by the same source stay out.
+    /// </summary>
+    [Fact]
+    public async Task TestTheStaleSourceListHoldsOnlyTheRowsTheSourceLeavesWithoutACurrentReading()
+    {
+        var reads = await Service.GetObjectsAsync("org", null,
+            new RiskIndexObjectQuery("source=" + RiskIndexSources.TenableNessus, PageSize: 500), Committee());
+        var stale = await Service.GetObjectsAsync("org", null,
+            new RiskIndexObjectQuery("staleSource=" + RiskIndexSources.TenableNessus, PageSize: 500), Committee());
+        var unknown = await Service.GetObjectsAsync("org", null, new RiskIndexObjectQuery("staleSource=NOPE", PageSize: 500),
+            Committee());
+
+        Assert.Contains(reads.Rows, r => r.State == RiskIndexObjectState.Assessed);
+        Assert.Contains(reads.Rows, r => r.Category == RiskIndexCategory.Gov);
+        var row = Assert.Single(stale.Rows);
+        Assert.Equal((RiskIndexObjectKind.Host, Bkp.ToString(), RiskIndexCategory.Exp, RiskIndexObjectState.Stale),
+            (row.Object.Object.Kind, row.Object.Object.Ref, row.Category, row.State));
+        Assert.Equal(1, stale.Total);
+        Assert.Empty(unknown.Rows);
+    }
+
     [Fact]
     public async Task TestAnUnknownChipIsAnInvalidFilter()
     {
@@ -254,8 +277,44 @@ public class RiskIndexQualityReadTest : RiskIndexSeedTestBase
             new("EXP.V", RiskIndexFactorType.V, 0.5, 0, 1, older, null)
         ];
 
-        var stale = RiskIndexReadService.StaleSources(readings, p);
+        // Each reading alone on its row: nothing supersedes it.
+        var stale = RiskIndexReadService.StaleSources(readings.Select(r => (IReadOnlyList<StoredFactor>)[r]), p);
 
         Assert.Equal((RiskIndexSources.V1Device, (DateTime?)newer), (Assert.Single(stale).SourceKey, stale[0].LastReadingUtc));
+    }
+
+    /// <summary>
+    /// T623 (S39 §8.1): a stale reading on a row a current reading keeps assessed is superseded and makes no source stale;
+    /// one row nothing newer reads makes it stale again, dated by its freshest reading anywhere; two stale readings on one row
+    /// supersede neither.
+    /// </summary>
+    [Fact]
+    public void TestAStaleReadingACurrentOneSupersedesOnItsRowMakesNoSourceStale()
+    {
+        var p = new RiskIndexParameters
+        {
+            EnabledSources = RiskIndexSources.DefaultEnabled().Append(RiskIndexSources.TenableVm).ToList()
+        };
+        var old = new DateTime(2026, 8, 1, 0, 0, 0, DateTimeKind.Utc);
+        var older = new DateTime(2026, 8, 20, 0, 0, 0, DateTimeKind.Utc);
+        var today = new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc);
+        StoredFactor Nessus(double v, DateTime at) => new("EXP.V", RiskIndexFactorType.V, 0.5, v, 1, at, RiskIndexSources.TenableNessus);
+        StoredFactor Device(double v) => new("EXP.D", RiskIndexFactorType.C, 0.3, v, 1, today, RiskIndexSources.V1Device);
+        StoredFactor Tenable(double v) => new("EXP.V", RiskIndexFactorType.V, 0.4, v, 1, today, RiskIndexSources.TenableVm);
+
+        IReadOnlyList<StoredFactor>[] covered = [[Nessus(0.5, older), Device(1)], [Nessus(0, old), Tenable(1)]];
+        Assert.Empty(RiskIndexReadService.StaleSources(covered, p));
+
+        IReadOnlyList<StoredFactor>[] partly = [..covered, [Nessus(0.2, old)]];
+        var stale = Assert.Single(RiskIndexReadService.StaleSources(partly, p));
+        Assert.Equal((RiskIndexSources.TenableNessus, (DateTime?)older), (stale.SourceKey, stale.LastReadingUtc));
+
+        IReadOnlyList<StoredFactor>[] bothStale = [[Nessus(0.5, older), Device(0.4)]];
+        Assert.Equal([RiskIndexSources.TenableNessus, RiskIndexSources.V1Device],
+            RiskIndexReadService.StaleSources(bothStale, p).Select(s => s.SourceKey));
+
+        // A disabled source is never listed, superseded or not.
+        var off = p with { EnabledSources = p.EnabledSources.Where(s => s != RiskIndexSources.TenableNessus).ToList() };
+        Assert.Empty(RiskIndexReadService.StaleSources(partly, off));
     }
 }

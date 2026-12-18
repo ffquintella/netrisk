@@ -31,10 +31,13 @@ public sealed record ObjectListQuery
 
     /// <summary>
     /// The filters a preset (a factor line's, a seal's, a chip's or a data-quality item's <c>ObjectFilter</c>) may carry (§8.2):
-    /// a stale source's item lists the objects that source reads (T256).
+    /// a stale source's item lists the objects that source leaves stale or presumed (T256, T623).
     /// </summary>
     public static readonly IReadOnlySet<string> PresetKeys =
-        new HashSet<string>(StringComparer.Ordinal) { "factor", "seal", "chip", "isPresumed", "kind", "environment", "source" };
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "factor", "seal", "chip", "isPresumed", "kind", "environment", "source", "staleSource"
+        };
 
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = DefaultPageSize;

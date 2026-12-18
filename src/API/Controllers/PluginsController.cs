@@ -1,3 +1,4 @@
+using API.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -5,6 +6,7 @@ using Model.Plugins;
 using Model.Services;
 using ServerServices.Interfaces;
 using ServerServices.Plugins;
+using ServerServices.Plugins.Approval;
 using ServerServices.Services;
 using ILogger = Serilog.ILogger;
 
@@ -18,10 +20,18 @@ public class PluginsController(
     ILogger logger,
     IHttpContextAccessor httpContextAccessor,
     IPluginsService pluginsService,
-    IUsersService usersService)
+    IUsersService usersService,
+    IPluginApprovalService approvals)
     : ApiBaseController(logger, httpContextAccessor, usersService)
 {
     private IPluginsService PluginsService { get; } = pluginsService;
+
+    /// <summary>The signed-in administrator, as the plugin approval records name them (S79 D2).</summary>
+    private PluginApprovalActor Actor()
+    {
+        var user = GetUser();
+        return new PluginApprovalActor(user.Value, string.IsNullOrEmpty(user.Login) ? user.Name : user.Login);
+    }
     
     [HttpGet]
     [Route("")]
@@ -78,9 +88,12 @@ public class PluginsController(
     /// Administrator-only, and that is the whole access control: a plugin runs in the API process
     /// with the API's authority, so being able to upload one is being able to run code on the
     /// server. It is the same privilege as copying a DLL into the directory by hand, which is what
-    /// this replaces. A newly installed plugin arrives disabled.
+    /// this replaces. A newly installed plugin arrives disabled. A package with a manifest is not
+    /// loaded at all until it is approved: the result carries its approval request (S79 D2.3), and
+    /// no API token reaches this action (D2.12).
     /// </remarks>
     [Authorize(Policy = "RequireAdminOnly")]
+    [RequireApiScope]
     [HttpPost]
     [Route("upload")]
     [RequestSizeLimit(PluginPackageInstaller.MaxPackageBytes)]
@@ -105,7 +118,7 @@ public class PluginsController(
 
         await using var stream = file.OpenReadStream();
 
-        var result = await PluginsService.InstallPluginPackageAsync(stream, file.FileName);
+        var result = await PluginsService.InstallPluginPackageAsync(stream, file.FileName, Actor());
 
         if (!result.Success)
         {
@@ -126,9 +139,11 @@ public class PluginsController(
     /// Administrator-only, and deliberately the same privilege as the upload it undoes: it deletes a
     /// directory under the server's plugins root. A plugin whose assembly the process still holds
     /// open cannot be deleted immediately; it is disabled and marked, the response says so through
-    /// <c>RemovalPending</c>, and the files go on the next start.
+    /// <c>RemovalPending</c>, and the files go on the next start. It records an approval event, a person's decision
+    /// (S79 D2.2), so no API token reaches it.
     /// </remarks>
     [Authorize(Policy = "RequireAdminOnly")]
+    [RequireApiScope]
     [HttpDelete]
     [Route("{pluginName}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PluginUninstallResult))]
@@ -159,10 +174,15 @@ public class PluginsController(
         Logger.Information("User:{UserValue} removed plugin {Plugin} (removal pending: {Pending})",
             user.Value, pluginName, result.RemovalPending);
 
+        // S79 D2.1: every live installation of a manifest plugin becomes Uninstalled; a legacy plugin has none.
+        await approvals.MarkUninstalledAsync(pluginName, Actor());
+
         return Ok(result);
     }
 
+    /// <summary>Switches a plugin on. It records an approval event (S79 D2.2), so no API token reaches it.</summary>
     [Authorize(Policy = "RequireAdminOnly")]
+    [RequireApiScope]
     [HttpGet]
     [Route("enable/{pluginName}")]
     [API.Security.StateChangingGet("Enables a plugin: a GET that writes.")]
@@ -172,13 +192,28 @@ public class PluginsController(
         {
             return NotFound();
         }
+
+        // S79 D2.12: a manifest plugin is switched on only while an installation of it is approved. This process may
+        // still list one another API instance has just revoked; the database is the authority. A name this process
+        // lists only as legacy copies keeps its switch while the manifest version of it waits for approval (D2.9).
+        var listed = (await PluginsService.GetPluginsAsync()).Where(p => p.Name == pluginName).ToList();
+        var legacyOnly = listed.Count > 0 && listed.All(p => p.PluginKey is null);
+        var refusal = legacyOnly ? null : await approvals.GetEnableRefusalAsync(pluginName);
+        if (refusal is not null)
+        {
+            Logger.Warning("Refused to enable plugin {Plugin}: {Refusal}", pluginName, refusal);
+            return Conflict(new PluginApprovalError { Code = "not_approved", Message = refusal });
+        }
         
         await PluginsService.SetPluginEnabledStatusAsync(pluginName, true);
+        await approvals.RecordSwitchAsync(pluginName, true, Actor());
         
         return Ok();
     }
     
+    /// <summary>Switches a plugin off. It records an approval event (S79 D2.2), so no API token reaches it.</summary>
     [Authorize(Policy = "RequireAdminOnly")]
+    [RequireApiScope]
     [HttpGet]
     [Route("disable/{pluginName}")]
     [API.Security.StateChangingGet("Disables a plugin: a GET that writes.")]
@@ -190,6 +225,7 @@ public class PluginsController(
         }
         
         await PluginsService.SetPluginEnabledStatusAsync(pluginName, false);
+        await approvals.RecordSwitchAsync(pluginName, false, Actor());
         return Ok();
     }
     

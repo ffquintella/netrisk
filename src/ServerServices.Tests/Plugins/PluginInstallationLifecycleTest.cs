@@ -5,9 +5,14 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Contracts.Secrets;
+using DAL.Entities;
+using DAL.Enums;
 using JetBrains.Annotations;
+using Microsoft.EntityFrameworkCore;
+using Model.Plugins;
 using ServerServices.Interfaces;
 using ServerServices.Plugins;
+using ServerServices.Plugins.Approval;
 using ServerServices.Services;
 using ServerServices.Tests.Secrets;
 using ServerServices.Tests.ServiceTests;
@@ -556,5 +561,376 @@ public class PluginInstallationLifecycleTest : InMemoryServiceTestBase, IDisposa
         {
             Discard(package);
         }
+    }
+
+    // ---- S79 (T606): the load gate for manifest plugins. The extension fixture carries an embedded manifest. ----
+
+    private const string ExtensionName = "FixtureExtensionPlugin";
+    private const string ExtensionKey = "netrisk.fixture.extension";
+
+    private static readonly PluginApprovalActor Admin = new(1, "admin");
+
+    private readonly string _extensionSource =
+        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PluginFixtures.Extension");
+
+    private IPluginApprovalService Approvals => GetService<IPluginApprovalService>();
+
+    /// <summary>Copies the extension fixture into <c>Plugins/&lt;directory&gt;</c>, its assembly optionally patched.</summary>
+    private string InstallExtensionByHand(string directory, Func<byte[], byte[]>? patch = null)
+    {
+        Assert.True(Directory.Exists(_extensionSource), "The extension plugin fixture was not staged.");
+        var destination = Path.Combine(_pluginsRoot, directory);
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.GetFiles(_extensionSource))
+        {
+            var bytes = File.ReadAllBytes(file);
+            if (patch is not null && file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) bytes = patch(bytes);
+            File.WriteAllBytes(Path.Combine(destination, Path.GetFileName(file)), bytes);
+        }
+
+        return destination;
+    }
+
+    private string BuildExtensionPackage(Func<byte[], byte[]>? patch = null)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"nr-pkg-{Guid.NewGuid():N}-{ExtensionName}.zip");
+        using var stream = File.Create(path);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Create);
+        foreach (var file in Directory.GetFiles(_extensionSource))
+        {
+            var bytes = File.ReadAllBytes(file);
+            if (patch is not null && file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) bytes = patch(bytes);
+            using var entry = archive.CreateEntry(Path.GetFileName(file)).Open();
+            entry.Write(bytes);
+        }
+
+        return path;
+    }
+
+    /// <summary>Replaces <paramref name="from"/> with a same-length <paramref name="to"/> in an assembly image.</summary>
+    private static byte[] Patch(byte[] assembly, string from, string to, Encoding encoding)
+    {
+        var source = encoding.GetBytes(from);
+        var target = encoding.GetBytes(to);
+        Assert.Equal(source.Length, target.Length);
+        var patched = 0;
+        for (var i = 0; i <= assembly.Length - source.Length; i++)
+        {
+            if (!assembly.AsSpan(i, source.Length).SequenceEqual(source)) continue;
+            target.CopyTo(assembly, i);
+            patched++;
+        }
+
+        Assert.True(patched > 0, $"The fixture carries no '{from}' to patch.");
+        return assembly;
+    }
+
+    private static byte[] ReportsVersion(byte[] assembly, string version) =>
+        Patch(Patch(assembly, "\"version\": \"1.0.0\"", $"\"version\": \"{version}\"", Encoding.UTF8),
+            "1.0.0", version, Encoding.Unicode);
+
+    /// <summary>Grants everything the pending installation asks for, acknowledging what the fixture needs.</summary>
+    private async Task<PluginApprovalOutcome> ApproveAsync(int installationId)
+    {
+        var request = await Approvals.GetRequestAsync(installationId);
+        return await Approvals.DecideAsync(installationId, new PluginApprovalDecision
+        {
+            ManifestSha256 = request.ManifestSha256, AcknowledgeUnsigned = true, AcknowledgeHighRisk = true,
+            Decisions = request.Capabilities.Where(c => c.NeedsDecision)
+                .Select(c => new PluginCapabilityDecisionInput { Capability = c.Capability, Grant = true }).ToList()
+        }, Admin);
+    }
+
+    private async Task<int> PendingIdAsync() =>
+        Assert.Single(await Approvals.GetPendingAsync(), r => r.PluginKey == ExtensionKey).InstallationId;
+
+    private PluginInstallationState StateOf(int installationId)
+    {
+        using var db = OpenContext();
+        return db.PluginInstallations.AsNoTracking().Single(i => i.Id == installationId).State;
+    }
+
+    /// <summary>D2.7: an unapproved manifest plugin is not loaded, so no constructor of it ever runs.</summary>
+    [Fact]
+    public async Task AManifestPluginIsNotLoadedBeforeApproval()
+    {
+        InstallExtensionByHand(ExtensionName);
+
+        await _plugins.LoadPluginsAsync();
+
+        Assert.False(await _plugins.PluginExistsAsync(ExtensionName));
+        Assert.DoesNotContain(_plugins.GetLoadedDirectories(), d => d.AssemblyFileName == ExtensionName + ".dll");
+        var pending = Assert.Single(await Approvals.GetPendingAsync());
+        Assert.Equal(ExtensionName, pending.PluginName);
+    }
+
+    [Fact]
+    public async Task AnApprovedManifestPluginLoads()
+    {
+        InstallExtensionByHand(ExtensionName);
+        await _plugins.LoadPluginsAsync();
+
+        await ApproveAsync(await PendingIdAsync());
+        await _plugins.LoadPluginsAsync();
+
+        Assert.True(await _plugins.PluginExistsAsync(ExtensionName));
+        Assert.Equal(ExtensionKey, Assert.Single(await _plugins.GetPluginsAsync(), p => p.Name == ExtensionName).PluginKey);
+    }
+
+    /// <summary>D2.8 step 2: a package whose files changed after approval is not loaded, and the binding breaks.</summary>
+    [Fact]
+    public async Task AFileChangedAfterApprovalIsNotLoaded()
+    {
+        var directory = InstallExtensionByHand(ExtensionName);
+        await _plugins.LoadPluginsAsync();
+        var id = await PendingIdAsync();
+        await ApproveAsync(id);
+
+        File.WriteAllText(Path.Combine(directory, "Extra.Plugin.Dependency.txt"), "added after approval");
+        await _plugins.LoadPluginsAsync();
+
+        Assert.False(await _plugins.PluginExistsAsync(ExtensionName));
+        Assert.Equal(PluginInstallationState.BindingBroken, StateOf(id));
+    }
+
+    /// <summary>D2.10: a package signed at approval and unsigned now is refused (the thumbprint recorded at approval).</summary>
+    [Fact]
+    public async Task ASignatureRemovedAfterApprovalIsNotLoaded()
+    {
+        InstallExtensionByHand(ExtensionName);
+        await _plugins.LoadPluginsAsync();
+        var id = await PendingIdAsync();
+        await ApproveAsync(id);
+        Seed(db =>
+        {
+            var installation = db.PluginInstallations.Single(i => i.Id == id);
+            installation.SignatureThumbprint = new string('A', 64);
+            db.PluginGrantEvents.Add(new PluginGrantEvent
+            {
+                PluginInstallationId = id, PluginKey = ExtensionKey, Event = PluginGrantEventKind.Registered,
+                Actor = "test: signed at approval", CreatedAt = DateTime.UtcNow
+            });
+        });
+
+        await _plugins.LoadPluginsAsync();
+
+        Assert.False(await _plugins.PluginExistsAsync(ExtensionName));
+        Assert.Equal(PluginInstallationState.BindingBroken, StateOf(id));
+    }
+
+    [Fact]
+    public async Task VerifyAgainRestoresABrokenBindingOnceTheFilesMatch()
+    {
+        var directory = InstallExtensionByHand(ExtensionName);
+        await _plugins.LoadPluginsAsync();
+        var id = await PendingIdAsync();
+        await ApproveAsync(id);
+        var extra = Path.Combine(directory, "Extra.txt");
+        File.WriteAllText(extra, "added after approval");
+        await _plugins.LoadPluginsAsync();
+        Assert.Equal(PluginInstallationState.BindingBroken, StateOf(id));
+
+        File.Delete(extra);
+        var outcome = await _plugins.VerifyInstallationAsync(id, Admin);
+
+        Assert.Equal(PluginInstallationState.Approved, outcome.Result.State);
+        Assert.True(await _plugins.PluginExistsAsync(ExtensionName));
+    }
+
+    /// <summary>D2.8 step 3: an approved manifest whose plugin reports another name is discarded after instantiation.</summary>
+    [Fact]
+    public async Task APluginWhoseNameDoesNotMatchItsManifestIsNotLoaded()
+    {
+        InstallExtensionByHand(ExtensionName, dll => Patch(dll, "\"name\": \"FixtureExtensionPlugin\"",
+            "\"name\": \"FixtureExtensionPlugix\"", Encoding.UTF8));
+        await _plugins.LoadPluginsAsync();
+        await ApproveAsync(await PendingIdAsync());
+
+        await _plugins.LoadPluginsAsync();
+
+        Assert.False(await _plugins.PluginExistsAsync(ExtensionName));
+        Assert.False(await _plugins.PluginExistsAsync("FixtureExtensionPlugix"));
+    }
+
+    [Fact]
+    public async Task AnUploadedManifestPackageWaitsForApprovalAndTheDecisionLoadsIt()
+    {
+        var package = BuildExtensionPackage();
+        try
+        {
+            PluginInstallResult result;
+            await using (var stream = File.OpenRead(package))
+                result = await _plugins.InstallPluginPackageAsync(stream, ExtensionName + ".zip", Admin);
+
+            Assert.True(result.Success, result.Message);
+            Assert.Empty(result.LoadedPlugins);
+            Assert.NotNull(result.ApprovalRequest);
+            Assert.Equal(PluginInstallationState.PendingApproval, result.ApprovalRequest!.State);
+            Assert.False(await _plugins.PluginExistsAsync(ExtensionName));
+
+            await _plugins.ApplyApprovalOutcomeAsync(await ApproveAsync(result.ApprovalRequest.InstallationId));
+
+            Assert.True(await _plugins.PluginExistsAsync(ExtensionName));
+        }
+        finally
+        {
+            Discard(package);
+        }
+    }
+
+    [Fact]
+    public async Task ARejectedUploadIsRemoved()
+    {
+        var package = BuildExtensionPackage();
+        try
+        {
+            PluginInstallResult result;
+            await using (var stream = File.OpenRead(package))
+                result = await _plugins.InstallPluginPackageAsync(stream, ExtensionName + ".zip", Admin);
+
+            await _plugins.ApplyApprovalOutcomeAsync(await Approvals.RejectAsync(result.ApprovalRequest!.InstallationId, Admin));
+
+            Assert.False(StillHoldsThePlugin(Path.Combine(_pluginsRoot, result.PackageName)));
+            Assert.False(await _plugins.PluginExistsAsync(ExtensionName));
+        }
+        finally
+        {
+            Discard(package);
+        }
+    }
+
+    [Fact]
+    public async Task ARefusedManifestFailsTheUploadAndLeavesNothingBehind()
+    {
+        var package = BuildExtensionPackage(dll => Patch(dll, "\"schema\": 1", "\"schema\": 9", Encoding.UTF8));
+        try
+        {
+            await using var stream = File.OpenRead(package);
+            var result = await _plugins.InstallPluginPackageAsync(stream, ExtensionName + ".zip", Admin);
+
+            Assert.False(result.Success);
+            Assert.Contains("newer NetRisk", result.Message);
+            Assert.Empty(Directory.GetDirectories(_pluginsRoot));
+            Assert.Empty(await Approvals.GetPendingAsync());
+        }
+        finally
+        {
+            Discard(package);
+        }
+    }
+
+    /// <summary>D2.5: an upgrade waiting for approval leaves the approved version on disk and serving.</summary>
+    [Fact]
+    public async Task AnUpgradeWaitingForApprovalLeavesTheApprovedVersionServing()
+    {
+        var first = BuildExtensionPackage();
+        var second = BuildExtensionPackage(dll => ReportsVersion(dll, "1.0.1"));
+        try
+        {
+            PluginInstallResult installed;
+            await using (var stream = File.OpenRead(first))
+                installed = await _plugins.InstallPluginPackageAsync(stream, ExtensionName + ".zip", Admin);
+            await _plugins.ApplyApprovalOutcomeAsync(await ApproveAsync(installed.ApprovalRequest!.InstallationId));
+
+            PluginInstallResult upgrade;
+            await using (var stream = File.OpenRead(second))
+                upgrade = await _plugins.InstallPluginPackageAsync(stream, ExtensionName + ".zip", Admin);
+
+            Assert.True(upgrade.Success, upgrade.Message);
+            Assert.Equal("1.0.0", upgrade.ApprovalRequest!.UpgradeFromVersion);
+            Assert.Empty(upgrade.RemovedDirectories);
+            Assert.True(StillHoldsThePlugin(Path.Combine(_pluginsRoot, installed.PackageName)));
+            Assert.Equal("1.0.0", Assert.Single(await _plugins.GetPluginsAsync(), p => p.Name == ExtensionName).Version);
+        }
+        finally
+        {
+            Discard(first);
+            Discard(second);
+        }
+    }
+
+    // ---- Security review of M92: one active copy per key, legacy copies retired on approval, unreadable files. ----
+
+    /// <summary>D2.1: the API loads only the active installation's own directory, never an identical copy of it.</summary>
+    [Fact]
+    public async Task AnApprovedPackageCopiedToAnotherDirectoryLoadsOnce()
+    {
+        var approved = InstallExtensionByHand(ExtensionName);
+        await _plugins.LoadPluginsAsync();
+        await ApproveAsync(await PendingIdAsync());
+        InstallExtensionByHand(ExtensionName + "_copy");
+
+        await _plugins.LoadPluginsAsync();
+
+        var loaded = Assert.Single(_plugins.GetLoadedDirectories(), d => d.AssemblyFileName == ExtensionName + ".dll");
+        Assert.Equal(Path.GetFullPath(approved), loaded.Path);
+    }
+
+    /// <summary>
+    /// D2.9 to D2.5: a legacy copy kept serving while its first manifest version waited is retired when that version is
+    /// approved, so the two never load side by side under one plugin name.
+    /// </summary>
+    [Fact]
+    public async Task ApprovingTheManifestVersionOfALegacyPluginRetiresTheLegacyCopy()
+    {
+        var legacy = Path.Combine(_pluginsRoot, ExtensionName + "_legacy");
+        Directory.CreateDirectory(legacy);
+        File.Copy(Path.Combine(_fixtureSource, AssemblyName), Path.Combine(legacy, ExtensionName + ".dll"));
+        var package = BuildExtensionPackage();
+        try
+        {
+            PluginInstallResult result;
+            await using (var stream = File.OpenRead(package))
+                result = await _plugins.InstallPluginPackageAsync(stream, ExtensionName + ".zip", Admin);
+            Assert.True(StillHoldsThePlugin(legacy));
+
+            await _plugins.ApplyApprovalOutcomeAsync(await ApproveAsync(result.ApprovalRequest!.InstallationId));
+
+            Assert.False(StillHoldsThePlugin(legacy));
+            Assert.True(StillHoldsThePlugin(Path.Combine(_pluginsRoot, result.PackageName)));
+            Assert.True(await _plugins.PluginExistsAsync(ExtensionName));
+        }
+        finally
+        {
+            Discard(package);
+        }
+    }
+
+    /// <summary>An assembly that cannot be read is refused on its own; the rest of the load pass still runs.</summary>
+    [Fact]
+    public async Task AnUnreadablePluginAssemblyDoesNotStopTheLoadPass()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "File modes are a Unix feature.");
+        InstallByHand(PluginName);
+        var broken = Path.Combine(_pluginsRoot, "Unreadable");
+        Directory.CreateDirectory(broken);
+        var assembly = Path.Combine(broken, "UnreadablePlugin.dll");
+        File.Copy(Path.Combine(_fixtureSource, AssemblyName), assembly);
+        File.SetUnixFileMode(assembly, UnixFileMode.None);
+
+        await _plugins.LoadPluginsAsync();
+
+        Assert.True(await _plugins.PluginExistsAsync(PluginName));
+    }
+
+    /// <summary>
+    /// D2.8: once a binding broke, the changed files in its directory are not offered to an administrator as an ordinary
+    /// new request by the load pass; only an upload or "Verify again" brings that plugin back.
+    /// </summary>
+    [Fact]
+    public async Task TheChangedFilesOfABrokenBindingAreNotOfferedForReview()
+    {
+        var directory = InstallExtensionByHand(ExtensionName);
+        await _plugins.LoadPluginsAsync();
+        var id = await PendingIdAsync();
+        await ApproveAsync(id);
+        File.WriteAllText(Path.Combine(directory, "Extra.txt"), "added after approval");
+        await _plugins.LoadPluginsAsync();
+
+        await _plugins.LoadPluginsAsync();
+
+        Assert.Equal(PluginInstallationState.BindingBroken, StateOf(id));
+        Assert.Empty(await Approvals.GetPendingAsync());
+        Assert.False(await _plugins.PluginExistsAsync(ExtensionName));
     }
 }

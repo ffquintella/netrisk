@@ -1310,7 +1310,10 @@ Comparações entre nós só valem entre nós com o mesmo conjunto de categorias
 - aplicações órfãs na raiz;
 - objetos com criticidade padrão;
 - pseudo-hosts SSC;
-- fontes obsoletas com a data da última leitura;
+- fontes obsoletas com a data da última leitura. Uma leitura obsoleta conta só numa linha (objeto, categoria) sem
+  nenhuma leitura vigente: onde outra fonte mantém a linha avaliada (§8.1), a leitura antiga está superada. Uma fonte
+  descontinuada e substituída por outra, portanto, só aparece pelos objetos que nada mais novo lê; para desconsiderar
+  também o seu valor, ela sai de `fontes_habilitadas` no perfil;
 - ativos críticos presumidos;
 - hosts que saíram do inventário por inatividade com última leitura ruim.
 

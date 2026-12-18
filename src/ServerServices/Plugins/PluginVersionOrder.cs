@@ -30,4 +30,18 @@ public static class PluginVersionOrder
 
         return string.Compare(l, r, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>Orders two versions only when both are dotted numbers; false when they cannot be ordered.</summary>
+    /// <remarks>
+    /// The approval rules use this, never <see cref="Compare"/>: an ordinal fallback ranks
+    /// "1.10.0-hotfix" above "1.9.0", which would carry grants over to what is really a downgrade.
+    /// </remarks>
+    public static bool TryCompare(string? left, string? right, out int order)
+    {
+        order = 0;
+        if (!Version.TryParse((left ?? string.Empty).Trim(), out var lv)) return false;
+        if (!Version.TryParse((right ?? string.Empty).Trim(), out var rv)) return false;
+        order = lv.CompareTo(rv);
+        return true;
+    }
 }

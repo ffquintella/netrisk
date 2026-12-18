@@ -378,6 +378,32 @@ public class RiskIndexObjectCollectorTest : RiskIndexSeedTestBase
         Assert.DoesNotContain(set.Rows, r => r.Key.Kind == RiskIndexObjectKind.Scenario);
     }
 
+    /// <summary>
+    /// Staleness is per category (S39 §8.1): a host's current device score keeps its EXP row assessed but says nothing of
+    /// its controls, so a control assessment past its 365-day window leaves its CTL row stale — only CTL.A reads it.
+    /// </summary>
+    [Fact]
+    public async Task TestACurrentDeviceScoreDoesNotRefreshAHostsControlAssessment()
+    {
+        SeedUnscoped(ctx =>
+        {
+            ctx.AssessmentRuns.Add(new DAL.Entities.AssessmentRun
+            {
+                Id = 2, AssessmentId = 1, EntityId = UnitX, HostId = Srv, Status = 1, RunDate = Now.AddDays(-400)
+            });
+            ctx.AssessmentRunsAnswers.Add(new DAL.Entities.AssessmentRunsAnswer { Id = 2, RunId = 2, QuestionId = 1, AnswerId = 2 });
+        });
+
+        var set = await Collect();
+
+        Assert.Equal(RiskIndexObjectState.Assessed, Row(set, RiskIndexObjectKind.Host, Srv, RiskIndexCategory.Exp).State);
+        var ctl = Row(set, RiskIndexObjectKind.Host, Srv, RiskIndexCategory.Ctl);
+        Assert.Equal(RiskIndexObjectState.Stale, ctl.State);
+        var reading = Assert.Single(ctl.Factors);
+        Assert.Equal((RiskIndexFactors.CtlAssessments, RiskIndexSources.Assessments), (reading.Factor, reading.Source));
+        Assert.InRange(reading.Validity, 0.01, 0.99);
+    }
+
     [Fact]
     public async Task TestADisabledSourceContributesNoRows()
     {

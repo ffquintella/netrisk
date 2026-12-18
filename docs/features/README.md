@@ -52,3 +52,4 @@ These are placeholder stubs — contributions welcome.
 - [Reports](reports.md)
 - [Plugins](plugins.md)
   - [Planned: the job host syncs its plugins from the API](plugin-distribution.md) — decision record [ADR 0002](../adr/0002-plugins-distributed-from-the-api.md)
+  - [Proposed: plugin navigation items, windows and data access, granted at install time](plugin-extensions.md) — decision record [ADR 0003](../adr/0003-plugin-extensions-declarative-and-granted.md)

@@ -16,6 +16,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" Text="{Binding StrTitle}" FontSize="24" Margin="10" Classes="header"/>
@@ -31,7 +32,37 @@
                 <avalonia:MaterialIcon Kind="Reload"  />
             </Button>
         </StackPanel>
-        <DataGrid Grid.Row="2" ItemsSource="{Binding PluginsList}">
+        <!-- S79 D2.3 (T608): manifest plugins waiting for a decision, uploaded or found on disk by the API. -->
+        <StackPanel Grid.Row="2" Margin="10 0 10 8" IsVisible="{Binding HasPendingApprovals}">
+            <TextBlock Classes="sectionCaption" Text="{Binding StrPendingHeader}"/>
+            <DataGrid ItemsSource="{Binding PendingApprovals}" IsReadOnly="True" MaxHeight="220">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="{Binding StrName}" Binding="{Binding PluginName}"/>
+                    <DataGridTextColumn Header="{Binding StrVersion}" Binding="{Binding PluginVersion}"/>
+                    <DataGridTextColumn Header="{Binding StrKey}" Binding="{Binding PluginKey}" Width="*"/>
+                    <DataGridTemplateColumn Header="{Binding StrReview}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate DataType="plugins:PluginApprovalRequestView">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
+                                    <Button Margin="5" Classes="detailButton"
+                                            ToolTip.Tip="{Binding $parent[UserControl].((dvm:PluginsViewModel)DataContext).StrReview}"
+                                            Click="ReviewApproval_OnClick">
+                                        <avalonia:MaterialIcon Kind="ShieldCheckOutline"/>
+                                    </Button>
+                                    <Button Margin="5" Classes="detailButton"
+                                            ToolTip.Tip="{Binding $parent[UserControl].((dvm:PluginsViewModel)DataContext).StrHistory}"
+                                            Click="PendingHistory_OnClick">
+                                        <avalonia:MaterialIcon Kind="History"/>
+                                    </Button>
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </StackPanel>
+
+        <DataGrid Grid.Row="3" ItemsSource="{Binding PluginsList}">
             <DataGrid.Columns>
                 <DataGridTextColumn IsReadOnly="True" 
                                     Header="{Binding StrName}" 
@@ -58,6 +89,22 @@
                                 <ToggleSwitch Margin="5" OnContent="" OffContent="" IsChecked="{Binding IsEnabled }"
                                               PropertyChanged="PluginSwitch_OnPropertyChanged"
                                               />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="{Binding StrHistory}">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate DataType="plugins:PluginInfo">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <!-- A plugin without a manifest has no approval records (S79 D2.9). -->
+                                <Button Margin="5" Classes="detailButton"
+                                        IsVisible="{Binding PluginKey, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                        ToolTip.Tip="{Binding $parent[DataGrid].((dvm:PluginsViewModel)DataContext).StrHistory}"
+                                        Click="PluginHistory_OnClick">
+                                    <avalonia:MaterialIcon Kind="History"/>
+                                </Button>
                             </StackPanel>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>

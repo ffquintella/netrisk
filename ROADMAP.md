@@ -597,7 +597,8 @@ Detailed specifications: [docs/roadmap/TRACK_4_INTEGRATIONS.md](docs/roadmap/TRA
 > depends-on: M14, M68
 
 - [ ] T580 Register the API-token gaps S77 found — a role name that passes `RequireAdminOnly`, unchecked on-behalf issuance, a binding that overrides its owner's scope, a deleted entity that unbinds a token, an unenforced per-token rate limit, an audit row per request — in the findings register, each with a test seen failing on the current code (S77)
-- [ ] T581 Add database version 136: the delegation, entity-bound, rotation, revocation-reason and last-used-address columns on `api_tokens`, the `api_token_permissions` table, the `api_tokens_own` permission and the token policy settings (S77)
+- [ ] T581 Add database version 137: the delegation, entity-bound, rotation, revocation-reason and last-used-address columns on `api_tokens`, the `api_token_permissions` table, the `api_tokens_own` permission and the token policy settings (S77)
+  - note: renumbered from 136, which T603 (S79) took first because numbered versions apply contiguously
 - [x] T582 Withhold every role claim from API tokens, so no token passes `RequireAdminOnly` or a role-name policy, proven through the pipeline with a user in the seeded `Administrator` role (S77)
   - note: G2 (NR-2026-040); seen failing first: `ApiTokenAdminOnlyRefusalTest` answered 0 (past the middleware) instead of 403 on four admin-only routes, and `ApiTokenAuthenticationHandlerTest.TestATokenOfAUserInTheAdministratorRoleCarriesNoRoleClaim` found the `Administrator` role claim; every role-name policy also admits a permission key, so a token of a role member keeps what its permissions grant and loses only the role-name shortcuts; not observed against a running API
 - [ ] T583 Refuse to issue an API token on behalf of an unknown or more privileged user or bound outside the issuer's or the owner's scope, and refuse a bound token whose entity was deleted or lies outside its owner's current scope (S77)
@@ -1340,6 +1341,8 @@ decisions of 2026-12-03 recorded in S61 §12.**
   - note: the server sends no change events or Floor row, `DecisionState` is always null, and no Incident or Assessment destination is emitted; across a profile change a derived node returns `409 changes_cross_profile`; the detail dialog is `DialogWindowBase<RiskIndexObjectDetailDialogResult>` because dialog results must derive from `DialogResultBase`; the navigation bar now assigns `ModuleAccess` instead of only ever enabling, so a re-login no longer keeps stale enabled buttons; the six target modules now wait for their first load before selecting a record
 - [x] T256 Show inventory visibility per source (assessed, stale, presumed, not assessed), the always-visible data-quality strip with unassigned and default-criticality fractions, and the governance and review indicators shown beside the index (S40)
   - note: added `GET /RiskIndex/Quality` and the `chip=` filter on `/Objects`; counts the snapshot does not store (SSC pseudo-hosts, hosts that left with a bad reading) show "—"; the monetary panel and Top Risks are text-only because `GET /RiskIndex/Monetary` is not built and the residual needs T290; governance indicators are live counts, and their `›` opens Risks or Vulnerabilities unfiltered; `seal=` and `chip=residual_above_inherent` now require `riskmanagement` (S40 §5.9, §11.3)
+- [x] T623 Count a stale reading among "Fontes obsoletas", and in the list its item opens, only on an object and category no current reading of another source keeps assessed, so a source another one replaced is reported only for the objects nothing newer reads (S40)
+  - note: the list now uses a new `staleSource=` filter (rows the source reads that are stale or presumed); `source=` still lists every row a source reads. Superseded is judged per (object, category), the same granularity as the row's state; a superseded stale reading still enters the value through `F_eff` (S39 §8.2), so retiring a discontinued source's data is switching it off in `fontes_habilitadas`
 - [x] T257 Derive chart colours from theme tokens through a tested palette helper, since `LintUi` does not scan C# (S40)
   - note: the chart tokens are only used from C#, so `ThemeTokenLayerTests` also counts `ChartPaletteMap.AllTokenKeys()` as references
 - [-] T258 Approve a pilot profile, run the 8–12 week shadow pilot with backtesting, then approve the publication profile (as a rebaseline if calibration requires it) before publishing interim mode to the risk team (S39, S40)
@@ -1904,6 +1907,95 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 - [x] T462 Run one plugin sync pass when a job-host plugin lookup by name misses, and look again before answering "not installed"; have the "not installed" refusal say why on the job host (sync off, the pass timed out or failed, the API does not offer the plugin, the host refused it) instead of advising a copy into Plugins/Secrets (S57)
   - note: single-flight with the recurring pass, at most one on-miss pass a minute, each cancelled at 30 seconds; covers `GetPluginByNameAsync<T>` and `ResolveConnectorAsync`, not `GetPluginAsync<T>` or `PluginExistsAsync`. The API's refusal now points at the Admin, Plugins upload; its plugin loading is unchanged
 
+## Track 14 — Plugin Extensions
+
+A plugin adds items to the desktop navigation bar, opens windows the host draws, and reads risks,
+vulnerabilities, incidents, hosts and the caller's own permissions — each capability granted or denied
+by an administrator when the plugin is installed, before its code first runs. Design, options and
+threat model: [docs/features/plugin-extensions.md](docs/features/plugin-extensions.md) (S79) and
+[ADR 0003](docs/adr/0003-plugin-extensions-declarative-and-granted.md).
+
+**Status: proposed on 2026-12-18; nothing is built.** Pending the product owner's answers to S79's
+four open questions (whose permissions a plugin may read, reads without a signed-in user, step-up for
+approvals, unsigned extension plugins) and ESI approval of the plugin data API as an integration
+mechanism. The decisions S79 takes:
+
+- the manifest is embedded in the signed `*Plugin.dll` and read without loading it;
+- a manifest plugin is loaded on no host until every capability it requests is decided, and its
+  approval is bound to the package digest;
+- plugin navigation items and windows are declared and drawn by the host from a closed component set;
+  no plugin code runs in the desktop;
+- plugin code reads data only through a read-only host reader whose every call is the current user's
+  permissions ∩ the plugin's grants ∩ the user's entity scope, and is audited;
+- a plugin without a manifest — every plugin in use today — behaves exactly as before.
+
+### [M92] Plugin manifest and install-time approval
+> outcome: A plugin package that embeds a manifest is loaded on neither the API nor the job host until
+> an administrator has granted or denied each capability it requests; a file changed after approval
+> stops it loading; an upgrade asks only about what it adds while the approved version keeps serving;
+> every decision is an append-only event; a plugin without a manifest loads, resolves and syncs exactly
+> as before.
+> spec: S79
+> depends-on: M67
+
+- [x] T602 Read the manifest embedded in a `*Plugin.dll` without loading the assembly: the schema 1 parser, the capability vocabulary, parameter bounds and clamping, the shared plugin-text sanitiser and the manifest digest; a package without one is a legacy plugin (S79)
+  - note: after the security review the manifest `version` must be two to four dotted numbers (`TestTheVersionMustBeDottedNumbers`), and an assembly that cannot be read is refused on its own instead of ending the load pass (`TestAnAssemblyThatCannotBeOpenedIsRefusedWithoutThrowing`, `AnUnreadablePluginAssemblyDoesNotStopTheLoadPass`); declared vault fields now lose format characters and the space before a cut (`StripsFormatCharactersAndTheSpaceBeforeACut`)
+- [x] T603 Add the next numbered database version (delivered as 136; T581 is 137): `plugin_installations`, `plugin_capability_grants`, and the append-only `plugin_grant_events` and `plugin_data_access_events` with triggers refusing UPDATE and DELETE, as an EF migration plus guarded `Structure`/`Data` scripts (S79)
+  - note: delivered as version 136, not 137: T581 was unbuilt and numbered versions apply contiguously, so T581 moved to 137 (S77 updated); the append-only triggers and the twice-applied Structure script were observed against MariaDB (`PluginEventTablesAreAppendOnlyTests`, `SchemaUpgradeRetryTests`)
+- [x] T604 Add `src/Plugins/FixtureExtensionPlugin`, a test plugin with an embedded manifest, and manifest fixtures that each break one rule (S79)
+- [x] T605 Build `IPluginApprovalService`: register an upload or a package found on disk as pending, compute the delta against the active grants, record per-capability decisions that can only narrow, refuse a decision naming another manifest digest or missing a required acknowledgement, carry grants over to a non-widening upgrade but never to a downgrade, revoke one capability or the plugin, each change committed with its event (S79)
+  - note: the load pass (the System actor) never reopens a rejected, revoked or broken installation: only an administrator's upload asks again (`TheLoadPassFindingARevokedPackageAgainChangesNothing`); `state` is a concurrency token, so of two simultaneous decisions the second is refused whole (`ADecisionRacingAnotherAdministratorIsRefused`, and on MariaDB `PluginApprovalConcurrencyMariaDbTests`); a version that cannot be ordered against the active one is treated as a downgrade (`AnUpgradeWhoseVersionCannotBeOrderedIsNotCarriedOver`); a broken binding is not restored while another version is active (`VerifyingAgainABrokenVersionWhileAnotherIsActiveIsRefused`, `ReUploadingABrokenVersionWhileAnotherIsActiveAsksForAReview`)
+- [x] T606 Gate `PluginsService` loading, on the API and the job host, on an active installation whose package digest, manifest digest and signature thumbprint match; check the plugin's name, version and implemented capabilities against the manifest; keep the approved version serving while an upgrade waits; leave manifest-less plugins unchanged (S79)
+  - note: the job-host test is `PluginSyncJobHostApprovalTest.ASyncedPackageWithNoApprovalIsNotLoaded`, a new class because `PluginSyncJobHostTest` shares no plugins root; `BindingBroken` is set only for the approved directory, changed files elsewhere become a pending registration on the API and a Warning skip on the job host; the API loads only the active installation's own directory and one copy per plugin key per pass (`AnApprovedPackageCopiedToAnotherDirectoryLoadsOnce`); a directory whose recorded installation no longer matches its files is not registered by the load pass (`TheChangedFilesOfABrokenBindingAreNotOfferedForReview`); approving the manifest version of a legacy plugin retires its legacy copies (`ApprovingTheManifestVersionOfALegacyPluginRetiresTheLegacyCopy`); the console client loads through the job host's read-only gate; the real BastionVault plugin was not loaded, only the in-tree vault and connector fixtures and the Tenable plugin
+- [x] T607 Add the administrator-only approval endpoints, closed to every API token, return the approval request from the upload, and refuse enabling a manifest plugin that is not active (S79)
+  - note: the uninstall event is recorded by `PluginsController` in the administrator's name after a successful removal; the plugin upload, uninstall, enable and disable refuse API tokens (`[RequireApiScope]`, `PluginApprovalAuthorizationTest`), since each records an approval event; a name listed only as legacy copies keeps its switch while its manifest version waits (`TheLegacyCopyOfAPluginWhoseManifestVersionWaitsCanStillBeSwitched`)
+- [x] T608 Add the approval dialog and the history to Admin → Plugins: per-capability grant or deny with narrowing, host-written capability explanations, the publisher's text in a labelled box, the verified signer, the upgrade delta, and the unsigned and high-risk acknowledgements (S79)
+  - note: not in the GUI yet: Revoke and Verify again (endpoints and client calls exist) and a list of broken or revoked installations (the API lists pending ones only); no entity restriction picker, so a data grant cannot be confined to entities from the dialog; the dialog was not observed in a running client; UI tests not run (S54 §3)
+
+### [M93] Host-mediated, read-only plugin data API
+> outcome: A plugin with an approved data capability reads risks, vulnerabilities, incidents, hosts and
+> the caller's own permissions only through a paged, read-only host reader whose every call is the
+> intersection of the current user's permissions, the plugin's grants and the user's entity scope; the
+> records carry no secret and no person's identity; every call is budgeted and leaves one append-only
+> audit row, and a read that cannot be audited is refused.
+> spec: S79
+> depends-on: M92
+
+- [ ] T609 Add `Contracts.Data` to the SDK — `IPluginDataReader`, summary and detail records for the four families, typed filters, keyset paging, the caller's permissions and pseudonym, the denial exceptions — with a contract inventory test, and bump the submodule (S79)
+- [ ] T610 Move the module-to-permission table into `Model` so `ModuleAccess` and the server read one source (S79)
+- [ ] T611 Build the host `PluginDataReader`: one per query invocation and disposed after it, grant ∩ source reads ∩ user permission ∩ FaceID for incidents ∩ entity scope ∩ the administrator's entity restriction, no-tracking projections, row caps and per-invocation budgets (S79)
+- [ ] T612 Write one `plugin_data_access_events` row and one log line per reader call, allowed or denied, refuse a read whose row cannot be written, and add the administrator's access-log endpoint and tab (S79)
+- [ ] T613 Add the `net.outbound` capability: an `IPluginHttpClient` over `IOutboundHttpClient` limited to the granted https hosts, with no redirects and one access row per request (S79)
+
+### [M94] Plugin navigation items and host-drawn windows
+> outcome: A user sees a plugin's navigation items and opens its windows only when the plugin is
+> enabled, the items and windows are granted and the user holds the module permission of every data
+> family the window reads; the windows are drawn by the host from a closed component set, pass
+> `LintUi` and the resource and style tests, and every query is re-authorised, validated, capped,
+> timed out and rate-limited on the server.
+> spec: S79
+> depends-on: M93
+
+- [ ] T614 Add `Contracts.Extensions` to the SDK — `INetriskUiExtensionPlugin.QueryAsync`, its request, context and result types and the closed component vocabulary — and list it in `sharedTypes` with an inventory test (S79)
+- [ ] T615 Project a manifest's navigation items and windows into a per-user, per-culture catalogue — grants, enabled state, module and required permissions, caps, icon allowlist, sanitised text — served at `GET /PluginExtensions/ui`, closed to API tokens (S79)
+- [ ] T616 Add the query endpoint: re-authorise the window, check the source belongs to it, validate parameters and filter values, invoke the plugin with a fresh reader under the timeout, validate and cap the result, rate-limit per user and plugin, closed to API tokens (S79)
+- [ ] T617 Add the plugin section to the navigation bar and `INavigationService.ShowPluginWindow`, singletons keyed by plugin and window, with the face-verification step before a window that reads incidents (S79)
+- [ ] T618 Render the closed component set — text, metrics, table, detail, chart, filters, link — in a host `PluginWindow`, through the tone-to-class and size maps, with every string bound and every class defined (S79)
+
+### [M95] Plugin extension hardening, compatibility and documentation
+> outcome: An installation can refuse plugins without a manifest; approving a capability meets the
+> step-up rule the product owner chooses; the existing secret-vault and connector plugins are observed
+> unchanged against the new host; the plugin guide, the threat model, the findings register and the
+> SDK authoring guide describe the feature as built.
+> spec: S79
+> depends-on: M94
+
+- [ ] T619 Add the `plugins_require_manifest` setting, off by default, that refuses manifest-less plugins at load, and list in Admin → Plugins the plugins it would refuse (S79)
+- [ ] T620 Require a fresh security-key assertion to approve or widen a plugin grant for an administrator with a key enrolled (S79)
+  - note: scheduled only if S79 open question Q3 is answered as recommended
+- [ ] T621 Observe the secret-vault and connector plugins unchanged on the API and the job host with the feature present, and the fixture extension plugin end to end from upload to a rendered window (S79)
+- [ ] T622 Document the feature: `plugins.md`, the threat model's TB5 rows, a note on NR-2026-027 that grants do not change its blast radius, the cross-user state residual risk in the findings register, and the SDK authoring guide with the manifest-embedding snippet and a sample (S79)
+
 ## Backlog
 
 - [x] T601 Add a Tools menu to the desktop window (in-window on Windows and Linux, the global menu bar on macOS) whose "Connect Claude, Copilot and Codex…" command opens the existing "Connect an agent" window, so the MCP integration no longer hides behind the Agents window (S55)
@@ -2107,3 +2199,4 @@ Part of the work, T407, is a hand-off to the external host module `ffquintella/p
 | S76 | Agent tools to connect a risk: its entity (scope and Entity field), assessment runs and run answers, and findings, one link per call, ids to the agent and names to the user only, each write approved on screen | docs/features/agent-risk-link-tools.md |
 | S77 | Systemic API for entities and hosts, delegated API-token permissions and scope confinement, and the desktop screens to issue, rotate and revoke tokens | docs/features/systemic-api-entities-hosts.md |
 | S78 | Agent tools for a host's lifecycle: register, change and delete one host, each write approved on screen, a host an import keeps and one with open findings left to the user, ids to the agent and names to the user only | docs/features/agent-host-lifecycle-tools.md |
+| S79 | Plugin extensions: an embedded manifest approved per capability before the first load, a host-mediated read-only data API under the current user, and declarative navigation items and windows drawn by the host | docs/features/plugin-extensions.md |

@@ -106,6 +106,20 @@ public interface IPluginsService
     public Task<PluginInstallResult> InstallPluginPackageAsync(Stream package, string fileName);
 
     /// <summary>
+    /// The upload as <paramref name="actor"/> (S79 D2.5): a package with a manifest is registered for approval and does not
+    /// load until it is approved, unless it is an upgrade with no delta, which <paramref name="actor"/> carries over.
+    /// </summary>
+    public Task<PluginInstallResult> InstallPluginPackageAsync(Stream package, string fileName,
+        ServerServices.Plugins.Approval.PluginApprovalActor actor);
+
+    /// <summary>The file side of an approval decision: removes what it rejected or superseded, switches off a revoked plugin, reloads.</summary>
+    public Task ApplyApprovalOutcomeAsync(ServerServices.Plugins.Approval.PluginApprovalOutcome outcome);
+
+    /// <summary>"Verify again" (S79 D2.8): re-hashes a <c>BindingBroken</c> installation's files and restores it if they match.</summary>
+    public Task<ServerServices.Plugins.Approval.PluginApprovalOutcome> VerifyInstallationAsync(int installationId,
+        ServerServices.Plugins.Approval.PluginApprovalActor actor);
+
+    /// <summary>
     /// Removes an installed plugin: switches it off, deletes the directory it was loaded from, and
     /// reloads.
     /// </summary>

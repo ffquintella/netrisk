@@ -69,6 +69,7 @@ public class AuditableContext(DbContextOptions<NRDbContext> options) : NRDbConte
         EnforceEntityScopeOnWrites();
         CommitteeRecordGuard.EnsureInsertOnly(ChangeTracker); // S65 D7: minutes and resolutions are insert-only.
         PermissionGrantRecorder.Record(this);
+        PluginGrantRecorder.Record(this); // S79 D2.4: no plugin approval change commits without its event.
         var treeChanges = TouchesEntityTree();
         var principalChanges = TouchesPrincipalInputs();
 
@@ -94,6 +95,7 @@ public class AuditableContext(DbContextOptions<NRDbContext> options) : NRDbConte
         // S40 §6.4, §11.4: who granted a watched permission, in this save and never swallowed — the approval's
         // sod_self_granted_approver reads it, and a grant that commits without its author would pass that check.
         PermissionGrantRecorder.Record(this);
+        PluginGrantRecorder.Record(this); // S79 D2.4: no plugin approval change commits without its event.
         var treeChanges = TouchesEntityTree();
         var principalChanges = TouchesPrincipalInputs();
 

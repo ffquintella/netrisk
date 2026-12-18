@@ -35,4 +35,11 @@ public class PluginInstallResult
     /// same plugin appeared once per release in the administration list.
     /// </summary>
     public List<string> RemovedDirectories { get; set; } = new();
+
+    /// <summary>
+    /// For a package that embeds a manifest and waits for a decision, what the administrator must decide (S79 D2.3),
+    /// so the approval dialog opens from the upload itself. Null for a plugin without a manifest, and for an upgrade
+    /// whose grants were carried over without a delta.
+    /// </summary>
+    public PluginApprovalRequestView? ApprovalRequest { get; set; }
 }

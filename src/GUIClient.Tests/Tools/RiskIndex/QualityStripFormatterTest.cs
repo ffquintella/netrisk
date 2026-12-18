@@ -73,7 +73,8 @@ public class QualityStripFormatterTest
 
         Assert.Equal(RiskIndexNodeKey.UnassignedTerm, items[0].NodeKey);
         Assert.Equal("chip=default_criticality", items[1].ObjectFilter);
-        Assert.Equal("source=SSC-TOT", items[2].ObjectFilter);
+        // The rows the source leaves stale or presumed, not every row it reads (T623).
+        Assert.Equal("staleSource=SSC-TOT", items[2].ObjectFilter);
         Assert.EndsWith(", —", items[2].Label);
         Assert.Equal("chip=presumed_critical", items[3].ObjectFilter);
         Assert.All(items.Take(4), i => Assert.True(i.CanOpen));

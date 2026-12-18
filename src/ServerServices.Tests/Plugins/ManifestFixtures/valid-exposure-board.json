@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "com.example.exposure-board",
+  "name": "ExposureBoardPlugin",
+  "version": "1.0.0",
+  "publisher": "Example Software",
+  "minHostVersion": "2.0.0",
+  "description": { "text": "A board of exposed hosts and the risks they carry.",
+                   "translations": { "pt-BR": "Um painel de hosts expostos e dos riscos que carregam." } },
+  "provides": ["uiExtension"],
+  "capabilities": [
+    { "id": "ui.navigation", "required": true,  "parameters": { "items": ["board"] } },
+    { "id": "ui.windows",    "required": true,  "parameters": { "windows": ["board", "host-detail"] } },
+    { "id": "data.hosts.read", "required": true,
+      "parameters": { "fieldSet": "detail", "maxRows": 200 },
+      "why": { "text": "Lists the hosts with the most open high-severity findings." } },
+    { "id": "data.vulnerabilities.read", "required": true, "parameters": { "fieldSet": "summary", "maxRows": 500 } },
+    { "id": "data.risks.read", "required": false, "parameters": { "fieldSet": "summary", "maxRows": 100 } },
+    { "id": "net.outbound", "required": false, "parameters": { "hosts": ["api.example.com"] },
+      "why": { "text": "Fetches the publisher's exposure score for each host." } }
+  ],
+  "ui": {
+    "navigation": [
+      { "id": "board", "label": { "text": "Exposure board", "translations": { "pt-BR": "Painel de exposição" } },
+        "icon": "ViewDashboardVariant", "window": "board", "requiresPermissions": [] }
+    ],
+    "windows": [
+      { "id": "board", "title": { "text": "Exposure board" }, "size": "large", "presentation": "auxiliary",
+        "sources": [ { "id": "top-hosts", "reads": ["hosts", "vulnerabilities"] },
+                     { "id": "totals",    "reads": ["hosts", "vulnerabilities", "risks"] } ],
+        "components": [
+          { "id": "filters", "kind": "filters",
+            "fields": [ { "key": "min_severity", "label": { "text": "Minimum severity" }, "kind": "choice",
+                          "options": [ { "value": "high", "label": { "text": "High" } },
+                                       { "value": "critical", "label": { "text": "Critical" } } ] } ] },
+          { "id": "kpis", "kind": "metrics", "source": "totals" },
+          { "id": "hosts", "kind": "table", "source": "top-hosts",
+            "columns": [ { "key": "host", "label": { "text": "Host" }, "format": "text" },
+                         { "key": "open", "label": { "text": "Open findings" }, "format": "number" },
+                         { "key": "worst", "label": { "text": "Worst" }, "format": "severity" } ],
+            "rowAction": { "window": "host-detail", "parameter": "hostId" } }
+        ] },
+      { "id": "host-detail", "title": { "text": "Host exposure" }, "size": "standard", "presentation": "modal",
+        "parameters": [ { "key": "hostId", "type": "int" } ],
+        "sources": [ { "id": "detail", "reads": ["hosts", "vulnerabilities"] } ],
+        "components": [ { "id": "facts", "kind": "detail", "source": "detail" } ] }
+    ]
+  }
+}

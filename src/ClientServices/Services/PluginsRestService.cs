@@ -215,4 +215,114 @@ public class PluginsRestService(
             throw new RestComunicationException("Error reloading all plugins", ex);
         }
     }
+
+    public async Task<List<PluginApprovalRequestView>> GetPendingApprovalsAsync()
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest("/PluginApprovals/pending");
+
+        try
+        {
+            return await client.GetAsync<List<PluginApprovalRequestView>>(request)
+                   ?? throw new RestException(500, "Error getting the plugins waiting for approval");
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Error getting the plugins waiting for approval: {Message}", ex.Message);
+            throw new RestComunicationException("Error getting the plugins waiting for approval", ex);
+        }
+    }
+
+    public Task<PluginApprovalResponse> DecideApprovalAsync(int installationId, PluginApprovalDecision decision) =>
+        ApprovalCallAsync($"/PluginApprovals/{installationId}/decision", decision);
+
+    public Task<PluginApprovalResponse> RejectApprovalAsync(int installationId) =>
+        ApprovalCallAsync($"/PluginApprovals/{installationId}/reject", null);
+
+    public Task<PluginApprovalResponse> RevokeApprovalAsync(int installationId, string capability) =>
+        ApprovalCallAsync($"/PluginApprovals/{installationId}/revoke", new PluginRevokeRequest { Capability = capability });
+
+    public Task<PluginApprovalResponse> VerifyApprovalAsync(int installationId) =>
+        ApprovalCallAsync($"/PluginApprovals/{installationId}/verify", null);
+
+    public async Task<PluginGrantEventPage> GetApprovalHistoryAsync(string pluginKey, int page = 1, int pageSize = 50)
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest($"/PluginApprovals/{Uri.EscapeDataString(pluginKey)}/history");
+        request.AddQueryParameter("page", page);
+        request.AddQueryParameter("pageSize", pageSize);
+
+        try
+        {
+            return await client.GetAsync<PluginGrantEventPage>(request)
+                   ?? throw new RestException(500, "Error getting the plugin's approval history");
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Error getting the approval history of {Plugin}: {Message}", pluginKey, ex.Message);
+            throw new RestComunicationException("Error getting the plugin's approval history", ex);
+        }
+    }
+
+    /// <summary>
+    /// One approval action. Same client shape as the upload, for the same reason: a refusal (404, 409, 422) carries a
+    /// <see cref="PluginApprovalError"/> whose sentence is what the administrator acts on, and the default client would
+    /// raise before it was read. Mutating, because a decision is never retried.
+    /// </summary>
+    private async Task<PluginApprovalResponse> ApprovalCallAsync(string path, object? body)
+    {
+        using var client = MutatingClient(reportErrorResponses: true);
+        var request = new RestRequest(path, Method.Post);
+        if (body is not null) request.AddJsonBody(body);
+
+        try
+        {
+            var response = await client.ExecuteAsync<PluginApprovalResult>(request);
+
+            if (response.IsSuccessful && response.Data is not null) return new PluginApprovalResponse { Result = response.Data };
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized ||
+                (response.ErrorException as HttpRequestException)?.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                authenticationService.DiscardAuthenticationToken();
+                throw new RestComunicationException("Error calling " + path,
+                    new HttpRequestException("Unauthorized", null, HttpStatusCode.Unauthorized));
+            }
+
+            var error = ReadError(response.Content) ?? new PluginApprovalError
+            {
+                Code = ((int)response.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                Message = FirstNonEmpty(response.Content, response.ErrorMessage,
+                    $"The server answered {(int)response.StatusCode} {response.StatusCode}.")
+            };
+
+            Logger.Error("Plugin approval call {Path} refused: {Code} {Message}", path, error.Code, error.Message);
+            return new PluginApprovalResponse { Error = error };
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Error calling {Path}: {Message}", path, ex.Message);
+            throw new RestComunicationException("Error calling " + path, ex);
+        }
+    }
+
+    /// <summary>The server's refusal body, or null when the body is not one.</summary>
+    private static PluginApprovalError? ReadError(string? content)
+    {
+        if (string.IsNullOrWhiteSpace(content)) return null;
+
+        try
+        {
+            var error = System.Text.Json.JsonSerializer.Deserialize<PluginApprovalError>(content,
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            return string.IsNullOrWhiteSpace(error?.Code) || string.IsNullOrWhiteSpace(error.Message) ? null : error;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
 }

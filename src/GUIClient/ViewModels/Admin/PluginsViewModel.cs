@@ -7,6 +7,9 @@ using Avalonia.Threading;
 using ClientServices.Interfaces;
 using Contracts;
 using GUIClient.Tools;
+using GUIClient.ViewModels.Dialogs;
+using GUIClient.ViewModels.Dialogs.Parameters;
+using GUIClient.ViewModels.Dialogs.Results;
 using Model.Plugins;
 using MsBox.Avalonia;
 using MsBox.Avalonia.Dto;
@@ -30,6 +33,10 @@ public class PluginsViewModel: ViewModelBase
     public string StrPluginPackages { get;  } = Localizer["PluginPackages"];
     public string StrPackage { get;  } = Localizer["Package"];
     public string StrDeletePlugin { get;  } = Localizer["DeletePlugin"];
+    public string StrPendingHeader { get; } = Localizer["PluginApprovalPendingHeader"];
+    public string StrReview { get; } = Localizer["PluginApprovalReview"];
+    public string StrHistory { get; } = Localizer["History"];
+    public string StrKey { get; } = Localizer["PluginApprovalKey"];
     #endregion
     
     #region PROPERTIES
@@ -70,6 +77,21 @@ public class PluginsViewModel: ViewModelBase
     }
 
     public bool IsNotDeleting => !IsDeleting;
+
+    private ObservableCollection<PluginApprovalRequestView> _pendingApprovals = new();
+
+    /// <summary>Manifest plugins waiting for an administrator's decision (S79 D2.3): uploaded, or found on disk by the API.</summary>
+    public ObservableCollection<PluginApprovalRequestView> PendingApprovals
+    {
+        get => _pendingApprovals;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _pendingApprovals, value);
+            this.RaisePropertyChanged(nameof(HasPendingApprovals));
+        }
+    }
+
+    public bool HasPendingApprovals => PendingApprovals.Count > 0;
 
     #endregion
 
@@ -152,7 +174,34 @@ public class PluginsViewModel: ViewModelBase
         {
             var plugins = await PluginsService.GetPluginsAsync();
             PluginsList = new ObservableCollection<PluginInfo>(plugins);
+
+            try
+            {
+                PendingApprovals = new ObservableCollection<PluginApprovalRequestView>(await PluginsService.GetPendingApprovalsAsync());
+            }
+            catch (Exception ex)
+            {
+                Logger.Warning("Reading the plugins waiting for approval failed: {Message}", ex.Message);
+                PendingApprovals = new ObservableCollection<PluginApprovalRequestView>();
+            }
         });
+    }
+
+    /// <summary>Opens the approval dialog for one pending manifest plugin, then refreshes both lists (S79 D2.3, T608).</summary>
+    public async Task ReviewApprovalAsync(PluginApprovalRequestView request)
+    {
+        await Dispatcher.UIThread.InvokeAsync(() => GetService<IDialogService>()
+            .ShowDialogAsync<DialogResultBase, PluginApprovalDialogParameter>(
+                nameof(PluginApprovalDialogViewModel), new PluginApprovalDialogParameter { Request = request }));
+        await LoadPluginsAsync();
+    }
+
+    /// <summary>Opens the approval history of one plugin key (S79 D2.11, T608).</summary>
+    public Task ShowApprovalHistoryAsync(string pluginKey, string pluginName)
+    {
+        return Dispatcher.UIThread.InvokeAsync(() => GetService<IDialogService>()
+            .ShowDialogAsync<DialogResultBase, PluginHistoryDialogParameter>(
+                nameof(PluginHistoryDialogViewModel), new PluginHistoryDialogParameter { PluginKey = pluginKey, PluginName = pluginName }));
     }
 
     /// <summary>
@@ -180,6 +229,13 @@ public class PluginsViewModel: ViewModelBase
             }
 
             await LoadPluginsAsync();
+
+            // A manifest plugin waits for a decision: the dialog opens from the upload itself (S79 D2.3).
+            if (result.ApprovalRequest is { } approval)
+            {
+                await ReviewApprovalAsync(approval);
+                return;
+            }
 
             await ShowMessageAsync(Localizer["Information"],
                 Localizer["PluginInstalledMSG"] + "\n\n" + result.Message, Icon.Info);

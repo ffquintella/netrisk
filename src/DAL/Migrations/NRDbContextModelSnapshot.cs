@@ -7359,6 +7359,339 @@ namespace DAL.Migrations
                     MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
                 });
 
+            modelBuilder.Entity("DAL.Entities.PluginCapabilityGrant", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Capability")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("capability");
+
+                    b.Property<int?>("CarriedOverFromId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("carried_over_from_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("decided_at");
+
+                    b.Property<int?>("DecidedById")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("decided_by_id");
+
+                    b.Property<int>("Decision")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("decision");
+
+                    b.Property<string>("GrantedParameters")
+                        .HasColumnType("text")
+                        .HasColumnName("granted_parameters");
+
+                    b.Property<int>("PluginInstallationId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("plugin_installation_id");
+
+                    b.Property<string>("RequestedParameters")
+                        .HasColumnType("text")
+                        .HasColumnName("requested_parameters");
+
+                    b.Property<bool>("Required")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("required");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "CarriedOverFromId" }, "idx_plugin_capability_grants_carried_over_from_id");
+
+                    b.HasIndex(new[] { "DecidedById" }, "idx_plugin_capability_grants_decided_by_id");
+
+                    b.HasIndex(new[] { "PluginInstallationId", "Capability" }, "uq_plugin_capability_grants_plugin_installation_id_capability")
+                        .IsUnique();
+
+                    b.ToTable("plugin_capability_grants", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_plugin_capability_grants_decision", "`decision` >= 1 AND `decision` <= 4");
+                        });
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
+            modelBuilder.Entity("DAL.Entities.PluginDataAccessEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint(20)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Capability")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("capability");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Operation")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("operation");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("outcome");
+
+                    b.Property<int>("PluginInstallationId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("plugin_installation_id");
+
+                    b.Property<int>("RowCount")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("row_count");
+
+                    b.Property<string>("SourceId")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("TargetHost")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("target_host");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "PluginInstallationId", "CreatedAt" }, "idx_plugin_data_access_events_plugin_installation_id_created_at");
+
+                    b.HasIndex(new[] { "UserId", "CreatedAt" }, "idx_plugin_data_access_events_user_id_created_at");
+
+                    b.ToTable("plugin_data_access_events", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_plugin_data_access_events_operation", "`operation` >= 1 AND `operation` <= 4");
+
+                            t.HasCheckConstraint("ck_plugin_data_access_events_outcome", "`outcome` >= 1 AND `outcome` <= 6");
+                        });
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
+            modelBuilder.Entity("DAL.Entities.PluginGrantEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint(20)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("actor");
+
+                    b.Property<int?>("ActorId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Capability")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("capability");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Event")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("event");
+
+                    b.Property<string>("Parameters")
+                        .HasColumnType("text")
+                        .HasColumnName("parameters");
+
+                    b.Property<int>("PluginInstallationId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("plugin_installation_id");
+
+                    b.Property<string>("PluginKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("plugin_key");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "ActorId" }, "idx_plugin_grant_events_actor_id");
+
+                    b.HasIndex(new[] { "PluginInstallationId", "CreatedAt" }, "idx_plugin_grant_events_plugin_installation_id_created_at");
+
+                    b.HasIndex(new[] { "PluginKey", "CreatedAt" }, "idx_plugin_grant_events_plugin_key_created_at");
+
+                    b.ToTable("plugin_grant_events", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_plugin_grant_events_event", "`event` >= 1 AND `event` <= 14");
+                        });
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
+            modelBuilder.Entity("DAL.Entities.PluginInstallation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CallerSalt")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("caller_salt");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("decided_at");
+
+                    b.Property<int?>("DecidedById")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("decided_by_id");
+
+                    b.Property<string>("InstallDirectory")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("install_directory");
+
+                    b.Property<string>("ManifestJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("manifest_json");
+
+                    b.Property<int>("ManifestSchema")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("manifest_schema");
+
+                    b.Property<string>("ManifestSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("manifest_sha256");
+
+                    b.Property<string>("PackageSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("package_sha256");
+
+                    b.Property<string>("PluginKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("plugin_key");
+
+                    b.Property<string>("PluginName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("plugin_name");
+
+                    b.Property<string>("PluginVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("plugin_version");
+
+                    b.Property<string>("Publisher")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("publisher");
+
+                    b.Property<string>("SignatureThumbprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("signature_thumbprint");
+
+                    b.Property<bool>("SignatureTrusted")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("signature_trusted");
+
+                    b.Property<int>("State")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("state");
+
+                    b.Property<bool>("UnsignedAcknowledged")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("unsigned_acknowledged");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "DecidedById" }, "idx_plugin_installations_decided_by_id");
+
+                    b.HasIndex(new[] { "PluginKey", "State" }, "idx_plugin_installations_plugin_key_state");
+
+                    b.HasIndex(new[] { "PluginKey", "PackageSha256" }, "uq_plugin_installations_plugin_key_package_sha256")
+                        .IsUnique();
+
+                    b.ToTable("plugin_installations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_plugin_installations_state", "`state` >= 1 AND `state` <= 8");
+                        });
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
             modelBuilder.Entity("DAL.Entities.ProcessedSyncAction", b =>
                 {
                     b.Property<string>("ClientActionId")
@@ -16359,6 +16692,85 @@ namespace DAL.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("DAL.Entities.PluginCapabilityGrant", b =>
+                {
+                    b.HasOne("DAL.Entities.PluginCapabilityGrant", "CarriedOverFrom")
+                        .WithMany()
+                        .HasForeignKey("CarriedOverFromId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_plugin_capability_grants_carried_over_from_id");
+
+                    b.HasOne("DAL.Entities.User", "DecidedBy")
+                        .WithMany()
+                        .HasForeignKey("DecidedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_plugin_capability_grants_decided_by_id");
+
+                    b.HasOne("DAL.Entities.PluginInstallation", "PluginInstallation")
+                        .WithMany("Grants")
+                        .HasForeignKey("PluginInstallationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_plugin_capability_grants_plugin_installation_id");
+
+                    b.Navigation("CarriedOverFrom");
+
+                    b.Navigation("DecidedBy");
+
+                    b.Navigation("PluginInstallation");
+                });
+
+            modelBuilder.Entity("DAL.Entities.PluginDataAccessEvent", b =>
+                {
+                    b.HasOne("DAL.Entities.PluginInstallation", "PluginInstallation")
+                        .WithMany()
+                        .HasForeignKey("PluginInstallationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_plugin_data_access_events_plugin_installation_id");
+
+                    b.HasOne("DAL.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_plugin_data_access_events_user_id");
+
+                    b.Navigation("PluginInstallation");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DAL.Entities.PluginGrantEvent", b =>
+                {
+                    b.HasOne("DAL.Entities.User", "ActorUser")
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_plugin_grant_events_actor_id");
+
+                    b.HasOne("DAL.Entities.PluginInstallation", "PluginInstallation")
+                        .WithMany()
+                        .HasForeignKey("PluginInstallationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_plugin_grant_events_plugin_installation_id");
+
+                    b.Navigation("ActorUser");
+
+                    b.Navigation("PluginInstallation");
+                });
+
+            modelBuilder.Entity("DAL.Entities.PluginInstallation", b =>
+                {
+                    b.HasOne("DAL.Entities.User", "DecidedBy")
+                        .WithMany()
+                        .HasForeignKey("DecidedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_plugin_installations_decided_by_id");
+
+                    b.Navigation("DecidedBy");
+                });
+
             modelBuilder.Entity("DAL.Entities.ReassessmentEvent", b =>
                 {
                     b.HasOne("DAL.Entities.User", "DeclaredBy")
@@ -18383,6 +18795,11 @@ namespace DAL.Migrations
             modelBuilder.Entity("DAL.Entities.PlanningStrategy", b =>
                 {
                     b.Navigation("Mitigations");
+                });
+
+            modelBuilder.Entity("DAL.Entities.PluginInstallation", b =>
+                {
+                    b.Navigation("Grants");
                 });
 
             modelBuilder.Entity("DAL.Entities.ReportTemplate", b =>

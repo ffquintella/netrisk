@@ -24,6 +24,10 @@
     <ProjectReference Include="..\Plugins\FixtureVaultPlugin\FixtureVaultPlugin.csproj"
                       ReferenceOutputAssembly="false"
                       Private="false" />
+    <!-- The extension fixture with an embedded manifest (T604, S79). Build order only, as above. -->
+    <ProjectReference Include="..\Plugins\FixtureExtensionPlugin\FixtureExtensionPlugin.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false" />
   </ItemGroup>
   <!-- Stages the built fixture plugin beside the test binaries, where the test packages it as the API would serve it. -->
   <Target Name="StageVaultPluginFixture" AfterTargets="Build">
@@ -35,5 +39,13 @@
           DestinationFolder="$(OutDir)PluginFixtures"
           SkipUnchangedFiles="true"
           Condition="Exists('%(VaultPluginFixture.FullPath)')" />
+    <ItemGroup>
+      <ExtensionPluginFixture
+        Include="$(MSBuildThisFileDirectory)..\Plugins\FixtureExtensionPlugin\bin\$(Configuration)\$(TargetFramework)\FixtureExtensionPlugin.dll;$(MSBuildThisFileDirectory)..\Plugins\FixtureExtensionPlugin\bin\$(Configuration)\$(TargetFramework)\FixtureExtensionPlugin.deps.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ExtensionPluginFixture)"
+          DestinationFolder="$(OutDir)PluginFixtures.Extension"
+          SkipUnchangedFiles="true"
+          Condition="Exists('%(ExtensionPluginFixture.FullPath)')" />
   </Target>
 </Project>

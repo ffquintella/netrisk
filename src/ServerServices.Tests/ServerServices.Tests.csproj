@@ -28,6 +28,12 @@
     <Compile Include="..\GUIClient\Tools\SecurityKeys\WebAuthnMessages.cs" LinkBase="DesktopSecurityKeys" />
   </ItemGroup>
   <ItemGroup>
+    <!-- T602/T604 (S79): manifest fixtures, one valid and one per broken rule, read by PluginManifestReaderTest.
+         Copied outside the output's Plugins directory, which several tests delete as the host's plugins root. -->
+    <None Include="Plugins\ManifestFixtures\**\*.json" Link="ManifestFixtures\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\API\API.csproj" />
     <ProjectReference Include="..\ServerServices\ServerServices.csproj" />
     <!--
@@ -65,6 +71,10 @@
     <ProjectReference Include="..\Plugins\FixtureConnectorPlugin\FixtureConnectorPlugin.csproj"
                       ReferenceOutputAssembly="false"
                       Private="false" />
+    <!-- The extension fixture with an embedded manifest (T604, S79). Build order only, as above. -->
+    <ProjectReference Include="..\Plugins\FixtureExtensionPlugin\FixtureExtensionPlugin.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false" />
   </ItemGroup>
   <!--
     Stages the built plugin beside the test binaries, where SecretVaultPluginLoadingTest copies it
@@ -95,6 +105,14 @@
           DestinationFolder="$(OutDir)PluginFixtures.Connector"
           SkipUnchangedFiles="true"
           Condition="Exists('%(ConnectorPluginFixture.FullPath)')" />
+    <ItemGroup>
+      <ExtensionPluginFixture
+        Include="$(MSBuildThisFileDirectory)..\Plugins\FixtureExtensionPlugin\bin\$(Configuration)\$(TargetFramework)\FixtureExtensionPlugin.dll;$(MSBuildThisFileDirectory)..\Plugins\FixtureExtensionPlugin\bin\$(Configuration)\$(TargetFramework)\FixtureExtensionPlugin.deps.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ExtensionPluginFixture)"
+          DestinationFolder="$(OutDir)PluginFixtures.Extension"
+          SkipUnchangedFiles="true"
+          Condition="Exists('%(ExtensionPluginFixture.FullPath)')" />
   </Target>
   <!--
     The real Tenable connector plugin (plugin repo T22, parity of S5 §3), built in its own repository and never

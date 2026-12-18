@@ -1,0 +1,1 @@
+{ "schema": 1, "id": "org.example.fixture", "name": "FixturePlugin", "version": "1.0.0", "ui": { "windows": [ { "id": "w", "title": { "text": "A" }, "sources": [], "components": [ { "id": "t", "kind": "text", "text": { "text": "x" } } ] }, { "id": "w", "title": { "text": "B" }, "sources": [], "components": [ { "id": "t", "kind": "text", "text": { "text": "y" } } ] } ] } }

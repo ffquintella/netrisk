@@ -6,7 +6,7 @@
   **not fixed and not yet in the findings register**; T580 registers them and T582–T586 close them
   before any new scope ships (FGV NRM §5.3.7: an open grave flaw blocks new functionality).
 - Scope: `Model` (scopes, scope catalogue, systemic DTOs), `DAL` (`api_tokens` columns,
-  `api_token_permissions`), `ConsoleClient` (numbered SQL 136), `SharedServices` (the entity property
+  `api_token_permissions`), `ConsoleClient` (numbered SQL 137), `SharedServices` (the entity property
   policy moved out of the desktop), `ServerServices` (token service, systemic services), `API`
   (authentication handler, confinement requirement, rate limiter, `/Systemic/v1/*`, token
   endpoints), `ClientServices` (a token REST client), `GUIClient` (token screens).
@@ -331,13 +331,16 @@ X-Total-Count: 1
 | Rate limit | A second limiter partitioned by `api_token_id`, limit = the token's `rate_limit_per_minute` or `api_tokens_default_rate_limit_per_minute` (default 120); 429 with `Retry-After`. Only `configuration` holders set a per-token value (G6). |
 | Fresh proof | Issue and rotate ask a Password account for its current password, as S60's enrolment ticket does; key and SAML accounts proceed without step-up until one exists (Q5). |
 
-### Database version 136 (described, not written)
+### Database version 137 (described, not written)
+
+> Renumbered from 136: T603 (S79, plugin approval) was built first and took 136, and numbered
+> versions apply contiguously.
 
 Two-step ritual: EF migration `ApiTokenDelegation` (model + snapshot), its SQL generated with
 `migrationScript.sh` from the previous migration, then split into the numbered files and
-`targetVersion: 136`.
+`targetVersion: 137`.
 
-`Structure/136.sql` — no transaction, every statement guarded:
+`Structure/137.sql` — no transaction, every statement guarded:
 
 - `api_tokens`: `ADD COLUMN IF NOT EXISTS`
   - `inherits_user_permissions tinyint(1) NOT NULL DEFAULT 1` — existing rows become legacy; the
@@ -356,7 +359,7 @@ Two-step ritual: EF migration `ApiTokenDelegation` (model + snapshot), its SQL g
   `api_tokens`.
 - `fk_api_tokens_entity_id` stays `ON DELETE SET NULL`; `is_entity_bound` is what fails closed.
 
-`Data/136.sql` — one transaction, pure DML:
+`Data/137.sql` — one transaction, pure DML:
 
 - `UPDATE api_tokens SET is_entity_bound = 1 WHERE entity_id IS NOT NULL AND is_entity_bound = 0`;
 - `INSERT IGNORE INTO permissions (key, …) VALUES ('api_tokens_own', 'Able to issue their own API
@@ -365,7 +368,7 @@ Two-step ritual: EF migration `ApiTokenDelegation` (model + snapshot), its SQL g
   `api_tokens_max_lifetime_days` 180, `api_tokens_rotation_overlap_hours` 24,
   `api_tokens_default_rate_limit_per_minute` 120, `api_tokens_max_active_per_user` 10,
   `api_tokens_scope_confinement` `observe`;
-- `__EFMigrationsHistory` insert with `ON DUPLICATE KEY UPDATE`; the `db_version = '136'` bump last.
+- `__EFMigrationsHistory` insert with `ON DUPLICATE KEY UPDATE`; the `db_version = '137'` bump last.
 
 `SchemaUpgradeIdempotenceTest`, `SchemaUpgradeTableReferencesTest`, `SchemaUpgradeRetryTests` and
 `StringColumnTypeGuardTest` cover it without new code; `SecretVaultService.CountReferencesAsync` is
@@ -685,7 +688,7 @@ navigation inner-joins):
 **DAL.IntegrationTests** (Docker, `Category=Integration`):
 
 - `ApiTokenEntityDeletionTests` (G5), `ApiTokenPermissionCascadeTests` (deleting a permission
-  narrows the token), and version 136 through the existing schema-upgrade suites.
+  narrows the token), and version 137 through the existing schema-upgrade suites.
 - `AuditableContextTest.TestTheTokenHashNeverReachesTheTrail` (G7) where the in-memory provider
   cannot show it.
 
@@ -706,7 +709,7 @@ only when unchanged). The localisation and style-class tests cover the new keys 
 
 ## Rollout and backward compatibility
 
-1. **Version 136** (T581) — additive. Every existing token becomes legacy (`inherits_user_permissions
+1. **Version 137** (T581) — additive. Every existing token becomes legacy (`inherits_user_permissions
    = 1`), bound tokens get `is_entity_bound = 1`; nothing changes at runtime yet.
 2. **Gap fixes** (T582, T583) — deliberate behaviour changes, each with a release note: no token
    carries a role claim (a legacy token that relied on `RequireAdminOnly` stops working — that is the
@@ -724,7 +727,7 @@ only when unchanged). The localisation and style-class tests cover the new keys 
    enforce` after at least one minor release in `observe`, with the logged routes reviewed (Q1).
 
 The plugin-sync token stays confined by T406; its provisioner issues a delegated token
-(`plugins_sync` only) at its next rotation. A downgrade to an API older than 136 is not supported
+(`plugins_sync` only) at its next rotation. A downgrade to an API older than 137 is not supported
 (new columns); an older API reading new scopes would drop them (`Parse`), narrowing tokens.
 
 ## Documentation updates
@@ -811,7 +814,7 @@ The plugin-sync token stays confined by T406; its provisioner issues a delegated
 
 ## Implementation tasks (M90)
 
-T580 register the gaps · T581 database version 136 · T582 no role claim on tokens (G2) · T583
+T580 register the gaps · T581 database version 137 · T582 no role claim on tokens (G2) · T583
 issue-time owner and binding checks, request-time binding checks, fail-closed deletion (G3, G4,
 G5; until T584 the on-behalf rule is "the owner's keys ⊆ the issuer's, never an administrator owner
 for a non-administrator issuer") · T584 delegated permissions ·

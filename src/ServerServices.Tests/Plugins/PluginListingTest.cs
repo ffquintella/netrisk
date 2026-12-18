@@ -212,4 +212,22 @@ public class PluginVersionOrderTest
         Assert.True(PluginVersionOrder.Compare(null, "1.0.0") < 0);
         Assert.Equal(0, PluginVersionOrder.Compare(null, ""));
     }
+
+    /// <summary>S79 D2.5: approval must know when two versions cannot be ordered, so it never carries a grant over a guess.</summary>
+    [Theory]
+    [InlineData("1.10.0-hotfix", "1.9.0")]
+    [InlineData("1.9.0", "1.10.0-hotfix")]
+    [InlineData("2026.1-rc1", "2026.1-rc2")]
+    [InlineData(null, "1.0.0")]
+    public void TestVersionsThatAreNotBothDottedNumbersCannotBeOrdered(string? left, string? right)
+    {
+        Assert.False(PluginVersionOrder.TryCompare(left, right, out _));
+    }
+
+    [Fact]
+    public void TestDottedNumbersAreOrderedByTryCompare()
+    {
+        Assert.True(PluginVersionOrder.TryCompare("1.2.10", "1.2.9", out var order));
+        Assert.True(order > 0);
+    }
 }
