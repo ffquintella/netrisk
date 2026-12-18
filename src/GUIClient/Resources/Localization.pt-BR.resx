@@ -11152,4 +11152,43 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="DashboardPanelEditRefused" xml:space="preserve">
         <value>Esta alteração não pode ser feita neste painel</value>
     </data>
+    <data name="DashboardPanelLoadingMSG" xml:space="preserve">
+        <value>Carregando painel…</value>
+    </data>
+    <data name="DashboardPanelEmptyMSG" xml:space="preserve">
+        <value>Sem dados para exibir.</value>
+    </data>
+    <data name="DashboardPanelServerUnsupportedMSG" xml:space="preserve">
+        <value>O servidor não suporta este painel.</value>
+    </data>
+    <data name="DashboardPanelShadowMSG" xml:space="preserve">
+        <value>O índice ainda não foi publicado.</value>
+    </data>
+    <data name="DashboardPanelNoAccessMSG" xml:space="preserve">
+        <value>Você não tem acesso aos dados deste painel.</value>
+    </data>
+    <data name="DashboardPanelErrorMSG" xml:space="preserve">
+        <value>Não foi possível carregar este painel.</value>
+    </data>
+    <data name="DashboardPanelRetry" xml:space="preserve">
+        <value>Tentar de novo</value>
+    </data>
+    <data name="DashboardPanelPartialMSG" xml:space="preserve">
+        <value>Parcial — visibilidade restrita</value>
+    </data>
+    <data name="DashboardPanelUnofficialMSG" xml:space="preserve">
+        <value>Leitura do fornecedor — o índice de risco do NetRisk ainda não foi publicado; este valor não é oficial</value>
+    </data>
+    <data name="DashboardPanelAsOfFMT" xml:space="preserve">
+        <value>Atualizado em {0}</value>
+    </data>
+    <data name="DashboardPanelSnapshotFMT" xml:space="preserve">
+        <value>Snapshot de {0}</value>
+    </data>
+    <data name="DashboardLastUpdatedFMT" xml:space="preserve">
+        <value>Última atualização {0}</value>
+    </data>
+    <data name="DashboardNoPanelsMSG" xml:space="preserve">
+        <value>Nenhum painel disponível para as suas permissões.</value>
+    </data>
 </root>

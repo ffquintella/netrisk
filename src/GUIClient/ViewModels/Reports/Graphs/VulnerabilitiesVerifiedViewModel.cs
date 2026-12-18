@@ -36,11 +36,6 @@ public class VulnerabilitiesVerifiedViewModel: GraphsViewModelBase
     
     #endregion
     
-    #region SERVICES
-    
-    private IStatisticsService StatisticsService { get; } = GetService<IStatisticsService>();
-    
-    #endregion
 
     #region CONSTRUCTOR
 
@@ -72,10 +67,6 @@ public class VulnerabilitiesVerifiedViewModel: GraphsViewModelBase
             Needle
         };
         
-        AuthenticationService.AuthenticationSucceeded += (_, _) =>
-        {
-            _= LoadDataAsync();
-        };
 
     }
 
@@ -83,11 +74,10 @@ public class VulnerabilitiesVerifiedViewModel: GraphsViewModelBase
    
     #region METHODS
 
-    private async Task LoadDataAsync()
+    /// <summary>Shows the verified percentage the dashboard's vulnerabilities panel read (S61 §6.7).</summary>
+    public void Initialize(float verifiedPercentage)
     {
-        var needleValue = await StatisticsService.GetVulnerabilitiesVerifiedPercentageAsync();
-        
-        Needle.Value = needleValue;
+        Needle.Value = verifiedPercentage;
     }
     
     private static void SetStyle(

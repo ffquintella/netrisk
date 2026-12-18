@@ -15,12 +15,19 @@ namespace GUIClient.Tests.Views;
 /// </summary>
 public class RiskOverviewSourceScanTest
 {
-    /// <summary>Where the index may be read (§11.5): the module, the configuration (M55), the helpers and the bootstrapper.</summary>
+    /// <summary>
+    /// Where the index may be read (§11.5): the module, the configuration (M55), the helpers and the bootstrapper — and
+    /// the main dashboard's index reads (S61 §6.7, T454), one folder, display only. The rest of the dashboard (its host,
+    /// view-model and other panels) stays outside, and that folder's catch-alls are held to the module's rule below.
+    /// </summary>
     private static readonly string[] AllowedPrefixes =
     [
         "ViewModels/RiskOverview/", "ViewModels/Admin/RiskIndex/", "Views/RiskOverview/", "Views/Admin/RiskIndex/",
-        "Tools/RiskIndex/", "Views/Dialogs/Risk", "GeneralServicesBootstrapper.cs"
+        "Tools/RiskIndex/", "Views/Dialogs/Risk", "GeneralServicesBootstrapper.cs", DashboardIndexReads
     ];
+
+    /// <summary>The dashboard folder allowed to name the index's contracts; nothing else under the dashboard is.</summary>
+    private const string DashboardIndexReads = "ViewModels/Dashboard/RiskIndex/";
 
     private static readonly Regex IndexReference = new(@"\bModel\.RiskIndex\b|\bIRiskIndexService\b|\bRiskIndexRestService\b",
         RegexOptions.Compiled);
@@ -82,8 +89,9 @@ public class RiskOverviewSourceScanTest
     [Fact]
     public void TestNoModuleViewModelSwallowsAFailureSilently()
     {
-        var folder = Path.Combine(RiskIndexTestText.ClientDirectory(), "ViewModels", "RiskOverview");
-        var silent = Directory.EnumerateFiles(folder, "*.cs")
+        var client = RiskIndexTestText.ClientDirectory();
+        var folders = new[] { Path.Combine(client, "ViewModels", "RiskOverview"), Path.Combine(client, DashboardIndexReads) };
+        var silent = folders.SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
             .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"catch \(Exception(?: \w+)?\)\s*\{(?<body>[^{}]*)\}")
                 .Where(m => !m.Groups["body"].Value.Contains("Logger.", StringComparison.Ordinal))
                 .Select(m => Path.GetFileName(file)))

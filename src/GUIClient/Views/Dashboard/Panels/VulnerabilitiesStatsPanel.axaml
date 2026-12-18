@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:graphs="clr-namespace:GUIClient.Views.Reports.Graphs"
+             xmlns:panels="clr-namespace:GUIClient.ViewModels.Dashboard.Panels"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="320"
+             x:DataType="panels:VulnerabilitiesStatsPanelViewModel"
+             x:Class="GUIClient.Views.Dashboard.Panels.VulnerabilitiesStatsPanel">
+
+    <!-- vulnerabilities.stats (S61 §9.3): today's quadrant body — numbers, verified gauge, imports — under the frame. -->
+    <Grid RowDefinitions="*,*" ColumnDefinitions="*,*" Classes="Graph">
+        <graphs:VulnerabilityNumbers Grid.Row="0" Grid.Column="0" Margin="0 0 1 0"
+                                     DataContext="{Binding VulnerabilityNumbersViewModel}"/>
+        <graphs:VulnerabilitiesVerified Grid.Row="0" Grid.Column="1" Margin="1 0 0 0"
+                                        DataContext="{Binding VulnerabilitiesVerifiedViewModel}"/>
+        <graphs:VulnerabilityImports Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                     DataContext="{Binding VulnerabilityImportsViewModel}"/>
+    </Grid>
+</UserControl>
