@@ -101,6 +101,26 @@ public interface IRiskIndexService
     /// <summary><c>GET /RiskIndex/Publication</c>: shadow pilot or published. Exempt from the shadow rule.</summary>
     Task<RiskIndexPublicationDto> GetPublicationAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// <c>GET /RiskIndex/Indicators</c>: the vendors' own readings beside the index, with the publication state (S61 §5.1;
+    /// T448). Readable in the shadow pilot; an empty list where the node holds none the caller may see.
+    /// </summary>
+    Task<RiskIndexReferenceIndicatorsDto> GetIndicatorsAsync(string? node = null, DateOnly? date = null,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// <c>GET /RiskIndex/Indicators/History</c>: one indicator's daily series over 30, 90 or 365 days, gaps marked and never
+    /// interpolated (S61 §5.2; T449). <c>connectionId</c> chooses between two connections at one node (409 otherwise).
+    /// </summary>
+    Task<RiskIndexReferenceIndicatorHistoryDto> GetIndicatorHistoryAsync(string key, string? node = null, int days = 90,
+        int? connectionId = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// <c>GET /RiskIndex/Summary</c>: the main dashboard's one read of the index — headline, categories, asset-class bands
+    /// and the 90-day sparkline (S61 §5.5; T451). A 404 with no code is an older server without the route.
+    /// </summary>
+    Task<RiskIndexSummaryDto> GetSummaryAsync(string? node = null, DateOnly? date = null, CancellationToken ct = default);
+
     /// <summary><c>GET /RiskIndex/Profiles</c>: every version, for the profile chip's dialog.</summary>
     Task<IReadOnlyList<RiskIndexProfileSummaryDto>> GetProfilesAsync(CancellationToken ct = default);
 

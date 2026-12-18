@@ -482,4 +482,124 @@ public class RiskIndexRestServiceTest : BaseServiceTest
 
         await Assert.ThrowsAsync<InvalidHttpRequestException>(() => _service.GetOverviewAsync());
     }
+
+    // --- M71 (S61 §5.1, §5.2, §5.5, §8.3): the reference indicators, their history and the dashboard summary ---------
+
+    [Fact]
+    public async Task TestTheIndicatorsAreReadWithTheirNodeDateAndPublication()
+    {
+        Answer("/RiskIndex/Indicators", new RiskIndexReferenceIndicatorsDto(RiskIndexPublicationState.Shadow,
+        [
+            new RiskIndexReferenceIndicatorDto(RiskIndexReferenceIndicatorKeys.V1Cri, 41, 100, "medium",
+                new DateTime(2026, 10, 5, 3, 0, 0, DateTimeKind.Utc), true, 2, "Tenant A", null,
+                [new RiskIndexReferenceIndicatorPartDto(RiskIndexReferenceIndicatorKeys.PartAttack, 52, "high")]),
+            new RiskIndexReferenceIndicatorDto(RiskIndexReferenceIndicatorKeys.V1AttackIntensity, null, null, null, null, false, 2,
+                "Tenant A", null, [])
+        ]));
+
+        var read = await _service.GetIndicatorsAsync("e:7", new DateOnly(2026, 10, 5));
+
+        Assert.Equal(RiskIndexPublicationState.Shadow, read.Publication);
+        Assert.Equal((41d, 100d, true, "Tenant A"), (read.Indicators[0].Value!.Value, read.Indicators[0].ScaleMax!.Value,
+            read.Indicators[0].IsStale, read.Indicators[0].ConnectionName));
+        Assert.Equal((RiskIndexReferenceIndicatorKeys.PartAttack, "high"), (read.Indicators[0].Parts[0].Key, read.Indicators[0].Parts[0].Level));
+        Assert.Null(read.Indicators[1].Value);
+        Assert.Contains("node=e:7", Uri.UnescapeDataString(_backend.LastRequest.Query));
+        Assert.Contains("date=2026-10-05", _backend.LastRequest.Query);
+
+        await _service.GetIndicatorsAsync();
+        Assert.Equal("", _backend.LastRequest.Query);
+    }
+
+    [Fact]
+    public async Task TestTheIndicatorHistorySendsKeyNodeWindowAndConnectionAndKeepsItsGaps()
+    {
+        Answer("/RiskIndex/Indicators/History", new RiskIndexReferenceIndicatorHistoryDto(RiskIndexReferenceIndicatorKeys.SscRating,
+            100, 30, RiskIndexPublicationState.Published,
+            [
+                new RiskIndexReferenceIndicatorPointDto(new DateOnly(2026, 10, 4), null, null, true),
+                new RiskIndexReferenceIndicatorPointDto(new DateOnly(2026, 10, 5), 72, "C", false)
+            ]));
+
+        var history = await _service.GetIndicatorHistoryAsync(RiskIndexReferenceIndicatorKeys.SscRating, "e:7", 30, 4);
+
+        Assert.Equal((30, RiskIndexPublicationState.Published), (history.WindowDays, history.Publication));
+        Assert.Equal([true, false], history.Points.Select(p => p.IsGap));
+        Assert.Null(history.Points[0].Value);
+        Assert.Equal((72d, "C"), (history.Points[1].Value!.Value, history.Points[1].Level));
+        var query = Uri.UnescapeDataString(_backend.LastRequest.Query);
+        Assert.Contains("key=ssc_rating", query);
+        Assert.Contains("node=e:7", query);
+        Assert.Contains("days=30", query);
+        Assert.Contains("connectionId=4", query);
+
+        await _service.GetIndicatorHistoryAsync(RiskIndexReferenceIndicatorKeys.V1Cri);
+        Assert.DoesNotContain("connectionId", _backend.LastRequest.Query);
+        Assert.DoesNotContain("node=", _backend.LastRequest.Query);
+        Assert.Contains("days=90", _backend.LastRequest.Query);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "invalid_indicator")]
+    [InlineData(HttpStatusCode.BadRequest, "unsupported_window")]
+    [InlineData(HttpStatusCode.Conflict, "indicator_ambiguous")]
+    public async Task TestAnIndicatorHistoryRefusalKeepsItsCode(HttpStatusCode status, string code)
+    {
+        Answer("/RiskIndex/Indicators/History", new { error = code, message = "Readable sentence." }, status);
+
+        var refusal = await Assert.ThrowsAsync<InvalidHttpRequestException>(() =>
+            _service.GetIndicatorHistoryAsync(RiskIndexReferenceIndicatorKeys.V1Cri));
+
+        Assert.Equal((status, code), (refusal.StatusCode, refusal.ErrorCode));
+    }
+
+    [Fact]
+    public async Task TestTheSummaryIsReadWithItsBandsAndSparkline()
+    {
+        var overview = Overview();
+        Answer("/RiskIndex/Summary", new RiskIndexSummaryDto(overview.Node, overview.SnapshotDate, overview.Provenance,
+            overview.Headline, overview.Categories,
+            [
+                new RiskIndexClassBandDto(RiskIndexTabGroup.Devices, 61, "b1", RiskIndexCategoryState.Available, 7),
+                new RiskIndexClassBandDto(RiskIndexTabGroup.InternetFacing, null, null, RiskIndexCategoryState.NotApplicable, 0)
+            ],
+            [new RiskIndexTrendPointDto(new DateOnly(2026, 10, 5), 64, 63.6, null, 63.1, RiskIndexDisplayState.Point, 53.2, 79.4,
+                [], false, false, null, [])],
+            overview.Bands, overview.Quality));
+
+        var summary = await _service.GetSummaryAsync("e:7", new DateOnly(2026, 10, 5));
+
+        Assert.Equal(("e:7", 64), (summary.Node.Key, summary.Headline!.Displayed));
+        Assert.Equal((RiskIndexTabGroup.Devices, 61, "b1"), (summary.AssetClasses[0].TabGroup, summary.AssetClasses[0].Displayed,
+            summary.AssetClasses[0].BandKey));
+        Assert.Equal(RiskIndexCategoryState.NotApplicable, summary.AssetClasses[1].State);
+        Assert.Equal(64, Assert.Single(summary.Sparkline).Displayed);
+        Assert.Equal(3, summary.Bands.Count);
+        Assert.Contains("node=e:7", Uri.UnescapeDataString(_backend.LastRequest.Query));
+        Assert.Contains("date=2026-10-05", _backend.LastRequest.Query);
+    }
+
+    [Fact]
+    public async Task TestTheSummaryKeepsTheShadowRefusal()
+    {
+        Answer("/RiskIndex/Summary", new { error = "risk_index_in_shadow", message = "Not yet official." }, HttpStatusCode.Forbidden);
+
+        var refusal = await Assert.ThrowsAsync<InvalidHttpRequestException>(() => _service.GetSummaryAsync());
+
+        Assert.Equal((HttpStatusCode.Forbidden, "risk_index_in_shadow"), (refusal.StatusCode, refusal.ErrorCode));
+    }
+
+    /// <summary>An older server has none of the three routes: a 404 without a code, which the dashboard reads as "absent".</summary>
+    [Fact]
+    public async Task TestAnOlderServerWithoutTheM71RoutesIsANotFound()
+    {
+        _backend.OnStatus(Method.Get, "/RiskIndex/Summary", HttpStatusCode.NotFound);
+        _backend.OnStatus(Method.Get, "/RiskIndex/Indicators", HttpStatusCode.NotFound);
+        _backend.OnStatus(Method.Get, "/RiskIndex/Indicators/History", HttpStatusCode.NotFound);
+
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _service.GetSummaryAsync());
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _service.GetIndicatorsAsync());
+        await Assert.ThrowsAsync<DataNotFoundException>(() =>
+            _service.GetIndicatorHistoryAsync(RiskIndexReferenceIndicatorKeys.V1Cri));
+    }
 }

@@ -11005,4 +11005,151 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="Unrecognized status" xml:space="preserve">
         <value>Estado não reconhecido</value>
     </data>
+    <data name="DashboardPanel_icr.headline_Name" xml:space="preserve">
+        <value>ICR: manchete</value>
+    </data>
+    <data name="DashboardPanel_icr.headline_Description" xml:space="preserve">
+        <value>Valor e faixa do ICR, valor sem piso quando difere, cobertura e qualidade dos dados</value>
+    </data>
+    <data name="DashboardPanel_icr.trend_Name" xml:space="preserve">
+        <value>Tendência do ICR</value>
+    </data>
+    <data name="DashboardPanel_icr.trend_Description" xml:space="preserve">
+        <value>O ICR ou uma das suas categorias em 30, 90 ou 365 dias, sobre as áreas de faixa</value>
+    </data>
+    <data name="DashboardPanel_icr.categories_Name" xml:space="preserve">
+        <value>Categorias contribuintes</value>
+    </data>
+    <data name="DashboardPanel_icr.categories_Description" xml:space="preserve">
+        <value>Valor, faixa, peso e pontos de cada categoria do ICR</value>
+    </data>
+    <data name="DashboardPanel_icr.assetclasses_Name" xml:space="preserve">
+        <value>Risco por classe de ativo</value>
+    </data>
+    <data name="DashboardPanel_icr.assetclasses_Description" xml:space="preserve">
+        <value>A faixa do ICR de dispositivos, ativos expostos à internet, identidades, aplicações e nuvem</value>
+    </data>
+    <data name="DashboardPanel_icr.monthly_Name" xml:space="preserve">
+        <value>Resumo mensal</value>
+    </data>
+    <data name="DashboardPanel_icr.monthly_Description" xml:space="preserve">
+        <value>As categorias do ICR mês a mês</value>
+    </data>
+    <data name="DashboardPanel_icr.riskfactors_Name" xml:space="preserve">
+        <value>Fatores de risco</value>
+    </data>
+    <data name="DashboardPanel_icr.riskfactors_Description" xml:space="preserve">
+        <value>Os principais fatores de risco por volume e pontos</value>
+    </data>
+    <data name="DashboardPanel_icr.inventory_Name" xml:space="preserve">
+        <value>Visibilidade do inventário</value>
+    </data>
+    <data name="DashboardPanel_icr.inventory_Description" xml:space="preserve">
+        <value>Quanto do inventário cada fonte enxerga</value>
+    </data>
+    <data name="DashboardPanel_icr.quality_Name" xml:space="preserve">
+        <value>Qualidade dos dados</value>
+    </data>
+    <data name="DashboardPanel_icr.quality_Description" xml:space="preserve">
+        <value>Objetos não atribuídos, criticidade padrão e leituras obsoletas</value>
+    </data>
+    <data name="DashboardPanel_icr.toprisks_Name" xml:space="preserve">
+        <value>Principais riscos</value>
+    </data>
+    <data name="DashboardPanel_icr.toprisks_Description" xml:space="preserve">
+        <value>Os riscos que mais pesam no índice, no modo pleno</value>
+    </data>
+    <data name="DashboardPanel_icr.governance_Name" xml:space="preserve">
+        <value>Governança e revisões</value>
+    </data>
+    <data name="DashboardPanel_icr.governance_Description" xml:space="preserve">
+        <value>Indicadores de governança e revisão mantidos fora do ICR</value>
+    </data>
+    <data name="DashboardPanel_vendor.v1cri_Name" xml:space="preserve">
+        <value>Vision One — CRI</value>
+    </data>
+    <data name="DashboardPanel_vendor.v1cri_Description" xml:space="preserve">
+        <value>O índice do próprio fornecedor, o nível e as três categorias, a data da leitura e a sua série</value>
+    </data>
+    <data name="DashboardPanel_vendor.indicators_Name" xml:space="preserve">
+        <value>Indicadores de referência</value>
+    </data>
+    <data name="DashboardPanel_vendor.indicators_Description" xml:space="preserve">
+        <value>Rating de segurança, pontuação de exposição, adoção de recursos e intensidade de ataque, como cada fornecedor os informa</value>
+    </data>
+    <data name="DashboardPanel_risks.overtime_Name" xml:space="preserve">
+        <value>Riscos no tempo</value>
+    </data>
+    <data name="DashboardPanel_risks.overtime_Description" xml:space="preserve">
+        <value>Totais de riscos dia a dia na janela escolhida</value>
+    </data>
+    <data name="DashboardPanel_risks.panel_Name" xml:space="preserve">
+        <value>Painel de riscos</value>
+    </data>
+    <data name="DashboardPanel_risks.panel_Description" xml:space="preserve">
+        <value>Totais de riscos e os principais grupos</value>
+    </data>
+    <data name="DashboardPanel_vulnerabilities.stats_Name" xml:space="preserve">
+        <value>Vulnerabilidades</value>
+    </data>
+    <data name="DashboardPanel_vulnerabilities.stats_Description" xml:space="preserve">
+        <value>Totais de vulnerabilidades por severidade, situação e fonte</value>
+    </data>
+    <data name="DashboardPanel_vulnerabilities.sla_Name" xml:space="preserve">
+        <value>Conformidade de SLA</value>
+    </data>
+    <data name="DashboardPanel_vulnerabilities.sla_Description" xml:space="preserve">
+        <value>Conformidade de SLA das vulnerabilidades por severidade</value>
+    </data>
+    <data name="DashboardPanel_controls.security_Name" xml:space="preserve">
+        <value>Controles de segurança</value>
+    </data>
+    <data name="DashboardPanel_controls.security_Description" xml:space="preserve">
+        <value>Controles de segurança por framework</value>
+    </data>
+    <data name="DashboardPanelCategory_RiskIndex" xml:space="preserve">
+        <value>Índice de risco</value>
+    </data>
+    <data name="DashboardPanelCategory_Vendors" xml:space="preserve">
+        <value>Fornecedores</value>
+    </data>
+    <data name="DashboardPanelCategory_Risks" xml:space="preserve">
+        <value>Riscos</value>
+    </data>
+    <data name="DashboardPanelCategory_Vulnerabilities" xml:space="preserve">
+        <value>Vulnerabilidades</value>
+    </data>
+    <data name="DashboardPanelCategory_Incidents" xml:space="preserve">
+        <value>Incidentes</value>
+    </data>
+    <data name="DashboardPanelCategory_GovernanceAndControls" xml:space="preserve">
+        <value>Governança e controles</value>
+    </data>
+    <data name="DashboardPanelRequiresPermissionFMT" xml:space="preserve">
+        <value>Requer a permissão {0}</value>
+    </data>
+    <data name="DashboardPanelRequiresPermissionsFMT" xml:space="preserve">
+        <value>Requer as permissões {0}</value>
+    </data>
+    <data name="DashboardPanelPermissionPending" xml:space="preserve">
+        <value>Disponível só para administradores, até que a permissão deste painel seja definida</value>
+    </data>
+    <data name="DashboardPanelAlreadyPresent" xml:space="preserve">
+        <value>Já está no painel principal</value>
+    </data>
+    <data name="DashboardPanelInstanceLimitFMT" xml:space="preserve">
+        <value>No máximo {0} painéis deste tipo</value>
+    </data>
+    <data name="DashboardLayoutFullFMT" xml:space="preserve">
+        <value>O painel principal comporta no máximo {0} painéis</value>
+    </data>
+    <data name="DashboardPanelConnectionInUse" xml:space="preserve">
+        <value>Esta conexão já tem um painel</value>
+    </data>
+    <data name="DashboardPanelUnavailableInVersion" xml:space="preserve">
+        <value>Painel indisponível nesta versão</value>
+    </data>
+    <data name="DashboardPanelEditRefused" xml:space="preserve">
+        <value>Esta alteração não pode ser feita neste painel</value>
+    </data>
 </root>

@@ -12,6 +12,13 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Expose `GET /RiskIndex/Indicators/History` as a daily series that never interpolates across gaps (T449)
+- Expose `GET /RiskIndex/Summary`, the headline, categories, asset-class bands and a 90-day sparkline in one read (T451)
+- Add the `user_dashboard_layouts` table (database version 137) and the caller-only `/DashboardLayouts` API with shape and size validation and optimistic concurrency (T452, S61)
+- Add the dashboard layout model, panel catalogue, flow packing, default layout and layout editor as pure logic (T453, S61)
+
 ## [2.87.0] - 2026-12-18
 
 ### Added

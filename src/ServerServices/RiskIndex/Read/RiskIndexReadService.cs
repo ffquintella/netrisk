@@ -163,10 +163,13 @@ public sealed partial class RiskIndexReadService(
 
     /// <summary>
     /// The shadow pilot (S39 §13.3; S40 §8.2): while the publication is <c>shadow</c>, an index value goes only to the
-    /// committee — explicit <c>risk_index_approve</c> — and to administrators. Checked before any cache lookup.
+    /// committee — explicit <c>risk_index_approve</c> — and to administrators. Checked before any cache lookup. The reads on
+    /// <see cref="Profiles.RiskIndexShadowRule.ExemptReads"/> (S61 §5.1, P-1) pass; <paramref name="read"/> is the caller.
     /// </summary>
-    internal async Task EnsureNotInShadowAsync(RiskIndexCaller caller, CancellationToken ct)
+    internal async Task EnsureNotInShadowAsync(RiskIndexCaller caller, CancellationToken ct,
+        [System.Runtime.CompilerServices.CallerMemberName] string read = "")
     {
+        if (Profiles.RiskIndexShadowRule.IsExempt(read)) return;
         if (caller.IsAdmin || caller.HoldsExplicitly(RiskIndexPermissions.Approve)) return;
         await using var db = dalService.GetContext();
         if (await PublicationStateAsync(db, ct) == RiskIndexPublicationState.Shadow)

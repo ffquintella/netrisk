@@ -40,33 +40,3 @@ internal static class RiskIndexExplicitPermission
             .SelectMany(u => u.Permissions).AnyAsync(p => p.Key == permission, ct);
     }
 }
-
-/// <summary>
-/// Who reads what a profile produced beyond the global-scope rule (S39 §13.3; S40 §8.4, §11.3): during the shadow pilot,
-/// administrators, the committee (explicit <c>risk_index_approve</c>), the third line (explicit <c>third_line_assurance</c>,
-/// M47; S39 §10.4, §13.1 — M59, T288) and, with <c>risk_index_configure</c>, the profile's own authors, editors and
-/// submitter. Shared by the preview, bridge and history reads and by the committee's minutes.
-/// </summary>
-internal static class RiskIndexShadowRule
-{
-    public static async Task<RiskIndexException?> RefusalAsync(DAL.Context.NRDbContext db, DAL.Entities.RiskIndexProfile profile,
-        int userId, bool isAdmin, Func<string, bool> holds, CancellationToken ct)
-    {
-        if (isAdmin || holds(RiskIndexPermissions.Approve)) return null;
-
-        // The third line's assurance reads the profiles, previews, bridges and their audit trail (S39 §10.4) — the endpoint
-        // still needs risk_index_view and the values global scope, and every write refuses it (T198).
-        if (holds(Model.DecisionCycle.ThirdLineAssurance.PermissionKey)) return null;
-
-        var published = string.Equals((await db.Settings.AsNoTracking()
-                .Where(s => s.Name == DAL.Enums.RiskIndexSettingKeys.Publication).Select(s => s.Value).FirstOrDefaultAsync(ct))?.Trim(),
-            DAL.Enums.RiskIndexSettingKeys.PublicationPublished, StringComparison.OrdinalIgnoreCase);
-        if (published) return null;
-
-        if (holds(RiskIndexPermissions.Configure) && (await RiskIndexProfileAuthors.ReadAsync(db, profile, ct)).Contains(userId))
-            return null;
-
-        return RiskIndexException.Forbidden(RiskIndexErrors.InShadow,
-            "The index is in its shadow pilot: the committee, administrators and this draft's authors read its values.");
-    }
-}

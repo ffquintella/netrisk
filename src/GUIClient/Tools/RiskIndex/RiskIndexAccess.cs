@@ -12,6 +12,9 @@ namespace GUIClient.Tools.RiskIndex;
 /// </summary>
 public static class RiskIndexAccess
 {
+    /// <summary>The permission this mirror checks, for screens outside the module that gate on it (the main dashboard, S61).</summary>
+    public const string ViewPermission = RiskIndexPermissions.View;
+
     /// <summary>
     /// Whether the navigation button is enabled. A read, so the third line (read-only) is not refused here; anything not
     /// recognised — no user yet, no permission list — is "no".

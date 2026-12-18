@@ -6,9 +6,12 @@ using ServerServices.Integrations.Connectors;
 
 namespace ServerServices.Integrations.Tenable;
 
-/// <summary>A Tenable connection as the readers outside the two engines need it (connector spec S6 §5).</summary>
+/// <summary>
+/// A Tenable connection as the readers outside the two engines need it (connector spec S6 §5). <see cref="Name"/> and
+/// <see cref="EntityId"/> place a tenant reading on its node (S61 §5.1).
+/// </summary>
 public sealed record TenableConnectionSummary(int Id, bool Enabled, bool SyncFindings, bool SyncAssets, bool CollectAes,
-    bool CollectAcr, DateTime? LastSyncAt, IntegrationSyncStatus? LastSyncStatus);
+    bool CollectAcr, DateTime? LastSyncAt, IntegrationSyncStatus? LastSyncStatus, string? Name = null, int? EntityId = null);
 
 /// <summary>
 /// The Tenable connections read from the store the <c>tenable-vm</c> engine switch makes authoritative (S6 §5, §8; T36):
@@ -47,7 +50,7 @@ public static class TenableConnectionStore
         await db.TenableConnections.AsNoTracking()
             .OrderBy(c => c.Id)
             .Select(c => new TenableConnectionSummary(c.Id, c.Enabled, c.SyncFindings, c.SyncAssets, c.CollectAes,
-                c.CollectAcr, c.LastSyncAt, c.LastSyncStatus))
+                c.CollectAcr, c.LastSyncAt, c.LastSyncStatus, c.Name, c.EntityId))
             .ToListAsync(ct);
 
     /// <summary>Settings that do not parse read as the defaults: such a connection still counts, and its sync fails visibly.</summary>
@@ -56,7 +59,7 @@ public static class TenableConnectionStore
         var rows = await db.IntegrationConnections.AsNoTracking()
             .Where(c => c.Kind == ConnectorIntegrationKinds.TenableVm)
             .OrderBy(c => c.Id)
-            .Select(c => new { c.Id, c.Enabled, c.SettingsJson, c.LastSyncAt, c.LastSyncStatus })
+            .Select(c => new { c.Id, c.Enabled, c.SettingsJson, c.LastSyncAt, c.LastSyncStatus, c.Name, c.EntityId })
             .ToListAsync(ct);
 
         return rows.Select(c =>
@@ -67,7 +70,7 @@ public static class TenableConnectionStore
                 TenableConnectorShim.Bool(s, TenableConnectorShim.SyncAssets, TenableConnectorShim.DefaultSyncAssets),
                 TenableConnectorShim.Bool(s, TenableConnectorShim.CollectAes, TenableConnectorShim.DefaultCollectAes),
                 TenableConnectorShim.Bool(s, TenableConnectorShim.CollectAcr, TenableConnectorShim.DefaultCollectAcr),
-                c.LastSyncAt, c.LastSyncStatus);
+                c.LastSyncAt, c.LastSyncStatus, c.Name, c.EntityId);
         }).ToList();
     }
 }

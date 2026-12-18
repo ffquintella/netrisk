@@ -203,6 +203,44 @@ public static class MockedRiskIndexReadService
                 {
                     new() { Id = 3, Integration = IntegrationKind.RiskIndex, Status = IntegrationSyncStatus.Succeeded }
                 });
+
+        // M71 (S61 §5.1, §5.2, §5.5): key "bad-key" stands for an unknown indicator, "ambiguous" for two connections at the
+        // node, a window other than 30/90/365 for its own refusal.
+        service.GetIndicatorsAsync(Arg.Any<string?>(), Arg.Any<DateOnly?>(), Arg.Any<RiskIndexCaller>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                Gate(call.ArgAt<string?>(0));
+                return new RiskIndexReferenceIndicatorsDto(RiskIndexPublicationState.Shadow,
+                [
+                    new RiskIndexReferenceIndicatorDto(RiskIndexReferenceIndicatorKeys.V1Cri, 41, 100, "medium",
+                        new DateTime(2026, 10, 5, 3, 0, 0, DateTimeKind.Utc), false, 1, "Tenant A", null,
+                        [new RiskIndexReferenceIndicatorPartDto(RiskIndexReferenceIndicatorKeys.PartExposure, 38, "medium")])
+                ]);
+            });
+        service.GetIndicatorHistoryAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<int>(), Arg.Any<int?>(),
+                Arg.Any<RiskIndexCaller>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                Gate(call.ArgAt<string?>(1));
+                var key = call.ArgAt<string?>(0) ?? "";
+                var days = call.ArgAt<int>(2);
+                if (key == "bad-key") throw RiskIndexException.BadRequest(RiskIndexErrors.InvalidIndicator, "unknown indicator");
+                if (days is not (30 or 90 or 365))
+                    throw RiskIndexException.BadRequest(RiskIndexErrors.UnsupportedWindow, "unsupported window");
+                if (key == "ambiguous" && call.ArgAt<int?>(3) is null)
+                    throw RiskIndexException.Conflict(RiskIndexErrors.IndicatorAmbiguous, "two connections");
+                return new RiskIndexReferenceIndicatorHistoryDto(key, 100, days, RiskIndexPublicationState.Shadow,
+                    [new RiskIndexReferenceIndicatorPointDto(Date.AddDays(-1), null, null, true),
+                        new RiskIndexReferenceIndicatorPointDto(Date, 41, "medium", false)]);
+            });
+        service.GetSummaryAsync(Arg.Any<string?>(), Arg.Any<DateOnly?>(), Arg.Any<RiskIndexCaller>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                Gate(call.ArgAt<string?>(0));
+                return new RiskIndexSummaryDto(overview.Node, Date, overview.Provenance, overview.Headline, overview.Categories,
+                    [new RiskIndexClassBandDto(RiskIndexTabGroup.Devices, 61, "b2", RiskIndexCategoryState.Available, 7)],
+                    [], overview.Bands, overview.Quality);
+            });
         return service;
     }
 }

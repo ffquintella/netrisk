@@ -129,6 +129,19 @@ public class RiskIndexRestService(IRestService restService, IAuthenticationServi
     public async Task<RiskIndexPublicationDto> GetPublicationAsync(CancellationToken ct = default) =>
         Read<RiskIndexPublicationDto>(await GetAsync($"{Base}/Publication", ct));
 
+    public async Task<RiskIndexReferenceIndicatorsDto> GetIndicatorsAsync(string? node = null, DateOnly? date = null,
+        CancellationToken ct = default) =>
+        Read<RiskIndexReferenceIndicatorsDto>(await GetAsync($"{Base}/Indicators", ct, ("node", node), ("date", Day(date))));
+
+    public async Task<RiskIndexReferenceIndicatorHistoryDto> GetIndicatorHistoryAsync(string key, string? node = null,
+        int days = 90, int? connectionId = null, CancellationToken ct = default) =>
+        Read<RiskIndexReferenceIndicatorHistoryDto>(await GetAsync($"{Base}/Indicators/History", ct, ("key", key),
+            ("node", node), ("days", Number(days)), ("connectionId", connectionId is { } id ? Number(id) : null)));
+
+    public async Task<RiskIndexSummaryDto> GetSummaryAsync(string? node = null, DateOnly? date = null,
+        CancellationToken ct = default) =>
+        Read<RiskIndexSummaryDto>(await GetAsync($"{Base}/Summary", ct, ("node", node), ("date", Day(date))));
+
     public async Task<IReadOnlyList<RiskIndexProfileSummaryDto>> GetProfilesAsync(CancellationToken ct = default) =>
         Read<List<RiskIndexProfileSummaryDto>>(await GetAsync($"{Base}/Profiles", ct));
 

@@ -94,6 +94,26 @@ public interface IRiskIndexReadService
     Task<RiskIndexMonetaryDto> GetMonetaryAsync(string? node, DateOnly? date, RiskIndexCaller caller, CancellationToken ct = default);
 
     /// <summary>
+    /// The reference indicators of the node (S61 §5.1; T448): each configured vendor reading on or before
+    /// <paramref name="date"/>, with the publication state. Exempt from the shadow rule (P-1). Out of scope: an empty list.
+    /// </summary>
+    Task<RiskIndexReferenceIndicatorsDto> GetIndicatorsAsync(string? node, DateOnly? date, RiskIndexCaller caller,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// One indicator's daily series over 30, 90 or 365 days to today (S61 §5.2; T449), gaps never interpolated. Exempt
+    /// from the shadow rule (P-1). Out of scope: no points.
+    /// </summary>
+    Task<RiskIndexReferenceIndicatorHistoryDto> GetIndicatorHistoryAsync(string? key, string? node, int days, int? connectionId,
+        RiskIndexCaller caller, CancellationToken ct = default);
+
+    /// <summary>
+    /// The main dashboard's one read of the index (S61 §5.5; T451): the overview, the 90-day trend and the asset-class tabs
+    /// of one node and day, composed from those reads with their scope, shadow and redaction rules.
+    /// </summary>
+    Task<RiskIndexSummaryDto> GetSummaryAsync(string? node, DateOnly? date, RiskIndexCaller caller, CancellationToken ct = default);
+
+    /// <summary>
     /// The Sources tab's operational columns (S40 §6.5, §8.2; T263): every catalogue source with its connections and last sync
     /// or import, for every reader; the organization's object count and stale share on the latest snapshot for global scope
     /// only. Not an index value, so the shadow rule does not apply.

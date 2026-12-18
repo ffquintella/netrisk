@@ -597,7 +597,7 @@ Detailed specifications: [docs/roadmap/TRACK_4_INTEGRATIONS.md](docs/roadmap/TRA
 > depends-on: M14, M68
 
 - [ ] T580 Register the API-token gaps S77 found — a role name that passes `RequireAdminOnly`, unchecked on-behalf issuance, a binding that overrides its owner's scope, a deleted entity that unbinds a token, an unenforced per-token rate limit, an audit row per request — in the findings register, each with a test seen failing on the current code (S77)
-- [ ] T581 Add database version 137: the delegation, entity-bound, rotation, revocation-reason and last-used-address columns on `api_tokens`, the `api_token_permissions` table, the `api_tokens_own` permission and the token policy settings (S77)
+- [ ] T581 Add database version 138: the delegation, entity-bound, rotation, revocation-reason and last-used-address columns on `api_tokens`, the `api_token_permissions` table, the `api_tokens_own` permission and the token policy settings (S77)
   - note: renumbered from 136, which T603 (S79) took first because numbered versions apply contiguously
 - [x] T582 Withhold every role claim from API tokens, so no token passes `RequireAdminOnly` or a role-name policy, proven through the pipeline with a user in the seeded `Administrator` role (S77)
   - note: G2 (NR-2026-040); seen failing first: `ApiTokenAdminOnlyRefusalTest` answered 0 (past the middleware) instead of 403 on four admin-only routes, and `ApiTokenAuthenticationHandlerTest.TestATokenOfAUserInTheAdministratorRoleCarriesNoRoleClaim` found the `Administrator` role claim; every role-name policy also admits a permission key, so a token of a role member keeps what its permissions grant and loses only the role-name shortcuts; not observed against a running API
@@ -1488,13 +1488,16 @@ decisions of 2026-12-03 recorded in S61 §12.**
 > depends-on: M54, M57
 
 - [ ] T448 Expose `GET /RiskIndex/Indicators` with the Vision One CRI and its category levels, the asset-group subindex, the SecurityScorecard rating, the Tenable CES and the attack intensity, readable in shadow under a "not yet official" alert, and show the reference-indicator strip in the Cyber Risk Overview (S40, S61)
+  - note: server routes delivered (`/RiskIndex/Indicators`, shadow exemption as a closed list pinned by test); stays open for the observed `securityPosture` check against a live tenant and the desktop reference strip
   - note: product-owner decision of 2026-12-03 (P-1): the reference indicators are exempt from the shadow rule for `risk_index_view` holders, a deliberate deviation from S40 §11.3; every other value route stays closed in shadow
   - note: closes the gap recorded on T249 and T271; the `securityPosture` payload must be observed against a live tenant before this closes (S61 §15)
-- [ ] T449 Expose `GET /RiskIndex/Indicators/History` as a daily series expanded from the piecewise-constant vendor readings, with gaps never interpolated (S61)
+- [x] T449 Expose `GET /RiskIndex/Indicators/History` as a daily series expanded from the piecewise-constant vendor readings, with gaps never interpolated (S61)
 - [ ] T450 Add the posture, attack-surface, Workbench and custom-tag sync options to the desktop Vision One connection form (S40, S61)
-- [ ] T451 Expose `GET /RiskIndex/Summary` — headline, categories, asset-class bands and a 90-day sparkline in one read — as a composition that keeps the scope, shadow and redaction rules (S61)
-- [ ] T452 Add the `user_dashboard_layouts` table and the caller-only `/DashboardLayouts` API with server-side shape and size validation and optimistic concurrency (S61)
-- [ ] T453 Add the dashboard layout model, the panel catalogue, the flow packing, the permission-derived default layout and the layout editor as pure logic (S61)
+- [x] T451 Expose `GET /RiskIndex/Summary` — headline, categories, asset-class bands and a 90-day sparkline in one read — as a composition that keeps the scope, shadow and redaction rules (S61)
+- [x] T452 Add the `user_dashboard_layouts` table and the caller-only `/DashboardLayouts` API with server-side shape and size validation and optimistic concurrency (S61)
+  - note: delivered as database version 137 (the spec's 121 was taken; T581 moved to 138); `Model.Layouts` instead of §8.1's namespace, which `MasterDashboardRetirementTest` forbids; the table is still audited by `AuditableContext`, against §7.1 — an ESI decision; internal audit (third line) gets 403 on PUT/DELETE until the product owner decides (before T455)
+- [x] T453 Add the dashboard layout model, the panel catalogue, the flow packing, the permission-derived default layout and the layout editor as pure logic (S61)
+  - note: client-side limits duplicate T452's; `RiskOverviewSourceScanTest` keeps `Model.RiskIndex` out of the dashboard, so T454/T457 need a decision on its allowlist
 - [ ] T454 Rebuild the main dashboard as a panel host with per-panel loading, empty, partial, shadow, no-access and error states and a per-panel refresh cadence, porting the four existing panels (S61)
 - [ ] T455 Add the customise mode — add, remove, reorder and resize panels by button and keyboard, save, cancel and restore the default — persisted per user (S61)
 - [ ] T456 Reorder dashboard panels by drag and drop, as a second path to the editor's move operation that buttons and keyboard already cover (S61)

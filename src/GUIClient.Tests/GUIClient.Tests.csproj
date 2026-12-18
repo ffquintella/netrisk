@@ -61,6 +61,11 @@
     <Compile Include="..\GUIClient\Navigation\NavigationTarget.cs" LinkBase="Navigation" />
     <Compile Include="..\GUIClient\Navigation\ISelectableModule.cs" LinkBase="Navigation" />
     <Compile Include="..\GUIClient\Tools\Navigation\*.cs" LinkBase="Tools/Navigation" />
+    <!-- T453 (S61 §9.1): the main dashboard's pure half — the layout model and computed placement, the panel catalogue,
+         the flow packing, the permission-derived default layout and the editor operations. No Avalonia in any of them;
+         the DashboardGrid panel and the views that apply them are not compiled here. -->
+    <Compile Include="..\GUIClient\Models\Dashboard\*.cs" LinkBase="Models/Dashboard" />
+    <Compile Include="..\GUIClient\Tools\Dashboard\*.cs" LinkBase="Tools/Dashboard" />
     <!-- The desktop mirror of the server's Admin role claim (the admin flag), which the Track 9 access rules and the
          device approval screen gate on. Pure: AuthenticatedUserInfo in, bool out. -->
     <Compile Include="..\GUIClient\Tools\AdminRoleClaim.cs" LinkBase="Tools" />

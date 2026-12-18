@@ -145,6 +145,17 @@ public static class RiskIndexErrors
     /// <summary>The host did not wire the Track 9 service a full-mode read consumes.</summary>
     public const string Track9ServiceUnavailable = "track9_service_unavailable";
 
+    // The reference indicators (S61 §5.1–§5.2; T448, T449).
+
+    /// <summary>400: the history window is not 30, 90 or 365 days (S61 §5.2).</summary>
+    public const string UnsupportedWindow = "unsupported_window";
+
+    /// <summary>400: the indicator key is not one of <c>RiskIndexReferenceIndicatorKeys.All</c>.</summary>
+    public const string InvalidIndicator = "invalid_indicator";
+
+    /// <summary>409: more than one series of the key reaches the node; <c>connectionId</c> names one.</summary>
+    public const string IndicatorAmbiguous = "indicator_ambiguous";
+
     // The Sources tab (S40 §6.5, §8.2; T263).
     public const string RunsRequireGlobalScope = "runs_require_global_scope";
     public const string RunKindNotRecorded = "run_kind_not_recorded";

@@ -218,6 +218,10 @@ public partial class NRDbContext
         // shared, never by entity: no filter.
         ConfigureFindingFilterViews(modelBuilder);
 
+        // M71, T452 (S61 §7.1) — each user's dashboard layouts. A preference read and written only by its owner, never
+        // by entity: no filter.
+        ConfigureDashboardLayouts(modelBuilder);
+
         // The predicate is written inline rather than factored into a helper method: EF must be
         // able to translate the whole expression to SQL, and a method call is not translatable.
         modelBuilder.Entity<Risk>().HasQueryFilter(e =>

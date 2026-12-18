@@ -221,4 +221,80 @@ public class RiskIndexControllerTest : BaseControllerTest
         Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
         Assert.Equal("runs_require_global_scope", Error(refused));
     }
+
+    // --- M71 (S61 §5.1, §5.2, §5.5): the reference indicators, their history and the dashboard summary ---------------
+
+    [Fact]
+    public async Task TestTheIndicatorsAnswer200WithThePublicationState()
+    {
+        var indicators = Assert.IsType<RiskIndexReferenceIndicatorsDto>(
+            Assert.IsType<OkObjectResult>((await _controller.GetIndicators("e:7", MockedRiskIndexReadService.Date)).Result).Value);
+
+        Assert.Equal(RiskIndexPublicationState.Shadow, indicators.Publication);
+        var cri = Assert.Single(indicators.Indicators);
+        Assert.Equal((RiskIndexReferenceIndicatorKeys.V1Cri, 41d, "medium"), (cri.Key, cri.Value!.Value, cri.Level));
+        Assert.Equal(RiskIndexReferenceIndicatorKeys.PartExposure, Assert.Single(cri.Parts).Key);
+    }
+
+    [Fact]
+    public async Task TestTheIndicatorHistoryAnswers200WithItsGapsAndWindow()
+    {
+        var history = Assert.IsType<RiskIndexReferenceIndicatorHistoryDto>(Assert.IsType<OkObjectResult>(
+            (await _controller.GetIndicatorHistory(RiskIndexReferenceIndicatorKeys.V1Cri, "e:7", 30)).Result).Value);
+
+        Assert.Equal((RiskIndexReferenceIndicatorKeys.V1Cri, 30), (history.Key, history.WindowDays));
+        Assert.Equal([true, false], history.Points.Select(p => p.IsGap));
+        Assert.Null(history.Points[0].Value);
+    }
+
+    [Fact]
+    public async Task TestTheIndicatorHistoryRefusesItsOwnArgumentsAndAnAmbiguousNode()
+    {
+        var unknown = (await _controller.GetIndicatorHistory("bad-key")).Result;
+        var window = (await _controller.GetIndicatorHistory(RiskIndexReferenceIndicatorKeys.V1Cri, days: 7)).Result;
+        var ambiguous = (await _controller.GetIndicatorHistory("ambiguous")).Result;
+        var chosen = (await _controller.GetIndicatorHistory("ambiguous", connectionId: 2)).Result;
+
+        Assert.Equal((400, "invalid_indicator"), (((ObjectResult)unknown!).StatusCode, Error(unknown)));
+        Assert.Equal((400, "unsupported_window"), (((ObjectResult)window!).StatusCode, Error(window)));
+        Assert.Equal((409, "indicator_ambiguous"), (((ObjectResult)ambiguous!).StatusCode, Error(ambiguous)));
+        Assert.IsType<OkObjectResult>(chosen);
+    }
+
+    [Fact]
+    public async Task TestTheSummaryAnswers200WithTheAssetClassBands()
+    {
+        var summary = Assert.IsType<RiskIndexSummaryDto>(
+            Assert.IsType<OkObjectResult>((await _controller.GetSummary("org", MockedRiskIndexReadService.Date)).Result).Value);
+
+        Assert.Equal((64, MockedRiskIndexReadService.Date), (summary.Headline!.Displayed, summary.SnapshotDate));
+        Assert.Equal((RiskIndexTabGroup.Devices, 61, RiskIndexCategoryState.Available),
+            (summary.AssetClasses[0].TabGroup, summary.AssetClasses[0].Displayed, summary.AssetClasses[0].State));
+    }
+
+    [Theory]
+    [InlineData("bad", 400, "invalid_node")]
+    [InlineData("shadow", 403, "risk_index_in_shadow")]
+    [InlineData("gone", 404, "node_not_found")]
+    [InlineData("busy", 503, "derived_computation_busy")]
+    public async Task TestTheM71ReadsKeepEachRefusalsStatusAndCode(string node, int status, string code)
+    {
+        var results = new IActionResult?[]
+        {
+            (await _controller.GetIndicators(node)).Result,
+            (await _controller.GetIndicatorHistory(RiskIndexReferenceIndicatorKeys.V1Cri, node)).Result,
+            (await _controller.GetSummary(node)).Result
+        };
+
+        Assert.All(results, r => Assert.Equal((status, code), (((ObjectResult)r!).StatusCode, Error(r))));
+    }
+
+    [Fact]
+    public async Task TestAnUnexpectedFailureOfAnM71ReadIsABare500()
+    {
+        Assert.Equal(500, Assert.IsType<StatusCodeResult>((await _controller.GetIndicators("boom")).Result).StatusCode);
+        Assert.Equal(500, Assert.IsType<StatusCodeResult>(
+            (await _controller.GetIndicatorHistory(RiskIndexReferenceIndicatorKeys.V1Cri, "boom")).Result).StatusCode);
+        Assert.Equal(500, Assert.IsType<StatusCodeResult>((await _controller.GetSummary("boom")).Result).StatusCode);
+    }
 }

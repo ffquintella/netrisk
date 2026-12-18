@@ -276,6 +276,49 @@ public class RiskIndexController(
         Run("reading the monetary panel", caller => readService.GetMonetaryAsync(node, date, caller, ct));
 
     /// <summary>
+    /// The reference indicators beside the index (S61 §5.1; M71, T448): the vendors' own readings of the node, never part of
+    /// the index. On the shadow rule's closed exemption list (P-1): readable in shadow, with the publication state. A node
+    /// the caller may not read them at answers an empty list, not a 403.
+    /// </summary>
+    [HttpGet]
+    [Route("Indicators")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(RiskIndexReferenceIndicatorsDto))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public Task<ActionResult<RiskIndexReferenceIndicatorsDto>> GetIndicators([FromQuery] string? node = null,
+        [FromQuery] DateOnly? date = null, CancellationToken ct = default) =>
+        Run("reading the reference indicators", caller => readService.GetIndicatorsAsync(node, date, caller, ct));
+
+    /// <summary>
+    /// One reference indicator's daily series over 30, 90 or 365 days (S61 §5.2; T449), gaps never interpolated. The same
+    /// authorization and shadow exemption as <see cref="GetIndicators"/>; out of scope, no points.
+    /// </summary>
+    [HttpGet]
+    [Route("Indicators/History")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(RiskIndexReferenceIndicatorHistoryDto))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<RiskIndexReferenceIndicatorHistoryDto>> GetIndicatorHistory([FromQuery] string? key = null,
+        [FromQuery] string? node = null, [FromQuery] int days = 90, [FromQuery] int? connectionId = null,
+        CancellationToken ct = default) =>
+        Run("reading a reference indicator's history",
+            caller => readService.GetIndicatorHistoryAsync(key, node, days, connectionId, caller, ct));
+
+    /// <summary>
+    /// The main dashboard's one read of the index (S61 §5.5; T451): headline, categories, asset-class bands and a 90-day
+    /// sparkline, composed from the overview, trend and tab reads under their scope, shadow and redaction rules.
+    /// </summary>
+    [HttpGet]
+    [Route("Summary")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(RiskIndexSummaryDto))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public Task<ActionResult<RiskIndexSummaryDto>> GetSummary([FromQuery] string? node = null, [FromQuery] DateOnly? date = null,
+        CancellationToken ct = default) =>
+        Run("reading the summary", caller => readService.GetSummaryAsync(node, date, caller, ct));
+
+    /// <summary>
     /// The Sources tab's operational columns (S40 §6.5, §8.2; M55, T263): connections and last sync for every reader, the
     /// organization's object count and stale share for global scope only. Not an index value, so open during the shadow pilot.
     /// </summary>

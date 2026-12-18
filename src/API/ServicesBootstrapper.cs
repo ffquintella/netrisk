@@ -176,6 +176,8 @@ public static class ServicesBootstrapper
         // M81, T524 and T528 (S69) — the findings filter helper: facet counts and saved views.
         services.AddTransient<IFindingFacetsService, FindingFacetsService>();
         services.AddTransient<IFindingFilterViewsService, FindingFilterViewsService>();
+        // M71, T452 (S61 §8.1) — each user's dashboard layouts, read and written by their owner only.
+        services.AddTransient<IDashboardLayoutsService, ServerServices.DashboardLayouts.DashboardLayoutsService>();
         // M82, T530 (S70) — the hosts showing one vulnerability.
         services.AddTransient<IFindingAffectedHostsService, FindingAffectedHostsService>();
         services.AddTransient<IIncidentResponsePlansService, IncidentResponsePlansService>();

@@ -54,6 +54,10 @@ public class RiskIndexEndpointPermissionMapTest
         ["RiskIndexController.GetSources"] = [View],
         ["RiskIndexController.GetRuns"] = [View],
         ["RiskIndexController.SetPublication"] = [View, Approve],
+        // M71 (S61 §10): the reference indicators, their history and the dashboard summary read under risk_index_view alone.
+        ["RiskIndexController.GetIndicators"] = [View],
+        ["RiskIndexController.GetIndicatorHistory"] = [View],
+        ["RiskIndexController.GetSummary"] = [View],
 
         ["RiskIndexProfilesController.List"] = [View],
         ["RiskIndexProfilesController.Get"] = [View],

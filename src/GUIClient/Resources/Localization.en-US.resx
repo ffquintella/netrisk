@@ -10942,4 +10942,151 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="Unrecognized status" xml:space="preserve">
         <value>Unrecognized status</value>
     </data>
+    <data name="DashboardPanel_icr.headline_Name" xml:space="preserve">
+        <value>Risk index headline</value>
+    </data>
+    <data name="DashboardPanel_icr.headline_Description" xml:space="preserve">
+        <value>The ICR value and band, the unfloored value when it differs, coverage and data quality</value>
+    </data>
+    <data name="DashboardPanel_icr.trend_Name" xml:space="preserve">
+        <value>Risk index trend</value>
+    </data>
+    <data name="DashboardPanel_icr.trend_Description" xml:space="preserve">
+        <value>The ICR or one of its categories over 30, 90 or 365 days, over the band areas</value>
+    </data>
+    <data name="DashboardPanel_icr.categories_Name" xml:space="preserve">
+        <value>Contributing categories</value>
+    </data>
+    <data name="DashboardPanel_icr.categories_Description" xml:space="preserve">
+        <value>Value, band, weight and points of each ICR category</value>
+    </data>
+    <data name="DashboardPanel_icr.assetclasses_Name" xml:space="preserve">
+        <value>Risk by asset class</value>
+    </data>
+    <data name="DashboardPanel_icr.assetclasses_Description" xml:space="preserve">
+        <value>The ICR band of devices, internet-facing assets, identities, applications and cloud</value>
+    </data>
+    <data name="DashboardPanel_icr.monthly_Name" xml:space="preserve">
+        <value>Monthly summary</value>
+    </data>
+    <data name="DashboardPanel_icr.monthly_Description" xml:space="preserve">
+        <value>The ICR categories month by month</value>
+    </data>
+    <data name="DashboardPanel_icr.riskfactors_Name" xml:space="preserve">
+        <value>Risk factors</value>
+    </data>
+    <data name="DashboardPanel_icr.riskfactors_Description" xml:space="preserve">
+        <value>The main risk factors by volume and points</value>
+    </data>
+    <data name="DashboardPanel_icr.inventory_Name" xml:space="preserve">
+        <value>Inventory visibility</value>
+    </data>
+    <data name="DashboardPanel_icr.inventory_Description" xml:space="preserve">
+        <value>How much of the inventory each source sees</value>
+    </data>
+    <data name="DashboardPanel_icr.quality_Name" xml:space="preserve">
+        <value>Data quality</value>
+    </data>
+    <data name="DashboardPanel_icr.quality_Description" xml:space="preserve">
+        <value>Unassigned objects, default criticality and stale readings</value>
+    </data>
+    <data name="DashboardPanel_icr.toprisks_Name" xml:space="preserve">
+        <value>Top risks</value>
+    </data>
+    <data name="DashboardPanel_icr.toprisks_Description" xml:space="preserve">
+        <value>The risks that weigh most on the index, in full mode</value>
+    </data>
+    <data name="DashboardPanel_icr.governance_Name" xml:space="preserve">
+        <value>Governance and reviews</value>
+    </data>
+    <data name="DashboardPanel_icr.governance_Description" xml:space="preserve">
+        <value>Governance and review indicators kept outside the ICR</value>
+    </data>
+    <data name="DashboardPanel_vendor.v1cri_Name" xml:space="preserve">
+        <value>Vision One risk index</value>
+    </data>
+    <data name="DashboardPanel_vendor.v1cri_Description" xml:space="preserve">
+        <value>The vendor's own index, its level and three categories, the reading date and its series</value>
+    </data>
+    <data name="DashboardPanel_vendor.indicators_Name" xml:space="preserve">
+        <value>Reference indicators</value>
+    </data>
+    <data name="DashboardPanel_vendor.indicators_Description" xml:space="preserve">
+        <value>Security rating, exposure score, feature adoption and attack intensity, as each vendor reports them</value>
+    </data>
+    <data name="DashboardPanel_risks.overtime_Name" xml:space="preserve">
+        <value>Risks over time</value>
+    </data>
+    <data name="DashboardPanel_risks.overtime_Description" xml:space="preserve">
+        <value>Risk totals day by day over the chosen window</value>
+    </data>
+    <data name="DashboardPanel_risks.panel_Name" xml:space="preserve">
+        <value>Risk panel</value>
+    </data>
+    <data name="DashboardPanel_risks.panel_Description" xml:space="preserve">
+        <value>Risk totals and the top groups</value>
+    </data>
+    <data name="DashboardPanel_vulnerabilities.stats_Name" xml:space="preserve">
+        <value>Vulnerabilities</value>
+    </data>
+    <data name="DashboardPanel_vulnerabilities.stats_Description" xml:space="preserve">
+        <value>Vulnerability totals by severity, status and source</value>
+    </data>
+    <data name="DashboardPanel_vulnerabilities.sla_Name" xml:space="preserve">
+        <value>SLA compliance</value>
+    </data>
+    <data name="DashboardPanel_vulnerabilities.sla_Description" xml:space="preserve">
+        <value>Vulnerability SLA compliance by severity</value>
+    </data>
+    <data name="DashboardPanel_controls.security_Name" xml:space="preserve">
+        <value>Security controls</value>
+    </data>
+    <data name="DashboardPanel_controls.security_Description" xml:space="preserve">
+        <value>Security controls by framework</value>
+    </data>
+    <data name="DashboardPanelCategory_RiskIndex" xml:space="preserve">
+        <value>Risk index</value>
+    </data>
+    <data name="DashboardPanelCategory_Vendors" xml:space="preserve">
+        <value>Vendors</value>
+    </data>
+    <data name="DashboardPanelCategory_Risks" xml:space="preserve">
+        <value>Risks</value>
+    </data>
+    <data name="DashboardPanelCategory_Vulnerabilities" xml:space="preserve">
+        <value>Vulnerabilities</value>
+    </data>
+    <data name="DashboardPanelCategory_Incidents" xml:space="preserve">
+        <value>Incidents</value>
+    </data>
+    <data name="DashboardPanelCategory_GovernanceAndControls" xml:space="preserve">
+        <value>Governance and controls</value>
+    </data>
+    <data name="DashboardPanelRequiresPermissionFMT" xml:space="preserve">
+        <value>Requires the {0} permission</value>
+    </data>
+    <data name="DashboardPanelRequiresPermissionsFMT" xml:space="preserve">
+        <value>Requires the {0} permissions</value>
+    </data>
+    <data name="DashboardPanelPermissionPending" xml:space="preserve">
+        <value>Available to administrators only, until the permission for this panel is defined</value>
+    </data>
+    <data name="DashboardPanelAlreadyPresent" xml:space="preserve">
+        <value>Already on the dashboard</value>
+    </data>
+    <data name="DashboardPanelInstanceLimitFMT" xml:space="preserve">
+        <value>At most {0} panels of this type</value>
+    </data>
+    <data name="DashboardLayoutFullFMT" xml:space="preserve">
+        <value>The dashboard holds at most {0} panels</value>
+    </data>
+    <data name="DashboardPanelConnectionInUse" xml:space="preserve">
+        <value>This connection already has a panel</value>
+    </data>
+    <data name="DashboardPanelUnavailableInVersion" xml:space="preserve">
+        <value>This panel is not available in this version</value>
+    </data>
+    <data name="DashboardPanelEditRefused" xml:space="preserve">
+        <value>This change cannot be made to this panel</value>
+    </data>
 </root>
