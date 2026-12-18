@@ -172,7 +172,7 @@ public class RiskQualityStripViewModel : ViewModelBase
 
             if (generation != _generation || token.IsCancellationRequested) return;
             var culture = CultureInfo.CurrentCulture;
-            Replace(Items, QualityStripFormatter.Strip(quality, _isOrganization, Text, culture));
+            ShowStrip(quality, _isOrganization);
             // The residual-above-inherent list is the register's (§11.3): its "›" only where the server would answer it.
             var mayReadRegister = ModuleAccess.CanOpen(AvaliableViews.Risk, AuthenticationService.AuthenticatedUserInfo);
             Panel.Apply(QualityStripFormatter.Panel(quality, _isOrganization, _unassignedThreshold, Text, culture, mayReadRegister)
@@ -195,6 +195,25 @@ public class RiskQualityStripViewModel : ViewModelBase
             if (generation == _generation) IsBusy = Panel.IsBusy = false;
         }
     }
+
+    /// <summary>
+    /// The density (S61 §6.3, §13): the dashboard's quality panel shows the strip's items without their "›" — the panel
+    /// opens nothing in the module — and leaves the partial banner and errors to the panel's frame.
+    /// </summary>
+    public bool IsCompact { get; init; }
+
+    /// <summary>Shows a node's quality read elsewhere (the dashboard's cache, S61 §6.7): the same strip, no read of its own.</summary>
+    public void Show(RiskIndexQualityDto quality, string nodeKey, RiskIndexProvenance provenance)
+    {
+        _generation++;
+        ErrorMessage = null;
+        IsBusy = false;
+        IsPartial = provenance == RiskIndexProvenance.PartialRestricted;
+        ShowStrip(quality, RiskIndexNodeKey.TryParse(nodeKey, out var key) && key.IsOrganization && !key.HasFilters);
+    }
+
+    private void ShowStrip(RiskIndexQualityDto quality, bool isOrganization) =>
+        Replace(Items, QualityStripFormatter.Strip(quality, isOrganization, Text, CultureInfo.CurrentCulture));
 
     private RiskQualityItemViewModel View(QualityItem item) =>
         new(item, item.NodeKey is not null ? StrOpenNode : StrOpenList, OpenItem);

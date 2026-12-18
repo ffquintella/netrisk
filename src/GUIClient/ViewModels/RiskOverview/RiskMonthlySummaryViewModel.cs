@@ -177,6 +177,21 @@ public class RiskMonthlySummaryViewModel : ViewModelBase
         MonthlyError = null;
     }
 
+    /// <summary>
+    /// The density (S61 §6.3, §13): the dashboard's monthly panel draws the chart with no months or table control — the
+    /// panel reads the module's first option — and leaves states to the panel's frame.
+    /// </summary>
+    public bool IsCompact { get; init; }
+
+    /// <summary>Draws a summary read elsewhere (the dashboard's cache, S61 §6.7): the same chart, no read of its own.</summary>
+    public void Show(RiskIndexMonthlySummaryDto summary)
+    {
+        MonthlyError = null;
+        IsMonthlyBusy = false;
+        _summary = summary;
+        Draw(summary);
+    }
+
     public async Task LoadAsync()
     {
         if (_read is not { } read) return;

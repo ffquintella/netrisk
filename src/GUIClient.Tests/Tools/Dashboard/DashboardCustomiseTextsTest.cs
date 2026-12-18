@@ -79,4 +79,28 @@ public class DashboardCustomiseTextsTest
         Assert.DoesNotContain(DashboardCustomiseTexts.SettingKeys(C.Find(C.VendorV1Cri)!), k => k.Contains("connection", StringComparison.Ordinal));
         Assert.Throws<ArgumentNullException>(() => DashboardCustomiseTexts.SettingKeys(null!).ToList());
     }
+
+    /// <summary>
+    /// T457: every setting label the index panels show — node, window, series and class, with each choice — is in the
+    /// three resource files, as is the "choose a unit" message of a panel whose user has no single default node.
+    /// </summary>
+    [Fact]
+    public void TestTheIndexPanelsSettingLabelsAreInTheThreeResourceFiles()
+    {
+        var keys = C.All.Where(d => d.Category == DashboardPanelCategory.RiskIndex)
+            .SelectMany(DashboardCustomiseTexts.SettingKeys)
+            .Append(DashboardCustomiseTexts.SettingChoiceKey("node", "org"))
+            .Append(GUIClient.ViewModels.Dashboard.RiskIndex.DashboardIcrReads.ChooseNodeKey)
+            .Distinct()
+            .ToList();
+        Assert.Contains("DashboardSetting_node_Name", keys);
+        Assert.Contains("DashboardSetting_class_clouds", keys);
+
+        foreach (var file in RiskIndexTestText.ResourceFiles)
+        {
+            var resources = RiskIndexTestText.Load(file);
+            var missing = keys.Where(k => !resources.ContainsKey(k)).ToList();
+            Assert.True(missing.Count == 0, $"{file} lacks: {string.Join(", ", missing)}");
+        }
+    }
 }

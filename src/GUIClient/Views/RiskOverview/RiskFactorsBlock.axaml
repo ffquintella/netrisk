@@ -1,0 +1,61 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
+             xmlns:vm="clr-namespace:GUIClient.ViewModels.RiskOverview"
+             mc:Ignorable="d" d:DesignWidth="480" d:DesignHeight="260"
+             x:DataType="vm:RiskAssetClassTabViewModel"
+             x:Class="GUIClient.Views.RiskOverview.RiskFactorsBlock">
+
+    <!-- S40 §5.5.1 (T253): the risk factors of node ∩ class — volume and points; counts are volume, not risk.
+         The module's tab and the dashboard's risk-factor panel (S61 §6.3, T457) both show this control; the
+         compact density drops the title, the per-block states and the "›" to the object list. -->
+    <StackPanel Spacing="4">
+        <StackPanel Orientation="Horizontal" IsVisible="{Binding !IsCompact}">
+            <TextBlock Classes="label-nm" Margin="0 0 6 4" VerticalAlignment="Center"
+                       Text="{Binding StrFactorsTitle}"/>
+            <Border Classes="tooltip" Margin="0 0 12 4" VerticalAlignment="Center"
+                    ToolTip.Tip="{Binding StrFactorsHelp}">
+                <material:MaterialIcon Classes="riskGlyph" Kind="InformationOutline"/>
+            </Border>
+            <progRing:ProgressRing Classes="busy" Width="20" Height="20" Margin="0 0 0 4"
+                                   IsActive="{Binding IsFactorsBusy}" IsVisible="{Binding IsFactorsBusy}"/>
+        </StackPanel>
+        <StackPanel Spacing="4" IsVisible="{Binding !IsCompact}">
+            <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding FactorsError}"
+                       IsVisible="{Binding HasFactorsError}"/>
+            <TextBlock Classes="hint" Margin="0" Text="{Binding StrFactorsNone}" IsVisible="{Binding HasNoFactors}"/>
+        </StackPanel>
+        <Grid ColumnDefinitions="80,*,50,30" IsVisible="{Binding !HasNoFactors}">
+            <TextBlock Grid.Column="2" Classes="label-nm" HorizontalAlignment="Right"
+                       Text="{Binding StrFactorsPoints}"/>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Factors}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RiskFactorLine">
+                    <Grid ColumnDefinitions="80,*,50,30" MinHeight="24">
+                        <TextBlock Grid.Column="0" Classes="label-nm" HorizontalAlignment="Right"
+                                   Margin="0 0 8 0" VerticalAlignment="Center" Text="{Binding CountText}"/>
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"
+                                   Text="{Binding Label}"/>
+                        <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   Text="{Binding PointsText}"/>
+                        <!-- "›" (§5.5.1, T254): the object list filtered by the factor. -->
+                        <Panel Grid.Column="3"
+                               IsVisible="{Binding !$parent[UserControl].((vm:RiskAssetClassTabViewModel)DataContext).IsCompact}">
+                            <Button Classes="detailButton" HorizontalAlignment="Right"
+                                    IsVisible="{Binding CanOpen}" Command="{Binding Open}"
+                                    CommandParameter="{Binding ObjectFilter}"
+                                    ToolTip.Tip="{Binding $parent[UserControl].((vm:RiskAssetClassTabViewModel)DataContext).StrFactorObjectsHint}">
+                                <material:MaterialIcon Kind="ChevronRight"/>
+                            </Button>
+                        </Panel>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="hint" Margin="0" Text="{Binding StrFactorsVolumeNote}"/>
+    </StackPanel>
+</UserControl>

@@ -16,7 +16,8 @@
     <Border Classes="riskStrip">
         <StackPanel Spacing="4">
             <Grid ColumnDefinitions="Auto,*,Auto">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top" Margin="0 3 8 0">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top" Margin="0 3 8 0"
+                            IsVisible="{Binding !IsCompact}">
                     <TextBlock Classes="label-nm" VerticalAlignment="Center" Text="{Binding StrTitle}"/>
                     <Border Classes="tooltip" Margin="4 0 0 0" VerticalAlignment="Center" ToolTip.Tip="{Binding StrHelp}">
                         <material:MaterialIcon Classes="riskGlyph" Kind="InformationOutline"/>
@@ -37,11 +38,14 @@
                                     <TextBlock VerticalAlignment="Center" Text="{Binding Label}"/>
                                     <TextBlock Classes="label-nm" VerticalAlignment="Center" Text="{Binding Value}"
                                                IsVisible="{Binding HasValue}"/>
-                                    <Button Classes="detailButton" IsVisible="{Binding CanOpen}"
-                                            Command="{Binding Open}" CommandParameter="{Binding Item}"
-                                            ToolTip.Tip="{Binding OpenHint}">
-                                        <material:MaterialIcon Kind="ChevronRight"/>
-                                    </Button>
+                                    <!-- The dashboard's compact strip opens nothing in the module (S61 §6.3). -->
+                                    <Panel IsVisible="{Binding !$parent[UserControl].((vm:RiskQualityStripViewModel)DataContext).IsCompact}">
+                                        <Button Classes="detailButton" IsVisible="{Binding CanOpen}"
+                                                Command="{Binding Open}" CommandParameter="{Binding Item}"
+                                                ToolTip.Tip="{Binding OpenHint}">
+                                            <material:MaterialIcon Kind="ChevronRight"/>
+                                        </Button>
+                                    </Panel>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
@@ -50,17 +54,20 @@
                 <progRing:ProgressRing Grid.Column="2" Classes="busy" Width="20" Height="20" VerticalAlignment="Top"
                                        IsActive="{Binding IsBusy}" IsVisible="{Binding IsBusy}"/>
             </Grid>
-            <TextBlock Classes="hint" Margin="0" TextWrapping="Wrap" Text="{Binding StrPartial}" IsVisible="{Binding IsPartial}"/>
-            <TextBlock Classes="hint" Margin="0" TextWrapping="Wrap" Text="{Binding StrMyScope}" IsVisible="{Binding IsMyScope}"/>
-            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasError}">
-                <TextBlock Classes="warning" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="700"
-                           Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"/>
-                <Button Classes="type2" Command="{Binding BtRetryClicked}">
-                    <StackPanel Orientation="Horizontal">
-                        <material:MaterialIcon Kind="Reload" Width="20" Height="20" Margin="0 0 5 0"/>
-                        <TextBlock Text="{Binding StrRetry}"/>
-                    </StackPanel>
-                </Button>
+            <!-- Partial, "my scope" and errors are the dashboard panel frame's in the compact density (S61 §6.6). -->
+            <StackPanel Spacing="4" IsVisible="{Binding !IsCompact}">
+                <TextBlock Classes="hint" Margin="0" TextWrapping="Wrap" Text="{Binding StrPartial}" IsVisible="{Binding IsPartial}"/>
+                <TextBlock Classes="hint" Margin="0" TextWrapping="Wrap" Text="{Binding StrMyScope}" IsVisible="{Binding IsMyScope}"/>
+                <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasError}">
+                    <TextBlock Classes="warning" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="700"
+                               Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"/>
+                    <Button Classes="type2" Command="{Binding BtRetryClicked}">
+                        <StackPanel Orientation="Horizontal">
+                            <material:MaterialIcon Kind="Reload" Width="20" Height="20" Margin="0 0 5 0"/>
+                            <TextBlock Text="{Binding StrRetry}"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </StackPanel>
         </StackPanel>
     </Border>

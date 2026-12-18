@@ -93,6 +93,23 @@ public static class AssetTabFormatter
             ChartPaletteMap.BandClass(band.Index, overview.Bands.Count), false);
     }
 
+    /// <summary>
+    /// A tab's level from the summary's class band (S61 §6.3, the dashboard's asset-class panel): the same three outcomes
+    /// as the header — unavailable when node ∩ class has no value, indicative without a band, else the band by its key.
+    /// </summary>
+    public static AssetTabLevel Level(RiskIndexClassBandDto classBand, IReadOnlyList<RiskIndexBandDto> bands, TextLookup text,
+        CultureInfo ui)
+    {
+        if (classBand.State != RiskIndexCategoryState.Available || classBand.VisibleObjects == 0 || classBand.Displayed is null)
+            return new AssetTabLevel(RiskText.Get(text, "RiskTabUnavailable"), MaterialIconKind.CloudOffOutline, null, true);
+        if (CategoryRowFormatter.BandIndex(classBand.BandKey) is not { } index || !ChartPaletteMap.IsValidBand(index, bands.Count))
+            return new AssetTabLevel(RiskText.Get(text, "RiskTabIndicative"), BandGlyph.Indicative, null, false);
+
+        var band = HeadlineFormatter.BandAt(bands, index)!;
+        return new AssetTabLevel(HeadlineFormatter.BandLabel(band, ui), BandGlyph.ForBand(band.Index, bands.Count),
+            ChartPaletteMap.BandClass(band.Index, bands.Count), false);
+    }
+
     /// <summary>"Inventário de EXP: 16.831 objetos" — the basis the server counted (§5.5.1).</summary>
     public static string InventoryText(RiskIndexInventoryDto inventory, TextLookup text, CultureInfo culture) =>
         RiskText.Format(text, "RiskVisibility_Basis_" + inventory.InventoryBasisKey + "FMT", culture,

@@ -248,6 +248,27 @@ public class RiskTrendViewModel : ViewModelBase
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// The density (S61 §6.3, §13): the dashboard's trend panel draws the chart and its legend, with no window, series or
+    /// table control — the panel's settings choose those — and leaves states to the panel's frame.
+    /// </summary>
+    public bool IsCompact { get; init; }
+
+    /// <summary>The chart's minimum height: the module's 300 px, nothing in a dashboard panel sized by its grid rows.</summary>
+    public double ChartMinHeight => IsCompact ? 0 : 300;
+
+    /// <summary>Draws a trend read elsewhere (the dashboard's cache, S61 §6.7): the same chart, no read of its own.</summary>
+    public void Show(RiskIndexTrendDto trend)
+    {
+        _loading?.Cancel();
+        _node = trend.Node.Key;
+        IsActive = true;
+        IsPartial = false;
+        ErrorMessage = null;
+        _trend = trend;
+        Draw(trend);
+    }
+
     /// <summary>The category's "›" (§5.4): the same node with the trend in that category's series.</summary>
     public void ShowSeries(RiskIndexCategory category)
     {

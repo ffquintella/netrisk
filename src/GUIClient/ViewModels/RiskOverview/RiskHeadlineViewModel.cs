@@ -56,6 +56,12 @@ public class RiskHeadlineViewModel : ViewModelBase
 
     #region PROPERTIES
 
+    /// <summary>
+    /// The density (S61 §6.3, §13): the dashboard's headline panel shows the value, band, change and quality, and leaves the
+    /// title, seals, chips, partial banner and error to the panel's frame. The same card, never a copy.
+    /// </summary>
+    public bool IsCompact { get; init; }
+
     private bool _hasContent;
     /// <summary>A node with a headline was read (false on "Meu escopo", before the first load and in the §5.13 states).</summary>
     public bool HasContent { get => _hasContent; private set => this.RaiseAndSetIfChanged(ref _hasContent, value); }
@@ -222,13 +228,30 @@ public class RiskHeadlineViewModel : ViewModelBase
     /// Shows one overview's headline. <paramref name="arrowThreshold"/> and <paramref name="coverageIndicative"/> come from the
     /// snapshot's profile when it could be read; without them the texts say "below the threshold" instead of naming it.
     /// </summary>
-    public void Apply(RiskIndexOverviewDto overview, int? arrowThreshold, double? coverageIndicative)
+    public void Apply(RiskIndexOverviewDto overview, int? arrowThreshold, double? coverageIndicative) =>
+        Show(overview.Headline, overview.Bands, overview.Quality, overview.Provenance, overview.Mode, overview.Seals,
+            overview.Chips, overview.Categories, arrowThreshold, coverageIndicative);
+
+    /// <summary>
+    /// Shows a node's headline from its summary (the dashboard's panel, S61 §6.3). The summary carries no mode, seals or
+    /// chips: the unfloored value shows when the server sent floor reasons (it sends none in interim mode), and the card
+    /// shows no seal or chip. Without a profile read, the texts name no threshold.
+    /// </summary>
+    public void Apply(RiskIndexSummaryDto summary) =>
+        Show(summary.Headline, summary.Bands, summary.Quality, summary.Provenance,
+            summary.Headline is { FloorReasons.Count: > 0 } ? RiskIndexMode.Full : RiskIndexMode.Interim, [], [],
+            summary.Categories, null, null);
+
+    private void Show(RiskIndexHeadlineDto? headline, IReadOnlyList<RiskIndexBandDto> bands, RiskIndexQualitySummaryDto quality,
+        RiskIndexProvenance provenance, RiskIndexMode mode, IReadOnlyList<RiskIndexSealDto> seals,
+        IReadOnlyList<RiskIndexChipDto> chips, IReadOnlyList<RiskIndexCategoryDto> categories, int? arrowThreshold,
+        double? coverageIndicative)
     {
         var culture = CultureInfo.CurrentCulture;
         var ui = CultureInfo.CurrentUICulture;
         ErrorMessage = null;
 
-        if (overview.Headline is not { } headline)
+        if (headline is null)
         {
             Clear();
             return;
@@ -240,28 +263,28 @@ public class RiskHeadlineViewModel : ViewModelBase
         ShowsValue = !IsNoData && !IsIndicative && headline.Displayed is not null;
         ValueText = headline.Displayed?.ToString(culture) ?? string.Empty;
 
-        ShowsBand = HeadlineFormatter.ShowsBand(headline, overview.Bands);
-        BandClass = HeadlineFormatter.BandClass(headline, overview.Bands);
-        BandLabel = ShowsBand ? HeadlineFormatter.BandLabel(HeadlineFormatter.BandAt(overview.Bands, headline.BandIndex)!, ui) : "";
-        BandGlyph = BandGlyphFor(headline, overview.Bands.Count) ?? MaterialIconKind.HelpCircleOutline;
+        ShowsBand = HeadlineFormatter.ShowsBand(headline, bands);
+        BandClass = HeadlineFormatter.BandClass(headline, bands);
+        BandLabel = ShowsBand ? HeadlineFormatter.BandLabel(HeadlineFormatter.BandAt(bands, headline.BandIndex)!, ui) : "";
+        BandGlyph = BandGlyphFor(headline, bands.Count) ?? MaterialIconKind.HelpCircleOutline;
         StateGlyph = IsNoData ? Tools.RiskIndex.BandGlyph.NoData : Tools.RiskIndex.BandGlyph.Indicative;
 
-        var indicative = HeadlineFormatter.Indicative(headline, overview.Quality.Coverage, coverageIndicative, Text, culture);
+        var indicative = HeadlineFormatter.Indicative(headline, quality.Coverage, coverageIndicative, Text, culture);
         IndicativeText = indicative?.Text;
         IndicativeReason = indicative?.Reason;
 
-        var delta = HeadlineFormatter.Delta(headline, overview.Provenance, arrowThreshold, Text, culture);
+        var delta = HeadlineFormatter.Delta(headline, provenance, arrowThreshold, Text, culture);
         HasDelta = delta is not null;
         DeltaText = delta?.Text ?? string.Empty;
         HasDeltaGlyph = delta?.Glyph is not null;
         DeltaGlyph = delta?.Glyph ?? MaterialIconKind.ArrowRightThin;
         DeltaClass = delta?.CssClass ?? "neutral";
 
-        var quality = HeadlineFormatter.Quality(overview.Quality, Text, culture);
-        QualityBandText = quality.BandText;
-        QualityValueText = quality.ValueText;
-        CoverageText = quality.CoverageText;
-        FreshnessText = quality.FreshnessText;
+        var qualityText = HeadlineFormatter.Quality(quality, Text, culture);
+        QualityBandText = qualityText.BandText;
+        QualityValueText = qualityText.ValueText;
+        CoverageText = qualityText.CoverageText;
+        FreshnessText = qualityText.FreshnessText;
 
         var interval = HeadlineFormatter.Interval(headline, Text, culture);
         HasInterval = interval is not null;
@@ -269,18 +292,17 @@ public class RiskHeadlineViewModel : ViewModelBase
         IntervalHint = interval?.Hint;
 
         BranchText = HeadlineFormatter.Branch(headline, Text, culture);
-        UnflooredText = HeadlineFormatter.Unfloored(headline, overview.Mode, overview.Bands, Text, culture, ui);
+        UnflooredText = HeadlineFormatter.Unfloored(headline, mode, bands, Text, culture, ui);
 
-        Replace(Seals, HeadlineLinks.Seals(overview.Seals, Text, culture));
-        Replace(Chips, HeadlineLinks.Chips(overview.Chips, overview.Categories, Text, culture));
+        Replace(Seals, HeadlineLinks.Seals(seals, Text, culture));
+        Replace(Chips, HeadlineLinks.Chips(chips, categories, Text, culture));
         HasSeals = Seals.Count > 0;
         HasChips = Chips.Count > 0;
 
-        IsPartial = overview.Provenance == RiskIndexProvenance.PartialRestricted;
-        PartialHint = IsPartial ? Text(RiskOverviewTopBar.PartialCauseKey(overview.Chips)) : null;
+        IsPartial = provenance == RiskIndexProvenance.PartialRestricted;
+        PartialHint = IsPartial ? Text(RiskOverviewTopBar.PartialCauseKey(chips)) : null;
 
-        AccessibleName = HeadlineFormatter.AccessibleName(headline, overview.Bands, overview.Quality.Coverage,
-            overview.Provenance, Text, culture, ui);
+        AccessibleName = HeadlineFormatter.AccessibleName(headline, bands, quality.Coverage, provenance, Text, culture, ui);
     }
 
     private static MaterialIconKind? BandGlyphFor(RiskIndexHeadlineDto headline, int bandCount) =>

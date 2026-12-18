@@ -90,6 +90,9 @@ public static class DashboardPanelFailures
             {
                 case InvalidHttpRequestException { ErrorCode: RiskApiCodes.InShadow }:
                     return DashboardFailureKind.Shadow;
+                // §6.4: a node the user no longer sees (moved, deleted, out of scope) is a no-access card, not an error.
+                case InvalidHttpRequestException { ErrorCode: RiskApiCodes.NodeNotFound }:
+                    return DashboardFailureKind.NoAccess;
                 case PermissionInvalidException:
                     return DashboardFailureKind.NoAccess;
                 case DataNotFoundException:

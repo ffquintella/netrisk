@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
+             xmlns:vm="clr-namespace:GUIClient.ViewModels.RiskOverview"
+             mc:Ignorable="d" d:DesignWidth="260" d:DesignHeight="30"
+             x:DataType="vm:RiskAssetClassTabViewModel"
+             x:Class="GUIClient.Views.RiskOverview.RiskAssetClassHeader">
+
+    <!-- S40 §5.5 (T253): an asset class's icon, name and level as text and glyph — the module's tab header and a
+         row of the dashboard's asset-class panel (S61 §6.3, T457), one control. -->
+    <StackPanel Orientation="Horizontal" Spacing="6">
+        <material:MaterialIcon Classes="riskGlyph" Kind="{Binding Icon}"/>
+        <TextBlock VerticalAlignment="Center" Text="{Binding Name}"/>
+        <Border Classes="riskBand" IsVisible="{Binding HasLevel}"
+                Classes.indicative="{Binding IsLevelUnclassified}"
+                Classes.b1="{Binding IsLevelStep1}" Classes.b2="{Binding IsLevelStep2}"
+                Classes.b3="{Binding IsLevelStep3}" Classes.b4="{Binding IsLevelStep4}"
+                Classes.b5="{Binding IsLevelStep5}">
+            <StackPanel Orientation="Horizontal">
+                <material:MaterialIcon Classes="riskGlyph" Kind="{Binding LevelGlyph}"/>
+                <TextBlock Classes="riskBandText" Text="{Binding LevelText}"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

@@ -12,8 +12,10 @@
 
     <!-- S40 §5.5.1, §5.6.1, §10.4, §10.8 (T254): a node's monthly category summary — grouped
          columns labelled "EXP 74" in the fixed order, or the same values as a table. -->
+    <!-- The compact density (S61 §6.3, the dashboard's monthly panel): the chart and its legend; the panel reads the
+         first months option and its frame shows the states. -->
     <StackPanel Spacing="4">
-        <WrapPanel>
+        <WrapPanel IsVisible="{Binding !IsCompact}">
             <Border Classes="tooltip" Margin="0 0 12 4" VerticalAlignment="Center" ToolTip.Tip="{Binding StrMonthlyHelp}">
                 <material:MaterialIcon Classes="riskGlyph" Kind="InformationOutline"/>
             </Border>
@@ -34,6 +36,7 @@
             <progRing:ProgressRing Classes="busy" Width="20" Height="20" Margin="0 0 0 4"
                                    IsActive="{Binding IsMonthlyBusy}" IsVisible="{Binding IsMonthlyBusy}"/>
         </WrapPanel>
+        <Panel IsVisible="{Binding !IsCompact}">
         <Border Classes="riskEmptyState" IsVisible="{Binding HasMonthlyError}">
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <TextBlock Classes="warning" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="380"
@@ -46,6 +49,7 @@
                 </Button>
             </StackPanel>
         </Border>
+        </Panel>
         <TextBlock Classes="hint" Margin="0" Text="{Binding StrMonthlyEmpty}" IsVisible="{Binding IsMonthlyEmpty}"/>
         <lvc:CartesianChart MinHeight="220" IsVisible="{Binding IsMonthlyChart}"
                             Series="{Binding MonthlySeries}" XAxes="{Binding MonthlyXAxes}"

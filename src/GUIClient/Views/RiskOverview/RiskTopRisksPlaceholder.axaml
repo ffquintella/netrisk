@@ -20,6 +20,8 @@
                 <TextBlock Classes="notice" Margin="0" TextWrapping="Wrap" Text="{Binding StateText}"/>
             </StackPanel>
         </Border>
+        <!-- The full table; the dashboard's compact density lists rank, scenario and gate A (S61 §6.3). -->
+        <Panel IsVisible="{Binding !IsCompact}">
         <Grid ColumnDefinitions="40,*,140,170,150,120,170,40" IsVisible="{Binding HasRows}">
             <TextBlock Grid.Column="0" Classes="label-nm" Text="{Binding StrColRank}"/>
             <TextBlock Grid.Column="1" Classes="label-nm" Text="{Binding StrColScenario}"/>
@@ -29,10 +31,23 @@
             <TextBlock Grid.Column="5" Classes="label-nm" Text="{Binding StrColConfidence}"/>
             <TextBlock Grid.Column="6" Classes="label-nm" Text="{Binding StrColNext}"/>
         </Grid>
+        </Panel>
         <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasRows}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:RiskTopRiskRowViewModel">
-                    <Grid ColumnDefinitions="40,*,140,170,150,120,170,40" MinHeight="26">
+                    <Panel>
+                    <Grid ColumnDefinitions="32,*,Auto" MinHeight="24"
+                          IsVisible="{Binding $parent[UserControl].((vm:RiskTopRisksPlaceholderViewModel)DataContext).IsCompact}">
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding Rank}"/>
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding Scenario}" ToolTip.Tip="{Binding Scenario}"/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <material:MaterialIcon Classes="riskGlyph" Kind="AlertOctagonOutline" IsVisible="{Binding HasGateA}"/>
+                            <TextBlock VerticalAlignment="Center" Text="{Binding GateA}"/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="40,*,140,170,150,120,170,40" MinHeight="26"
+                          IsVisible="{Binding !$parent[UserControl].((vm:RiskTopRisksPlaceholderViewModel)DataContext).IsCompact}">
                         <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding Rank}"/>
                         <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                    Text="{Binding Scenario}"/>
@@ -49,18 +64,21 @@
                             <material:MaterialIcon Kind="ChevronRight"/>
                         </Button>
                     </Grid>
+                    </Panel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasError}">
-            <TextBlock Classes="warning" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="700"
-                       Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"/>
-            <Button Classes="type2" Command="{Binding BtRetryClicked}">
-                <StackPanel Orientation="Horizontal">
-                    <material:MaterialIcon Kind="Reload" Width="20" Height="20" Margin="0 0 5 0"/>
-                    <TextBlock Text="{Binding StrRetry}"/>
-                </StackPanel>
-            </Button>
-        </StackPanel>
+        <Panel IsVisible="{Binding !IsCompact}">
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasError}">
+                <TextBlock Classes="warning" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="700"
+                           Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"/>
+                <Button Classes="type2" Command="{Binding BtRetryClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Reload" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrRetry}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Panel>
     </StackPanel>
 </UserControl>

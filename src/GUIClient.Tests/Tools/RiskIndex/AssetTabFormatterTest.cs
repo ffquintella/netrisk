@@ -83,6 +83,29 @@ public class AssetTabFormatterTest
         Assert.Null(AssetTabFormatter.KnownUnavailableKey(RiskIndexTabGroup.Devices));
     }
 
+    /// <summary>
+    /// T457 (S61 §6.3): the dashboard's asset-class panel reads the summary's class bands, not one overview per class, and
+    /// shows the same three outcomes as the module's header for them.
+    /// </summary>
+    [Fact]
+    public void TestAClassBandOfTheSummaryReadsAsTheHeaderLevel()
+    {
+        RiskIndexClassBandDto Band(int? displayed, string? key, RiskIndexCategoryState state, int objects) =>
+            new(RiskIndexTabGroup.Devices, displayed, key, state, objects);
+        AssetTabLevel Level(RiskIndexClassBandDto band) =>
+            AssetTabFormatter.Level(band, Bands, RiskIndexTestText.Portuguese, PtBr);
+
+        Assert.Equal(new AssetTabLevel("Médio", MaterialIconKind.AlertOutline, "b3", false),
+            Level(Band(40, "b1", RiskIndexCategoryState.Available, 12)));
+        Assert.Equal(new AssetTabLevel("Indicativo", MaterialIconKind.HelpCircleOutline, null, false),
+            Level(Band(40, null, RiskIndexCategoryState.Available, 12)));
+        Assert.Equal(new AssetTabLevel("Indicativo", MaterialIconKind.HelpCircleOutline, null, false),
+            Level(Band(40, "b7", RiskIndexCategoryState.Available, 12)));
+        Assert.True(Level(Band(null, null, RiskIndexCategoryState.NotApplicable, 0)).IsUnavailable);
+        Assert.True(Level(Band(null, null, RiskIndexCategoryState.Unavailable, 4)).IsUnavailable);
+        Assert.True(Level(Band(40, "b1", RiskIndexCategoryState.Available, 0)).IsUnavailable);
+    }
+
     [Fact]
     public void TestTheAttackSurfaceSummaryCountsEveryStateWithAGlyph()
     {

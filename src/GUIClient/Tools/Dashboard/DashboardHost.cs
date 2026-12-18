@@ -32,6 +32,9 @@ public sealed class DashboardHostOptions
 
     /// <summary>Records a failed read (what failed, the exception); the panel's state is set by the host either way.</summary>
     public Action<string, Exception>? ReportFailure { get; init; }
+
+    /// <summary>The values of the settings without a closed list (the node, §6.4); none offered when null.</summary>
+    public DashboardSettingChoices? SettingChoices { get; init; }
 }
 
 /// <summary>
@@ -255,7 +258,8 @@ public sealed class DashboardHost : ReactiveObject, IDisposable
             status = DashboardPanelStatus.Initial;
 
         return new DashboardPanelSlot(panel, descriptor, content, status, content is not null, User, _options.Text,
-            _options.Culture, _options.Clock.LocalTimeZone, RetryAsync, _editActions);
+            _options.Culture, _options.Clock.LocalTimeZone, RetryAsync, _editActions, _options.SettingChoices,
+            _options.ReportFailure);
     }
 
     private static bool IsDue(DashboardPanelSlot slot, DateTimeOffset now) =>

@@ -74,7 +74,8 @@ public sealed class DashboardPanelSlot : ReactiveObject, IDisposable
 
     internal DashboardPanelSlot(DashboardPanel panel, DashboardPanelDescriptor? descriptor, IDashboardPanelContent? content,
         DashboardPanelStatus status, bool isReadable, AuthenticatedUserInfo? user, TextLookup text, CultureInfo culture,
-        TimeZoneInfo zone, Func<DashboardPanelSlot, Task> retry, IDashboardPanelEditActions? editActions = null)
+        TimeZoneInfo zone, Func<DashboardPanelSlot, Task> retry, IDashboardPanelEditActions? editActions = null,
+        DashboardSettingChoices? settingChoices = null, Action<string, Exception>? reportFailure = null)
     {
         _panel = panel;
         Descriptor = descriptor;
@@ -91,7 +92,9 @@ public sealed class DashboardPanelSlot : ReactiveObject, IDisposable
         StrPartial = DashboardHostTexts.Lookup(text, DashboardHostTexts.Partial);
         StrUnofficial = DashboardHostTexts.Lookup(text, DashboardHostTexts.Unofficial);
         BtRetryClicked = ReactiveCommand.CreateFromTask(() => retry(this));
-        Edit = editActions is null ? null : new DashboardPanelEditBar(this, editActions, text, culture);
+        Edit = editActions is null
+            ? null
+            : new DashboardPanelEditBar(this, editActions, text, culture, settingChoices, reportFailure);
     }
 
     /// <summary>The layout entry; replaced in place when only its size changed, so the content is not read again.</summary>

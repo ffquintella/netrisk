@@ -12,16 +12,18 @@
     <!-- S40 §5.4 (T253): the contributing categories. The meter is a Border.riskMeter with a
          Border.riskMeterFill (§10.4: not LiveCharts), the band is text and glyph first, and a
          category without a value keeps its line with "—" and the reason. -->
-    <Border Classes="riskPanel" IsVisible="{Binding HasRows}">
+    <!-- The compact density (S61 §6.3, the dashboard's panel): code, name, value, band and meter per row; the
+         weight, points, holder, coverage, seals and notes stay in the module. -->
+    <Border Classes="riskPanel" Classes.compact="{Binding IsCompact}" IsVisible="{Binding HasRows}">
         <StackPanel Spacing="2">
-            <StackPanel Orientation="Horizontal">
+            <StackPanel Orientation="Horizontal" IsVisible="{Binding !IsCompact}">
                 <TextBlock Classes="sectionCaption" Margin="0 0 6 4" VerticalAlignment="Center" Text="{Binding StrTitle}"/>
                 <Border Classes="tooltip" VerticalAlignment="Center" ToolTip.Tip="{Binding StrHelp}">
                     <material:MaterialIcon Classes="riskGlyph" Kind="InformationOutline"/>
                 </Border>
             </StackPanel>
 
-            <Grid ColumnDefinitions="50,210,44,130,150,110,60,*,64,32" Margin="0 0 0 2">
+            <Grid ColumnDefinitions="50,210,44,130,150,110,60,*,64,32" Margin="0 0 0 2" IsVisible="{Binding !IsCompact}">
                 <TextBlock Grid.Column="0" Grid.ColumnSpan="2" Classes="label-nm" Text="{Binding StrColCategory}"/>
                 <TextBlock Grid.Column="2" Grid.ColumnSpan="3" Classes="label-nm" Text="{Binding StrColValue}"/>
                 <TextBlock Grid.Column="5" Classes="label-nm" Text="{Binding StrColWeight}"/>
@@ -34,7 +36,35 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:RiskCategoryRowViewModel">
                         <StackPanel Classes="riskCategoryRow" Classes.dimmed="{Binding IsDimmed}">
-                            <Grid ColumnDefinitions="50,210,44,130,150,110,60,*,64,32" MinHeight="28">
+                            <Grid ColumnDefinitions="44,*,36,Auto" MinHeight="24"
+                                  IsVisible="{Binding $parent[UserControl].((vm:RiskCategoriesViewModel)DataContext).IsCompact}">
+                                <TextBlock Grid.Column="0" Classes="label-nm" VerticalAlignment="Center" Text="{Binding Code}"/>
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Text="{Binding Name}"/>
+                                <TextBlock Grid.Column="2" VerticalAlignment="Center" Classes="label-nm" Text="{Binding ValueText}"/>
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsAvailable}">
+                                    <Border Classes="riskBand" IsVisible="{Binding HasBand}"
+                                            Classes.b1="{Binding IsBandStep1}" Classes.b2="{Binding IsBandStep2}"
+                                            Classes.b3="{Binding IsBandStep3}" Classes.b4="{Binding IsBandStep4}"
+                                            Classes.b5="{Binding IsBandStep5}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <material:MaterialIcon Classes="riskGlyph" Kind="{Binding BandGlyph}"/>
+                                            <TextBlock Classes="riskBandText" Text="{Binding BandLabel}"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="riskMeter" Width="{Binding MeterWidth}">
+                                        <Border Classes="riskMeterFill" Width="{Binding MeterFill}"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" IsVisible="{Binding HasState}"
+                                            ToolTip.Tip="{Binding StateText}">
+                                    <material:MaterialIcon Classes="riskGlyph" Kind="{Binding StateGlyph}"/>
+                                    <TextBlock Classes="hint" Margin="0" VerticalAlignment="Center" MaxWidth="240"
+                                               TextTrimming="CharacterEllipsis" Text="{Binding StateText}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid ColumnDefinitions="50,210,44,130,150,110,60,*,64,32" MinHeight="28"
+                                  IsVisible="{Binding !$parent[UserControl].((vm:RiskCategoriesViewModel)DataContext).IsCompact}">
                                 <TextBlock Grid.Column="0" Classes="label-nm" VerticalAlignment="Center" Text="{Binding Code}"/>
                                 <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Name}"/>
                                 <TextBlock Grid.Column="2" VerticalAlignment="Center" Classes="label-nm" Text="{Binding ValueText}"/>
@@ -75,6 +105,7 @@
                             </Grid>
 
                             <!-- REG's seals (§5.4, S39 §6.6 item 2). -->
+                            <Panel IsVisible="{Binding !$parent[UserControl].((vm:RiskCategoriesViewModel)DataContext).IsCompact}">
                             <ItemsControl Margin="50 0 0 4" ItemsSource="{Binding Seals}" IsVisible="{Binding HasSeals}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -89,13 +120,16 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </Panel>
                         </StackPanel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <TextBlock Classes="hint" Margin="0 4 0 0" Text="{Binding StrRoundingNote}"/>
-            <TextBlock Classes="hint" Margin="0" Text="{Binding StrTerNote}" IsVisible="{Binding ShowsTerNote}"/>
+            <StackPanel IsVisible="{Binding !IsCompact}">
+                <TextBlock Classes="hint" Margin="0 4 0 0" Text="{Binding StrRoundingNote}"/>
+                <TextBlock Classes="hint" Margin="0" Text="{Binding StrTerNote}" IsVisible="{Binding ShowsTerNote}"/>
+            </StackPanel>
         </StackPanel>
     </Border>
 </UserControl>

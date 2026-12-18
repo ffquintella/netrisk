@@ -11319,4 +11319,58 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="DashboardSetting_windowDays_365" xml:space="preserve">
         <value>365 days</value>
     </data>
+    <data name="DashboardSetting_node_Name" xml:space="preserve">
+        <value>Unit</value>
+    </data>
+    <data name="DashboardSetting_node_org" xml:space="preserve">
+        <value>Organization</value>
+    </data>
+    <data name="DashboardSetting_series_Name" xml:space="preserve">
+        <value>Series</value>
+    </data>
+    <data name="DashboardSetting_series_icr" xml:space="preserve">
+        <value>ICR</value>
+    </data>
+    <data name="DashboardSetting_series_reg" xml:space="preserve">
+        <value>REG — Register scenarios</value>
+    </data>
+    <data name="DashboardSetting_series_exp" xml:space="preserve">
+        <value>EXP — Technical exposure</value>
+    </data>
+    <data name="DashboardSetting_series_ame" xml:space="preserve">
+        <value>AME — Threats and events</value>
+    </data>
+    <data name="DashboardSetting_series_ctl" xml:space="preserve">
+        <value>CTL — Controls and compliance</value>
+    </data>
+    <data name="DashboardSetting_series_gov" xml:space="preserve">
+        <value>GOV — Governance and treatment</value>
+    </data>
+    <data name="DashboardSetting_series_ter" xml:space="preserve">
+        <value>TER — Third parties</value>
+    </data>
+    <data name="DashboardSetting_class_Name" xml:space="preserve">
+        <value>Asset class</value>
+    </data>
+    <data name="DashboardSetting_class_all" xml:space="preserve">
+        <value>All classes</value>
+    </data>
+    <data name="DashboardSetting_class_devices" xml:space="preserve">
+        <value>Devices</value>
+    </data>
+    <data name="DashboardSetting_class_internetfacing" xml:space="preserve">
+        <value>Internet-facing</value>
+    </data>
+    <data name="DashboardSetting_class_identities" xml:space="preserve">
+        <value>Identities</value>
+    </data>
+    <data name="DashboardSetting_class_applications" xml:space="preserve">
+        <value>Applications</value>
+    </data>
+    <data name="DashboardSetting_class_clouds" xml:space="preserve">
+        <value>Cloud</value>
+    </data>
+    <data name="DashboardIcrChooseNodeMSG" xml:space="preserve">
+        <value>Your scope has more than one unit: choose one in this panel's settings (Customise).</value>
+    </data>
 </root>

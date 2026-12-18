@@ -52,6 +52,12 @@ public static class DashboardPanelCatalog
     public static readonly IReadOnlyList<string> ClassChoices =
         new[] { AllClasses }.Concat(NodeKeyRules.TabTerms).ToList();
 
+    /// <summary>
+    /// The classes of the risk-factor and inventory panels: the server reads those per class (a tab is required, §8.2),
+    /// so they offer no "all" and start on the first tab, as the module does.
+    /// </summary>
+    public static readonly IReadOnlyList<string> TabClassChoices = NodeKeyRules.TabTerms;
+
     // Size families, each in non-decreasing area: the order Alt+Up walks.
     private static readonly IReadOnlyList<DashboardPanelSize> Compact = [new(3, 1), new(4, 1), new(6, 1)];
     private static readonly IReadOnlyList<DashboardPanelSize> Reference = [new(3, 1), new(4, 1), new(6, 1), new(6, 2)];
@@ -74,6 +80,9 @@ public static class DashboardPanelCatalog
     private static readonly DashboardPanelSetting Class =
         DashboardPanelSetting.Choice(DashboardPanelSetting.ClassKey, AllClasses, ClassChoices);
 
+    private static readonly DashboardPanelSetting TabClass =
+        DashboardPanelSetting.Choice(DashboardPanelSetting.ClassKey, TabClassChoices[0], TabClassChoices);
+
     private static readonly DashboardPanelSetting Node = DashboardPanelSetting.Node;
 
     private static DashboardPanelDescriptor Index(string key, DashboardPanelInstancing instancing, DashboardPanelSize size,
@@ -88,8 +97,8 @@ public static class DashboardPanelCatalog
         Index(IcrCategories, DashboardPanelInstancing.Multiple, new(6, 1), Strip, "/RiskIndex/Summary", Node),
         Index(IcrAssetClasses, DashboardPanelInstancing.Multiple, new(6, 1), Strip, "/RiskIndex/Summary", Node),
         Index(IcrMonthly, DashboardPanelInstancing.Single, new(6, 2), Chart, "/RiskIndex/MonthlySummary", Node, Class),
-        Index(IcrRiskFactors, DashboardPanelInstancing.Single, new(6, 2), Chart, "/RiskIndex/RiskFactors", Node, Class),
-        Index(IcrInventory, DashboardPanelInstancing.Single, new(6, 1), Strip, "/RiskIndex/Inventory", Node),
+        Index(IcrRiskFactors, DashboardPanelInstancing.Single, new(6, 2), Chart, "/RiskIndex/RiskFactors", Node, TabClass),
+        Index(IcrInventory, DashboardPanelInstancing.Single, new(6, 1), Strip, "/RiskIndex/Inventory", Node, TabClass),
         Index(IcrQuality, DashboardPanelInstancing.Single, new(4, 1), Compact, "/RiskIndex/Quality", Node),
         Index(IcrTopRisks, DashboardPanelInstancing.Single, new(6, 2), Chart, "/RiskIndex/TopRisks", Node) with
         {
