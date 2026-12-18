@@ -1814,7 +1814,7 @@ grants, shortens or refuses it. Design, trust model and threat table:
 
 - [ ] T625 Extract the deletion contract from `delete_host` into a shared helper — the item's `version` and the expected count of what goes with it required, always confirmed and outside the budget, the dependants listed in the dialog, everything re-read and classified again after the approval, ids to the agent and names to the user only (S80 D1, D3)
 - [ ] T626 Add the CRUD coverage matrix test — every item kind against create, read, update and delete, a missing cell failing unless it is on a recorded exclusion list with a reason, and `TestOnlyTheUnlinkToolsDeleteAnyRow` extended to name each allowed deleter (S80 D6)
-  - note: starts with the exclusions the spec records (risk reviews, login accounts, roles); each later milestone removes its own cells from the list
+  - note: starts with the exclusions the spec records (risk reviews, login accounts, roles, committee votes, impact-report approval, archive reviews) and the six computed governance sections as read-only by nature; each later milestone removes its own cells from the list
 
 ### [M97] Agent risk and mitigation deletion
 > outcome: With a read-and-edit lease an agent can delete a risk or a mitigation task, one per call, every deletion approved on screen with what goes with it listed, a risk with reviews or an approved mitigation refused until the product owner relaxes it.
@@ -1855,26 +1855,73 @@ grants, shortens or refuses it. Design, trust model and threat table:
   - note: no assessment-level delete exists today (`DeleteRun`, `DeleteQuestion` and `DeleteAnswer` only), so this adds a server capability the desktop does not have either
 - [ ] T639 Add the `delete_assessment_run` agent tool over `IAssessmentsService.DeleteRun` (S80)
 
-### [M101] Agent risk-governance items
-> outcome: An agent can read, create, change and delete the risk-governance items the Risk Governance screen manages — appetite, governance tasks and reviewer assignments — one per call, every write approved on screen, under the permissions that screen's routes need.
-> spec: S80
+### [M101] Agent read tools for the Risk Governance workspace
+> outcome: An agent can read every section of the Risk Governance workspace — the six computed views and the records of the eleven editable registers — under the permissions each section's routes need, so nothing it later changes is changed blind.
+> spec: S80, S55
 > depends-on: M96
 
-- [ ] T640 Confirm with the product owner what "risk governance" covers and read the create and update surface of `IRiskGovernanceService`, then record the tool list in S80 before any tool is written (S80 O3)
-  - note: this task gates T641–T644; only the delete methods (`DeleteAppetiteAsync`, `DeleteTaskAsync`, `RemoveReviewerAsync`) were seen when the spec was written
-- [ ] T641 Add the read tools for appetite, governance tasks and reviewer assignments (S80)
-- [ ] T642 Add the create and update agent tools for appetite and governance tasks (S80)
-- [ ] T643 Add the delete agent tools for appetite and governance tasks over `DeleteAppetiteAsync` and `DeleteTaskAsync` (S80)
-- [ ] T644 Add the assign and remove tools for reviewer assignments over `RemoveReviewerAsync` and its counterpart (S80)
+- [ ] T640 Add the read tools for the six computed sections — top risks, flagged risks with the flag catalogue, the treatment portfolio, the portfolio exposure, the methodology metrics and the supplier concentration — one tool per section, the data-class exclusion applied, ids to the agent and names to the user only (S80 D3)
+  - note: these six have no stored records of their own, so read is the whole of their CRUD; the coverage matrix records them as read-only by nature, not as gaps
+- [ ] T641 Add the read tools for the records of the eleven editable sections — correlations, indicators with their readings, reassessment events and triggers, archive entries, incident backtests, committees with members and decisions, third parties, data-catalogue records, legal requirements, impact reports and AI models (S80)
 
-### [M102] Agent CRUD completion: documentation and release
+### [M102] Agent risk-level registers: correlations, indicators, reassessment, backtesting, archive
+> outcome: An agent can save and delete a risk correlation, create, change and retire a risk indicator and record or void its readings, declare a reassessment event, record an incident backtest assessment, and archive or reopen a risk, every write approved on screen under the permission the section's route needs, an indicator's definition left to a user who may administer.
+> spec: S80
+> depends-on: M96, M101
+
+- [ ] T642 Add the `save_risk_correlation` and `delete_risk_correlation` agent tools over `SaveCorrelationAsync` and `DeleteCorrelationAsync`, the version checked, the deletion under the contract of M96 (S80)
+- [ ] T643 Add the `create_kri`, `update_kri` and `retire_kri` agent tools over `IMonitoringService`, retiring being the section's deletion, refused unless the user is an administrator as the route requires (S80 D8)
+- [ ] T644 Add the `record_kri_reading`, `void_kri_reading`, `link_kri_risk` and `unlink_kri_risk` agent tools (S80)
+- [ ] T645 Add the `declare_reassessment_event` and `add_reassessment_event_risks` agent tools (S80)
+  - note: the section has no update or delete for events; the coverage matrix records that, as the screen offers none
+- [ ] T646 Add the `assess_incident_backtest` agent tool over `AssessIncidentAsync` (S80)
+- [ ] T659 Add the `archive_risk` and `reopen_risk_archive` agent tools over `IDecisionCycleService.ArchiveAsync` and `ReopenArchiveAsync` — always confirmed whatever the lease, under the close-risk permission the archive routes need, the archived risk's reviews and links listed in the dialog, the archive's own review never a tool (S80 D9, O5)
+  - note: the product owner allowed this on 2026-12-18; the effect matches `close_risk`, so the two tools share its confirmation and acknowledgement boxes
+
+### [M103] Agent risk committees
+> outcome: An agent can create, change and retire a risk committee and add or remove its members, every write approved on screen and limited to an administrator as the section's routes require, and never casts a vote.
+> spec: S80
+> depends-on: M96, M101
+
+- [ ] T647 Add the `create_committee`, `update_committee` and `retire_committee` agent tools, retiring being the deletion, administrator only (S80 D8)
+- [ ] T648 Add the `add_committee_member` and `remove_committee_member` agent tools (S80)
+  - note: a committee vote is an approval and is never a tool (S80 D5); opening and withdrawing a decision await the product owner (S80 O5)
+
+### [M104] Agent third-party register
+> outcome: An agent can register, change and delete a third party and link or unlink it from a risk or an entity, under the `third_party_manage` permission, each write approved on screen, a third party with links or assessments refused until they are listed.
+> spec: S80
+> depends-on: M96, M101
+
+- [ ] T649 Add the `create_third_party`, `update_third_party` and `delete_third_party` agent tools over `IThirdPartiesService`, the deletion listing the links, assessments and bills of materials that go with it (S80)
+- [ ] T650 Add the `link_third_party` and `unlink_third_party` agent tools (S80)
+- [ ] T651 Decide whether the third party's assessment and software-bill-of-materials methods become tools, and record the decision in S80 before any is written (S80 O5)
+
+### [M105] Agent data catalogue, legal requirements and impact reports
+> outcome: An agent can save a data-catalogue record, create, change and delete a legal requirement and create, change, link and retire an impact report, under the `data_catalogue_manage` permission, each write approved on screen, an approval never a tool.
+> spec: S80
+> depends-on: M96, M101
+
+- [ ] T652 Add the `save_data_catalogue_record` agent tool over `SaveRecordAsync`, an upsert, so the coverage matrix records that the section has no delete (S80)
+- [ ] T653 Add the `create_legal_requirement`, `update_legal_requirement` and `delete_legal_requirement` agent tools (S80)
+- [ ] T654 Add the `create_dpia`, `update_dpia`, `retire_dpia`, `link_dpia` and `unlink_dpia` agent tools, retiring being the deletion and the approval of an impact report never a tool (S80 D5, D8)
+
+### [M106] Agent AI model inventory
+> outcome: An agent can register, change and retire an AI model, set its data and record or void a reading, and link or unlink it from a risk, under the `ai_governance_manage` permission, each write approved on screen, an override left to the user.
+> spec: S80
+> depends-on: M96, M101
+
+- [ ] T655 Add the `create_ai_model`, `update_ai_model`, `retire_ai_model` and `set_ai_model_data` agent tools over `IAiGovernanceService`, retiring being the deletion (S80 D8)
+- [ ] T656 Add the `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk` and `unlink_ai_model_risk` agent tools (S80)
+  - note: an override of a reading overrides a control and awaits the product owner (S80 O5)
+
+### [M107] Agent CRUD completion: documentation and release
 > outcome: The agent product guide and the MCP spec describe the full tool set, the security review covers every new deletion, and the tools were seen running before the milestone closes.
 > spec: S80, S55
-> depends-on: M97, M98, M99, M100, M101
+> depends-on: M97, M98, M99, M100, M102, M103, M104, M105, M106
 
-- [ ] T645 Update `docs/features/agent-mcp-server.md`, `docs/product-guides/agent-co-work.md` and the tool tables of the per-area specs, and the CHANGELOG entries for every tool shipped (S80)
-- [ ] T646 Run the security review of every new delete tool and observe each one on a running desktop, ending with the ESI and DPO decision on deleting personal data (S80 O4)
-  - note: no tool of M97–M101 counts as done until it has been seen running
+- [ ] T657 Update `docs/features/agent-mcp-server.md`, `docs/product-guides/agent-co-work.md` and the tool tables of the per-area specs, and the CHANGELOG entries for every tool shipped (S80)
+- [ ] T658 Run the security review of every new delete and retire tool and observe each one on a running desktop, ending with the ESI and DPO decision on deleting personal data (S80 O4)
+  - note: no tool of M97–M106 counts as done until it has been seen running
 
 ## Track 12 — Platform Currency
 

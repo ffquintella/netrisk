@@ -1,6 +1,6 @@
 # Agent tools: completing create, read, update and delete across every item kind
 
-> spec S80 · milestones M96–M102 · tasks T625–T646 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
+> spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
 > status: **proposal, 2026-12-18 — nothing implemented; the product-owner decisions in "Open questions" are not taken.**
@@ -24,7 +24,27 @@ item by item, so the surface is uneven: an item kind got the verbs a milestone n
 | Person | yes | **no** | **no** | **no** |
 | Assessment | **no** (questions and runs only) | yes | yes | **no** (question and option only) |
 | Assessment run | yes | yes | comment, answers | **no** |
-| Risk-governance items (appetite, governance tasks, reviewers) | **no** | **no** | **no** | **no** |
+| Risk Governance workspace, 17 sections (see below) | **no** | **no** | **no** | **no** |
+
+The Risk Governance workspace is the window the product owner pointed at (the `Track9WorkspaceViewModel`, opened from the navigation
+bar; the `RiskGovernanceWindow` is the unrelated per-risk dialog). Its 17 sections, as read from the view-models and controllers:
+
+| Section | Kind | Writes the screen offers | Route policy |
+|---|---|---|---|
+| Top risks, flagged risks, treatment portfolio, portfolio exposure, methodology metrics, supplier concentration | computed view, no stored record | none | read policies |
+| Risk correlations | register | save (upsert), delete | submit-risk |
+| Risk indicators (KRIs) | register | create, update, retire, record or void a reading, link or unlink a risk | administrator for the definition, submit-risk for the rest |
+| Reassessment events | register | declare, add risks (no update, no delete) | submit-risk |
+| Archive and reviews | state transitions | archive, reopen, review | close-risk, management-review access |
+| Incident backtesting | register | assess an incident (update only) | submit-risk |
+| Risk committees | register | create, update, retire, members, open or withdraw a decision, vote | administrator; vote needs only a valid user |
+| Third-party register | register | create, update, delete, link, unlink, assessments, bill of materials | `third_party_manage` |
+| Data catalogue | register | save a record (upsert, no delete) | `data_catalogue_manage` |
+| Legal requirements | register | create, update, delete | `data_catalogue_manage` |
+| Impact reports (DPIA) | register | create, update, approve, retire, link, unlink | `data_catalogue_manage` |
+| AI model inventory | register | create, update, retire, set data, readings, overrides, link, unlink | `ai_governance_manage` |
+
+No agent tool touches any of the 17 sections today; the per-risk flag and review tools are adjacent, not the same.
 
 The request is "full CRUD on every item". This spec closes the gaps without bending the two rules that make the server safe to
 turn on: the agent is the user and never more, and a deletion is always reviewed on screen.
@@ -45,6 +65,11 @@ turn on: the agent is the user and never more, and a deletion is always reviewed
 - **D6 — Coverage is a test, not a table in a document.** A matrix test lists every item kind and each of create, read, update,
   delete; a missing cell fails unless the cell is on a recorded exclusion list with a reason. The table above rots the moment a tool is
   added; the test does not (the lesson in CLAUDE.md: a claim names the code or the test that establishes it).
+- **D8 — A retire is the deletion where the section offers only a retire.** Indicators, committees, impact reports and AI models have
+  no hard delete on their screens, only a retire. The tool is `retire_<item>`, declared always-confirmed like a deletion, and the
+  coverage matrix counts it as that cell. The agent never gets a hard delete the screen does not have.
+- **D9 — Archive and reopen are tools, review is not.** `archive_risk` and `reopen_risk_archive` are always-confirmed writes under the
+  close-risk permission; the archive's review is a sign-off and stays out (D5).
 - **D7 — Reviews are not deleted.** A risk review is an audit record; no service deletes one and the agent will not be the first
   caller. It stays on the exclusion list with that reason.
 
@@ -67,10 +92,16 @@ milestone adds it first, with the API action and its permission.
 | M100 | `create_assessment` | to confirm |
 | M100 | `delete_assessment` | **new**: no assessment-level delete exists (`DeleteRun`, `DeleteQuestion`, `DeleteAnswer` only) |
 | M100 | `delete_assessment_run` | `IAssessmentsService.DeleteRun` (exists) |
-| M101 | read, create, update, delete for appetite, governance tasks and reviewer assignments | `IRiskGovernanceService` (client side: `DeleteAppetiteAsync`, `DeleteTaskAsync`, `RemoveReviewerAsync`); create and update to confirm |
+| M101 | one read tool per computed section (six) and list/get over the records of the eleven editable ones | the section's `ClientServices` read methods |
+| M102 | `save_risk_correlation`, `delete_risk_correlation`; `create_kri`, `update_kri`, `retire_kri`, `record_kri_reading`, `void_kri_reading`, `link_kri_risk`, `unlink_kri_risk`; `declare_reassessment_event`, `add_reassessment_event_risks`; `assess_incident_backtest`; `archive_risk`, `reopen_risk_archive` | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
+| M103 | `create_committee`, `update_committee`, `retire_committee`, `add_committee_member`, `remove_committee_member` | `IDecisionCycleService` (exist) |
+| M104 | `create_third_party`, `update_third_party`, `delete_third_party`, `link_third_party`, `unlink_third_party` | `IThirdPartiesService` (exist) |
+| M105 | `save_data_catalogue_record`; `create_`, `update_`, `delete_legal_requirement`; `create_dpia`, `update_dpia`, `retire_dpia`, `link_dpia`, `unlink_dpia` | `IDataCatalogueService` (exist) |
+| M106 | `create_ai_model`, `update_ai_model`, `retire_ai_model`, `set_ai_model_data`, `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk`, `unlink_ai_model_risk` | `IAiGovernanceService` (exist) |
 
-M101 is the milestone to read first before scheduling: "risk-governance items" is the one kind this spec names from the service
-layer's vocabulary and not from the tool catalogue, and its create and update surface was not read while writing this proposal.
+Every server method above exists; the only new server work in this spec is `DeleteAssessment` (M100). The three register permissions
+(`third_party_manage`, `data_catalogue_manage`, `ai_governance_manage`) are `[PermissionAuthorize]` on the writes, so the tool inventory
+carries them as they are; the other sections use named policies, which the inventory records the same way (D4).
 
 ## Security
 
@@ -91,6 +122,9 @@ layer's vocabulary and not from the tool catalogue, and its create and update su
 - Deleting risk reviews and the approval history (D7).
 - Creating or deleting login accounts, roles and permissions (D5).
 - Bulk delete: one item per call, as for hosts.
+- Casting a committee vote, approving an impact report and reviewing an archive entry: approvals and sign-offs are never tools (D5).
+  Opening or withdrawing a committee decision, the third party's assessment and bill-of-materials methods, and overriding an
+  AI-model reading are held for the product owner (O5); until then they are on the exclusion list.
 
 ## Open questions
 
@@ -99,9 +133,13 @@ layer's vocabulary and not from the tool catalogue, and its create and update su
   them, and let the product owner relax it.
 - **O2** — Does the Findings screen create findings by hand? If it does not, `create_finding` is out: findings come from imports and
   scanners, and an agent that invents one pollutes the scanner's record.
-- **O3** — What exactly is "risk governance" to the product owner? The service layer has appetite, governance tasks and reviewer
-  assignments; if the request meant another set (policies, controls, the Risk Index sources and parameters), M101 is re-scoped before
-  any of it starts.
+- **O3 — answered.** "Risk governance" is the 17-section workspace in the table above, shown by the product owner as a screenshot on
+  2026-12-18. M101–M106 are built on it. If the request also meant the Risk Index sources and parameters or the per-risk dialog,
+  those are a further milestone.
+- **O5 — partly answered.** The product owner decided on 2026-12-18 that an agent **may archive and reopen a risk, always confirmed
+  on screen** (D9); it is the same effect as `close_risk`, under the close-risk permission the archive routes need. Still open:
+  opening or withdrawing a committee decision, the third-party assessment and bill-of-materials methods, and overriding an AI-model
+  reading. Recommendation: they stay out, because each is a decision or overrides a control.
 - **O4** — The agent deletion of risks, incidents and people awaits the ESI and DPO, as S78 does for hosts: deleting personal data is a
   decision about retention and the right to erasure, not only a permission.
 
