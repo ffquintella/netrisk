@@ -11320,4 +11320,112 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="DashboardIcrChooseNodeMSG" xml:space="preserve">
         <value>Your scope has more than one unit: choose one in this panel's settings (Customise).</value>
     </data>
+    <data name="RiskReferenceTitle" xml:space="preserve">
+        <value>Reference indicators — outside the ICR</value>
+    </data>
+    <data name="RiskReferenceOutsideNote" xml:space="preserve">
+        <value>vendor readings, never added to nor compared with the ICR</value>
+    </data>
+    <data name="RiskReferenceOutsideHint" xml:space="preserve">
+        <value>The vendor's own reading, on the vendor's own scale. It is not part of the ICR and is not compared with it.</value>
+    </data>
+    <data name="RiskReferenceUnofficialMSG" xml:space="preserve">
+        <value>Vendor reading — the NetRisk risk index has not been published yet; this value is not official</value>
+    </data>
+    <data name="RiskReferenceStale" xml:space="preserve">
+        <value>stale</value>
+    </data>
+    <data name="RiskReferenceStaleHint" xml:space="preserve">
+        <value>Stale: the reading is older than twice the source's validity window (2W).</value>
+    </data>
+    <data name="RiskReferenceReadAtFMT" xml:space="preserve">
+        <value>Read on {0}</value>
+    </data>
+    <data name="RiskReferenceNoReading" xml:space="preserve">
+        <value>No reading yet</value>
+    </data>
+    <data name="RiskReferenceConnectionFMT" xml:space="preserve">
+        <value>Connection: {0}</value>
+    </data>
+    <data name="RiskReferenceAssetGroupFMT" xml:space="preserve">
+        <value>Asset group subindex {0}</value>
+    </data>
+    <data name="RiskReferenceAlertsFMT" xml:space="preserve">
+        <value>{0} alerts in 30 days</value>
+    </data>
+    <data name="RiskReferenceGradeFMT" xml:space="preserve">
+        <value>Grade {0}</value>
+    </data>
+    <data name="RiskReferenceName_v1_cri" xml:space="preserve">
+        <value>Cyber Risk Index (CRI)</value>
+    </data>
+    <data name="RiskReferenceName_v1_asset_group" xml:space="preserve">
+        <value>Asset group subindex</value>
+    </data>
+    <data name="RiskReferenceName_v1_security_config" xml:space="preserve">
+        <value>Agent feature adoption</value>
+    </data>
+    <data name="RiskReferenceName_v1_attack_intensity" xml:space="preserve">
+        <value>Attack intensity (Workbench)</value>
+    </data>
+    <data name="RiskReferenceName_tenable_ces" xml:space="preserve">
+        <value>Cyber Exposure Score (CES)</value>
+    </data>
+    <data name="RiskReferenceName_ssc_rating" xml:space="preserve">
+        <value>Security rating</value>
+    </data>
+    <data name="RiskReferencePart_exposure" xml:space="preserve">
+        <value>Exposure</value>
+    </data>
+    <data name="RiskReferencePart_attack" xml:space="preserve">
+        <value>Attack</value>
+    </data>
+    <data name="RiskReferencePart_security_configuration" xml:space="preserve">
+        <value>Security configuration</value>
+    </data>
+    <data name="RiskReference_Level_low" xml:space="preserve">
+        <value>Low</value>
+    </data>
+    <data name="RiskReference_Level_medium" xml:space="preserve">
+        <value>Medium</value>
+    </data>
+    <data name="RiskReference_Level_high" xml:space="preserve">
+        <value>High</value>
+    </data>
+    <data name="RiskReference_Level_critical" xml:space="preserve">
+        <value>Critical</value>
+    </data>
+    <data name="RiskReference_Severity_critical" xml:space="preserve">
+        <value>critical</value>
+    </data>
+    <data name="RiskReference_Severity_high" xml:space="preserve">
+        <value>high</value>
+    </data>
+    <data name="RiskReference_Severity_medium" xml:space="preserve">
+        <value>medium</value>
+    </data>
+    <data name="RiskReference_Severity_low" xml:space="preserve">
+        <value>low</value>
+    </data>
+    <data name="RiskReference_Severity_info" xml:space="preserve">
+        <value>info</value>
+    </data>
+    <data name="RiskReference_Severity_unknown" xml:space="preserve">
+        <value>unknown</value>
+    </data>
+    <data name="RiskReferenceEmptyMSG" xml:space="preserve">
+        <value>No reference indicator at this node: no Vision One, Tenable or SecurityScorecard connection is placed here, or it is outside your scope.</value>
+    </data>
+    <data name="RiskReferenceMyScopeMSG" xml:space="preserve">
+        <value>Reference indicators are read per node: open one of the entities in your scope.</value>
+    </data>
+    <data name="RiskReferenceNoAccessMSG" xml:space="preserve">
+        <value>You do not have access to the reference indicators of this node.</value>
+    </data>
+    <data name="RiskReferenceUnsupportedMSG" xml:space="preserve">
+        <value>The server does not provide reference indicators: it runs an earlier version.</value>
+    </data>
+    <data name="RiskReferenceLoadErrorMSG" xml:space="preserve">
+        <value>The reference indicators could not be loaded.</value>
+    </data>
 </root>

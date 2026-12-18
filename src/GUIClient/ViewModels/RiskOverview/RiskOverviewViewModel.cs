@@ -180,6 +180,12 @@ public class RiskOverviewViewModel : ViewModelBase
     /// <summary>The always-visible governance and review indicators (§5.2.5; T256).</summary>
     public RiskGovernanceIndicatorsViewModel Governance { get; }
 
+    /// <summary>
+    /// The vendors' reference indicators, outside the ICR (§5.2.4, S61 §5.3; T448). Read on its own, so it also shows in the
+    /// shadow pilot, under the "not yet official" alert (S61 §5.1, P-1).
+    /// </summary>
+    public RiskReferenceIndicatorsViewModel References { get; } = new();
+
     /// <summary>The monetary panel (§5.10; T256), read from the server since M59 (T287).</summary>
     public RiskMonetaryPanelViewModel Monetary { get; } = new();
 
@@ -506,9 +512,12 @@ public class RiskOverviewViewModel : ViewModelBase
         {
             Quality.ShowMyScope();
             Governance.ShowMyScope();
+            References.ShowMyScope();
         }
         else
         {
+            // The reference readings of the node: the latest ones, or those of the day shown in history (S61 §5.1).
+            _ = References.LoadAsync(overview.Node.Key, IsHistory ? overview.SnapshotDate : null);
             // The strips sit right under the card (§5.0): their reads queue first.
             _ = Quality.LoadAsync(overview, profile?.Parameters.UnassignedThreshold, _pageGate, token);
             _ = Governance.LoadAsync(overview, _pageGate, token);
@@ -566,6 +575,10 @@ public class RiskOverviewViewModel : ViewModelBase
         Monetary.Clear();
         TopRisks.Clear();
         Monetary.IsActive = TopRisks.IsActive = false;
+
+        // Vendor readings are not index values: they stay readable in the shadow pilot and before the first snapshot,
+        // under the "not yet official" alert while the index is in shadow (S61 §5.1, P-1).
+        _ = References.LoadAsync(NodeArgument, _date);
     }
 
     #endregion
