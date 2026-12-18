@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:panels="clr-namespace:GUIClient.ViewModels.Dashboard.Panels"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="320"
+             x:DataType="panels:SlaCompliancePanelViewModel"
+             x:Class="GUIClient.Views.Dashboard.Panels.SlaCompliancePanel"
+             Name="SlaCompliancePanelUc">
+
+    <!-- vulnerabilities.sla (S61 §9.3; Track 3 milestone 3.4.2): today's quadrant body under the frame — the headline
+         as a `header2` sub-band, then a table: "how many criticals are overdue" is a number, and four numbers read
+         faster than four bars. -->
+    <Grid RowDefinitions="Auto,*" Classes="Graph">
+        <TextBlock Grid.Row="0" Classes="header2 dashSub" Text="{Binding Summary}" TextAlignment="Center"/>
+
+        <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" IsReadOnly="True">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="{Binding #SlaCompliancePanelUc.DataContext.StrSeverity}"
+                                    Binding="{Binding SeverityName}"/>
+                <DataGridTextColumn Header="Open" Binding="{Binding Total}"/>
+                <DataGridTextColumn Header="{Binding #SlaCompliancePanelUc.DataContext.StrWithinSla}"
+                                    Binding="{Binding WithinSla}"/>
+                <DataGridTextColumn Header="{Binding #SlaCompliancePanelUc.DataContext.StrBreached}"
+                                    Binding="{Binding Breached}"/>
+                <DataGridTextColumn Header="%" Binding="{Binding Compliance}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

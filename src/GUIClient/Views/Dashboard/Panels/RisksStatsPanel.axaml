@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:graphs="clr-namespace:GUIClient.Views.Reports.Graphs"
+             xmlns:panels="clr-namespace:GUIClient.ViewModels.Dashboard.Panels"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="320"
+             x:DataType="panels:RisksStatsPanelViewModel"
+             x:Class="GUIClient.Views.Dashboard.Panels.RisksStatsPanel">
+
+    <!-- risks.panel (S61 §9.3): today's quadrant body — numbers, top groups, business processes — under the frame. -->
+    <Grid RowDefinitions="*" ColumnDefinitions="*,*,*" Classes="Graph">
+        <graphs:RisksNumbers Grid.Column="0" Margin="0 0 1 0" DataContext="{Binding RisksNumbersViewModel}"/>
+        <graphs:RisksGroups Grid.Column="1" Margin="0 0 1 0" DataContext="{Binding RisksGroupsViewModel}"/>
+        <graphs:BusinessProcessRisks Grid.Column="2" DataContext="{Binding BusinessProcessRisksViewModel}"/>
+    </Grid>
+</UserControl>

@@ -1110,6 +1110,21 @@
         <Setter Property="Margin" Value="0 0 0 10"/>
     </Style>
 
+    <!-- The frame of a main-dashboard panel and its loading placeholder (S61 §6.6, §9.3). The frame is the
+         surface today's quadrants drew on, so the ported panels keep their look. -->
+    <Style Selector="Border.dashPanel">
+        <Setter Property="Background" Value="{DynamicResource NrSurfaceGraph}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NrBorderSubtle}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="Border.dashSkeleton">
+        <Setter Property="Background" Value="{DynamicResource NrSurfacePanel2}"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Margin" Value="10"/>
+    </Style>
+
     <Style Selector="avalonia|MaterialIcon.riskGlyph">
         <Setter Property="Width" Value="18"/>
         <Setter Property="Height" Value="18"/>

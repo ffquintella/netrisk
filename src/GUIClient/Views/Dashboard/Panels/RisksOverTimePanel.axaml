@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
+             xmlns:panels="clr-namespace:GUIClient.ViewModels.Dashboard.Panels"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="320"
+             x:DataType="panels:RisksOverTimePanelViewModel"
+             x:Class="GUIClient.Views.Dashboard.Panels.RisksOverTimePanel">
+
+    <!-- risks.overtime (S61 §9.3): today's quadrant body, moved under the common frame unchanged. -->
+    <Grid Classes="Graph">
+        <lvc:CartesianChart Series="{Binding RisksOverTime}"
+                            XAxes="{Binding RisksOverTimeXAxis, Mode=OneWay}"
+                            ZoomMode="X"/>
+    </Grid>
+</UserControl>

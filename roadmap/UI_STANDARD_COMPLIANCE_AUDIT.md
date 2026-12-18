@@ -198,10 +198,10 @@ PASS.
 | `Reports/Graphs/BusinessProcessRisks.axaml` | PASS | — | clean at baseline |
 | `Reports/Graphs/RisksGroups.axaml` | PASS | — | clean at baseline |
 | `Reports/Graphs/RisksNumbers.axaml` | PASS | — | clean at baseline |
-| `Reports/Graphs/RisksStats.axaml` | PASS | — | clean at baseline |
-| `Reports/Graphs/SlaCompliance.axaml` | PASS | — | clean at baseline |
+| `Reports/Graphs/RisksStats.axaml` | — | — | clean at baseline; moved to `Dashboard/Panels/RisksStatsPanel.axaml` by T454 |
+| `Reports/Graphs/SlaCompliance.axaml` | — | — | clean at baseline; moved to `Dashboard/Panels/SlaCompliancePanel.axaml` by T454 |
 | `Reports/Graphs/VulnerabilitiesDistribution.axaml` | PASS | — | clean at baseline |
-| `Reports/Graphs/VulnerabilitiesStats.axaml` | PASS | — | clean at baseline |
+| `Reports/Graphs/VulnerabilitiesStats.axaml` | — | — | clean at baseline; moved to `Dashboard/Panels/VulnerabilitiesStatsPanel.axaml` by T454 |
 | `Reports/Graphs/VulnerabilitiesVerified.axaml` | PASS | — | clean at baseline |
 | `Reports/Graphs/VulnerabilityImportSources.axaml` | PASS | — | clean at baseline |
 | `Reports/Graphs/VulnerabilityImports.axaml` | PASS | — | clean at baseline |

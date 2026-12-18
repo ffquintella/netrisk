@@ -1,10 +1,7 @@
-﻿
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
-using Avalonia.VisualTree;
 using GUIClient.ViewModels;
-
 
 namespace GUIClient.Views;
 
@@ -18,19 +15,21 @@ public partial class DashboardView : UserControl
         DetachedFromVisualTree += OnDetachedFromVisualTree;
     }
 
+    /// <summary>The shell swaps modules by <c>IsVisible</c> (ui-standard §8): hidden pauses the panels' cadence (S61 §6.7).</summary>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty)
+            (DataContext as DashboardViewModel)?.SetVisible(change.GetNewValue<bool>());
+    }
+
     private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
     {
         (DataContext as DashboardViewModel)?.Dispose();
     }
 
-    private void OnInitialized(object sender, System.EventArgs e)
-    {
-        //((DashboardViewModel) DataContext).Initialize();
-    }
-    
     private void InitializeComponent()
     {
-       
         AvaloniaXamlLoader.Load(this);
     }
 }

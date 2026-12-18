@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:dash="clr-namespace:GUIClient.Tools.Dashboard"
+             xmlns:panels="clr-namespace:GUIClient.ViewModels.Dashboard.Panels"
+             xmlns:panelViews="clr-namespace:GUIClient.Views.Dashboard.Panels"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="360"
+             x:DataType="dash:DashboardPanelSlot"
+             x:Class="GUIClient.Views.Dashboard.DashboardPanelHost">
+
+    <!-- The common frame of a dashboard panel (S61 §6.6, §9.1, §9.3): the title band, the qualifiers, then exactly one
+         of skeleton, content or a message card, and the date of the data. Today's quadrants used the same shell — a
+         `header` band over a `Graph` surface — so the four ported panels look as they did. State is always a glyph and
+         a sentence, never colour alone. The customise bar (T455) goes under the title band. -->
+    <Border Classes="dashPanel" AutomationProperties.Name="{Binding StrTitle}">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+            <TextBlock Grid.Row="0" Classes="header" Text="{Binding StrTitle}" TextAlignment="Center"/>
+
+            <StackPanel Grid.Row="1">
+                <!-- §5.1, P-1: a vendor reading while the index is in shadow. Fixed: no command dismisses it. -->
+                <Border Classes="riskPartialBanner" Margin="5" IsVisible="{Binding IsUnofficial}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Classes="riskGlyph" Kind="AlertOutline"/>
+                        <TextBlock Classes="notice" Margin="0" Text="{Binding StrUnofficial}"/>
+                    </StackPanel>
+                </Border>
+                <!-- S40 §11.3: partial view, restricted visibility, no trend. -->
+                <Border Classes="riskChip warning" Margin="5" HorizontalAlignment="Left" IsVisible="{Binding IsPartial}">
+                    <TextBlock Text="{Binding StrPartial}"/>
+                </Border>
+            </StackPanel>
+
+            <Panel Grid.Row="2">
+                <Border Classes="dashSkeleton" IsVisible="{Binding IsLoading}"
+                        AutomationProperties.Name="{Binding StrLoading}">
+                    <ProgressBar IsIndeterminate="True" VerticalAlignment="Center" Margin="20"/>
+                </Border>
+
+                <ContentControl Content="{Binding Content}" IsVisible="{Binding ShowsContent}">
+                    <ContentControl.DataTemplates>
+                        <DataTemplate DataType="panels:RisksOverTimePanelViewModel">
+                            <panelViews:RisksOverTimePanel/>
+                        </DataTemplate>
+                        <DataTemplate DataType="panels:VulnerabilitiesStatsPanelViewModel">
+                            <panelViews:VulnerabilitiesStatsPanel/>
+                        </DataTemplate>
+                        <DataTemplate DataType="panels:RisksStatsPanelViewModel">
+                            <panelViews:RisksStatsPanel/>
+                        </DataTemplate>
+                        <DataTemplate DataType="panels:SlaCompliancePanelViewModel">
+                            <panelViews:SlaCompliancePanel/>
+                        </DataTemplate>
+                    </ContentControl.DataTemplates>
+                </ContentControl>
+
+                <!-- Empty, shadow, no access, error and unavailable (§6.6). -->
+                <Border Classes="riskEmptyState" Margin="10" VerticalAlignment="Center" IsVisible="{Binding HasMessage}">
+                    <StackPanel Spacing="10">
+                        <StackPanel Orientation="Horizontal">
+                            <material:MaterialIcon Classes="riskGlyph" Kind="{Binding StateIcon}"/>
+                            <TextBlock Classes="notice" Margin="0" Text="{Binding StateText}"/>
+                        </StackPanel>
+                        <Button Classes="type2" HorizontalAlignment="Left" IsVisible="{Binding IsError}"
+                                Command="{Binding BtRetryClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="Reload" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding StrRetry}"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </Panel>
+
+            <TextBlock Grid.Row="3" Classes="hint" Margin="5 0 5 2" HorizontalAlignment="Right"
+                       Text="{Binding DataDateText}" IsVisible="{Binding HasDataDate}"/>
+        </Grid>
+    </Border>
+</UserControl>
