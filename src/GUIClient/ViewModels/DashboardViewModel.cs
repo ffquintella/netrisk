@@ -48,7 +48,7 @@ public class DashboardViewModel : ViewModelBase, IModuleLeaveGuard
             Culture = CultureInfo.CurrentCulture,
             CreateContent = DashboardPanelRegistry.Create,
             LatestSnapshotStamp = DashboardRiskIndexReads.LatestSnapshotStamp(Program.ServiceProvider),
-            SettingChoices = DashboardIcrNodeChoices.For(Program.ServiceProvider, Text),
+            SettingChoices = DashboardSettingChoiceProviders.For(Program.ServiceProvider, Text),
             ReportFailure = (what, ex) => Logger.Warning("Dashboard read {What} failed: {Message}", what, ex.Message)
         });
 
@@ -58,6 +58,7 @@ public class DashboardViewModel : ViewModelBase, IModuleLeaveGuard
             Text = Text,
             Culture = CultureInfo.CurrentCulture,
             CanRender = DashboardPanelRegistry.CanRender,
+            VisionOneConnection = DashboardVendorReads.VisionOneConnection(Program.ServiceProvider),
             Confirm = ConfirmationDialog.ConfirmAsync,
             ReportFailure = (what, ex) => Logger.Warning("Dashboard layout {What} failed: {Message}", what, ex.Message)
         });

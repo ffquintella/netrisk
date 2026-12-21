@@ -15,7 +15,7 @@ public enum DashboardEditOutcome
     PanelNotFound = 3,
     UnknownType = 4,
     PermissionMissing = 5,
-    PermissionPending = 6,
+    // 6 was PermissionPending, retired by T459 when controls.security got its permissions: never reused.
     LayoutFull = 7,
     AlreadyPresent = 8,
     InstanceLimit = 9,
@@ -31,7 +31,7 @@ public enum DashboardPanelAvailability
 {
     Available = 1,
     PermissionMissing = 2,
-    PermissionPending = 3,
+    // 3 was PermissionPending, retired by T459: never reused.
     AlreadyPresent = 4,
     InstanceLimit = 5,
     LayoutFull = 6
@@ -63,8 +63,7 @@ public static class DashboardLayoutEditor
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(descriptor);
-        if (!DashboardPanelAccess.CanRead(descriptor, user))
-            return descriptor.PermissionPending ? DashboardPanelAvailability.PermissionPending : DashboardPanelAvailability.PermissionMissing;
+        if (!DashboardPanelAccess.CanRead(descriptor, user)) return DashboardPanelAvailability.PermissionMissing;
 
         var count = layout.CountOf(descriptor.Key);
         if (descriptor.Instancing == DashboardPanelInstancing.Single && count > 0) return DashboardPanelAvailability.AlreadyPresent;
@@ -231,7 +230,6 @@ public static class DashboardLayoutEditor
     {
         DashboardPanelAvailability.Available => DashboardEditOutcome.Changed,
         DashboardPanelAvailability.PermissionMissing => DashboardEditOutcome.PermissionMissing,
-        DashboardPanelAvailability.PermissionPending => DashboardEditOutcome.PermissionPending,
         DashboardPanelAvailability.AlreadyPresent => DashboardEditOutcome.AlreadyPresent,
         DashboardPanelAvailability.InstanceLimit => DashboardEditOutcome.InstanceLimit,
         DashboardPanelAvailability.LayoutFull => DashboardEditOutcome.LayoutFull,

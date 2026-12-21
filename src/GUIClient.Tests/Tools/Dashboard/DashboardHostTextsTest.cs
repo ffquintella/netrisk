@@ -26,7 +26,9 @@ public class DashboardHostTextsTest
         [DashboardHostTexts.Snapshot] = "Snapshot of {0}",
         [DashboardHostTexts.LastUpdated] = "Last updated {0}",
         [DashboardHostTexts.Empty] = "No data",
-        [DashboardEditMessages.PermissionPending] = "Not yet available"
+        [DashboardEditMessages.RequiresPermission] = "Requires the {0} permission",
+        [DashboardEditMessages.RequiresPermissions] = "Requires the {0} permissions",
+        ["Governance"] = "Governance"
     };
 
     private static string? Text(string key) => Words.GetValueOrDefault(key);
@@ -93,12 +95,12 @@ public class DashboardHostTextsTest
     }
 
     [Fact]
-    public void TestATypeWhosePermissionIsPendingSaysItIsNotYetAvailable()
+    public void TestTheSecurityControlsPanelNamesTheGovernancePermissionItLacks()
     {
         var text = DashboardHostTexts.StateText(DashboardPanelStatus.PermissionMissing, C.Find(C.ControlsSecurity), ModulesOnly(), Text,
             CultureInfo.InvariantCulture);
 
-        Assert.Equal("Not yet available", text);
+        Assert.Equal("Requires the Governance permission", text);
     }
 
     [Fact]

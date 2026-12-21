@@ -638,6 +638,26 @@ public class StatisticsRestServiceTest : BaseServiceTest
     }
 
     [Fact]
+    public async Task TestGetSecurityControlStatisticsOrRefusalAsyncReturnsTheControlsAndFrameworkStats()
+    {
+        _backend.OnGet("/Statistics/SecurityControls", SecurityControls());
+
+        var statistics = await _service.GetSecurityControlStatisticsOrRefusalAsync();
+
+        Assert.Equal(7, Assert.Single(statistics.SecurityControls).ControlId);
+        Assert.Equal(2, Assert.Single(statistics.FameworkStats!).TotalMaturity);
+        Assert.True(_backend.Sent(Method.Get, "/Statistics/SecurityControls"));
+    }
+
+    [Fact]
+    public async Task TestGetSecurityControlStatisticsOrRefusalAsyncAnswersAnEmptySetWhenTheServerHasNothing()
+    {
+        _backend.OnStatus(Method.Get, "/Statistics/SecurityControls", HttpStatusCode.NotFound);
+
+        Assert.Empty((await _service.GetSecurityControlStatisticsOrRefusalAsync()).SecurityControls);
+    }
+
+    [Fact]
     public async Task TestGetSecurityControlStatisticsAsyncWrapsATransportFailure()
     {
         _backend.OnTransportFailure(Method.Get, "/Statistics/SecurityControls");

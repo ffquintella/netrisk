@@ -11092,9 +11092,6 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="DashboardPanelRequiresPermissionsFMT" xml:space="preserve">
         <value>Requires the {0} permissions</value>
     </data>
-    <data name="DashboardPanelPermissionPending" xml:space="preserve">
-        <value>Available to administrators only, until the permission for this panel is defined</value>
-    </data>
     <data name="DashboardPanelAlreadyPresent" xml:space="preserve">
         <value>Already on the dashboard</value>
     </data>

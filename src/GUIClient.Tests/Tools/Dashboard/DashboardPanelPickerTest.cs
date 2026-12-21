@@ -50,7 +50,8 @@ public class DashboardPanelPickerTest
         var everyPermission = User(C.All.SelectMany(d => d.RequiredPermissions).Distinct().ToArray());
         var openLooking = Type(C.RisksPanel) with { RequiredPermissions = [] };
 
-        Assert.False(DashboardPanelAccess.CanRead(Type(C.ControlsSecurity), everyPermission));
+        Assert.True(DashboardPanelAccess.CanRead(Type(C.ControlsSecurity), everyPermission));
+        Assert.False(DashboardPanelAccess.CanRead(Type(C.ControlsSecurity), User(C.GovernancePermission)));
         Assert.False(DashboardPanelAccess.CanRead(openLooking, everyPermission));
         Assert.False(DashboardPanelAccess.CanRead(Type(C.RisksPanel), null));
         Assert.False(DashboardPanelAccess.CanRead(Type(C.RisksPanel), new AuthenticatedUserInfo { UserPermissions = null }));
@@ -68,6 +69,7 @@ public class DashboardPanelPickerTest
     [InlineData("risk_index_view", "NavRiskOverview")]
     [InlineData("riskmanagement", "Risks")]
     [InlineData("vulnerabilities", "Vulnerabilities")]
+    [InlineData("governance", "Governance")]
     [InlineData("reports", null)]
     public void TestAPermissionIsNamedByTheModuleItOpens(string permission, string? nameKey)
     {
@@ -83,7 +85,7 @@ public class DashboardPanelPickerTest
             DashboardPanelCategory.Vulnerabilities, DashboardPanelCategory.GovernanceAndControls], groups.Select(g => g.Category));
         Assert.Equal(C.All.Select(d => d.Key), groups.SelectMany(g => g.Choices).Select(c => c.Descriptor.Key));
         Assert.All(groups.SelectMany(g => g.Choices), c => Assert.False(c.IsEnabled));
-        Assert.Equal(A.PermissionPending, groups[^1].Choices.Single().Availability);
+        Assert.Equal(A.PermissionMissing, groups[^1].Choices.Single().Availability);
         Assert.Equal("DashboardPanelCategory_RiskIndex", groups[0].NameKey);
     }
 
@@ -129,7 +131,6 @@ public class DashboardPanelPickerTest
     [InlineData(DashboardEditOutcome.AlreadyPresent, "Já está no painel principal")]
     [InlineData(DashboardEditOutcome.ConnectionInUse, "Esta conexão já tem um painel")]
     [InlineData(DashboardEditOutcome.UnknownType, "Painel indisponível nesta versão")]
-    [InlineData(DashboardEditOutcome.PermissionPending, "Disponível só para administradores, até que a permissão deste painel seja definida")]
     [InlineData(DashboardEditOutcome.SizeNotAllowed, "Esta alteração não pode ser feita neste painel")]
     [InlineData(DashboardEditOutcome.InvalidPosition, "Esta alteração não pode ser feita neste painel")]
     public void TestEachRefusalReadsAsASentenceInPortuguese(DashboardEditOutcome outcome, string expected)

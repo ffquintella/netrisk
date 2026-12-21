@@ -93,16 +93,27 @@ public static class DashboardCustomiseTexts
     /// <summary>The label of one value of a closed-list setting (<c>DashboardSetting_‹key›_‹value›</c>).</summary>
     public static string SettingChoiceKey(string settingKey, string value) => $"DashboardSetting_{settingKey}_{value}";
 
-    /// <summary>The labels a panel type's settings need: each name, one per closed-list value, and the organization.</summary>
+    /// <summary>
+    /// A connection the edit bar names before the user's connections are read, or that is no longer among them
+    /// ("Connection {0}", T459): an id, never a guessed name.
+    /// </summary>
+    public static string ConnectionIdFormat { get; } = SettingChoiceKey(DashboardPanelSetting.ConnectionKey, "IdFMT");
+
+    /// <summary>
+    /// The labels a panel type's settings need: each name, one per closed-list value, the organization and the format
+    /// that names a connection by its id.
+    /// </summary>
     public static IEnumerable<string> SettingKeys(DashboardPanelDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        foreach (var setting in descriptor.Settings.Where(s => s.Kind != DashboardSettingKind.Connection))
+        foreach (var setting in descriptor.Settings)
         {
             yield return SettingNameKey(setting.Key);
             foreach (var choice in setting.Choices) yield return SettingChoiceKey(setting.Key, choice);
             // The node's values are read, not listed (T457): only the organization is named before they arrive.
             if (setting.Kind == DashboardSettingKind.Node) yield return SettingChoiceKey(setting.Key, NodeKeyRules.Organization);
+            // Nor are the connections (T459): one is named by its id until they arrive.
+            if (setting.Kind == DashboardSettingKind.Connection) yield return ConnectionIdFormat;
         }
     }
 }
