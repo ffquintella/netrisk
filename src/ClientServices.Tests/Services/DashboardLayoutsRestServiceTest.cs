@@ -17,7 +17,7 @@ namespace ClientServices.Tests.Services;
 /// <summary>
 /// M71, T452 (S61 §8.3) — <see cref="DashboardLayoutsRestService"/> over the stub backend, with the error-reporting
 /// client production uses: the routes and body sent, 204 as "no layout", 404 as an older server, each layout refusal as
-/// its code, and a transport or server failure as itself.
+/// its code, and a transport or server failure as itself. T460 adds the organisation default's routes.
 /// </summary>
 [TestSubject(typeof(DashboardLayoutsRestService))]
 public class DashboardLayoutsRestServiceTest : BaseServiceTest
@@ -213,5 +213,127 @@ public class DashboardLayoutsRestServiceTest : BaseServiceTest
         await _service.GetAsync("a/b");
 
         Assert.Equal("/DashboardLayouts/a%2Fb", _backend.LastRequest.Path);
+    }
+
+    // --- T460: the organisation default ---------------------------------------------------------------------------
+
+    private const string DefaultRoute = Route + "/Default";
+
+    [Fact]
+    public async Task TestTheOrganisationDefaultIsRead()
+    {
+        _backend.OnGet(DefaultRoute, JsonSerializer.Serialize(Layout(5), JsonSerializerOptions.Web));
+
+        var lookup = await _service.GetDefaultAsync();
+
+        Assert.Equal(DashboardLayoutAvailability.Saved, lookup.Availability);
+        Assert.Equal(5, lookup.Layout!.Revision);
+        Assert.Equal("icr.headline", Assert.Single(lookup.Layout.Panels).Type);
+        Assert.True(_backend.Sent(Method.Get, DefaultRoute));
+        Assert.False(_backend.Sent(Method.Get, Route));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent, DashboardLayoutAvailability.NotSaved)]
+    [InlineData(HttpStatusCode.NotFound, DashboardLayoutAvailability.ServerUnsupported)]
+    public async Task TestNoOrganisationDefaultAndAnOlderServerAreTold(HttpStatusCode status, DashboardLayoutAvailability expected)
+    {
+        _backend.OnStatus(Method.Get, DefaultRoute, status);
+
+        var lookup = await _service.GetDefaultAsync();
+
+        Assert.Equal(expected, lookup.Availability);
+        Assert.Null(lookup.Layout);
+    }
+
+    [Fact]
+    public async Task TestAServerErrorOnReadingTheDefaultIsACommunicationError()
+    {
+        _backend.OnStatus(Method.Get, DefaultRoute, HttpStatusCode.InternalServerError);
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetDefaultAsync());
+    }
+
+    [Fact]
+    public async Task TestSettingTheDefaultPutsTheContractToItsOwnRoute()
+    {
+        _backend.OnPut(DefaultRoute, JsonSerializer.Serialize(Layout(2), JsonSerializerOptions.Web));
+
+        var saved = await _service.SaveDefaultAsync(Request(revision: 1));
+
+        Assert.Equal(2, saved.Revision);
+        Assert.Equal(("PUT", DefaultRoute), (_backend.LastRequest.Method, _backend.LastRequest.Path));
+        var sent = JsonDocument.Parse(_backend.LastRequest.Body).RootElement;
+        Assert.Equal(1, sent.GetProperty("revision").GetInt32());
+        Assert.Equal(["schema", "revision", "panels"], Names(sent));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, DashboardLayoutRules.DefaultLayoutNodeNotAllowed, false)]
+    [InlineData(HttpStatusCode.BadRequest, DashboardLayoutRules.LayoutInvalid, false)]
+    [InlineData(HttpStatusCode.Conflict, DashboardLayoutRules.LayoutStale, true)]
+    public async Task TestARefusedDefaultCarriesTheServersCode(HttpStatusCode status, string code, bool stale)
+    {
+        _backend.OnPut(DefaultRoute, new { error = code, message = "refused for a reason" }, status);
+
+        var ex = await Assert.ThrowsAsync<DashboardLayoutRefusedException>(() => _service.SaveDefaultAsync(Request()));
+
+        Assert.Equal((code, stale), (ex.Code, ex.IsStale));
+    }
+
+    /// <summary>Without <c>configuration</c> the server answers 403: it must reach the screen as itself, not as a layout rule.</summary>
+    [Theory]
+    [InlineData("PUT")]
+    [InlineData("DELETE")]
+    [InlineData("REACH")]
+    public async Task TestAForbiddenDefaultWriteKeepsItsStatus(string action)
+    {
+        var (method, route) = action switch
+        {
+            "PUT" => (Method.Put, DefaultRoute),
+            "DELETE" => (Method.Delete, DefaultRoute),
+            _ => (Method.Get, DefaultRoute + "/Reach")
+        };
+        _backend.OnStatus(method, route, HttpStatusCode.Forbidden);
+
+        var ex = await Assert.ThrowsAsync<InvalidHttpRequestException>(() => action switch
+        {
+            "PUT" => _service.SaveDefaultAsync(Request()),
+            "DELETE" => _service.ResetDefaultAsync(),
+            _ => _service.GetDefaultReachAsync()
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task TestRemovingTheDefaultDeletesItsRouteOnly()
+    {
+        _backend.OnStatus(Method.Delete, DefaultRoute, HttpStatusCode.NoContent);
+
+        await _service.ResetDefaultAsync();
+
+        Assert.True(_backend.Sent(Method.Delete, DefaultRoute));
+        Assert.False(_backend.Sent(Method.Delete, Route));
+    }
+
+    [Fact]
+    public async Task TestTheReachIsRead()
+    {
+        _backend.OnGet(DefaultRoute + "/Reach", new DashboardDefaultLayoutReach(7));
+
+        var reach = await _service.GetDefaultReachAsync();
+
+        Assert.Equal(7, reach.UsersWithoutOwnLayout);
+    }
+
+    [Fact]
+    public async Task TestTheKeyIsEscapedIntoTheDefaultRoute()
+    {
+        _backend.OnStatus(Method.Get, "/DashboardLayouts/a%2Fb/Default", HttpStatusCode.NoContent);
+
+        await _service.GetDefaultAsync("a/b");
+
+        Assert.Equal("/DashboardLayouts/a%2Fb/Default", _backend.LastRequest.Path);
     }
 }

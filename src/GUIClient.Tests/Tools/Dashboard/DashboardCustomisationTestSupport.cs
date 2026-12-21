@@ -52,6 +52,9 @@ internal sealed class CustomisationFixture : IDisposable
         Customisation.FocusRequested += (_, request) => Focus.Add(request);
         NoLayout();
         SavesAs(revision: 1);
+        NoOrganisationDefault();
+        Reach(0);
+        SavesDefaultAs(revision: 1);
     }
 
     public DashboardClock Clock { get; } = new();
@@ -103,6 +106,35 @@ internal sealed class CustomisationFixture : IDisposable
         Layouts.SaveAsync(Arg.Any<DashboardLayoutSaveRequest>(), Arg.Any<string>()).Returns(call =>
         {
             Saves.Add(call.Arg<DashboardLayoutSaveRequest>());
+            return Task.FromException<DashboardLayoutDto>(failure);
+        });
+
+    // --- T460: the organisation default ---------------------------------------------------------------------------
+
+    /// <summary>Every organisation default the service was asked to store, in order.</summary>
+    public List<DashboardLayoutSaveRequest> DefaultSaves { get; } = [];
+
+    public void NoOrganisationDefault() =>
+        Layouts.GetDefaultAsync(Arg.Any<string>()).Returns(Task.FromResult(DashboardLayoutLookup.None));
+
+    public void OrganisationDefault(int revision, params DashboardPanel[] panels) =>
+        Layouts.GetDefaultAsync(Arg.Any<string>()).Returns(Task.FromResult(DashboardLayoutLookup.Found(Dto(revision, panels))));
+
+    public void Reach(int users) =>
+        Layouts.GetDefaultReachAsync(Arg.Any<string>()).Returns(Task.FromResult(new DashboardDefaultLayoutReach(users)));
+
+    public void SavesDefaultAs(int revision) =>
+        Layouts.SaveDefaultAsync(Arg.Any<DashboardLayoutSaveRequest>(), Arg.Any<string>()).Returns(call =>
+        {
+            var request = call.Arg<DashboardLayoutSaveRequest>();
+            DefaultSaves.Add(request);
+            return Task.FromResult(new DashboardLayoutDto(LayoutCodes.MainKey, request.Schema, revision, SavedAt, request.Panels));
+        });
+
+    public void DefaultSavesFail(Exception failure) =>
+        Layouts.SaveDefaultAsync(Arg.Any<DashboardLayoutSaveRequest>(), Arg.Any<string>()).Returns(call =>
+        {
+            DefaultSaves.Add(call.Arg<DashboardLayoutSaveRequest>());
             return Task.FromException<DashboardLayoutDto>(failure);
         });
 

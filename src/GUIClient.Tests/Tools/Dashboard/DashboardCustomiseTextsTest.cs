@@ -52,6 +52,7 @@ public class DashboardCustomiseTextsTest
     [InlineData(LayoutCodes.LayoutTooLarge)]
     [InlineData(LayoutCodes.LayoutSchemaUnsupported)]
     [InlineData(LayoutCodes.LayoutTooManyPanels)]
+    [InlineData(LayoutCodes.DefaultLayoutNodeNotAllowed)]
     public void TestEachRuleTheServerCanCiteHasItsOwnSentence(string code)
     {
         Assert.Equal(DashboardCustomiseTexts.RefusedPrefix + code, DashboardCustomiseTexts.RefusalKey(code));
@@ -66,6 +67,28 @@ public class DashboardCustomiseTextsTest
     public void TestAnythingElseIsTheGenericSaveFailure(string? code)
     {
         Assert.Equal(DashboardCustomiseTexts.SaveFailed, DashboardCustomiseTexts.RefusalKey(code));
+    }
+
+    /// <summary>T460: a refused organisation default falls back to its own failure sentence, not the user layout's.</summary>
+    [Fact]
+    public void TestTheFallbackIsTheCallersSentence()
+    {
+        Assert.Equal(DashboardCustomiseTexts.OrganisationDefaultSaveFailed,
+            DashboardCustomiseTexts.RefusalKey("layout_from_the_future", DashboardCustomiseTexts.OrganisationDefaultSaveFailed));
+        Assert.Equal(DashboardCustomiseTexts.RefusedPrefix + LayoutCodes.DefaultLayoutNodeNotAllowed,
+            DashboardCustomiseTexts.RefusalKey(LayoutCodes.DefaultLayoutNodeNotAllowed, DashboardCustomiseTexts.OrganisationDefaultSaveFailed));
+    }
+
+    /// <summary>T460: the reach sentences carry the number of users in every language.</summary>
+    [Theory]
+    [InlineData("Localization.resx")]
+    [InlineData("Localization.en-US.resx")]
+    [InlineData("Localization.pt-BR.resx")]
+    public void TestTheReachSentencesCarryTheNumber(string file)
+    {
+        var text = RiskIndexTestText.Lookup(file);
+        foreach (var key in new[] { DashboardCustomiseTexts.SetOrganisationDefaultConfirmReach, DashboardCustomiseTexts.RemoveOrganisationDefaultConfirmReach })
+            Assert.Contains("42", string.Format(CultureInfo.InvariantCulture, text(key)!, 42));
     }
 
     [Fact]

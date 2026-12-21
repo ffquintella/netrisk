@@ -122,16 +122,23 @@ public class DashboardLayoutsControllerTest : BaseControllerTest
 
     // --- authorization surface ------------------------------------------------------------------------------------
 
-    private static readonly Dictionary<string, string> Verbs = new()
+    /// <summary>Each action: its verb, its route and the permission it needs beyond a valid user (null: none).</summary>
+    private static readonly Dictionary<string, (string Verb, string Route, string? Permission)> Surface = new()
     {
-        [nameof(DashboardLayoutsController.GetLayout)] = "GET",
-        [nameof(DashboardLayoutsController.SaveLayout)] = "PUT",
-        [nameof(DashboardLayoutsController.ResetLayout)] = "DELETE"
+        [nameof(DashboardLayoutsController.GetLayout)] = ("GET", "{key}", null),
+        [nameof(DashboardLayoutsController.SaveLayout)] = ("PUT", "{key}", null),
+        [nameof(DashboardLayoutsController.ResetLayout)] = ("DELETE", "{key}", null),
+        // T460 (S61 §8.1): every user reads the organisation default; only `configuration` writes it or counts its reach.
+        [nameof(DashboardLayoutsController.GetDefaultLayout)] = ("GET", "{key}/Default", null),
+        [nameof(DashboardLayoutsController.SaveDefaultLayout)] = ("PUT", "{key}/Default", "configuration"),
+        [nameof(DashboardLayoutsController.ResetDefaultLayout)] = ("DELETE", "{key}/Default", "configuration"),
+        [nameof(DashboardLayoutsController.GetDefaultLayoutReach)] = ("GET", "{key}/Default/Reach", "configuration")
     };
 
     /// <summary>
     /// S61 §8.1, §10: a valid user on the class and on every action, none anonymous, and no parameter that could name a
-    /// user — each action takes only the dashboard key from the route (and the cancellation token).
+    /// user — each action takes only the dashboard key from the route (and the cancellation token). The organisation
+    /// default's writes and reach carry exactly <c>configuration</c>; every other action only the valid-user policy.
     /// </summary>
     [Fact]
     public void TestEveryActionNeedsAValidUserAndTakesNoUserIdentifier()
@@ -143,15 +150,25 @@ public class DashboardLayoutsControllerTest : BaseControllerTest
 
         var actions = type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
             .Where(m => m.GetCustomAttributes<HttpMethodAttribute>().Any()).ToList();
-        Assert.Equal(Verbs.Keys.OrderBy(k => k), actions.Select(a => a.Name).OrderBy(k => k));
+        Assert.Equal(Surface.Keys.OrderBy(k => k), actions.Select(a => a.Name).OrderBy(k => k));
 
         foreach (var action in actions)
         {
+            var (verb, route, permission) = Surface[action.Name];
             Assert.Empty(action.GetCustomAttributes<AllowAnonymousAttribute>());
-            Assert.Equal("RequireValidUser", Assert.Single(action.GetCustomAttributes<AuthorizeAttribute>(false)).Policy);
-            Assert.IsNotType<PermissionAuthorizeAttribute>(action.GetCustomAttribute<AuthorizeAttribute>());
-            Assert.Equal(Verbs[action.Name], Assert.Single(action.GetCustomAttribute<HttpMethodAttribute>()!.HttpMethods));
-            Assert.Equal("{key}", action.GetCustomAttribute<RouteAttribute>()!.Template);
+            var authorize = Assert.Single(action.GetCustomAttributes<AuthorizeAttribute>(false));
+            if (permission is null)
+            {
+                Assert.Equal("RequireValidUser", authorize.Policy);
+                Assert.IsNotType<PermissionAuthorizeAttribute>(authorize);
+            }
+            else
+            {
+                Assert.Equal(permission, Assert.IsType<PermissionAuthorizeAttribute>(authorize).Permission);
+            }
+
+            Assert.Equal(verb, Assert.Single(action.GetCustomAttribute<HttpMethodAttribute>()!.HttpMethods));
+            Assert.Equal(route, action.GetCustomAttribute<RouteAttribute>()!.Template);
             Assert.Equal(["key", "ct"], action.GetParameters().Select(p => p.Name));
             Assert.Empty(action.GetParameters().Where(p => p.GetCustomAttributes<FromBodyAttribute>().Any()
                                                            || p.GetCustomAttributes<FromQueryAttribute>().Any()));
@@ -354,5 +371,170 @@ public class DashboardLayoutsControllerTest : BaseControllerTest
         await service.Received(1).SaveAsync(Bob.Value, Main, Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
         await service.Received(1).ResetAsync(Bob.Value, Main, Arg.Any<CancellationToken>());
         await service.DidNotReceive().GetAsync(Alice.Value, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    // --- T460: the organisation default (S61 §6.5, §8.1) ----------------------------------------------------------
+    // The permission on the writes is the attribute's (pinned above) and is exercised through the real authorization
+    // middleware in Security/DashboardDefaultLayoutAuthorizationTest; these are each route's own answers.
+
+    private static string DefaultBody(int? revision, string node, params string[] types) =>
+        JsonSerializer.Serialize(new DashboardLayoutSaveRequest(1, revision,
+            types.Select((t, i) => new DashboardPanelDto($"p{i + 1}", t, 6, 2,
+                new Dictionary<string, string> { ["node"] = node })).ToList()), JsonSerializerOptions.Web);
+
+    private int StoredDefaults()
+    {
+        using var db = _dal.GetContext();
+        return db.DashboardDefaultLayouts.AsNoTracking().Count();
+    }
+
+    [Fact]
+    public async Task TestGetDefaultWithoutOneIs204()
+    {
+        Assert.IsType<NoContentResult>((await Controller("bob").GetDefaultLayout(Main)).Result);
+    }
+
+    /// <summary>Set by one user, read by another who has no layout of their own and no permission beyond a valid user.</summary>
+    [Fact]
+    public async Task TestADefaultSetByOneUserIsReadByAnother()
+    {
+        var set = await Controller("alice", DefaultBody(null, "org", "icr.headline", "risks.panel")).SaveDefaultLayout(Main);
+
+        var read = await Controller("bob").GetDefaultLayout(Main);
+
+        Assert.Equal(1, Assert.IsType<DashboardLayoutDto>(Assert.IsType<OkObjectResult>(set.Result).Value).Revision);
+        var layout = Assert.IsType<DashboardLayoutDto>(Assert.IsType<OkObjectResult>(read.Result).Value);
+        Assert.Equal(["icr.headline", "risks.panel"], layout.Panels.Select(p => p.Type));
+        Assert.All(layout.Panels, p => Assert.Equal("org", p.Settings["node"]));
+        Assert.IsType<NoContentResult>((await Controller("bob").GetLayout(Main)).Result);
+        Assert.Equal(0, StoredRows());
+    }
+
+    /// <summary>S61 §6.5, §10: a default naming a unit is a 400 with the rule's code, and nothing is written.</summary>
+    [Theory]
+    [InlineData("e:12")]
+    [InlineData("e:12;c:server")]
+    [InlineData("scope")]
+    public async Task TestADefaultNamingAUnitIs400AndWritesNothing(string node)
+    {
+        var result = await Controller("alice", DefaultBody(null, node, "icr.headline")).SaveDefaultLayout(Main);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, Status(result.Result));
+        Assert.Equal(DashboardLayoutRules.DefaultLayoutNodeNotAllowed, ErrorOf(result.Result));
+        var message = JsonSerializer.SerializeToElement(Assert.IsAssignableFrom<ObjectResult>(result.Result).Value)
+            .GetProperty("message").GetString()!;
+        Assert.DoesNotContain(node, message);
+        Assert.Equal(0, StoredDefaults());
+    }
+
+    [Theory]
+    [MemberData(nameof(ShapeRefusals))]
+    public async Task TestADefaultTheShapeRulesRefuseIs400WithTheRule(string body, string code)
+    {
+        var result = await Controller("alice", body).SaveDefaultLayout(Main);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, Status(result.Result));
+        Assert.Equal(code, ErrorOf(result.Result));
+        Assert.Equal(0, StoredDefaults());
+    }
+
+    [Fact]
+    public async Task TestADefaultBodyOver32KiBIsRefusedWithoutReadingIt()
+    {
+        var service = Substitute.For<IDashboardLayoutsService>();
+        var controller = Controller("alice", DefaultBody(null, "org", "icr.headline"),
+            contentLength: DashboardLayoutRules.MaxBodyBytes + 1, service: service);
+
+        var result = await controller.SaveDefaultLayout(Main);
+
+        Assert.Equal(DashboardLayoutRules.LayoutTooLarge, ErrorOf(result.Result));
+        Assert.Equal(0, controller.HttpContext.Request.Body.Position);
+        await service.DidNotReceiveWithAnyArgs().SaveDefaultAsync(default, default!, default, default);
+    }
+
+    [Fact]
+    public async Task TestTwoSetsFromTheSameRevisionTheSecondIs409Stale()
+    {
+        await Controller("alice", DefaultBody(null, "org", "icr.headline")).SaveDefaultLayout(Main);
+
+        var first = await Controller("alice", DefaultBody(1, "org", "risks.panel")).SaveDefaultLayout(Main);
+        var second = await Controller("bob", DefaultBody(1, "org", "vulnerabilities.stats")).SaveDefaultLayout(Main);
+        var recreate = await Controller("bob", DefaultBody(null, "org", "icr.trend")).SaveDefaultLayout(Main);
+
+        Assert.IsType<OkObjectResult>(first.Result);
+        Assert.Equal(StatusCodes.Status409Conflict, Status(second.Result));
+        Assert.Equal(DashboardLayoutRules.LayoutStale, ErrorOf(second.Result));
+        Assert.Equal(StatusCodes.Status409Conflict, Status(recreate.Result));
+        var current = Assert.IsType<DashboardLayoutDto>(
+            Assert.IsType<OkObjectResult>((await Controller("bob").GetDefaultLayout(Main)).Result).Value);
+        Assert.Equal((2, "risks.panel"), (current.Revision, Assert.Single(current.Panels).Type));
+    }
+
+    [Fact]
+    public async Task TestDeleteDefaultIs204AndIdempotentAndLeavesUserLayouts()
+    {
+        await Controller("bob", Body(null, "risks.panel")).SaveLayout(Main);
+        await Controller("alice", DefaultBody(null, "org", "icr.headline")).SaveDefaultLayout(Main);
+
+        Assert.IsType<NoContentResult>(await Controller("alice").ResetDefaultLayout(Main));
+        Assert.IsType<NoContentResult>(await Controller("alice").ResetDefaultLayout(Main));
+
+        Assert.IsType<NoContentResult>((await Controller("bob").GetDefaultLayout(Main)).Result);
+        Assert.Equal(0, StoredDefaults());
+        Assert.Equal(1, StoredRows());
+    }
+
+    [Fact]
+    public async Task TestReachCountsTheUsersWithoutALayoutOfTheirOwn()
+    {
+        var before = await Controller("alice").GetDefaultLayoutReach(Main);
+        await Controller("bob", Body(null, "risks.panel")).SaveLayout(Main);
+        var after = await Controller("alice").GetDefaultLayoutReach(Main);
+
+        Assert.Equal(2, Assert.IsType<DashboardDefaultLayoutReach>(Assert.IsType<OkObjectResult>(before.Result).Value).UsersWithoutOwnLayout);
+        Assert.Equal(1, Assert.IsType<DashboardDefaultLayoutReach>(Assert.IsType<OkObjectResult>(after.Result).Value).UsersWithoutOwnLayout);
+    }
+
+    [Theory]
+    [InlineData("other")]
+    [InlineData("Main")]
+    public async Task TestAnUnknownKeyIs404OnEveryDefaultRoute(string key)
+    {
+        Assert.IsType<NotFoundResult>((await Controller("alice").GetDefaultLayout(key)).Result);
+        Assert.IsType<NotFoundResult>((await Controller("alice", DefaultBody(null, "org", "icr.headline")).SaveDefaultLayout(key)).Result);
+        Assert.IsType<NotFoundResult>(await Controller("alice").ResetDefaultLayout(key));
+        Assert.IsType<NotFoundResult>((await Controller("alice").GetDefaultLayoutReach(key)).Result);
+        Assert.Equal(0, StoredDefaults());
+    }
+
+    [Fact]
+    public async Task TestAnUnexpectedFailureOnADefaultRouteIs500()
+    {
+        var service = Substitute.For<IDashboardLayoutsService>();
+        service.GetDefaultAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("boom"));
+        service.SaveDefaultAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("boom"));
+        service.ResetDefaultAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("boom"));
+        service.GetDefaultReachAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("boom"));
+
+        Assert.Equal(500, Status((await Controller("alice", service: service).GetDefaultLayout(Main)).Result));
+        Assert.Equal(500, Status((await Controller("alice", DefaultBody(null, "org", "icr.headline"), service: service)
+            .SaveDefaultLayout(Main)).Result));
+        Assert.Equal(500, Status(await Controller("alice", service: service).ResetDefaultLayout(Main)));
+        Assert.Equal(500, Status((await Controller("alice", service: service).GetDefaultLayoutReach(Main)).Result));
+    }
+
+    /// <summary>The writer recorded is always the token's user.</summary>
+    [Fact]
+    public async Task TestTheDefaultWritesAreGivenTheTokensUser()
+    {
+        var service = Substitute.For<IDashboardLayoutsService>();
+
+        await Controller("bob", DefaultBody(null, "org", "icr.headline"), service: service).SaveDefaultLayout(Main);
+        await Controller("bob", service: service).ResetDefaultLayout(Main);
+
+        await service.Received(1).SaveDefaultAsync(Bob.Value, Main, Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
+        await service.Received(1).ResetDefaultAsync(Bob.Value, Main, Arg.Any<CancellationToken>());
     }
 }

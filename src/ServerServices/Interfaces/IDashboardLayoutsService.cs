@@ -22,4 +22,24 @@ public interface IDashboardLayoutsService
 
     /// <summary>Deletes the caller's layout, so the default applies again. Idempotent: no layout is not an error.</summary>
     Task ResetAsync(int callerId, string key, CancellationToken ct = default);
+
+    // T460 (S61 §6.5, §7.1.1, §8.1) — the organisation default. Every user reads it; the API lets only a holder of
+    // `configuration` write it, and the audit trail records each write field by field. It never names a unit.
+
+    /// <summary>The organisation default of <paramref name="key"/>, or null when none is set (the factory default applies).</summary>
+    Task<DashboardLayoutDto?> GetDefaultAsync(string key, CancellationToken ct = default);
+
+    /// <summary>
+    /// Sets the organisation default from the request body: the rules of <see cref="SaveAsync"/>, plus
+    /// <see cref="DashboardLayoutRules.DefaultLayoutNodeNotAllowed"/> for a node other than <c>org</c>.
+    /// <paramref name="callerId"/> is recorded as who set it.
+    /// </summary>
+    Task<DashboardLayoutDto> SaveDefaultAsync(int callerId, string key, ReadOnlyMemory<byte> utf8Body,
+        CancellationToken ct = default);
+
+    /// <summary>Removes the organisation default, so the factory default applies again. Idempotent.</summary>
+    Task ResetDefaultAsync(int callerId, string key, CancellationToken ct = default);
+
+    /// <summary>How many enabled users have no layout of their own, and so see the organisation default.</summary>
+    Task<DashboardDefaultLayoutReach> GetDefaultReachAsync(string key, CancellationToken ct = default);
 }
