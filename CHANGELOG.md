@@ -14,6 +14,7 @@ follow [SemVer](http://semver.org/).
 
 ### Changed
 
+- Show a note on the Vision One CRI dashboard panel, while it has fewer than two readings, that the series started on a date and the vendor provides no index history, since no public route returns one (T461, S61)
 - Document every agent tool the desktop registers (95: 32 read, 63 edit, 54 always confirmed) in the MCP server spec, the agent co-work guide and the tool tables of the per-area specs, and name each tool in the changelog entry that delivered it (T657, S80)
 
 ## [2.91.0] - 2026-12-21
