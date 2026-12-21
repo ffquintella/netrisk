@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.90.0] - 2026-12-21
+
 ### Added
 
 - Open a finding's details by double-clicking it in the Hosts view's Vulnerabilities tab, with an explanation of each CVE it names from the CISA KEV catalogue and a link to the CVE's NVD page (T669, S38)
