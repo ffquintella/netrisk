@@ -11568,4 +11568,40 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="DashboardLayoutRefused_default_layout_node_not_allowed" xml:space="preserve">
         <value>The server refused the organisation default: a panel names a unit, and a default may only name the organisation.</value>
     </data>
+    <data name="DashboardVendorChooseConnectionMSG" xml:space="preserve">
+        <value>Choose a Vision One connection in this panel's settings (Customise).</value>
+    </data>
+    <data name="DashboardVendorConnectionUnavailableMSG" xml:space="preserve">
+        <value>This connection is no longer available: it was removed, disabled, is outside your scope or no longer syncs its posture. Choose another in this panel's settings (Customise).</value>
+    </data>
+    <data name="DashboardVendorNoIndicatorsMSG" xml:space="preserve">
+        <value>No vendor readings are available yet.</value>
+    </data>
+    <data name="DashboardControlsNoneMSG" xml:space="preserve">
+        <value>No security controls to show.</value>
+    </data>
+    <data name="DashboardControlsFramework" xml:space="preserve">
+        <value>Framework</value>
+    </data>
+    <data name="DashboardControlsCount" xml:space="preserve">
+        <value>Controls</value>
+    </data>
+    <data name="DashboardControlsMaturity" xml:space="preserve">
+        <value>Maturity (current / desired)</value>
+    </data>
+    <data name="DashboardControlsTopRisk" xml:space="preserve">
+        <value>Controls with the most open risk</value>
+    </data>
+    <data name="DashboardControlsControl" xml:space="preserve">
+        <value>Control</value>
+    </data>
+    <data name="DashboardControlsOpenRisk" xml:space="preserve">
+        <value>Open risk</value>
+    </data>
+    <data name="DashboardSetting_connection_Name" xml:space="preserve">
+        <value>Connection</value>
+    </data>
+    <data name="DashboardSetting_connection_IdFMT" xml:space="preserve">
+        <value>Connection {0}</value>
+    </data>
 </root>

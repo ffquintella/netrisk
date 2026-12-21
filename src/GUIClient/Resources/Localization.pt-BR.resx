@@ -11575,4 +11575,40 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="DashboardLayoutRefused_default_layout_node_not_allowed" xml:space="preserve">
         <value>O servidor recusou o padrão da organização: um painel cita uma unidade, e um padrão só pode citar a organização.</value>
     </data>
+    <data name="DashboardVendorChooseConnectionMSG" xml:space="preserve">
+        <value>Escolha uma conexão do Vision One nas configurações deste painel (Personalizar).</value>
+    </data>
+    <data name="DashboardVendorConnectionUnavailableMSG" xml:space="preserve">
+        <value>Esta conexão não está mais disponível: foi removida, desativada, está fora do seu escopo ou deixou de sincronizar a postura. Escolha outra nas configurações deste painel (Personalizar).</value>
+    </data>
+    <data name="DashboardVendorNoIndicatorsMSG" xml:space="preserve">
+        <value>Ainda não há leituras de fornecedores.</value>
+    </data>
+    <data name="DashboardControlsNoneMSG" xml:space="preserve">
+        <value>Não há controles de segurança para exibir.</value>
+    </data>
+    <data name="DashboardControlsFramework" xml:space="preserve">
+        <value>Framework</value>
+    </data>
+    <data name="DashboardControlsCount" xml:space="preserve">
+        <value>Controles</value>
+    </data>
+    <data name="DashboardControlsMaturity" xml:space="preserve">
+        <value>Maturidade (atual / desejada)</value>
+    </data>
+    <data name="DashboardControlsTopRisk" xml:space="preserve">
+        <value>Controles com mais risco em aberto</value>
+    </data>
+    <data name="DashboardControlsControl" xml:space="preserve">
+        <value>Controle</value>
+    </data>
+    <data name="DashboardControlsOpenRisk" xml:space="preserve">
+        <value>Risco em aberto</value>
+    </data>
+    <data name="DashboardSetting_connection_Name" xml:space="preserve">
+        <value>Conexão</value>
+    </data>
+    <data name="DashboardSetting_connection_IdFMT" xml:space="preserve">
+        <value>Conexão {0}</value>
+    </data>
 </root>
