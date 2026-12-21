@@ -366,10 +366,12 @@ sandbox or file-access restriction they offer, to the same effect.
 | *Connect an agent* shows a client as **Cannot be changed** | Read the *Detail* column: fix the file in that client (or remove a duplicate `netrisk` entry) and choose **Refresh**. NetRisk never rewrites a file it cannot read. |
 | *Connect an agent* says the file changed after the preview | The client saved its file meanwhile. Close the client and choose **Register…** again. |
 | `unauthorized` | The key is unknown or revoked: the agent must register again. |
-| `access_expired` | Access ended or was never granted: the agent asks again with `request_access`. |
+| `access_expired` | Access ended or was never granted: the agent asks again with `request_access`. The message says how it ended (time over, ended by you, connection switched off, sign-out, replaced). |
+| `connection_stopped` | The AI agent connection stopped (switched off, sign-out, NetRisk closing) before the call wrote anything. Nothing was written. |
+| "NetRisk received this call but did not answer it" | The bridge sent the call but the answer never came back. A change may have been written: the agent must read the item again before repeating it. |
 | `paused` | You paused access; resume it from the status bar. |
 | `read_only` | The grant is read-only; the agent must ask for `read_write`. |
 | `withheld` | The item's data class is withheld from agents (or could not be classified); work on it yourself. |
 | `stale` | The item changed since the agent read it; it must read it again. |
-| `write_denied` / `not_confirmed` | You denied, or did not answer, the change dialog. Nothing was written. |
+| `write_denied` / `not_confirmed` | You denied, or did not answer, the change dialog — or (`not_confirmed`, said in the message) the dialog could not be shown in time, failed to open, or the connection was switched off. Nothing was written. |
 | The agent sees fewer items than you | Items in withheld classes, contact fields and credentials are left out by design. |

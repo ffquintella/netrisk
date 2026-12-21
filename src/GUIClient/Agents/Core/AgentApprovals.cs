@@ -62,6 +62,31 @@ public static class AgentWriteApproval
 }
 
 /// <summary>
+/// T670: how a write's approval ended. Only <see cref="Approved"/> lets the write run; the others exist so the agent is
+/// told which of them it was, instead of every one of them reading as "the user declined".
+/// </summary>
+public enum WriteApprovalOutcome
+{
+    /// <summary>The user clicked Approve on this write's dialog.</summary>
+    Approved,
+
+    /// <summary>The user refused it, or closed the dialog.</summary>
+    Declined,
+
+    /// <summary>The call stopped waiting first (its time ran out, its access ended or changed, or it was abandoned).</summary>
+    Withdrawn,
+
+    /// <summary>The approval queue stopped: the AI agent connection was switched off, the user signed out or NetRisk is closing.</summary>
+    QueueStopped,
+
+    /// <summary>The dialog could not be shown.</summary>
+    DialogFailed
+}
+
+/// <summary>T670: the outcome of one write's approval, and whether its dialog was ever put in front of the user.</summary>
+public sealed record WriteApproval(WriteApprovalOutcome Outcome, bool Shown);
+
+/// <summary>
 /// Puts approval requests in front of the user one at a time (T346 "request collapsing"): whatever arrives while a
 /// dialog is open waits in the queue and is counted in that dialog, so a flood is never a stack of dialogs.
 /// </summary>
@@ -81,13 +106,25 @@ public sealed class AgentApprovalCoordinator : IAsyncDisposable
 
     private sealed record Item(ItemKind Kind, string Id, PendingWrite? Write = null);
 
-    /// <summary>A write waiting for the user: settled true only by the dialog's approval.</summary>
+    /// <summary>A write waiting for the user: settled <see cref="WriteApprovalOutcome.Approved"/> only by the dialog's approval.</summary>
     private sealed class PendingWrite(WritePrompt prompt, CancellationToken cancellation)
     {
+        private int _shown;
+
         public WritePrompt Prompt { get; } = prompt;
         public CancellationToken Cancellation { get; } = cancellation;
-        public TaskCompletionSource<bool> Decision { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<WriteApprovalOutcome> Decision { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool Shown => Volatile.Read(ref _shown) == 1;
+        public void MarkShown() => Volatile.Write(ref _shown, 1);
     }
+
+    /// <summary>
+    /// T670: how long a dialog that was told to close (its request withdrawn, expired or settled elsewhere) may take to
+    /// close before the queue stops waiting for it and shows the next one. A dialog that never closes used to hold the
+    /// queue, so every approval behind it timed out unseen. The stale dialog's answer is ignored either way: its request
+    /// is already settled, so an Approve clicked on it later writes nothing.
+    /// </summary>
+    public TimeSpan DismissGrace { get; set; } = TimeSpan.FromSeconds(1);
 
     public AgentApprovalCoordinator(AgentRegistry registry, AgentLeaseManager leases, IAgentApprovalPrompter prompter,
         IAgentAuditSink audit, TimeProvider time)
@@ -119,14 +156,26 @@ public sealed class AgentApprovalCoordinator : IAsyncDisposable
     /// only on an explicit approval; false on deny, when the queue is stopped, or when <paramref name="cancellationToken"/>
     /// fires (access ended, paused or timed out) — which also closes the dialog if it is on screen.
     /// </summary>
-    public Task<bool> ConfirmWriteAsync(WritePrompt prompt, CancellationToken cancellationToken)
+    public async Task<bool> ConfirmWriteAsync(WritePrompt prompt, CancellationToken cancellationToken) =>
+        (await RequestWriteApprovalAsync(prompt, cancellationToken).ConfigureAwait(false)).Outcome
+        == WriteApprovalOutcome.Approved;
+
+    /// <summary>
+    /// T670: <see cref="ConfirmWriteAsync"/> with the reason when the answer is not an approval, and whether the dialog
+    /// was ever shown — so a write that timed out queued behind another approval is not reported as ignored by the user,
+    /// and the queue stopping or a dialog failing to open is not reported as the user declining.
+    /// </summary>
+    public async Task<WriteApproval> RequestWriteApprovalAsync(WritePrompt prompt, CancellationToken cancellationToken)
     {
-        if (!IsRunning || cancellationToken.IsCancellationRequested) return Task.FromResult(false);
+        if (!IsRunning) return new WriteApproval(WriteApprovalOutcome.QueueStopped, false);
+        if (cancellationToken.IsCancellationRequested) return new WriteApproval(WriteApprovalOutcome.Withdrawn, false);
         var write = new PendingWrite(prompt, cancellationToken);
-        var registration = cancellationToken.Register(() => write.Decision.TrySetResult(false));
-        write.Decision.Task.ContinueWith(_ => registration.Dispose(), TaskScheduler.Default);
-        if (!Enqueue(new Item(ItemKind.Write, "", write))) write.Decision.TrySetResult(false);
-        return write.Decision.Task;
+        using (cancellationToken.Register(() => write.Decision.TrySetResult(WriteApprovalOutcome.Withdrawn)))
+        {
+            if (!Enqueue(new Item(ItemKind.Write, "", write))) write.Decision.TrySetResult(WriteApprovalOutcome.QueueStopped);
+            var outcome = await write.Decision.Task.ConfigureAwait(false);
+            return new WriteApproval(outcome, write.Shown);
+        }
     }
 
     private bool Enqueue(Item item)
@@ -190,7 +239,7 @@ public sealed class AgentApprovalCoordinator : IAsyncDisposable
                 }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested)
                 {
-                    item.Write?.Decision.TrySetResult(false);
+                    item.Write?.Decision.TrySetResult(WriteApprovalOutcome.QueueStopped);
                     return;
                 }
                 catch (Exception ex)
@@ -202,7 +251,7 @@ public sealed class AgentApprovalCoordinator : IAsyncDisposable
                     {
                         case ItemKind.Registration: _registry.Decide(item.Id, false); break;
                         case ItemKind.Access: _leases.Decide(item.Id, AccessDecision.Deny); break;
-                        default: item.Write!.Decision.TrySetResult(false); break;
+                        default: item.Write!.Decision.TrySetResult(WriteApprovalOutcome.DialogFailed); break;
                     }
                 }
             }
@@ -210,7 +259,7 @@ public sealed class AgentApprovalCoordinator : IAsyncDisposable
         finally
         {
             // Writes still queued when the queue stops are refusals.
-            while (_queue.Reader.TryRead(out var left)) left.Write?.Decision.TrySetResult(false);
+            while (_queue.Reader.TryRead(out var left)) left.Write?.Decision.TrySetResult(WriteApprovalOutcome.QueueStopped);
         }
     }
 
@@ -220,17 +269,60 @@ public sealed class AgentApprovalCoordinator : IAsyncDisposable
 
         using var item = CancellationTokenSource.CreateLinkedTokenSource(stop, write.Cancellation);
         var prompt = write.Prompt with { WaitingCount = Math.Max(0, Volatile.Read(ref _queued)) };
+        write.MarkShown();
         var answer = _prompter.ConfirmWriteAsync(prompt, item.Token);
         if (await Task.WhenAny(answer, write.Decision.Task).ConfigureAwait(false) != answer)
         {
             // Access ended, paused or timed out while on screen: close the dialog, nothing approved.
             item.Cancel();
-            await Swallow(answer).ConfigureAwait(false);
+            await AwaitDismissedAsync(answer).ConfigureAwait(false);
             return;
         }
 
-        var approved = await answer.ConfigureAwait(false);
-        write.Decision.TrySetResult(approved && !item.IsCancellationRequested);
+        bool approved;
+        try
+        {
+            approved = await answer.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            write.Decision.TrySetResult(WriteApprovalOutcome.QueueStopped);
+            return;
+        }
+        catch (OperationCanceledException) when (write.Cancellation.IsCancellationRequested)
+        {
+            // The dialog closed because the call stopped waiting: not a dialog failure.
+            write.Decision.TrySetResult(WriteApprovalOutcome.Withdrawn);
+            return;
+        }
+
+        write.Decision.TrySetResult(
+            stop.IsCancellationRequested ? WriteApprovalOutcome.QueueStopped
+            : write.Cancellation.IsCancellationRequested ? WriteApprovalOutcome.Withdrawn
+            : approved ? WriteApprovalOutcome.Approved
+            : WriteApprovalOutcome.Declined);
+    }
+
+    /// <summary>
+    /// Waits for a dialog told to close, but at most <see cref="DismissGrace"/> (T670): one that does not close must not
+    /// hold every approval behind it. Its answer is discarded — the request it asked about is already settled.
+    /// </summary>
+    private async Task AwaitDismissedAsync(Task answer)
+    {
+        try
+        {
+            await answer.WaitAsync(DismissGrace, _time).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            _audit.Record(new AgentAuditEvent(AgentAuditKind.RequestRejected, _time.GetUtcNow(), null, null,
+                "approval dialog did not close when withdrawn; the queue moved on and its answer is ignored"));
+            _ = Swallow(answer);
+        }
+        catch
+        {
+            // The dialog was closed on purpose; its outcome no longer matters.
+        }
     }
 
     private async Task PromptRegistrationAsync(string pendingId, CancellationToken stop)
@@ -245,7 +337,7 @@ public sealed class AgentApprovalCoordinator : IAsyncDisposable
         {
             // Expired or cancelled while on screen: close the dialog, decide nothing.
             item.Cancel();
-            await Swallow(answer).ConfigureAwait(false);
+            await AwaitDismissedAsync(answer).ConfigureAwait(false);
             return;
         }
 
@@ -263,7 +355,7 @@ public sealed class AgentApprovalCoordinator : IAsyncDisposable
         if (await Task.WhenAny(answer, request.Settled).ConfigureAwait(false) != answer)
         {
             item.Cancel();
-            await Swallow(answer).ConfigureAwait(false);
+            await AwaitDismissedAsync(answer).ConfigureAwait(false);
             return;
         }
 

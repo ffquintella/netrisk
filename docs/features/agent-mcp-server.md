@@ -556,6 +556,19 @@ under the clients' ~60 s) `not_confirmed`; the lease ending or being paused whil
 answers the lease's own status; a stopped queue answers `not_confirmed` without asking. It cannot be changed during a
 lease (ask again).
 
+**Write-path guarantees (T670).** The pending-write slot belongs to the call that took it: it is freed when that call
+ends and at once when the call is abandoned (client hang-up, server stopping), and an abandoned call never reaches a
+dialog. A dialog told to close gets `DismissGrace` (1 s) before the queue shows the next one; its late answer is ignored,
+so it writes nothing. Each non-approval names its cause in the message — declined (`write_denied`), timed out after being
+shown, timed out queued behind another approval, queue stopped, dialog failed to open, access changed (`not_confirmed`) —
+and `access_expired` names why the lease ended (expired, ended by the user, connection switched off, session ended,
+replaced, revoked). Cancellation reaches a call only up to the last gate check: the write itself runs with no token, so
+one that started is finished, audited and answered. A call the server's stop cancels before writing is answered
+`connection_stopped` (nothing written) instead of a silently closed connection. The bridge answers its own `-32000`
+("not running") only when the request body was never sent; once sent, a close, time-out or broken answer is `-32003`
+(outcome unknown: read before repeating), and a `notifications/cancelled` from the client cancels the in-flight HTTP
+request. Tests: `AgentWritePathReliabilityTest`, `AgentStdioBridgeFailureTest`.
+
 **Activity panel and status bar (T355).** In-memory `AgentActivityLog` (200 calls; tool, item kind and id, read/edit,
 status — never values), cleared when the server stops or the user changes. The status bar (main window, bottom) shows each
 active lease — agent, mode, `m:ss` left, last call — with Pause/Resume, End access and Activity; in the last minute a

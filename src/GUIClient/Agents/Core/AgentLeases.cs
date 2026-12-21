@@ -189,6 +189,10 @@ public sealed class AgentLeaseManager
     private readonly Dictionary<string, AgentLease> _leases = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PendingAccessRequest> _requests = new(StringComparer.Ordinal);
 
+    // T670: why each agent's last lease ended, until it is granted another, so a refusal can say "the user ended it" or
+    // "the connection was switched off" rather than report every end as an expiry. One entry per agent; nothing else kept.
+    private readonly Dictionary<string, LeaseEndReason> _lastEnded = new(StringComparer.Ordinal);
+
     public AgentLeaseManager(TimeProvider time, IAgentAuditSink audit, AgentLeaseOptions? options = null)
     {
         _time = time;
@@ -316,6 +320,7 @@ public sealed class AgentLeaseManager
                 var lease = new AgentLease(RandomGenerator.RandomToken(16), r.AgentId, r.AgentName, decision.Mode,
                     decision.Blocks, now, decision.ConfirmEachWrite);
                 _leases[r.AgentId] = lease;
+                _lastEnded.Remove(r.AgentId);
                 r.Settle(AccessRequestStatus.Granted, now, lease);
                 Record(AgentAuditKind.AccessGranted, r.AgentId, r.AgentName,
                     $"{lease.Minutes} min, {lease.Mode}, until {lease.ExpiresAt:O}" +
@@ -372,6 +377,21 @@ public sealed class AgentLeaseManager
         }
     }
 
+    /// <summary>
+    /// T670: why the agent's last lease ended, while it has none (null once it is granted another, or if it never had one).
+    /// What a refusal tells the agent, so a lease ended by the user, a sign-out or the connection switching off is not
+    /// reported as if it had expired.
+    /// </summary>
+    public LeaseEndReason? LastEndReason(string agentId)
+    {
+        lock (_gate)
+        {
+            RaiseLater(SweepLocked(_time.GetUtcNow()));
+            if (_leases.ContainsKey(agentId)) return null;
+            return _lastEnded.TryGetValue(agentId, out var reason) ? reason : null;
+        }
+    }
+
     public PendingAccessRequest? GetPendingFor(string agentId)
     {
         lock (_gate)
@@ -414,6 +434,7 @@ public sealed class AgentLeaseManager
         lock (_gate)
         {
             if (!_leases.Remove(agentId, out lease)) return false;
+            _lastEnded[agentId] = reason;
             Record(AgentAuditKind.LeaseEnded, lease.AgentId, lease.AgentName, reason.ToString());
         }
         RaiseEnded(new List<(AgentLease, LeaseEndReason)> { (lease, reason) });
@@ -430,6 +451,7 @@ public sealed class AgentLeaseManager
             foreach (var lease in _leases.Values)
             {
                 ended.Add((lease, reason));
+                _lastEnded[lease.AgentId] = reason;
                 Record(AgentAuditKind.LeaseEnded, lease.AgentId, lease.AgentName, reason.ToString());
             }
             _leases.Clear();
@@ -489,6 +511,7 @@ public sealed class AgentLeaseManager
         foreach (var lease in _leases.Values.Where(l => now >= l.ExpiresAt).ToList())
         {
             _leases.Remove(lease.AgentId);
+            _lastEnded[lease.AgentId] = LeaseEndReason.Expired;
             ended.Add((lease, LeaseEndReason.Expired));
             Record(AgentAuditKind.LeaseEnded, lease.AgentId, lease.AgentName, nameof(LeaseEndReason.Expired));
         }

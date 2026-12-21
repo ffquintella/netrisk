@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -22,7 +24,27 @@ public sealed class StdioBridge : IDisposable
     public const string NotRunningMessage =
         "NetRisk is not running, or its AI agent connection is switched off (Application > AI agents).";
 
+    /// <summary>The call never reached NetRisk: nothing listened, or the discovery file named no live NetRisk.</summary>
+    public const int NotRunningCode = -32000;
+
+    /// <summary>
+    /// T670: the call was sent, then the connection closed, timed out or broke before an answer arrived. Kept apart from
+    /// <see cref="NotRunningMessage"/>: NetRisk may have written the change, so the agent must read before repeating it.
+    /// </summary>
+    public const string NoAnswerMessage =
+        "NetRisk received this call but did not answer it (the connection closed or timed out). Its outcome is unknown: " +
+        "if it was a change, it may have been written. Read the item again before repeating it.";
+
+    public const int NoAnswerCode = -32003;
+
     public const int MaxMessageChars = 1024 * 1024;
+
+    /// <summary>
+    /// T670: the calls still waiting on NetRisk, by their JSON-RPC id, so a <c>notifications/cancelled</c> from the MCP
+    /// client abandons the HTTP request too — NetRisk then withdraws the call (and its approval dialog) instead of
+    /// holding the agent's approval slot for a caller that has gone.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CancellationTokenSource> _calls = new();
 
     private readonly Func<(AgentDiscoveryInfo? Info, string? Error)> _discover;
     private readonly TextReader _input;
@@ -124,19 +146,57 @@ public sealed class StdioBridge : IDisposable
             return;
         }
 
+        if (method == "notifications/cancelled") AbandonCall(line);
+
         var (info, error) = _discover();
         if (info is null)
         {
             await _log.WriteLineAsync("netrisk-mcp-bridge: " + error).ConfigureAwait(false);
-            if (isRequest) await WriteErrorAsync(id, -32000, NotRunningMessage).ConfigureAwait(false);
+            if (isRequest) await WriteErrorAsync(id, NotRunningCode, NotRunningMessage).ConfigureAwait(false);
             return;
         }
 
+        // Registered before the first await, so a cancellation read on the next stdin line always finds the call.
+        using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var key = isRequest && id is not null ? id.ToJsonString() : null;
+        if (key is not null) _calls[key] = call;
+        try
+        {
+            await SendAsync(line, id, method, isRequest, info, call.Token, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (key is not null) _calls.TryRemove(new KeyValuePair<string, CancellationTokenSource>(key, call));
+        }
+    }
+
+    /// <summary>T670: cancels the in-flight call a <c>notifications/cancelled</c> names; the notification still goes on.</summary>
+    private void AbandonCall(string line)
+    {
+        try
+        {
+            if (JsonNode.Parse(line)?["params"]?["requestId"] is not { } requestId) return;
+            if (!_calls.TryGetValue(requestId.ToJsonString(), out var call)) return;
+            call.Cancel();
+        }
+        catch (Exception ex) when (ex is JsonException or ObjectDisposedException or InvalidOperationException)
+        {
+            // Malformed, or the call finished meanwhile: nothing left to abandon.
+        }
+    }
+
+    private async Task SendAsync(string line, JsonNode? id, string? method, bool isRequest, AgentDiscoveryInfo info,
+        CancellationToken callToken, CancellationToken bridgeToken)
+    {
+        // The client cancelled this call: it expects no answer (MCP cancellation), so none is written.
+        bool Abandoned() => callToken.IsCancellationRequested && !bridgeToken.IsCancellationRequested;
+
         for (var attempt = 0; attempt < 2; attempt++)
         {
+            var content = new SentTrackingContent(line);
             using var request = new HttpRequestMessage(HttpMethod.Post, info.Url)
             {
-                Content = new StringContent(line, new UTF8Encoding(false), "application/json")
+                Content = content
             };
             request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
             request.Headers.TryAddWithoutValidation(LoopbackRequestGuard.LaunchTokenHeader, info.LaunchToken);
@@ -156,14 +216,25 @@ public sealed class StdioBridge : IDisposable
             HttpResponseMessage response;
             try
             {
-                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, callToken)
                     .ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
             {
-                await _log.WriteLineAsync("netrisk-mcp-bridge: cannot reach NetRisk (" + ex.GetType().Name + ")")
-                    .ConfigureAwait(false);
-                if (isRequest) await WriteErrorAsync(id, -32000, NotRunningMessage).ConfigureAwait(false);
+                if (Abandoned())
+                {
+                    await _log.WriteLineAsync("netrisk-mcp-bridge: call cancelled by the client").ConfigureAwait(false);
+                    return;
+                }
+                // T670: "not running" only while the call provably never left. Once its body went out NetRisk may have
+                // acted on it, so a close, a time-out or a reset afterwards is an unknown outcome, not an absent NetRisk.
+                var sent = content.Started;
+                await _log.WriteLineAsync("netrisk-mcp-bridge: " + (sent ? "no answer from NetRisk (" : "cannot reach NetRisk (")
+                                          + ex.GetType().Name + ")").ConfigureAwait(false);
+                if (isRequest)
+                    await (sent
+                        ? WriteErrorAsync(id, NoAnswerCode, NoAnswerMessage)
+                        : WriteErrorAsync(id, NotRunningCode, NotRunningMessage)).ConfigureAwait(false);
                 return;
             }
 
@@ -178,13 +249,27 @@ public sealed class StdioBridge : IDisposable
                 if (response.StatusCode == HttpStatusCode.Accepted) return;
 
                 var mediaType = response.Content.Headers.ContentType?.MediaType;
-                if (mediaType == "text/event-stream")
+                string body;
+                var relayed = new StrongBox<bool>();
+                try
                 {
-                    await RelayEventStreamAsync(response, cancellationToken).ConfigureAwait(false);
+                    if (mediaType == "text/event-stream")
+                    {
+                        await RelayEventStreamAsync(response, relayed, callToken).ConfigureAwait(false);
+                        return;
+                    }
+                    body = await response.Content.ReadAsStringAsync(callToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+                {
+                    // T670: an answer that broke off used to escape here and leave the call with no reply at all.
+                    if (Abandoned() || relayed.Value) return;
+                    await _log.WriteLineAsync("netrisk-mcp-bridge: NetRisk's answer broke off (" + ex.GetType().Name + ")")
+                        .ConfigureAwait(false);
+                    if (isRequest) await WriteErrorAsync(id, NoAnswerCode, NoAnswerMessage).ConfigureAwait(false);
                     return;
                 }
 
-                var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 if (TryCompactJsonRpc(body, out var compact, out var result))
                 {
                     if (method == "initialize" && response.IsSuccessStatusCode) RememberSession(info.Url, response, result);
@@ -193,8 +278,8 @@ public sealed class StdioBridge : IDisposable
                 }
 
                 if (isRequest)
-                    await WriteErrorAsync(id, -32000, $"NetRisk refused the request (HTTP {(int)response.StatusCode}).")
-                        .ConfigureAwait(false);
+                    await WriteErrorAsync(id, NotRunningCode,
+                        $"NetRisk refused the request (HTTP {(int)response.StatusCode}).").ConfigureAwait(false);
                 return;
             }
         }
@@ -220,7 +305,8 @@ public sealed class StdioBridge : IDisposable
         }
     }
 
-    private async Task RelayEventStreamAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private async Task RelayEventStreamAsync(HttpResponseMessage response, StrongBox<bool> relayed,
+        CancellationToken cancellationToken)
     {
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var reader = new StreamReader(stream, Encoding.UTF8);
@@ -230,7 +316,10 @@ public sealed class StdioBridge : IDisposable
             if (line.Length == 0)
             {
                 if (data.Length > 0 && TryCompactJsonRpc(data.ToString(), out var compact, out _))
+                {
                     await WriteLineAsync(compact).ConfigureAwait(false);
+                    relayed.Value = true;
+                }
                 data.Clear();
             }
             else if (line.StartsWith("data:", StringComparison.Ordinal))
@@ -261,6 +350,48 @@ public sealed class StdioBridge : IDisposable
         finally
         {
             _writeGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// T670: the call's body, which records when the handler starts sending it. Before that point the call cannot have
+    /// reached NetRisk, so a failure means "not running"; after it, the outcome is unknown. Same bytes and Content-Type
+    /// (<c>application/json; charset=utf-8</c>) as the <see cref="StringContent"/> it replaces.
+    /// </summary>
+    private sealed class SentTrackingContent : HttpContent
+    {
+        private readonly byte[] _bytes;
+        private int _started;
+
+        public SentTrackingContent(string text)
+        {
+            _bytes = new UTF8Encoding(false).GetBytes(text);
+            Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        }
+
+        public bool Started => Volatile.Read(ref _started) == 1;
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context,
+            CancellationToken cancellationToken)
+        {
+            Volatile.Write(ref _started, 1);
+            await stream.WriteAsync(_bytes, cancellationToken).ConfigureAwait(false);
+        }
+
+        protected override void SerializeToStream(Stream stream, TransportContext? context,
+            CancellationToken cancellationToken)
+        {
+            Volatile.Write(ref _started, 1);
+            stream.Write(_bytes);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = _bytes.Length;
+            return true;
         }
     }
 

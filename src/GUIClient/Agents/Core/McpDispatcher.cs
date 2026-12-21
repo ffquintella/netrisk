@@ -87,8 +87,9 @@ public sealed class McpDispatcher
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<AgentLease, System.Runtime.CompilerServices.StrongBox<int>>
         _writesByLease = new();
 
-    // Review M63 #6: the agents with a change waiting for the user (confirm-each-write), at most one each.
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _pendingWrites = new(StringComparer.Ordinal);
+    // Review M63 #6: the agents with a change waiting for the user (confirm-each-write), at most one each. T670: the value is
+    // the call that holds the slot, so only that call frees it — when it ends, or at once when it is abandoned.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _pendingWrites = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Session> _sessions = new(StringComparer.Ordinal);
 
     /// <param name="currentUser">
@@ -364,17 +365,21 @@ public sealed class McpDispatcher
 
         // Review M63 #6: under confirm-each-write an agent has at most one change waiting for the user; a parallel edit
         // is refused before it reads anything, so a stuck or hostile agent cannot pile dialogs up.
-        var holdsSlot = false;
+        // T670: the slot is this call's. It is freed when the call ends and — so "busy" cannot outlive an abandoned call
+        // whose preparation is still reading — as soon as the call is abandoned (the client hung up or the connection is
+        // stopping). An abandoned call reaches no dialog afterwards: the approval queue refuses a withdrawn request.
+        var slot = new object();
+        CancellationTokenRegistration freeOnAbandon = default;
         if (confirm)
         {
-            if (!_pendingWrites.TryAdd(agent.Id, 0))
+            if (!_pendingWrites.TryAdd(agent.Id, slot))
             {
                 RecordTool(AgentAuditKind.ToolRefused, agent, tool, "a change of this agent is already waiting for the user");
                 return (ToolResult(true, Status("busy",
                     "Another change of yours is waiting for the user's approval. Nothing was written; wait for its answer " +
                     "before sending the next change.")), null);
             }
-            holdsSlot = true;
+            freeOnAbandon = cancellationToken.Register(() => FreeSlot(agent.Id, slot));
         }
 
         AgentEditPlan plan;
@@ -392,6 +397,9 @@ public sealed class McpDispatcher
             {
                 return (Failed(agent, tool, ex), null);
             }
+
+            // Abandoned while it prepared (a read that took no token): nobody is asked and nothing is written.
+            cancellationToken.ThrowIfCancellationRequested();
 
             // T354: only a tool declared as creating — which therefore always confirms — may create; any other mix fails closed.
             if (plan.CreatesItem != tool.CreatesItems)
@@ -441,13 +449,20 @@ public sealed class McpDispatcher
         }
         finally
         {
-            if (holdsSlot) _pendingWrites.TryRemove(agent.Id, out _);
+            freeOnAbandon.Dispose();
+            if (confirm) FreeSlot(agent.Id, slot);
         }
 
         var fields = plan.Changes.Select(c => c.Field).ToList();
 
         // A sign-out, another user, a lost permission, or an ended or paused lease while the dialog was open stops it here.
         if (Refusal(agent, tool, call.Lease, _currentUser(), "before the write") is { } stopped) return (stopped, null);
+
+        // T670: the last point where an abandoned call stops with nothing written. From here the write is not cancelled: a
+        // client that hangs up or a connection that stops half-way through used to leave part of a write landed (a batch,
+        // or a creation whose read-back then threw) and nobody answered or recorded it. It now runs to its end, is recorded
+        // like any write, and is answered — to the client if it is still there.
+        cancellationToken.ThrowIfCancellationRequested();
 
         // M87 (T554): from the tool's last re-read until presence records what landed (the end of this method), a screen's
         // copy of the item is older than this write though ChangedSince cannot know it yet; the assessment builder refuses
@@ -460,11 +475,7 @@ public sealed class McpDispatcher
         string? version;
         try
         {
-            version = await AsAgent(agent, () => plan.ApplyAsync(cancellationToken)).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
+            version = await AsAgent(agent, () => plan.ApplyAsync(CancellationToken.None)).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -582,6 +593,10 @@ public sealed class McpDispatcher
     /// <summary>T506: the one field presence records for each item a batch created (the screen names it in its notice).</summary>
     public const string BatchCreatedField = "created";
 
+    /// <summary>T670: frees the agent's approval slot only if <paramref name="slot"/> (one call) still holds it.</summary>
+    private void FreeSlot(string agentId, object slot) =>
+        _pendingWrites.TryRemove(new KeyValuePair<string, object>(agentId, slot));
+
     /// <summary>T521: one write of the lease's budget spent ahead of a write (a file read); false once it is used up.</summary>
     private bool TrySpendWrite(AgentLease lease)
     {
@@ -605,6 +620,42 @@ public sealed class McpDispatcher
 
     /// <summary>The answer to a write that landed after access ended (review M63 #5).</summary>
     public const string WrittenAccessEnded = "written_access_ended";
+
+    /// <summary>
+    /// T670: a call the connection stopped (switched off, signed out, closing) before it wrote anything. A write that had
+    /// already landed is never answered with it: the dispatcher runs the write itself without the call's token
+    /// (<c>AgentWritePathReliabilityTest.TestAWriteThatLandedIsAnsweredAsWrittenWhenTheConnectionStopsMeanwhile</c>).
+    /// </summary>
+    public const string ConnectionStopped = "connection_stopped";
+
+    /// <summary>
+    /// T670: the answer to a message whose handling the server's own stop cancelled. A tool call is told nothing was
+    /// written — cancellation only reaches a call before its write starts (<see cref="CallLeasedToolAsync"/> applies with
+    /// <see cref="CancellationToken.None"/>) — instead of the connection closing silently, which the bridge reported as
+    /// "NetRisk is not running".
+    /// </summary>
+    public static McpHttpResult StoppedAnswer(byte[] body)
+    {
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(body, documentOptions: new JsonDocumentOptions { MaxDepth = 32 });
+        }
+        catch (JsonException)
+        {
+            return Error(400, null, -32700, "Parse error");
+        }
+        if (root is not JsonObject message || message["id"] is not JsonValue idValue
+            || idValue.GetValueKind() is not (JsonValueKind.String or JsonValueKind.Number))
+            return new McpHttpResult(202, null);
+
+        const string stopped = "NetRisk's AI agent connection stopped before this call finished: it was switched off, " +
+                               "the user signed out, or NetRisk is closing.";
+        if (Text(message["method"]) == "tools/call")
+            return Result(idValue, ToolResult(true, Status(ConnectionStopped,
+                stopped + " Nothing was written. Call get_status once NetRisk is back, then try again.")));
+        return Error(503, idValue, -32002, stopped);
+    }
 
     /// <summary>The same checks as <see cref="Refusal"/>, without recording anything: whether the gate still holds.</summary>
     private bool GateHolds(AgentRegistration agent, IAgentTool tool, AgentLease lease, AuthenticatedUserInfo? user) =>
@@ -633,13 +684,13 @@ public sealed class McpDispatcher
         }
 
         _leases.Changed += OnLeaseChanged;
-        bool approved;
+        WriteApproval approval;
         try
         {
             OnLeaseChanged();
             // T359 review #5: the label and the values are shown cleaned — one line for the label, no invisible or
             // bidirectional characters, runs of blank lines collapsed and counted (AgentWriteDisplay).
-            approved = await _approvals.ConfirmWriteAsync(new WritePrompt(agent.Name, agent.Fingerprint, tool.Name,
+            approval = await _approvals.RequestWriteApprovalAsync(new WritePrompt(agent.Name, agent.Fingerprint, tool.Name,
                 plan.Item, AgentWriteDisplay.Line(plan.ItemLabel),
                 plan.Changes.Select(c => new AgentFieldChange(AgentWriteDisplay.Line(c.Field),
                     c.Before is null ? null : AgentWriteDisplay.Block(c.Before),
@@ -653,19 +704,40 @@ public sealed class McpDispatcher
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (approved)
+        if (approval.Outcome == WriteApprovalOutcome.Approved)
         {
             RecordTool(AgentAuditKind.WriteConfirmed, agent, tool, plan.Item.ToString());
             return null;
         }
 
-        RecordTool(AgentAuditKind.WriteDeclined, agent, tool, plan.Item + (timeout.IsCancellationRequested ? " not confirmed in time" : ""));
+        var timedOut = approval.Outcome == WriteApprovalOutcome.Withdrawn && timeout.IsCancellationRequested;
+        RecordTool(AgentAuditKind.WriteDeclined, agent, tool, plan.Item + approval.Outcome switch
+        {
+            WriteApprovalOutcome.QueueStopped => " approval queue stopped",
+            WriteApprovalOutcome.DialogFailed => " approval dialog failed",
+            _ when timedOut => approval.Shown ? " not confirmed in time" : " not shown in time",
+            _ => ""
+        });
         if (Refusal(agent, tool, call.Lease, _currentUser(), "while waiting for the user") is { } ended) return ended;
-        return timeout.IsCancellationRequested
-            ? ToolResult(true, Status(AgentToolErrors.NotConfirmed,
-                "The user did not confirm this change in time. Nothing was written; ask the user before trying again."))
-            : ToolResult(true, Status(AgentToolErrors.WriteDenied,
-                "The user declined this change. Nothing was written."));
+
+        // T670: each way of not being approved says what it was; only the user's own refusal is "declined".
+        return approval.Outcome switch
+        {
+            WriteApprovalOutcome.QueueStopped => ToolResult(true, Status(AgentToolErrors.NotConfirmed,
+                "NetRisk stopped asking for approvals before this change was answered: its AI agent connection was switched " +
+                "off, the user signed out, or NetRisk is closing. Nothing was written.")),
+            WriteApprovalOutcome.DialogFailed => ToolResult(true, Status(AgentToolErrors.NotConfirmed,
+                "NetRisk could not show the approval dialog for this change. Nothing was written; tell the user.")),
+            _ when timedOut && !approval.Shown => ToolResult(true, Status(AgentToolErrors.NotConfirmed,
+                "The approval dialog for this change could not be shown in time: another approval was on screen in " +
+                "NetRisk. Nothing was written; try again in a moment.")),
+            _ when timedOut => ToolResult(true, Status(AgentToolErrors.NotConfirmed,
+                "The user did not confirm this change in time. Nothing was written; ask the user before trying again.")),
+            WriteApprovalOutcome.Withdrawn => ToolResult(true, Status(AgentToolErrors.NotConfirmed,
+                "This change stopped waiting for the user because your access changed meanwhile. Nothing was written; " +
+                "call get_status, then try again.")),
+            _ => ToolResult(true, Status(AgentToolErrors.WriteDenied, "The user declined this change. Nothing was written."))
+        };
     }
 
     private JsonObject Failed(AgentRegistration agent, IAgentTool tool, Exception ex)
@@ -710,12 +782,13 @@ public sealed class McpDispatcher
         switch (check)
         {
             case LeaseCheck.NoLease:
-                RecordTool(AgentAuditKind.ToolRefused, agent, tool, "no lease " + when);
-                // T425: an edit tool is listed under any lease, so its refusal names the mode that runs it.
-                return ToolResult(true, Status("access_expired", tool.RequiresEdit
-                    ? "No access lease is active and this tool edits. Call request_access with mode read_write to ask " +
-                      "the user for access. Nothing was written."
-                    : "No access lease is active. Call request_access to ask the user for access."));
+                // T670: a lease replaced meanwhile, or ended for a reason other than its clock, says so — every one of
+                // them used to read "no access lease is active", which an agent takes for an early expiry.
+                var ending = current is not null && !ReferenceEquals(current, lease)
+                    ? LeaseEndReason.Replaced
+                    : _leases.LastEndReason(agent.Id);
+                RecordTool(AgentAuditKind.ToolRefused, agent, tool, "no lease " + when + (ending is { } r ? " (" + r + ")" : ""));
+                return ToolResult(true, Status("access_expired", LeaseEndedMessage(ending, tool.RequiresEdit)));
             case LeaseCheck.Paused:
                 RecordTool(AgentAuditKind.ToolRefused, agent, tool, "lease paused " + when);
                 return ToolResult(true, Status("paused", "The user has paused your access. Wait until they resume it."));
@@ -739,6 +812,33 @@ public sealed class McpDispatcher
                 "The signed-in NetRisk user does not have the permission this tool needs. Nothing was returned."));
         }
         return null;
+    }
+
+    /// <summary>
+    /// T670: the <c>access_expired</c> message for each way a lease stops being the call's: what happened first, then the
+    /// way forward. T425: an edit tool's names the mode that runs it.
+    /// </summary>
+    private static string LeaseEndedMessage(LeaseEndReason? reason, bool edits)
+    {
+        var what = reason switch
+        {
+            LeaseEndReason.Expired => "Your access lease expired: the time the user granted is over.",
+            LeaseEndReason.EndedByUser => "The user ended your access lease.",
+            LeaseEndReason.Replaced => "Your access lease was replaced by a newer grant while this call ran.",
+            LeaseEndReason.ServerStopped => "Your access lease ended because NetRisk's AI agent connection was switched off " +
+                                            "or restarted.",
+            LeaseEndReason.Logout or LeaseEndReason.Lock or LeaseEndReason.Exit or LeaseEndReason.UserChanged =>
+                "Your access lease ended because the NetRisk session ended: the user signed out, locked the computer, " +
+                "closed NetRisk, or another user signed in.",
+            LeaseEndReason.Revoked => "This agent's registration was revoked, which ended its access lease.",
+            _ => "No access lease is active."
+        };
+        if (reason == LeaseEndReason.Replaced)
+            return what + (edits ? " Nothing was written." : "") + " Call get_status to see the new lease, then call again.";
+        return edits
+            ? what + (reason is null ? " This tool edits." : "") + " Nothing was written. Call request_access with mode " +
+              "read_write to ask the user for access."
+            : what + " Call request_access to ask the user for access.";
     }
 
     /// <summary>

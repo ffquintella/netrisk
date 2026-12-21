@@ -17,6 +17,14 @@ follow [SemVer](http://semver.org/).
 - Show a note on the Vision One CRI dashboard panel, while it has fewer than two readings, that the series started on a date and the vendor provides no index history, since no public route returns one (T461, S61)
 - Document every agent tool the desktop registers (95: 32 read, 63 edit, 54 always confirmed) in the MCP server spec, the agent co-work guide and the tool tables of the per-area specs, and name each tool in the changelog entry that delivered it (T657, S80)
 
+### Fixed
+
+- Answer and record an agent write that landed even when its client hangs up or the AI agent connection stops meanwhile, instead of closing the connection with no answer (T670, S55)
+- Report "NetRisk is not running" from the MCP bridge only for a call that never reached NetRisk, and report a call that was sent but not answered as having an unknown outcome (T670, S55)
+- Free an agent's pending-approval slot as soon as its call is abandoned, and abandon a call towards NetRisk when the MCP client cancels it, so an agent is no longer refused as busy for minutes (T670, S55)
+- Stop waiting after one second for an approval dialog that does not close when withdrawn, so the approvals behind it are still shown (T670, S55)
+- Tell an agent why its change was not approved — the user declined, the dialog was never shown in time, the connection was switched off, or the dialog failed to open — and why its lease ended, instead of reporting every case as a decline or an expiry (T670, S55)
+
 ## [2.91.0] - 2026-12-21
 
 ### Fixed

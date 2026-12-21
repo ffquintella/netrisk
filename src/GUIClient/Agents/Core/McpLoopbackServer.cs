@@ -126,9 +126,17 @@ public sealed class McpEndpoint
                 new McpRequestContext(sessionId, request.Header("authorization"),
                     request.Header("mcp-protocol-version")), call.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (clientGone.IsCancellationRequested)
         {
+            // Nobody reads this connection any more (AgentKeyHandlingTest: no key is issued to a poll whose client went).
             return;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // T670: the server is stopping (switched off, signed out, closing). Closing silently read as "NetRisk is not
+            // running" on the agent's side; the call is told it stopped, and cancellation only ever reaches a call before
+            // its write starts, so "nothing was written" holds.
+            result = McpDispatcher.StoppedAnswer(request.Body);
         }
         catch (Exception ex)
         {
@@ -143,9 +151,15 @@ public sealed class McpEndpoint
             await watcher.ConfigureAwait(false);
         }
 
-        await RespondAsync(stream, result.StatusCode, result.Body, result.Headers, cancellationToken)
+        // T670: the answer gets its own short deadline rather than the server's stop token — a write that landed while
+        // the server was stopping is still answered (the server waits for open connections before it disposes).
+        using var answering = new CancellationTokenSource(ResponseWriteTimeout);
+        await RespondAsync(stream, result.StatusCode, result.Body, result.Headers, answering.Token)
             .ConfigureAwait(false);
     }
+
+    /// <summary>T670: how long writing a call's answer may take; under the 5 s the server waits for open connections.</summary>
+    private static readonly TimeSpan ResponseWriteTimeout = TimeSpan.FromSeconds(4);
 
     /// <summary>
     /// Reads past the request while it is being handled. A client waiting for its response sends nothing, so
