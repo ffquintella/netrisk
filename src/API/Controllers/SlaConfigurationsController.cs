@@ -6,6 +6,7 @@ using DAL.Entities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Model.Exceptions;
+using Model.Findings;
 using ServerServices.Interfaces;
 using ILogger = Serilog.ILogger;
 
@@ -97,6 +98,60 @@ public class SlaConfigurationsController(
         catch (Exception ex)
         {
             Logger.Error(ex, "Unknown error setting an SLA configuration");
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    /// <summary>
+    /// The remediation-deadline alert threshold (T666): the lowest severity the daily digest and the SLA events fire
+    /// for, or Off. A read of the register's audience, like the policy rows.
+    /// </summary>
+    [HttpGet]
+    [Route("alerts")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(SlaAlertSettings))]
+    public async Task<ActionResult<SlaAlertSettings>> GetAlertSettings()
+    {
+        GetUser();
+
+        try
+        {
+            return Ok(new SlaAlertSettings { MinimumSeverity = await slaService.GetAlertThresholdAsync() });
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Unknown error reading the SLA alert threshold");
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    /// <summary>
+    /// Sets the alert threshold. Needs the configuration permission, like the policy itself: switching the alert off
+    /// silences every owner. The change is recorded in the audit trail by the settings interceptor.
+    /// </summary>
+    [PermissionAuthorize("configuration")]
+    [HttpPut]
+    [Route("alerts")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(SlaAlertSettings))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<SlaAlertSettings>> SetAlertSettings([FromBody] SlaAlertSettings settings)
+    {
+        var user = GetUser();
+
+        if (settings == null) return BadRequest("The SLA alert settings are required.");
+
+        try
+        {
+            var saved = await slaService.SetAlertThresholdAsync(settings.MinimumSeverity, user.Value);
+            Logger.Information("User:{User} set the SLA alert threshold to {Threshold}", user.Value, saved);
+            return Ok(new SlaAlertSettings { MinimumSeverity = saved });
+        }
+        catch (InvalidParameterException ex)
+        {
+            return BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Unknown error setting the SLA alert threshold");
             return StatusCode(StatusCodes.Status500InternalServerError);
         }
     }

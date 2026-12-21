@@ -353,6 +353,16 @@ public static class AgentToolInventory
         // + RequireRiskmanagement), GET /Vulnerabilities/{id} (vulnerabilities), GET /Risks (RequireRiskmanagement).
         new ReviewedAgentTool("link_risk_to_finding", FindingRiskRule + NotThirdLine, true, AlwaysConfirms: true),
         new ReviewedAgentTool("unlink_risk_from_finding", FindingRiskRule + NotThirdLine, true, AlwaysConfirms: true),
+        // T667 (S80): the three finding edits for up to 50 findings — each the same routes, so the same rule, as its
+        // single-item tool above; one approval for the whole batch, always shown, outside the budget.
+        new ReviewedAgentTool("update_findings_status",
+            "permission vulnerabilities and permission vulnerabilities_update" + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("update_findings_assignment",
+            "permission vulnerabilities and permission vulnerabilities_create" + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("add_findings_note", "permission vulnerabilities" + NotThirdLine, true, AlwaysConfirms: true),
+        // T668 (S80): link_risk_to_finding and unlink_risk_from_finding for up to 50 pairs — the same routes and rule.
+        new ReviewedAgentTool("link_risks_to_findings", FindingRiskRule + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_risks_from_findings", FindingRiskRule + NotThirdLine, true, AlwaysConfirms: true),
 
         // ---- M91 (T597–T599, S78) a host's whole life. Every write always waits for the user (S78 D2). T597: GET /Hosts
         // (class hosts), GET /Teams and GET /Entities/{id} (valid user), POST /Hosts ([PermissionAuthorize(hosts_create)]) —

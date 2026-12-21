@@ -1759,6 +1759,61 @@ namespace DAL.Migrations
                     MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
                 });
 
+            modelBuilder.Entity("DAL.Entities.DashboardDefaultLayout", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DashboardKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("dashboard_key");
+
+                    b.Property<string>("Layout")
+                        .IsRequired()
+                        .HasColumnType("longtext")
+                        .HasColumnName("layout");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("schema_version");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "UpdatedById" }, "idx_dashboard_default_layouts_updated_by_id");
+
+                    b.HasIndex(new[] { "DashboardKey" }, "uq_dashboard_default_layouts_dashboard_key")
+                        .IsUnique();
+
+                    b.ToTable("dashboard_default_layouts");
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
             modelBuilder.Entity("DAL.Entities.DataCatalogueEntry", b =>
                 {
                     b.Property<int>("Id")
@@ -15262,6 +15317,17 @@ namespace DAL.Migrations
                     b.Navigation("User");
 
                     b.Navigation("Vulnerability");
+                });
+
+            modelBuilder.Entity("DAL.Entities.DashboardDefaultLayout", b =>
+                {
+                    b.HasOne("DAL.Entities.User", "UpdatedBy")
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_dashboard_default_layouts_updated_by_id");
+
+                    b.Navigation("UpdatedBy");
                 });
 
             modelBuilder.Entity("DAL.Entities.DataCatalogueEntry", b =>

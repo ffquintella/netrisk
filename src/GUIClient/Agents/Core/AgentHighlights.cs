@@ -141,11 +141,16 @@ public static class AgentHighlightScreens
 
     /// <summary>
     /// The finding detail panel (VulnerabilitiesView): the lifecycle shows in its timeline, notes in its actions. T578: a
-    /// risk link (one row per risk) lights no control there; it is named in the notice.
+    /// risk link (one row per risk) lights no control there; it is named in the notice. T667, T668: nor a batch's dialog
+    /// rows (item_n.…); presence records each finding's own field names, which the map above covers.
     /// </summary>
     public static AgentHighlightScreen Findings { get; } = new("findings", AgentItemKinds.Finding, Map(
         ("lifecycle_status", "Timeline"), ("justification", "Timeline"), ("fix_team", "FixTeam"), ("note", "Actions")),
-        Array.Empty<string>(), new[] { EditTools.AgentRiskLinkTools.LinkedFieldPrefix, EditTools.AgentRiskLinkTools.UnlinkedFieldPrefix });
+        Array.Empty<string>(), new[]
+        {
+            EditTools.AgentRiskLinkTools.LinkedFieldPrefix, EditTools.AgentRiskLinkTools.UnlinkedFieldPrefix,
+            EditTools.AgentFindingBatchTools.ItemFieldPrefix
+        });
 
     /// <summary>
     /// The host detail panel (HostsView). M91 (T597–T599): the name, addresses, status, team and entity update_host writes,

@@ -108,8 +108,9 @@ public class AgentToolInventoryTest
         // M88: plus create_assessment_run (T563), answer_assessment_questions (T564) and attach_assessment_evidence (T565).
         // T573: plus assign_entity_responsible and unassign_entity_responsible. T575: plus create_person. M89 (T576–T578):
         // plus set_risk_entity, unlink_risk_from_entity and the six run, answer and finding risk-link tools. M91 (T597–T599):
-        // plus create_host, update_host and delete_host.
-        Assert.Equal(58, edits.Count);
+        // plus create_host, update_host and delete_host. T667, T668: plus update_findings_status, update_findings_assignment,
+        // add_findings_note, link_risks_to_findings and unlink_risks_from_findings.
+        Assert.Equal(63, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -169,6 +170,8 @@ public class AgentToolInventoryTest
         {
             // The one status argument is the finding lifecycle's, limited to the two open-work states.
             ["update_finding_status"] = new[] { new DecisionArgument("status", "string", false, Enum: new[] { "active", "verified" }) },
+            // T667: the same two open-work states for each finding of a batch, on a tool whose every write is shown and approved.
+            ["update_findings_status"] = new[] { new DecisionArgument("items[].status", "string", true, Enum: new[] { "active", "verified" }) },
             // T354: a new risk must be filed under a category — the server requires one and the screen offers no default.
             // The agent proposes one from NetRisk's own list (an integer id, checked against that list), and a creating tool
             // is never written without the user approving the whole new item on screen.
@@ -281,7 +284,10 @@ public class AgentToolInventoryTest
         "set_risk_entity", "unlink_risk_from_entity", "link_risk_to_assessment_run", "unlink_risk_from_assessment_run",
         "link_risk_to_assessment_answer", "unlink_risk_from_assessment_answer", "link_risk_to_finding", "unlink_risk_from_finding",
         // M91 (T598, T599, S78 D2): a host's change and its deletion — always confirmed, outside the budget.
-        "update_host", "delete_host"
+        "update_host", "delete_host",
+        // T667, T668 (S80): the finding batches and the risk-link batches — one approval per batch, outside the budget.
+        "update_findings_status", "update_findings_assignment", "add_findings_note", "link_risks_to_findings",
+        "unlink_risks_from_findings"
     };
 
     /// <summary>
@@ -570,6 +576,9 @@ public class AgentToolInventoryTest
             "unlink_risk_from_entity -> " + nameof(IRisksService.RemoveEntityFromRiskAsync),
             "unlink_risk_from_finding -> " + nameof(IVulnerabilitiesService.UnlinkRiskAsync),
             "unlink_risk_techniques -> " + nameof(IExploitationSignalsService.DeleteRiskTechniqueAsync),
+            // T668: the same association as unlink_risk_from_finding, once per pair of the batch (here two), one approval.
+            "unlink_risks_from_findings -> " + nameof(IVulnerabilitiesService.UnlinkRiskAsync),
+            "unlink_risks_from_findings -> " + nameof(IVulnerabilitiesService.UnlinkRiskAsync),
             "update_response_plan_task(unlink) -> " + nameof(IIncidentResponsePlansService.RemoveDependencyAsync)
         }, removals.OrderBy(r => r, StringComparer.Ordinal));
     }

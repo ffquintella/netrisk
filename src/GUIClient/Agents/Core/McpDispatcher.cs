@@ -480,7 +480,7 @@ public sealed class McpDispatcher
         {
             if ((tool.CountsTowardsWriteBudget || !tool.AlwaysConfirms) && !plan.WriteBudgetSpent) lock (landed) landed.Value++;
             foreach (var touched in plan.Touched)
-                OutsideAgentScope(() => _presence.RecordChange(touched, agent.Name, plan.TouchedFields ?? new[] { BatchCreatedField },
+                OutsideAgentScope(() => _presence.RecordChange(touched, agent.Name, plan.FieldsTouchedOn(touched) ?? new[] { BatchCreatedField },
                     _time.GetUtcNow(), plan.MovesVersion));
             RecordTool(AgentAuditKind.ToolEdited, agent, tool, plan.AuditSummary ?? plan.Item + " batch");
             if (!GateHolds(agent, tool, call.Lease, _currentUser()))

@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
+             xmlns:vm="clr-namespace:GUIClient.ViewModels.RiskOverview"
+             xmlns:tools="clr-namespace:GUIClient.Tools.RiskIndex"
+             mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="120"
+             x:DataType="vm:RiskReferenceIndicatorsViewModel"
+             x:Class="GUIClient.Views.RiskOverview.RiskReferenceIndicatorsStrip">
+
+    <!-- S40 §5.2.4, S61 §5.1, §5.3 (T448): vendor readings beside the index, never part of it — the
+         vendor's level as text, no band pill, no comparison with the ICR. Each reading names its source
+         and the date it was read; "obsoleto" after 2W. While the index is in shadow (P-1) the values sit
+         under the fixed "not yet official" alert: glyph and text, no close button. -->
+    <Border Classes="riskStrip" IsVisible="{Binding IsActive}" AutomationProperties.Name="{Binding StrTitle}">
+        <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="label-nm" VerticalAlignment="Center" Text="{Binding StrTitle}"/>
+                    <progRing:ProgressRing Classes="busy" Width="20" Height="20"
+                                           IsActive="{Binding IsBusy}" IsVisible="{Binding IsBusy}"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="hint" Margin="0" VerticalAlignment="Center" Text="{Binding StrOutsideNote}"/>
+            </Grid>
+
+            <Border Classes="riskPartialBanner" Margin="0" IsVisible="{Binding ShowsUnofficialAlert}"
+                    AutomationProperties.Name="{Binding StrUnofficial}">
+                <StackPanel Orientation="Horizontal">
+                    <material:MaterialIcon Classes="riskGlyph" Kind="AlertOutline"/>
+                    <TextBlock Classes="notice" Margin="0" TextWrapping="Wrap" Text="{Binding StrUnofficial}"/>
+                </StackPanel>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding ShowsItems}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="tools:ReferenceIndicatorItem">
+                        <Border Classes="riskSeal tooltip" Margin="0 0 24 4" ToolTip.Tip="{Binding Hint}"
+                                AutomationProperties.Name="{Binding Title}">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Title}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Classes="label-nm" VerticalAlignment="Center" Text="{Binding ValueText}"/>
+                                    <TextBlock VerticalAlignment="Center" Text="{Binding LevelText}" IsVisible="{Binding HasLevel}"/>
+                                </StackPanel>
+                                <TextBlock Classes="hint" Margin="0" TextWrapping="Wrap" MaxWidth="520"
+                                           Text="{Binding PartsText}" IsVisible="{Binding HasParts}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Classes="hint" Margin="0" VerticalAlignment="Center" Text="{Binding ReadAtText}"/>
+                                    <Border Classes="riskChip warning" Margin="0" IsVisible="{Binding IsStale}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <material:MaterialIcon Classes="riskGlyph" Kind="ClockAlertOutline"/>
+                                            <TextBlock VerticalAlignment="Center"
+                                                       Text="{Binding $parent[UserControl].((vm:RiskReferenceIndicatorsViewModel)DataContext).StrStale}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Empty (what is missing), no access (the reason), "my scope"; an error offers "try again". -->
+            <TextBlock Classes="hint" Margin="0" TextWrapping="Wrap" Text="{Binding Message}" IsVisible="{Binding HasMessage}"/>
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasError}">
+                <TextBlock Classes="warning" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="700"
+                           Text="{Binding Message}"/>
+                <Button Classes="type2" Command="{Binding BtRetryClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Reload" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrRetry}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -43,6 +43,23 @@ public static class DashboardCustomiseTexts
     public const string SaveFailed = "DashboardSaveFailedMSG";
     public const string RestoreFailed = "DashboardRestoreFailedMSG";
 
+    // T460 (§6.2, §6.5, P-4): the organisation default, offered to holders of `configuration` in the mode.
+    public const string SetOrganisationDefault = "DashboardSetOrganisationDefault";
+    public const string SetOrganisationDefaultHint = "DashboardSetOrganisationDefaultHintMSG";
+    public const string RemoveOrganisationDefault = "DashboardRemoveOrganisationDefault";
+    public const string NoOrganisationDefault = "DashboardNoOrganisationDefaultMSG";
+    public const string SetOrganisationDefaultConfirm = "DashboardSetOrganisationDefaultConfirmMSG";
+    public const string SetOrganisationDefaultConfirmReach = "DashboardSetOrganisationDefaultConfirmFMT";
+    public const string RemoveOrganisationDefaultConfirm = "DashboardRemoveOrganisationDefaultConfirmMSG";
+    public const string RemoveOrganisationDefaultConfirmReach = "DashboardRemoveOrganisationDefaultConfirmFMT";
+    public const string RestoreOrganisationDefaultConfirm = "DashboardRestoreOrganisationDefaultConfirmMSG";
+    public const string OrganisationDefaultSaved = "DashboardOrganisationDefaultSavedMSG";
+    public const string OrganisationDefaultRemoved = "DashboardOrganisationDefaultRemovedMSG";
+    public const string OrganisationDefaultStale = "DashboardOrganisationDefaultStaleMSG";
+    public const string OrganisationDefaultForbidden = "DashboardOrganisationDefaultForbiddenMSG";
+    public const string OrganisationDefaultSaveFailed = "DashboardOrganisationDefaultSaveFailedMSG";
+    public const string OrganisationDefaultRemoveFailed = "DashboardOrganisationDefaultRemoveFailedMSG";
+
     /// <summary>Prefix of a save refusal's text, by the server's code (§7.3): <c>DashboardLayoutRefused_‹code›</c>.</summary>
     public const string RefusedPrefix = "DashboardLayoutRefused_";
 
@@ -67,7 +84,8 @@ public static class DashboardCustomiseTexts
     public static IReadOnlyList<string> RefusalCodes { get; } =
     [
         Model.Layouts.DashboardLayoutRules.LayoutInvalid, Model.Layouts.DashboardLayoutRules.LayoutTooLarge,
-        Model.Layouts.DashboardLayoutRules.LayoutSchemaUnsupported, Model.Layouts.DashboardLayoutRules.LayoutTooManyPanels
+        Model.Layouts.DashboardLayoutRules.LayoutSchemaUnsupported, Model.Layouts.DashboardLayoutRules.LayoutTooManyPanels,
+        Model.Layouts.DashboardLayoutRules.DefaultLayoutNodeNotAllowed
     ];
 
     /// <summary>Every resource key this class names, the refusal sentences included.</summary>
@@ -78,14 +96,19 @@ public static class DashboardCustomiseTexts
                 NothingToSave, AlreadyDefault, ServerUnsupported, LoadFailed, SavedLayoutUnreadable, ConfirmTitle,
                 RestoreDefaultConfirm, DiscardChangesConfirm, Stale, RoleCannotSave, SaveFailed, RestoreFailed, MoveBefore,
                 MoveAfter, Remove, Size, SizeFormat, ActionFormat, PanelFormat, RemoveFromDashboard, DragHandle, PickerTitle,
-                PickerAdd, PickerPresent, Close
+                PickerAdd, PickerPresent, Close, SetOrganisationDefault, SetOrganisationDefaultHint,
+                RemoveOrganisationDefault, NoOrganisationDefault, SetOrganisationDefaultConfirm,
+                SetOrganisationDefaultConfirmReach, RemoveOrganisationDefaultConfirm, RemoveOrganisationDefaultConfirmReach,
+                RestoreOrganisationDefaultConfirm, OrganisationDefaultSaved, OrganisationDefaultRemoved,
+                OrganisationDefaultStale, OrganisationDefaultForbidden, OrganisationDefaultSaveFailed,
+                OrganisationDefaultRemoveFailed
             }
-            .Concat(RefusalCodes.Select(RefusalKey))
+            .Concat(RefusalCodes.Select(code => RefusalKey(code)))
             .ToList();
 
-    /// <summary>The sentence of a save refusal: its own for a known code, the generic failure otherwise.</summary>
-    public static string RefusalKey(string? code) =>
-        code is not null && RefusalCodes.Contains(code, StringComparer.Ordinal) ? RefusedPrefix + code : SaveFailed;
+    /// <summary>The sentence of a save refusal: its own for a known code, <paramref name="fallback"/> otherwise.</summary>
+    public static string RefusalKey(string? code, string fallback = SaveFailed) =>
+        code is not null && RefusalCodes.Contains(code, StringComparer.Ordinal) ? RefusedPrefix + code : fallback;
 
     /// <summary>The label of a setting (<c>DashboardSetting_‹key›_Name</c>).</summary>
     public static string SettingNameKey(string settingKey) => $"DashboardSetting_{settingKey}_Name";

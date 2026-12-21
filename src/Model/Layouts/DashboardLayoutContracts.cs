@@ -29,6 +29,13 @@ public record DashboardPanelDto(string Id, string Type, int ColSpan, int RowSpan
 /// </summary>
 public record DashboardLayoutSaveRequest(int Schema, int? Revision, IReadOnlyList<DashboardPanelDto> Panels);
 
+/// <summary>
+/// T460 (S61 §6.2, §8.1) — the answer of <c>GET /DashboardLayouts/{key}/Default/Reach</c>: how many enabled users have no
+/// layout of their own, and so see the organisation default. Only the count, for the confirmation before the default is
+/// set or removed; never who they are.
+/// </summary>
+public record DashboardDefaultLayoutReach(int UsersWithoutOwnLayout);
+
 /// <summary>What the client learned from <c>GET /DashboardLayouts/{key}</c> (S61 §8.3).</summary>
 public enum DashboardLayoutAvailability
 {

@@ -35,6 +35,54 @@ public static class DashboardLayoutValidator
         return ValidateDocument(utf8Json);
     }
 
+    /// <summary>
+    /// Validates the body of <c>PUT /DashboardLayouts/{key}/Default</c> (T460, S61 §6.5): every rule of
+    /// <see cref="Validate"/> first, then the default's own — no panel names a unit, so a node is <c>org</c> or absent.
+    /// </summary>
+    /// <exception cref="DashboardLayoutRefusedException">The first rule broken; a unit is
+    /// <see cref="DashboardLayoutRules.DefaultLayoutNodeNotAllowed"/>.</exception>
+    public static ValidatedDashboardLayout ValidateDefault(ReadOnlyMemory<byte> utf8Json)
+    {
+        var layout = Validate(utf8Json);
+        for (var i = 0; i < layout.Panels.Count; i++)
+        {
+            if (DashboardLayoutRules.NamesAUnit(layout.Panels[i].Settings))
+                throw Refuse(DashboardLayoutRules.DefaultLayoutNodeNotAllowed,
+                    $"panels[{i}].settings.{DashboardLayoutRules.NodeSettingKey} must be " +
+                    $"'{DashboardLayoutRules.OrganisationNode}' in the organisation default: a default never names a unit.");
+        }
+
+        return layout;
+    }
+
+    /// <summary>
+    /// A stored organisation default's panels with every unit-naming node removed (S61 §6.5). Only a row edited by hand
+    /// holds one, and every user reads the default, so the read must not pass the unit on; each client puts the user's
+    /// own default node in its place. <paramref name="redacted"/> counts the panels changed.
+    /// </summary>
+    public static IReadOnlyList<DashboardPanelDto> WithoutUnits(IReadOnlyList<DashboardPanelDto> panels, out int redacted)
+    {
+        ArgumentNullException.ThrowIfNull(panels);
+        redacted = 0;
+        var result = new List<DashboardPanelDto>(panels.Count);
+        foreach (var panel in panels)
+        {
+            if (!DashboardLayoutRules.NamesAUnit(panel.Settings))
+            {
+                result.Add(panel);
+                continue;
+            }
+
+            redacted++;
+            var kept = panel.Settings
+                .Where(s => !string.Equals(s.Key, DashboardLayoutRules.NodeSettingKey, StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
+            result.Add(panel with { Settings = kept });
+        }
+
+        return result;
+    }
+
     private static ValidatedDashboardLayout ValidateDocument(ReadOnlyMemory<byte> utf8Json)
     {
         if (utf8Json.IsEmpty) throw Invalid("The layout is empty.");

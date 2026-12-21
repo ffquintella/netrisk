@@ -44,6 +44,8 @@ public class FindingsAdminViewModel : ViewModelBase
     public string StrStatus { get; } = Localizer["Status"];
     public string StrTitle { get; } = Localizer["Title"];
     public string StrReload { get; } = Localizer["Reload"];
+    public string StrSlaAlertThreshold { get; } = Localizer["SlaAlertThreshold"];
+    public string StrSlaAlertThresholdHint { get; } = Localizer["SlaAlertThresholdHint"];
 
     #endregion
 
@@ -153,6 +155,31 @@ public class FindingsAdminViewModel : ViewModelBase
         set => this.RaiseAndSetIfChanged(ref _slaRemediationDays, value);
     }
 
+    /// <summary>The deadline alert choices (T666): off, every severity, or a minimum level.</summary>
+    public ObservableCollection<SlaAlertOption> SlaAlertOptions { get; } = new()
+    {
+        new SlaAlertOption(SlaAlertThreshold.Off, Localizer["SlaAlertOff"]),
+        new SlaAlertOption(SlaAlertThreshold.All, Localizer["SlaAlertAll"]),
+        new SlaAlertOption(SlaAlertThreshold.Low, Localizer["SlaAlertLowAndAbove"]),
+        new SlaAlertOption(SlaAlertThreshold.Medium, Localizer["SlaAlertMediumAndAbove"]),
+        new SlaAlertOption(SlaAlertThreshold.High, Localizer["SlaAlertHighAndAbove"]),
+        new SlaAlertOption(SlaAlertThreshold.Critical, Localizer["SlaAlertCriticalOnly"])
+    };
+
+    private SlaAlertOption? _selectedSlaAlertOption;
+    public SlaAlertOption? SelectedSlaAlertOption
+    {
+        get => _selectedSlaAlertOption;
+        set => this.RaiseAndSetIfChanged(ref _selectedSlaAlertOption, value);
+    }
+
+    private string _slaAlertStatus = "";
+    public string SlaAlertStatus
+    {
+        get => _slaAlertStatus;
+        set => this.RaiseAndSetIfChanged(ref _slaAlertStatus, value);
+    }
+
     #endregion
 
     #region RISK ACCEPTANCES (3.2.3)
@@ -196,6 +223,7 @@ public class FindingsAdminViewModel : ViewModelBase
     public ReactiveCommand<RxVoid, RxVoid> BtSaveDedupClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtPreviewDedupClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtSaveSlaClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtSaveSlaAlertClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtRevokeAcceptanceClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtReloadClicked { get; }
 
@@ -206,6 +234,7 @@ public class FindingsAdminViewModel : ViewModelBase
         BtSaveDedupClicked = ReactiveCommand.CreateFromTask(SaveDedupConfigurationAsync);
         BtPreviewDedupClicked = ReactiveCommand.CreateFromTask(PreviewDedupAsync);
         BtSaveSlaClicked = ReactiveCommand.CreateFromTask(SaveSlaConfigurationAsync);
+        BtSaveSlaAlertClicked = ReactiveCommand.CreateFromTask(SaveSlaAlertSettingsAsync);
         BtRevokeAcceptanceClicked = ReactiveCommand.CreateFromTask(RevokeAcceptanceAsync);
         BtReloadClicked = ReactiveCommand.CreateFromTask(InitializeAsync);
     }
@@ -353,6 +382,38 @@ public class FindingsAdminViewModel : ViewModelBase
         {
             Logger.Error("Could not load the SLA policy: {Message}", ex.Message);
         }
+
+        // Loaded on its own: a server that predates T666 answers 404 here, which must not hide the policy rows.
+        try
+        {
+            var alerts = await AdminService.GetSlaAlertSettingsAsync();
+            SelectedSlaAlertOption = SlaAlertOptions.FirstOrDefault(o => o.Value == alerts.MinimumSeverity);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Could not load the SLA alert threshold: {Message}", ex.Message);
+        }
+    }
+
+    private async Task SaveSlaAlertSettingsAsync()
+    {
+        if (SelectedSlaAlertOption == null) return;
+
+        try
+        {
+            var saved = await AdminService.SetSlaAlertSettingsAsync(new SlaAlertSettings
+            {
+                MinimumSeverity = SelectedSlaAlertOption.Value
+            });
+
+            SelectedSlaAlertOption = SlaAlertOptions.FirstOrDefault(o => o.Value == saved.MinimumSeverity);
+            SlaAlertStatus = Localizer["SlaAlertSaved"];
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Could not save the SLA alert threshold: {Message}", ex.Message);
+            SlaAlertStatus = $"{Localizer["SlaAlertSaveFailed"]} {ex.Message}";
+        }
     }
 
     private async Task SaveSlaConfigurationAsync()
@@ -411,6 +472,14 @@ public class FindingsAdminViewModel : ViewModelBase
 
     #endregion
 
+}
+
+/// <summary>One entry of the deadline alert picker (T666): the threshold and its localized label.</summary>
+public sealed class SlaAlertOption(SlaAlertThreshold value, string label)
+{
+    public SlaAlertThreshold Value { get; } = value;
+
+    public string Label { get; } = label;
 }
 
 /// <summary>

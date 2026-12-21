@@ -858,6 +858,11 @@ public partial class AgentEditToolTest
             case "link_risk_to_assessment_run" or "unlink_risk_from_assessment_run" or "link_risk_to_assessment_answer"
                 or "unlink_risk_from_assessment_answer": f.Run.Status = 2; break;
             case "link_risk_to_finding" or "unlink_risk_from_finding": f.Finding.AnalystId = 9; break;
+            // T667, T668: someone else saves the second finding of the batch while the dialog is open.
+            case "update_findings_status": f.SecondFinding.LifecycleStatus = FindingStatus.Mitigated; break;
+            case "update_findings_assignment" or "add_findings_note" or "link_risks_to_findings" or "unlink_risks_from_findings":
+                f.SecondFinding.AnalystId = 9;
+                break;
             default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
         }
     }
@@ -880,7 +885,7 @@ public partial class AgentEditToolTest
         var answer = await rig.CallAsync(tool);
 
         Assert.Single(prompter.WritePrompts);
-        if (tool is "add_finding_note" or "add_incident_timeline_entry")
+        if (tool is "add_finding_note" or "add_findings_note" or "add_incident_timeline_entry")
         {
             // Append-only: the note or entry lands and nothing of the finding or incident is written back.
             Assert.False(answer.IsError, answer.Status);

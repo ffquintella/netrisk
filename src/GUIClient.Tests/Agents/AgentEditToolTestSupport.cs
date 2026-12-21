@@ -52,6 +52,16 @@ internal sealed class AgentEditFixtures
         LifecycleStatus = FindingStatus.Active, FixTeamId = 2, LastDetection = new DateTime(2026, 3, 1)
     };
 
+    /// <summary>T667, T668: a second finding for the batch tools — active, fixed by team Red (3), no risk linked.</summary>
+    public Vulnerability SecondFinding { get; } = new()
+    {
+        Id = 2, Title = "Weak TLS on the portal", Severity = "Medium", Status = 1,
+        LifecycleStatus = FindingStatus.Active, FixTeamId = 3, LastDetection = new DateTime(2026, 3, 2)
+    };
+
+    /// <summary>The finding the substitutes hold under <paramref name="id"/>: 1 or 2.</summary>
+    public Vulnerability FindingOf(int id) => id == SecondFinding.Id ? SecondFinding : Finding;
+
     public List<Team> Teams { get; } = new() { new Team { Value = 2, Name = "Blue" }, new Team { Value = 3, Name = "Red" } };
 
     public Incident Incident { get; } = new()
@@ -884,17 +894,19 @@ internal sealed class AgentEditFixtures
         {
             WriteScopes.Add((nameof(IVulnerabilitiesService.LinkRiskAsync), ClientServices.Http.AgentCallContext.Current));
             LinkWrites.Add($"LINK finding {c.ArgAt<int>(0)} risk {c.ArgAt<int>(1)}");
-            if (Finding.Risks.Any(r => r.Id == c.ArgAt<int>(1))) return Task.FromResult(false);
-            Finding.Risks.Add(new[] { Risk, OpenRisk, ClosedRisk }.First(r => r.Id == c.ArgAt<int>(1)));
+            var finding = FindingOf(c.ArgAt<int>(0));
+            if (finding.Risks.Any(r => r.Id == c.ArgAt<int>(1))) return Task.FromResult(false);
+            finding.Risks.Add(new[] { Risk, OpenRisk, ClosedRisk }.First(r => r.Id == c.ArgAt<int>(1)));
             return Task.FromResult(true);
         });
         Findings.UnlinkRiskAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
         {
             WriteScopes.Add((nameof(IVulnerabilitiesService.UnlinkRiskAsync), ClientServices.Http.AgentCallContext.Current));
             LinkWrites.Add($"UNLINK finding {c.ArgAt<int>(0)} risk {c.ArgAt<int>(1)}");
-            var linked = Finding.Risks.FirstOrDefault(r => r.Id == c.ArgAt<int>(1))
+            var finding = FindingOf(c.ArgAt<int>(0));
+            var linked = finding.Risks.FirstOrDefault(r => r.Id == c.ArgAt<int>(1))
                          ?? throw new DataNotFoundException("vulnerability_risks", c.ArgAt<int>(1).ToString());
-            Finding.Risks.Remove(linked);
+            finding.Risks.Remove(linked);
             return Task.CompletedTask;
         });
 
@@ -902,6 +914,11 @@ internal sealed class AgentEditFixtures
         Findings.UpdateLifecycleStatusAsync(1, Arg.Any<FindingStatus>(), Arg.Any<string?>(), Arg.Any<int?>())
             .Returns(call => Task.FromResult(new Vulnerability { Id = 1, Title = Finding.Title, LifecycleStatus = call.ArgAt<FindingStatus>(1) }));
         Findings.AddActionAsync(1, Arg.Any<int>(), Arg.Any<NrAction>()).Returns(call => Task.FromResult(call.ArgAt<NrAction>(2)));
+        // T667: the second finding, read and written the same way.
+        Findings.GetOneAsync(2).Returns(_ => Task.FromResult(SecondFinding));
+        Findings.UpdateLifecycleStatusAsync(2, Arg.Any<FindingStatus>(), Arg.Any<string?>(), Arg.Any<int?>())
+            .Returns(call => Task.FromResult(new Vulnerability { Id = 2, Title = SecondFinding.Title, LifecycleStatus = call.ArgAt<FindingStatus>(1) }));
+        Findings.AddActionAsync(2, Arg.Any<int>(), Arg.Any<NrAction>()).Returns(call => Task.FromResult(call.ArgAt<NrAction>(2)));
         TeamsService.GetAllAsync().Returns(_ => Task.FromResult(Teams));
 
         Incidents.GetAllAsync().Returns(_ => Task.FromResult(new List<Incident> { Incident }.Concat(CreatedIncidents).ToList()));
@@ -1438,6 +1455,19 @@ internal sealed class AgentEditFixtures
         // M89 (T578): risk 1 linked to finding 1; risk 2, linked to it first, unlinked.
         "link_risk_to_finding" => new JsonObject { ["finding_id"] = 1, ["risk_id"] = 1 },
         "unlink_risk_from_finding" => FindingUnlinkArguments(),
+        // T667: findings 1 and 2 verified, given to the other team, and noted; T668: risk 1 linked to both, risk 2 (linked to
+        // both first) unlinked from both.
+        "update_findings_status" => FindingBatch(
+            (1, new JsonObject { ["status"] = "verified", ["justification"] = "Reproduced on web01" }),
+            (2, new JsonObject { ["status"] = "verified" })),
+        "update_findings_assignment" => FindingBatch((1, new JsonObject { ["fix_team_id"] = 3 }), (2, new JsonObject { ["fix_team_id"] = 2 })),
+        "add_findings_note" => new JsonObject
+        {
+            ["items"] = new JsonArray(new JsonObject { ["finding_id"] = 1, ["note"] = "Patched in staging" },
+                new JsonObject { ["finding_id"] = 2, ["note"] = "Certificate renewed" })
+        },
+        "link_risks_to_findings" => LinkBatch((1, 1), (2, 1)),
+        "unlink_risks_from_findings" => FindingsUnlinkBatchArguments(),
         _ => throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };
 
@@ -1453,6 +1483,34 @@ internal sealed class AgentEditFixtures
     {
         LinkOpenRiskToTheFinding();
         return new JsonObject { ["finding_id"] = 1, ["risk_id"] = 2 };
+    }
+
+    /// <summary>T667: a batch item per (finding, fields), each with the version get_finding hands out now.</summary>
+    public JsonObject FindingBatch(params (int FindingId, JsonObject Fields)[] items)
+    {
+        var array = new JsonArray();
+        foreach (var (findingId, fields) in items)
+        {
+            var item = new JsonObject { ["finding_id"] = findingId, ["version"] = AgentVersions.Finding(FindingOf(findingId)) };
+            foreach (var (name, value) in fields) item[name] = value?.DeepClone();
+            array.Add(item);
+        }
+        return new JsonObject { ["items"] = array };
+    }
+
+    /// <summary>T668: the (finding, risk) pairs, in order.</summary>
+    public static JsonObject LinkBatch(params (int FindingId, int RiskId)[] pairs) => new()
+    {
+        ["links"] = new JsonArray(pairs.Select(p => (JsonNode)new JsonObject { ["finding_id"] = p.FindingId, ["risk_id"] = p.RiskId })
+            .ToArray())
+    };
+
+    /// <summary>T668: risk 2 linked to findings 1 and 2 first, then unlinked from both.</summary>
+    public JsonObject FindingsUnlinkBatchArguments()
+    {
+        LinkOpenRiskToTheFinding();
+        if (SecondFinding.Risks.All(r => r.Id != OpenRisk.Id)) SecondFinding.Risks.Add(OpenRisk);
+        return LinkBatch((1, 2), (2, 2));
     }
 
     public static TheoryData<string> AllTools()

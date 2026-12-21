@@ -180,6 +180,15 @@ public class SlaService(ILogger logger, IDalService dalService) : ServiceBase(lo
 
         await using var db = DalService.GetContext();
 
+        // T666: the threshold is read on every pass, so a change takes effect at the next run. Off returns before the
+        // query: nothing is built, so nothing is recorded, and switching back on alerts on what is due then.
+        var alertThreshold = await ReadAlertThresholdAsync(db);
+        if (alertThreshold == SlaAlertThreshold.Off)
+        {
+            Logger.Information("SLA deadline alerts are switched off; no digest built");
+            return [];
+        }
+
         // Only open findings: a suppressed one has its clock paused (see FindingStatus.AccruesSla),
         // and notifying about a deadline nobody is allowed to work towards is pure noise.
         var horizon = nowUtc.AddDays(thresholds.Length == 0 ? 0 : thresholds.Max());
@@ -214,6 +223,10 @@ public class SlaService(ILogger logger, IDalService dalService) : ServiceBase(lo
 
         foreach (var finding in candidates)
         {
+            // Below the threshold: left out of the digest, so never recorded as notified. Lowering the threshold later
+            // therefore still alerts on it.
+            if (!SlaAlertPolicy.Admits(alertThreshold, (int)SeverityOf(finding))) continue;
+
             var dueDate = finding.SlaDueDate!.Value;
             var threshold = ThresholdFor(dueDate, nowUtc, thresholds);
             if (threshold == null) continue;
@@ -295,6 +308,42 @@ public class SlaService(ILogger logger, IDalService dalService) : ServiceBase(lo
             Logger.Warning("Some SLA notifications were already recorded by a concurrent pass: {Message}",
                 ex.Message);
         }
+    }
+
+    public async Task<SlaAlertThreshold> GetAlertThresholdAsync()
+    {
+        await using var db = DalService.GetContext();
+        return await ReadAlertThresholdAsync(db);
+    }
+
+    public async Task<SlaAlertThreshold> SetAlertThresholdAsync(SlaAlertThreshold threshold, int? userId)
+    {
+        // Validated before any context is opened, so an undefined value writes nothing.
+        var text = SlaAlertPolicy.Format(threshold);
+
+        await using var db = DalService.GetContext();
+
+        var row = await db.Settings.FirstOrDefaultAsync(s => s.Name == SlaAlertPolicy.SettingKey);
+        if (row is null) db.Settings.Add(new Setting { Name = SlaAlertPolicy.SettingKey, Value = text });
+        else row.Value = text;
+
+        await db.SaveChangesAsync();
+
+        Logger.Information("SLA deadline alert threshold set to {Threshold} by user {User}", text, userId);
+
+        return threshold;
+    }
+
+    private async Task<SlaAlertThreshold> ReadAlertThresholdAsync(DAL.Context.NRDbContext db)
+    {
+        var raw = await SlaAlertPolicy.ReadRawAsync(db);
+        var threshold = SlaAlertPolicy.Parse(raw, out var valid);
+
+        if (!valid)
+            Logger.Warning("The {Key} setting holds an unknown value; alerting on {Default} severities",
+                SlaAlertPolicy.SettingKey, threshold);
+
+        return threshold;
     }
 
     public async Task<List<SlaComplianceBucket>> GetComplianceBySeverityAsync(DateTime nowUtc)

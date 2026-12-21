@@ -46,6 +46,32 @@ public static partial class DashboardLayoutRules
     public const string LayoutTooManyPanels = "layout_too_many_panels";
     public const string LayoutStale = "layout_stale";
 
+    /// <summary>
+    /// T460 (S61 §6.5, §8.1): the organisation default names a unit — a <c>node</c> setting other than
+    /// <see cref="OrganisationNode"/>. Refused so the default never tells users of one unit that another exists.
+    /// </summary>
+    public const string DefaultLayoutNodeNotAllowed = "default_layout_node_not_allowed";
+
+    /// <summary>The setting that holds a panel's risk-index node (S61 §6.4).</summary>
+    public const string NodeSettingKey = "node";
+
+    /// <summary>
+    /// The only node an organisation default may hold (S61 §6.5): the organisation, which each client replaces by the
+    /// user's own default node. The same text as <c>Model.RiskIndex.RiskIndexNodeKey.Organization</c>.
+    /// </summary>
+    public const string OrganisationNode = Model.RiskIndex.RiskIndexNodeKey.Organization;
+
+    /// <summary>
+    /// Whether <paramref name="settings"/> name a unit, which an organisation default must not (S61 §6.5): a node setting
+    /// — its key compared without case, so <c>Node</c> cannot slip past — whose value is anything but
+    /// <see cref="OrganisationNode"/>. No node at all names nothing. <c>scope</c> and filter-only keys name no unit either,
+    /// but the spec admits only <c>org</c>, and the client replaces the node per user anyway.
+    /// </summary>
+    public static bool NamesAUnit(IReadOnlyDictionary<string, string>? settings) =>
+        settings is not null && settings.Any(s =>
+            string.Equals(s.Key, NodeSettingKey, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(s.Value, OrganisationNode, StringComparison.Ordinal));
+
     /// <summary>Every dashboard key the server stores a layout for.</summary>
     public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal) { MainKey };
 

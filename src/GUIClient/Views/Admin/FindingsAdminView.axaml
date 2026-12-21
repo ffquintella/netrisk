@@ -156,6 +156,25 @@
                     </DataGrid>
                 </StackPanel>
 
+                <!-- T666 — which severities the deadline alert (daily digest and SLA events) fires for, or none. -->
+                <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Margin="0 15 0 0">
+                    <TextBlock Text="{Binding StrSlaAlertThreshold}" Classes="header2"/>
+                    <StackPanel Orientation="Horizontal">
+                        <ComboBox MinWidth="260" ItemsSource="{Binding SlaAlertOptions}"
+                                  SelectedItem="{Binding SelectedSlaAlertOption}"
+                                  DisplayMemberBinding="{Binding Label}"/>
+                        <Button Classes="dialog1" Margin="10 0 0 0" Command="{Binding BtSaveSlaAlertClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="ContentSave"/>
+                                <TextBlock Text="{Binding StrSave}" Margin="5 0 0 0"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock Text="{Binding StrSlaAlertThresholdHint}" Classes="hint" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding SlaAlertStatus}" Classes="notice" Margin="0"
+                               IsVisible="{Binding SlaAlertStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                </StackPanel>
+
                 <DataGrid Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="0 15 0 0"
                           ItemsSource="{Binding SlaConfigurations}"
                           SelectedItem="{Binding SelectedSla}" IsReadOnly="True">

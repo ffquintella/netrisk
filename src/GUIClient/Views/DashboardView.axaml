@@ -83,6 +83,28 @@
                                 <TextBlock Text="{Binding Customisation.StrRestoreDefault}"/>
                             </StackPanel>
                         </Button>
+                        <!-- T460 (§6.2, P-4): holders of `configuration` set or remove the organisation default. -->
+                        <Button Classes="type2" Margin="8 0 0 0"
+                                IsVisible="{Binding Customisation.IsOrganisationDefaultVisible}"
+                                IsEnabled="{Binding Customisation.IsSetOrganisationDefaultEnabled}"
+                                ToolTip.Tip="{Binding Customisation.SetOrganisationDefaultToolTip}"
+                                Command="{Binding Customisation.BtSetOrganisationDefaultClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="AccountMultipleCheckOutline" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding Customisation.StrSetOrganisationDefault}"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="type2" Margin="8 0 0 0"
+                                IsVisible="{Binding Customisation.IsOrganisationDefaultVisible}"
+                                IsEnabled="{Binding Customisation.IsRemoveOrganisationDefaultEnabled}"
+                                ToolTip.Tip="{Binding Customisation.RemoveOrganisationDefaultToolTip}"
+                                ToolTip.ShowOnDisabled="True"
+                                Command="{Binding Customisation.BtRemoveOrganisationDefaultClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="AccountMultipleRemoveOutline" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding Customisation.StrRemoveOrganisationDefault}"/>
+                            </StackPanel>
+                        </Button>
                     </WrapPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <Button Classes="dialog1"
@@ -139,6 +161,14 @@
                                 </StackPanel>
                             </Button>
                         </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- T460: what became of the last set or remove of the organisation default. -->
+                <Border Classes="riskNotice" Margin="0" IsVisible="{Binding Customisation.HasOrganisationDefaultMessage}">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Classes="riskGlyph" Kind="InformationOutline"/>
+                        <TextBlock Classes="notice" Margin="0" Text="{Binding Customisation.OrganisationDefaultMessage}"/>
                     </StackPanel>
                 </Border>
 

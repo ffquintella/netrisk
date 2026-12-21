@@ -293,6 +293,8 @@ public static class AgentEditToolCatalog
             .Concat(AgentEntityResponsibleTools.Edits(s))
             // T576–T578 (S76): a risk's entity, and its links to assessment runs, run answers and findings.
             .Concat(AgentRiskEntityTools.Edits(s)).Concat(AgentRiskLinkTools.Edits(s))
+            // T667, T668: findings changed, and risks linked to findings, in batches of up to 50 under one approval.
+            .Concat(AgentFindingBatchTools.Edits(s)).Concat(AgentRiskLinkTools.BatchEdits(s))
             // T597–T599 (S78): a host's whole life — create, update, delete.
             .Concat(AgentHostTools.Edits(s))
             .ToList();
@@ -617,7 +619,7 @@ public static class AgentEditToolCatalog
     private static async Task<Vulnerability> FreshFinding(AgentEditServices s, int id) =>
         await s.Findings.GetOneAsync(id) ?? throw AgentToolErrors.NotFoundError("finding");
 
-    private static string TeamLabel(Team? team, int? id) =>
+    internal static string TeamLabel(Team? team, int? id) =>
         id is null ? "" : (Label(team?.Name) is { Length: > 0 } name ? name + " (#" + id + ")" : "#" + id);
 
     // ---- Incidents -------------------------------------------------------------------------------------------------

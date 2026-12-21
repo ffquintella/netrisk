@@ -100,8 +100,11 @@ public sealed class DashboardCustomisationOptions
     /// <summary>Whether this version has a view for a panel type (the registry, §9.1).</summary>
     public required Func<string, bool> CanRender { get; init; }
 
-    /// <summary>The default a user without a layout of their own sees; <see cref="DashboardHostLayout.DefaultFor"/> when null.</summary>
-    public Func<AuthenticatedUserInfo?, DashboardLayout>? DefaultLayout { get; init; }
+    /// <summary>
+    /// The default a user without a layout of their own sees, given the organisation default (null when none is set, T460);
+    /// <see cref="DashboardHostLayout.DefaultFor"/> when null.
+    /// </summary>
+    public Func<AuthenticatedUserInfo?, DashboardLayout?, DashboardLayout>? DefaultLayout { get; init; }
 
     /// <summary>
     /// The user's Vision One connection with a reading (S61 §6.5; T459): the factory default's <c>vendor.v1cri</c> and a
@@ -144,6 +147,15 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
     private string? _visionOneConnection;
     private bool _disposed;
 
+    // T460: the organisation default — the layout itself when this version can show it, the revision a write names,
+    // whether the server has the route, and the last outcome of setting or removing it.
+    private DashboardLayout? _organisationDefault;
+    private int? _organisationDefaultRevision;
+    private bool _organisationDefaultSupported = true;
+    private bool _organisationDefaultForbidden;
+    private bool _organisationDefaultChangedInEdit;
+    private string? _organisationDefaultMessage;
+
     public DashboardCustomisation(DashboardHost host, DashboardCustomisationOptions options)
     {
         _host = host ?? throw new ArgumentNullException(nameof(host));
@@ -165,6 +177,8 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         StrRoleCannotSave = Lookup(DashboardCustomiseTexts.RoleCannotSave);
         StrPickerTitle = Lookup(DashboardCustomiseTexts.PickerTitle);
         StrClose = Lookup(DashboardCustomiseTexts.Close);
+        StrSetOrganisationDefault = Lookup(DashboardCustomiseTexts.SetOrganisationDefault);
+        StrRemoveOrganisationDefault = Lookup(DashboardCustomiseTexts.RemoveOrganisationDefault);
 
         BtCustomiseClicked = ReactiveCommand.CreateFromTask(BeginEditAsync);
         BtAddPanelClicked = ReactiveCommand.Create(TogglePicker);
@@ -176,6 +190,8 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         BtOverwriteClicked = ReactiveCommand.CreateFromTask(OverwriteAsync);
         BtReloadClicked = ReactiveCommand.CreateFromTask(ReloadAsync);
         BtRetryLoadClicked = ReactiveCommand.CreateFromTask(RetryLoadAsync);
+        BtSetOrganisationDefaultClicked = ReactiveCommand.CreateFromTask(SetOrganisationDefaultAsync);
+        BtRemoveOrganisationDefaultClicked = ReactiveCommand.CreateFromTask(RemoveOrganisationDefaultAsync);
         Drag = new DashboardPanelDrag(this);
     }
 
@@ -198,6 +214,8 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
     public string StrRoleCannotSave { get; }
     public string StrPickerTitle { get; }
     public string StrClose { get; }
+    public string StrSetOrganisationDefault { get; }
+    public string StrRemoveOrganisationDefault { get; }
 
     // --- State ------------------------------------------------------------------------------------------------------
 
@@ -220,6 +238,30 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
 
     /// <summary>The user saved a layout (T460: the organisation default applies only to users without one).</summary>
     public bool HasOwnLayout => _hasOwnLayout;
+
+    /// <summary>T460: an organisation default is set (§6.5), so a user without a layout of their own sees it.</summary>
+    public bool HasOrganisationDefault => _organisationDefaultRevision is not null;
+
+    /// <summary>The organisation default as stored, before it is filtered for a user; null when none or unreadable.</summary>
+    public DashboardLayout? OrganisationDefault => _organisationDefault;
+
+    /// <summary>The revision of the organisation default a write names (§8.1); null when none is set.</summary>
+    public int? OrganisationDefaultRevision => _organisationDefaultRevision;
+
+    /// <summary>The outcome of the last set or remove of the organisation default; null when there is nothing to say.</summary>
+    public string? OrganisationDefaultMessage
+    {
+        get => _organisationDefaultMessage;
+        private set
+        {
+            if (_organisationDefaultMessage == value) return;
+            _organisationDefaultMessage = value;
+            this.RaisePropertyChanged();
+            this.RaisePropertyChanged(nameof(HasOrganisationDefaultMessage));
+        }
+    }
+
+    public bool HasOrganisationDefaultMessage => _organisationDefaultMessage is not null;
 
     public bool IsEditing => _isEditing;
 
@@ -342,6 +384,23 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
 
     public bool IsStaleActionEnabled => _isStale && !_isSaving;
 
+    /// <summary>
+    /// T460 (§6.2): [Set as organisation default] and [Remove organisation default] are shown in the mode to holders of
+    /// <c>configuration</c>, against a server that has the route, until a 403 says otherwise.
+    /// </summary>
+    public bool IsOrganisationDefaultVisible =>
+        _isEditing && _organisationDefaultSupported && !_organisationDefaultForbidden && !_roleCannotSave &&
+        DashboardOrganisationDefault.CanManage(_user);
+
+    public bool IsSetOrganisationDefaultEnabled => IsOrganisationDefaultVisible && !_isSaving;
+
+    public string SetOrganisationDefaultToolTip => Lookup(DashboardCustomiseTexts.SetOrganisationDefaultHint);
+
+    public bool IsRemoveOrganisationDefaultEnabled => IsOrganisationDefaultVisible && !_isSaving && HasOrganisationDefault;
+
+    public string? RemoveOrganisationDefaultToolTip =>
+        HasOrganisationDefault ? null : Lookup(DashboardCustomiseTexts.NoOrganisationDefault);
+
     /// <summary>T456: reordering by dragging a panel's title band — the same move the edit bar and Alt+←/→ make.</summary>
     public DashboardPanelDrag Drag { get; }
 
@@ -359,6 +418,8 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
     public ReactiveCommand<RxVoid, RxVoid> BtOverwriteClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtReloadClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtRetryLoadClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtSetOrganisationDefaultClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtRemoveOrganisationDefaultClicked { get; }
 
     // --- Session ----------------------------------------------------------------------------------------------------
 
@@ -374,6 +435,12 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         _user = user;
         _revision = null;
         _hasOwnLayout = false;
+        _organisationDefault = null;
+        _organisationDefaultRevision = null;
+        _organisationDefaultSupported = true;
+        _organisationDefaultForbidden = false;
+        _organisationDefaultChangedInEdit = false;
+        OrganisationDefaultMessage = null;
         SetNotice(null);
         IsSaving = false;
         IsStale = false;
@@ -385,22 +452,20 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         _visionOneConnection = null;
         _host.Start(user, DashboardLayout.Empty);
 
-        // Read beside the layout, not after it: the default needs it only when the user has no layout of their own.
+        // The user's own layout and the organisation default (T460) are read together: the default is what a user
+        // without a layout sees, what [Restore default] returns to, and what an administrator replaces by its revision.
+        // The Vision One connection (T459) is read beside them, not after: the default needs it only when the user has no
+        // layout of their own.
         var visionOne = VisionOneConnectionAsync(user, generation);
-        DashboardLayoutLookup? lookup = null;
-        try
-        {
-            lookup = await _options.Layouts.GetAsync();
-        }
-        catch (Exception ex)
-        {
-            if (generation != _generation) return;
-            _options.ReportFailure?.Invoke("GET /DashboardLayouts", ex);
-        }
+        var own = ReadOwnLayoutAsync();
+        var organisation = ReadOrganisationDefaultAsync();
+        var lookup = await own;
+        var organisationLookup = await organisation;
 
         var connection = await visionOne;
         if (generation != _generation || _disposed) return;
         _visionOneConnection = connection;
+        AdoptOrganisationDefault(organisationLookup);
         var resolution = DashboardLayoutResolution.Resolve(lookup, DefaultLayout());
         _host.Show(resolution.Layout);
         Adopt(resolution);
@@ -411,6 +476,8 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
     {
         if (!IsCustomiseEnabled || _disposed) return;
         _session = new DashboardLayoutEditSession(_host.Layout, _user);
+        _organisationDefaultChangedInEdit = false;
+        OrganisationDefaultMessage = null;
         IsStale = false;
         IsPickerOpen = false;
         EditMessage = null;
@@ -580,7 +647,8 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
     public async Task CancelAsync()
     {
         if (_session is null || _isSaving) return;
-        var original = _session.Original;
+        // A user without a layout of their own goes back to the default — the new one, if they changed it meanwhile.
+        var original = _organisationDefaultChangedInEdit && !_hasOwnLayout ? DefaultLayout() : _session.Original;
         _session.Discard();
         _host.Show(original);
         await EndEditAsync();
@@ -590,7 +658,11 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
     public async Task RestoreDefaultAsync()
     {
         if (!IsRestoreDefaultEnabled) return;
-        if (!await _options.Confirm(Lookup(DashboardCustomiseTexts.ConfirmTitle), Lookup(DashboardCustomiseTexts.RestoreDefaultConfirm)))
+        // T460: the confirmation says which default comes back — the organisation's, when one is set (§6.5).
+        var question = _organisationDefault is not null
+            ? DashboardCustomiseTexts.RestoreOrganisationDefaultConfirm
+            : DashboardCustomiseTexts.RestoreDefaultConfirm;
+        if (!await _options.Confirm(Lookup(DashboardCustomiseTexts.ConfirmTitle), Lookup(question)))
             return;
         if (!IsRestoreDefaultEnabled) return; // something changed while the question was open
 
@@ -639,6 +711,176 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         if (!_roleCannotSave) await SaveAsync();
     }
 
+    // --- The organisation default (T460, §6.2, §6.5, decision P-4) ---------------------------------------------------
+
+    /// <summary>
+    /// [Set as organisation default]: after a confirmation that says how many users it reaches, stores the arrangement
+    /// being edited — every node the organisation — as the default of users without a layout of their own. The edit
+    /// stays open: the user's own layout is a separate save.
+    /// </summary>
+    public async Task SetOrganisationDefaultAsync()
+    {
+        if (!IsSetOrganisationDefaultEnabled || _session is null) return;
+        var generation = _generation;
+        var question = await ReachQuestionAsync(DashboardCustomiseTexts.SetOrganisationDefaultConfirmReach,
+            DashboardCustomiseTexts.SetOrganisationDefaultConfirm);
+        if (generation != _generation) return;
+        if (!await _options.Confirm(Lookup(DashboardCustomiseTexts.ConfirmTitle), question)) return;
+        if (!IsSetOrganisationDefaultEnabled || _session is null || generation != _generation) return;
+
+        IsSaving = true;
+        OrganisationDefaultMessage = null;
+        try
+        {
+            var layout = DashboardOrganisationDefault.ForOrganisation(_session.Current);
+            var saved = await _options.Layouts.SaveDefaultAsync(
+                DashboardLayoutConversion.ToSaveRequest(layout, _organisationDefaultRevision));
+            if (generation != _generation) return;
+            AdoptOrganisationDefault(DashboardLayoutLookup.Found(saved));
+            _organisationDefaultChangedInEdit = true;
+            OrganisationDefaultMessage = Lookup(DashboardCustomiseTexts.OrganisationDefaultSaved);
+        }
+        catch (Exception ex)
+        {
+            if (generation != _generation) return;
+            await OrganisationDefaultFailedAsync(ex, DashboardCustomiseTexts.OrganisationDefaultSaveFailed, generation);
+        }
+        finally
+        {
+            if (generation == _generation) IsSaving = false;
+        }
+    }
+
+    /// <summary>
+    /// [Remove organisation default]: after a confirmation that says how many users it reaches, deletes the default, so
+    /// users without a layout of their own see the factory default again (§6.5).
+    /// </summary>
+    public async Task RemoveOrganisationDefaultAsync()
+    {
+        if (!IsRemoveOrganisationDefaultEnabled) return;
+        var generation = _generation;
+        var question = await ReachQuestionAsync(DashboardCustomiseTexts.RemoveOrganisationDefaultConfirmReach,
+            DashboardCustomiseTexts.RemoveOrganisationDefaultConfirm);
+        if (generation != _generation) return;
+        if (!await _options.Confirm(Lookup(DashboardCustomiseTexts.ConfirmTitle), question)) return;
+        if (!IsRemoveOrganisationDefaultEnabled || generation != _generation) return;
+
+        IsSaving = true;
+        OrganisationDefaultMessage = null;
+        try
+        {
+            await _options.Layouts.ResetDefaultAsync();
+            if (generation != _generation) return;
+            AdoptOrganisationDefault(DashboardLayoutLookup.None);
+            _organisationDefaultChangedInEdit = true;
+            OrganisationDefaultMessage = Lookup(DashboardCustomiseTexts.OrganisationDefaultRemoved);
+        }
+        catch (Exception ex)
+        {
+            if (generation != _generation) return;
+            await OrganisationDefaultFailedAsync(ex, DashboardCustomiseTexts.OrganisationDefaultRemoveFailed, generation);
+        }
+        finally
+        {
+            if (generation == _generation) IsSaving = false;
+        }
+    }
+
+    /// <summary>The confirmation's text: with the number of users it reaches when the server can say, without it otherwise.</summary>
+    private async Task<string> ReachQuestionAsync(string formatKey, string plainKey)
+    {
+        try
+        {
+            if (await _options.Layouts.GetDefaultReachAsync() is { UsersWithoutOwnLayout: >= 0 } reach)
+                return string.Format(_options.Culture, Lookup(formatKey), reach.UsersWithoutOwnLayout);
+        }
+        catch (Exception ex)
+        {
+            _options.ReportFailure?.Invoke("GET /DashboardLayouts/main/Default/Reach", ex);
+        }
+
+        return Lookup(plainKey);
+    }
+
+    /// <summary>
+    /// A set or remove that did not go through. Stale (409): the current default is read again, so setting it once more
+    /// names its revision. A rule (400) says which; 403 hides the actions; anything else is reported and said generically.
+    /// </summary>
+    private async Task OrganisationDefaultFailedAsync(Exception failure, string fallbackKey, int generation)
+    {
+        if (failure is DashboardLayoutRefusedException { IsStale: true })
+        {
+            AdoptOrganisationDefault(await ReadOrganisationDefaultAsync());
+            if (generation != _generation) return;
+            OrganisationDefaultMessage = Lookup(DashboardCustomiseTexts.OrganisationDefaultStale);
+        }
+        else if (failure is DashboardLayoutRefusedException refusal)
+            OrganisationDefaultMessage = Lookup(DashboardCustomiseTexts.RefusalKey(refusal.Code, fallbackKey));
+        else if (DashboardPanelFailures.Classify(failure) == DashboardFailureKind.NoAccess)
+        {
+            _organisationDefaultForbidden = true;
+            OrganisationDefaultMessage = Lookup(DashboardCustomiseTexts.OrganisationDefaultForbidden);
+            RaiseEditState();
+        }
+        else
+        {
+            _options.ReportFailure?.Invoke("PUT/DELETE /DashboardLayouts/main/Default", failure);
+            OrganisationDefaultMessage = Lookup(fallbackKey);
+        }
+    }
+
+    private async Task<DashboardLayoutLookup?> ReadOwnLayoutAsync()
+    {
+        try
+        {
+            return await _options.Layouts.GetAsync();
+        }
+        catch (Exception ex)
+        {
+            _options.ReportFailure?.Invoke("GET /DashboardLayouts", ex);
+            return null;
+        }
+    }
+
+    /// <summary>The organisation default; a failure reads as none, so the factory default shows (and is reported).</summary>
+    private async Task<DashboardLayoutLookup?> ReadOrganisationDefaultAsync()
+    {
+        try
+        {
+            return await _options.Layouts.GetDefaultAsync();
+        }
+        catch (Exception ex)
+        {
+            _options.ReportFailure?.Invoke("GET /DashboardLayouts/main/Default", ex);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Takes in what the server said of the organisation default. One this version cannot read is not shown — the factory
+    /// default is — but its revision is kept, so an administrator can still replace or remove it.
+    /// </summary>
+    private void AdoptOrganisationDefault(DashboardLayoutLookup? lookup)
+    {
+        _organisationDefaultSupported = lookup?.Availability != DashboardLayoutAvailability.ServerUnsupported;
+        _organisationDefaultRevision = lookup?.Layout?.Revision;
+        _organisationDefault = null;
+        if (lookup?.Layout is { } dto)
+        {
+            try
+            {
+                var layout = DashboardLayoutConversion.FromDto(dto);
+                if (DashboardLayoutRules.ShapeViolations(layout).Count == 0) _organisationDefault = layout;
+            }
+            catch (ArgumentException)
+            {
+                // Unreadable: the factory default shows; the revision above still lets it be replaced.
+            }
+        }
+
+        RaiseEditState();
+    }
+
     // --- Leaving (§6.2: closing the window or switching module with unsaved changes asks first) --------------------
 
     public bool HasUnsavedChanges => _session is { IsDirty: true };
@@ -671,6 +913,8 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         BtOverwriteClicked.Dispose();
         BtReloadClicked.Dispose();
         BtRetryLoadClicked.Dispose();
+        BtSetOrganisationDefaultClicked.Dispose();
+        BtRemoveOrganisationDefaultClicked.Dispose();
     }
 
     // --- Internals --------------------------------------------------------------------------------------------------
@@ -735,6 +979,8 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
     private async Task EndEditAsync()
     {
         _session = null;
+        _organisationDefaultChangedInEdit = false;
+        OrganisationDefaultMessage = null;
         IsStale = false;
         IsPickerOpen = false;
         EditMessage = null;
@@ -832,7 +1078,9 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         nameof(IsDirty), nameof(IsCustomiseVisible), nameof(IsCustomiseEnabled), nameof(CustomiseToolTip),
         nameof(IsAddPanelEnabled), nameof(IsUndoEnabled), nameof(IsCancelEnabled), nameof(IsSaveEnabled), nameof(SaveToolTip),
         nameof(IsRestoreDefaultEnabled), nameof(RestoreDefaultToolTip), nameof(IsStaleActionEnabled), nameof(HasOwnLayout),
-        nameof(Revision)
+        nameof(Revision), nameof(HasOrganisationDefault), nameof(OrganisationDefault), nameof(OrganisationDefaultRevision),
+        nameof(IsOrganisationDefaultVisible), nameof(IsSetOrganisationDefaultEnabled), nameof(IsRemoveOrganisationDefaultEnabled),
+        nameof(RemoveOrganisationDefaultToolTip)
     ];
 
     private void OnHostPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -843,8 +1091,8 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
     private void RequestFocus(DashboardFocusRequest request) => FocusRequested?.Invoke(this, request);
 
     private DashboardLayout DefaultLayout() =>
-        _options.DefaultLayout?.Invoke(_user) ??
-        DashboardHostLayout.DefaultFor(_user, _options.CanRender, visionOneConnection: _visionOneConnection);
+        _options.DefaultLayout?.Invoke(_user, _organisationDefault) ??
+        DashboardHostLayout.DefaultFor(_user, _options.CanRender, _organisationDefault, _visionOneConnection);
 
     /// <summary>The Vision One connection a new <c>vendor.v1cri</c> starts on: the user's, unless an entry already shows it.</summary>
     private string? InitialConnection(DashboardPanelDescriptor descriptor, DashboardLayout layout) =>

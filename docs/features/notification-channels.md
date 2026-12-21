@@ -34,6 +34,10 @@ An event that has no severity **passes** a severity filter rather than failing i
 severity band, and a subscriber asking for "Critical and above" should still hear about incidents —
 the alternative is discovering months later that incident alerts never fired.
 
+`sla.approaching` and `sla.breached` also pass a global floor before any subscription sees them: the
+`sla_alert_minimum_severity` setting (T666, see [vulnerability management](vulnerability-management.md)). Unlike a
+subscription filter, that floor drops an SLA event with no severity unless it is `all`, and `off` raises neither event.
+
 ## Providers
 
 | Provider | Configuration | Rendering | Notes |

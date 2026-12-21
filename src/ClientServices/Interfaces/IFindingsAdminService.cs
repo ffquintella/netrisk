@@ -44,6 +44,12 @@ public interface IFindingsAdminService
 
     Task<SlaConfiguration> SetSlaConfigurationAsync(SlaConfiguration configuration);
 
+    /// <summary>The lowest severity the deadline alert fires for, or Off (T666).</summary>
+    Task<SlaAlertSettings> GetSlaAlertSettingsAsync();
+
+    /// <summary>Sets the deadline alert threshold; needs the configuration permission (T666).</summary>
+    Task<SlaAlertSettings> SetSlaAlertSettingsAsync(SlaAlertSettings settings);
+
     // --- 3.2.3 risk acceptances -------------------------------------------------------------
 
     /// <summary><paramref name="expiringWithinDays"/> is the management view's headline filter.</summary>

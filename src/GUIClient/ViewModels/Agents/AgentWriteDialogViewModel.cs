@@ -201,10 +201,13 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
         Fingerprint = prompt.AgentFingerprint;
         ToolName = prompt.ToolName;
         // T354: a new item has no id yet; the dialog says so, and every row below is a value the new item gets.
+        // T667: a batch over several existing items has no single id (0); its label is the number of items, each a row below.
         ItemText = prompt.NewItem
             ? string.Format(Localizer["AgentWriteNewItemMSG"], KindLabel(prompt.Item.Kind), prompt.ItemLabel)
-            : string.Format(Localizer["AgentWriteItemValueMSG"], KindLabel(prompt.Item.Kind), prompt.Item.Id,
-                prompt.ItemLabel);
+            : prompt.Item.Id == 0
+                ? string.Format(Localizer["AgentWriteBatchItemsMSG"], KindLabel(prompt.Item.Kind), prompt.ItemLabel)
+                : string.Format(Localizer["AgentWriteItemValueMSG"], KindLabel(prompt.Item.Kind), prompt.Item.Id,
+                    prompt.ItemLabel);
         HasSideEffects = prompt.SideEffectsKey is not null;
         SideEffectsText = prompt.SideEffectsKey is { } sideEffects ? Localizer[sideEffects].Value : "";
         // M72 D4: one unticked box per fact the tool asks the user to acknowledge.

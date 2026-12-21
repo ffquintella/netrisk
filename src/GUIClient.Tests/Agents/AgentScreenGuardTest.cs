@@ -241,6 +241,22 @@ public class AgentScreenGuardTest
             Assert.Equal(prompt.Changes.Skip(1).Select(c => c.Field), rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
             return;
         }
+        if (AgentFindingBatchTools.ToolNames.Contains(tool) || AgentRiskLinkTools.BatchToolNames.Contains(tool))
+        {
+            // T667, T668: a finding batch lands on each finding it wrote, under that finding's own field names — never the
+            // dialog's item_n rows — and the findings screen shows or names every one of them.
+            var written = answer.Data!["items"]!.AsArray().Where(i => (string?)i!["status"] is "updated" or "created" or "linked" or "unlinked")
+                .GroupBy(i => (int)i!["finding_id"]!).ToList();
+            Assert.Equal(2, written.Count);
+            foreach (var finding in written)
+            {
+                var fields = rig.Rig.Presence.Unacknowledged(new AgentItemRef(AgentItemKinds.Finding, finding.Key))!.Fields;
+                Assert.NotEmpty(fields);
+                Assert.All(fields, field => Assert.True(screen!.Covers(field), field));
+                Assert.DoesNotContain(fields, field => field.StartsWith(AgentFindingBatchTools.ItemFieldPrefix, StringComparison.Ordinal));
+            }
+            return;
+        }
         if (answer.Data!["items"] is System.Text.Json.Nodes.JsonArray batch)
         {
             // M79 (T506): a batch has no single item; each entity it created is named as created on its own form.

@@ -148,6 +148,7 @@ tool name, tool-native unique id, rule/plugin id, title, normalized severity **p
 - Daily Hangfire job evaluating thresholds: approaching (T-7, T-3, T-1 — configurable) and breached.
 - **Digest-style** notifications: one email per owner listing their at-risk findings (per-finding spam is the known anti-pattern); fires Track 4 channel events `sla.approaching` / `sla.breached`.
 - De-duplicated: each finding+threshold notifies once (`sla_notifications` log table guards idempotence).
+- Configurable floor (T666): the `settings` row `sla_alert_minimum_severity` names the lowest severity alerted — `all` (the default, informational included), `low`, `medium`, `high`, `critical` — or `off`. It applies to the digest, the unowned-findings digest to administrators, and the `sla.approaching` / `sla.breached` events alike. A finding below the floor is not recorded in `sla_notifications`, so lowering the floor later still alerts on it. Deadlines and compliance figures are not affected.
 
 **Acceptance criteria:** a finding crossing its due date triggers exactly one breach notification; rerunning the job sends nothing new.
 

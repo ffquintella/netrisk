@@ -134,6 +134,11 @@
                     <riskOverview:RiskTrendChart Grid.Column="1" Margin="10 0 0 0" DataContext="{Binding Trend}"/>
                 </Grid>
 
+                <!-- Reference indicators, outside the ICR (S40 §5.2.4, S61 §5.3; T448): a strip of its own, not
+                     behind !HasEmptyState, because it is read even in the shadow pilot (P-1) — where it sits
+                     under the shadow empty state with the "not yet official" alert. It hides itself until read. -->
+                <riskOverview:RiskReferenceIndicatorsStrip DataContext="{Binding References}"/>
+
                 <!-- Always visible (§5.0, §5.12.1, §5.2.5; T256): no Expander and no collapsible state —
                      only the page's §5.13 empty states hide them (RiskQualityStripAlwaysVisibleTest). -->
                 <StackPanel IsVisible="{Binding !HasEmptyState}">

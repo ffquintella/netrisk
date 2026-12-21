@@ -11380,4 +11380,199 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="DashboardIcrChooseNodeMSG" xml:space="preserve">
         <value>Seu escopo tem mais de uma unidade: escolha uma nas configurações deste painel (Personalizar).</value>
     </data>
+    <data name="RiskReferenceTitle" xml:space="preserve">
+        <value>Indicadores de referência — fora do ICR</value>
+    </data>
+    <data name="RiskReferenceOutsideNote" xml:space="preserve">
+        <value>leituras dos fornecedores, nunca somadas nem comparadas ao ICR</value>
+    </data>
+    <data name="RiskReferenceOutsideHint" xml:space="preserve">
+        <value>Leitura do próprio fornecedor, na escala dele. Não entra no ICR e não é comparada a ele.</value>
+    </data>
+    <data name="RiskReferenceUnofficialMSG" xml:space="preserve">
+        <value>Leitura do fornecedor — o índice de risco do NetRisk ainda não foi publicado; este valor não é oficial</value>
+    </data>
+    <data name="RiskReferenceStale" xml:space="preserve">
+        <value>obsoleto</value>
+    </data>
+    <data name="RiskReferenceStaleHint" xml:space="preserve">
+        <value>Obsoleto: a leitura é mais antiga que duas vezes a janela de validade da fonte (2W).</value>
+    </data>
+    <data name="RiskReferenceReadAtFMT" xml:space="preserve">
+        <value>Leitura de {0}</value>
+    </data>
+    <data name="RiskReferenceNoReading" xml:space="preserve">
+        <value>Sem leitura ainda</value>
+    </data>
+    <data name="RiskReferenceConnectionFMT" xml:space="preserve">
+        <value>Conexão: {0}</value>
+    </data>
+    <data name="RiskReferenceAssetGroupFMT" xml:space="preserve">
+        <value>Subíndice do grupo de ativos {0}</value>
+    </data>
+    <data name="RiskReferenceAlertsFMT" xml:space="preserve">
+        <value>{0} alertas em 30 dias</value>
+    </data>
+    <data name="RiskReferenceGradeFMT" xml:space="preserve">
+        <value>Nota {0}</value>
+    </data>
+    <data name="RiskReferenceName_v1_cri" xml:space="preserve">
+        <value>Cyber Risk Index (CRI)</value>
+    </data>
+    <data name="RiskReferenceName_v1_asset_group" xml:space="preserve">
+        <value>Subíndice do grupo de ativos</value>
+    </data>
+    <data name="RiskReferenceName_v1_security_config" xml:space="preserve">
+        <value>Adoção de recursos do agente</value>
+    </data>
+    <data name="RiskReferenceName_v1_attack_intensity" xml:space="preserve">
+        <value>Intensidade de ataque (Workbench)</value>
+    </data>
+    <data name="RiskReferenceName_tenable_ces" xml:space="preserve">
+        <value>Cyber Exposure Score (CES)</value>
+    </data>
+    <data name="RiskReferenceName_ssc_rating" xml:space="preserve">
+        <value>Rating de segurança</value>
+    </data>
+    <data name="RiskReferencePart_exposure" xml:space="preserve">
+        <value>Exposição</value>
+    </data>
+    <data name="RiskReferencePart_attack" xml:space="preserve">
+        <value>Ataque</value>
+    </data>
+    <data name="RiskReferencePart_security_configuration" xml:space="preserve">
+        <value>Configuração de segurança</value>
+    </data>
+    <data name="RiskReference_Level_low" xml:space="preserve">
+        <value>Baixo</value>
+    </data>
+    <data name="RiskReference_Level_medium" xml:space="preserve">
+        <value>Médio</value>
+    </data>
+    <data name="RiskReference_Level_high" xml:space="preserve">
+        <value>Alto</value>
+    </data>
+    <data name="RiskReference_Level_critical" xml:space="preserve">
+        <value>Crítico</value>
+    </data>
+    <data name="RiskReference_Severity_critical" xml:space="preserve">
+        <value>crítica</value>
+    </data>
+    <data name="RiskReference_Severity_high" xml:space="preserve">
+        <value>alta</value>
+    </data>
+    <data name="RiskReference_Severity_medium" xml:space="preserve">
+        <value>média</value>
+    </data>
+    <data name="RiskReference_Severity_low" xml:space="preserve">
+        <value>baixa</value>
+    </data>
+    <data name="RiskReference_Severity_info" xml:space="preserve">
+        <value>informativa</value>
+    </data>
+    <data name="RiskReference_Severity_unknown" xml:space="preserve">
+        <value>desconhecida</value>
+    </data>
+    <data name="RiskReferenceEmptyMSG" xml:space="preserve">
+        <value>Nenhum indicador de referência neste nó: nenhuma conexão do Vision One, da Tenable ou do SecurityScorecard está ligada a ele, ou ela está fora do seu escopo.</value>
+    </data>
+    <data name="RiskReferenceMyScopeMSG" xml:space="preserve">
+        <value>Os indicadores de referência são lidos por nó: abra uma das entidades do seu escopo.</value>
+    </data>
+    <data name="RiskReferenceNoAccessMSG" xml:space="preserve">
+        <value>Você não tem acesso aos indicadores de referência deste nó.</value>
+    </data>
+    <data name="RiskReferenceUnsupportedMSG" xml:space="preserve">
+        <value>O servidor não fornece indicadores de referência: ele é de uma versão anterior.</value>
+    </data>
+    <data name="RiskReferenceLoadErrorMSG" xml:space="preserve">
+        <value>Não foi possível carregar os indicadores de referência.</value>
+    </data>
+    <data name="DashboardVendorSeriesStartedFMT" xml:space="preserve">
+        <value>Série registrada desde {0}: o fornecedor não guarda histórico</value>
+    </data>
+    <data name="DashboardVendorNoHistoryMSG" xml:space="preserve">
+        <value>O fornecedor não guarda histórico: a série começa na primeira leitura</value>
+    </data>
+    <data name="AgentWriteBatchItemsMSG" xml:space="preserve">
+        <value>Um lote de {1} itens do tipo {0}, cada um listado abaixo</value>
+    </data>
+    <data name="SlaAlertThreshold" xml:space="preserve">
+        <value>Alertas de prazo de correção</value>
+    </data>
+    <data name="SlaAlertThresholdHint" xml:space="preserve">
+        <value>Achados com esta severidade ou acima entram no resumo diário de achados próximos ou além do prazo de correção, e nos eventos sla.approaching e sla.breached. Desligado não envia nenhum dos dois.</value>
+    </data>
+    <data name="SlaAlertOff" xml:space="preserve">
+        <value>Desligado (sem alertas)</value>
+    </data>
+    <data name="SlaAlertAll" xml:space="preserve">
+        <value>Todas as severidades, inclusive informativas</value>
+    </data>
+    <data name="SlaAlertLowAndAbove" xml:space="preserve">
+        <value>Baixa e acima</value>
+    </data>
+    <data name="SlaAlertMediumAndAbove" xml:space="preserve">
+        <value>Média e acima</value>
+    </data>
+    <data name="SlaAlertHighAndAbove" xml:space="preserve">
+        <value>Alta e acima</value>
+    </data>
+    <data name="SlaAlertCriticalOnly" xml:space="preserve">
+        <value>Somente crítica</value>
+    </data>
+    <data name="SlaAlertSaved" xml:space="preserve">
+        <value>Configuração de alerta de prazo salva.</value>
+    </data>
+    <data name="SlaAlertSaveFailed" xml:space="preserve">
+        <value>A configuração de alerta de prazo não foi salva:</value>
+    </data>
+    <data name="DashboardSetOrganisationDefault" xml:space="preserve">
+        <value>Salvar como padrão da organização</value>
+    </data>
+    <data name="DashboardSetOrganisationDefaultHintMSG" xml:space="preserve">
+        <value>Tornar este arranjo o painel principal de todo usuário que não salvou um arranjo próprio.</value>
+    </data>
+    <data name="DashboardRemoveOrganisationDefault" xml:space="preserve">
+        <value>Remover padrão da organização</value>
+    </data>
+    <data name="DashboardNoOrganisationDefaultMSG" xml:space="preserve">
+        <value>Não há padrão da organização definido.</value>
+    </data>
+    <data name="DashboardSetOrganisationDefaultConfirmMSG" xml:space="preserve">
+        <value>Este arranjo passa a ser o painel principal de todo usuário que não salvou um arranjo próprio. Cada um vê só os painéis que pode ler, na sua própria unidade. Salvar como padrão da organização?</value>
+    </data>
+    <data name="DashboardSetOrganisationDefaultConfirmFMT" xml:space="preserve">
+        <value>Este arranjo passa a ser o painel principal de todo usuário que não salvou um arranjo próprio (hoje, {0}). Cada um vê só os painéis que pode ler, na sua própria unidade. Salvar como padrão da organização?</value>
+    </data>
+    <data name="DashboardRemoveOrganisationDefaultConfirmMSG" xml:space="preserve">
+        <value>Todo usuário que não salvou um arranjo próprio volta ao arranjo padrão do produto. Remover o padrão da organização?</value>
+    </data>
+    <data name="DashboardRemoveOrganisationDefaultConfirmFMT" xml:space="preserve">
+        <value>Todo usuário que não salvou um arranjo próprio (hoje, {0}) volta ao arranjo padrão do produto. Remover o padrão da organização?</value>
+    </data>
+    <data name="DashboardRestoreOrganisationDefaultConfirmMSG" xml:space="preserve">
+        <value>Descartar o seu arranjo e voltar ao arranjo padrão da organização? Não é possível desfazer.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultSavedMSG" xml:space="preserve">
+        <value>Salvo como padrão da organização. O seu próprio arranjo não mudou: Salvar guarda este arranjo também como seu.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultRemovedMSG" xml:space="preserve">
+        <value>O padrão da organização foi removido: quem não tem arranjo próprio vê o arranjo padrão do produto.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultStaleMSG" xml:space="preserve">
+        <value>O padrão da organização foi alterado em outra sessão, e o atual foi lido. Salve de novo para substituí-lo por este arranjo.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultForbiddenMSG" xml:space="preserve">
+        <value>Só quem tem a permissão de configuração (configuration) pode alterar o padrão da organização.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultSaveFailedMSG" xml:space="preserve">
+        <value>Não foi possível salvar o padrão da organização. Tente de novo.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultRemoveFailedMSG" xml:space="preserve">
+        <value>Não foi possível remover o padrão da organização. Tente de novo.</value>
+    </data>
+    <data name="DashboardLayoutRefused_default_layout_node_not_allowed" xml:space="preserve">
+        <value>O servidor recusou o padrão da organização: um painel cita uma unidade, e um padrão só pode citar a organização.</value>
+    </data>
 </root>

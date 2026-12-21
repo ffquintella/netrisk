@@ -234,6 +234,17 @@ public static class MockedSlaService
             return Task.FromResult<DateTime?>(new DateTime(2026, 8, 16, 0, 0, 0, DateTimeKind.Utc));
         });
 
+        // T666: the default threshold, and a write that refuses an undefined value the way the service does.
+        service.GetAlertThresholdAsync().Returns(Task.FromResult(SlaAlertThreshold.All));
+        service.SetAlertThresholdAsync(Arg.Any<SlaAlertThreshold>(), Arg.Any<int?>()).Returns(call =>
+        {
+            var threshold = call.ArgAt<SlaAlertThreshold>(0);
+            if (!Enum.IsDefined(threshold))
+                throw new InvalidParameterException("threshold", $"Unknown SLA alert threshold {(int)threshold}.");
+
+            return Task.FromResult(threshold);
+        });
+
         service.GetComplianceBySeverityAsync(Arg.Any<DateTime>())
             .Returns(Task.FromResult(new List<SlaComplianceBucket>
             {

@@ -1,5 +1,6 @@
 using Contracts.Importers;
 using DAL.Entities;
+using DAL.Enums;
 
 namespace ServerServices.Interfaces;
 
@@ -44,9 +45,19 @@ public interface ISlaService
     /// <summary>
     /// The daily notification pass (3.4.3). Groups at-risk findings by owner, skips
     /// finding/threshold pairs already notified for the same due date, and returns one digest per
-    /// recipient. Notifying is the caller's job; this decides who hears about what.
+    /// recipient. Notifying is the caller's job; this decides who hears about what. Only findings the
+    /// alert threshold admits are included (T666); with the alert off the pass returns nothing.
     /// </summary>
     Task<List<SlaDigest>> BuildNotificationDigestsAsync(DateTime nowUtc, int[]? approachingThresholdDays = null);
+
+    /// <summary>The lowest severity the deadline alert fires for, or <see cref="SlaAlertThreshold.Off"/> (T666).</summary>
+    Task<SlaAlertThreshold> GetAlertThresholdAsync();
+
+    /// <summary>
+    /// Stores the alert threshold in <c>settings</c>; the audit interceptor records the change. An undefined value is
+    /// an <see cref="Model.Exceptions.InvalidParameterException"/>. Returns the value now in force.
+    /// </summary>
+    Task<SlaAlertThreshold> SetAlertThresholdAsync(SlaAlertThreshold threshold, int? userId);
 
     /// <summary>
     /// Records that a digest was delivered, so the same finding/threshold is not notified again.
