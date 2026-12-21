@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.91.0] - 2026-12-21
+
 ### Fixed
 
 - Refuse an entity save built from an older entity configuration instead of clearing the properties it does not know, and reload the configuration in the Entities screen and the agent link tools when that happens (T569, S64)
