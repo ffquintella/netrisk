@@ -34,6 +34,8 @@ public interface IEntitiesService
     /// parent link <em>is</em> an access grant, so a re-parent into one's own subtree would otherwise be a way to
     /// take another unit's records;</item>
     /// <item>a re-parent may not make the entity its own ancestor;</item>
+    /// <item>a scoped caller adds to a process's or sub-process's <c>applications</c> only applications inside their
+    /// scope (T570, <see cref="EntityScopedLinks"/>);</item>
     /// <item>setting or changing a <see cref="RiskContextProperties">risk-context property</see> needs
     /// <paramref name="holdsRiskContextPermission"/> and unrestricted scope.</item>
     /// </list>
@@ -46,7 +48,16 @@ public interface IEntitiesService
     /// <exception cref="Model.Exceptions.DataNotFoundException">The entity updated or deleted does not exist.</exception>
     public void AuthorizeEntityWrite(EntityWriteKind kind, int? entityId, EntityDto? incoming,
         bool holdsRiskContextPermission);
-    
+
+    /// <summary>
+    /// T569: refuses a write whose body declares an entity-configuration version that is not the server's
+    /// (<see cref="EntityDto.ConfigurationVersion"/>), before the body is validated or anything is written: a property set
+    /// built from another configuration would clear, on reconcile, every property that configuration does not know. A body
+    /// that declares none (an older client) is not checked.
+    /// </summary>
+    /// <exception cref="Model.Exceptions.EntityWriteRefusedException">409 <see cref="EntityWriteErrors.ConfigurationChanged"/>.</exception>
+    public void EnsureConfigurationCurrent(string? declaredVersion);
+
     /// <summary>
     /// Creates a new EntityProperty
     /// </summary>

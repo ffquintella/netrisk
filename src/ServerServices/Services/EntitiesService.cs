@@ -585,6 +585,20 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
             }
         }
 
+        // T570 (EntityApplicationLinkScopeTest): an application link names an entity and pulls it into the process's
+        // closure, so a scoped caller adds only applications inside their scope; an id naming no entity gets the same
+        // answer. Only the ids this write adds are judged: a link already stored is sent back or removed without refusal.
+        // The stored definition on an edit, as the controller validates against it.
+        var linkOwner = stored?.DefinitionName ?? body.DefinitionName;
+        foreach (var linked in EntityScopedLinks.AddedIds(linkOwner,
+                     stored?.EntitiesProperties.Select(p => (p.Type, (string?)p.Value)) ?? [],
+                     (body.EntitiesProperties ?? []).Select(p => (p.Type, (string?)p.Value)), body.Parent))
+        {
+            if (!scope.Allows(linked))
+                throw new EntityWriteRefusedException(EntityWriteErrors.EntityOutsideScope,
+                    $"Application {linked} is outside your entity scope.");
+        }
+
         var changed = RiskContextProperties.Changed(
             stored?.EntitiesProperties.Select(p => (p.Type, (string?)p.Value)) ?? [],
             (body.EntitiesProperties ?? []).Select(p => (p.Type, (string?)p.Value)));
@@ -594,6 +608,18 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
         // The same policy as PUT /Entities/RiskContext (S40 §6.7 item 5): one rule, one place.
         int[] affected = stored is not null ? [stored.Id] : body.Parent is { } newParent ? [newParent] : [];
         RiskContextWritePolicy.Enforce(holdsRiskContextPermission, scope, affected, string.Join(", ", changed));
+    }
+
+    public void EnsureConfigurationCurrent(string? declaredVersion)
+    {
+        if (declaredVersion is null) return;
+
+        var current = GetConfig().Version;
+        if (string.Equals(declaredVersion.Trim(), current.Trim(), StringComparison.Ordinal)) return;
+
+        // The declared value is caller input and the controller logs the message: only the server's version is named.
+        throw new EntityWriteRefusedException(EntityWriteErrors.ConfigurationChanged,
+            $"The entity configuration is now version {current}. Reload it and the entity, then save again.", 409);
     }
 
     /// <summary>

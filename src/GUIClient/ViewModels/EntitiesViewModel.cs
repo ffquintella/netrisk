@@ -350,6 +350,30 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
         await LoadDataAsync();
     }
 
+    /// <summary>
+    /// T569: the server refused a save because its entity configuration is no longer the one this screen holds (the
+    /// service has already dropped its cached copy). The screen drops its own, reloads the map and rebuilds the form of the
+    /// selected entity from the server's configuration, so a field the new configuration adds is shown, and kept, on the
+    /// next save. The type filter is rebuilt from the same state, so a new type appears in it.
+    /// </summary>
+    private async Task ReloadConfigurationAsync()
+    {
+        _entitiesConfiguration = null;
+        _formEntity = null;
+        TypeFilterOptions.Clear();
+        _entitiesService.ClearCache();
+        try
+        {
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            // Raised from an event handler: said, never thrown into the dispatcher.
+            Logger.Warning(ex, "Reloading the entity configuration failed");
+            Toasts.Error(ExplainError(ex));
+        }
+    }
+
     private async Task InitializeAsync()
     {
         if (_parentWindow == null) throw new Exception("View is null");
@@ -786,6 +810,7 @@ public class EntitiesViewModel: ViewModelBase, ISelectableModule
 
         var entityForm = new EntityForm(entity, _entitiesConfiguration, LoadedAt(entityId));
         entityForm.EntitySaved += c_EntitySaved;
+        entityForm.ConfigurationChanged += async (_, _) => await ReloadConfigurationAsync();
 
         _entityPanel.Children.Clear();
         _entityPanel.Children.Add(entityForm);

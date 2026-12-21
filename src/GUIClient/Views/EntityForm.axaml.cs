@@ -20,6 +20,7 @@ public partial class EntityForm : UserControl
     {
         DataContext = _viewModel;
         _viewModel.EntitySaved += (sender, args) => EntitySaved?.Invoke(sender, args);
+        _viewModel.ConfigurationChanged += (sender, args) => ConfigurationChanged?.Invoke(sender, args);
         // The presence watcher listens to the agent runtime; let it go with the form (a new form per selection).
         DetachedFromVisualTree += (_, _) => _viewModel.AgentWatch?.Dispose();
 
@@ -39,6 +40,9 @@ public partial class EntityForm : UserControl
 
     /// <summary>Raised when the form persists the entity, so the entity tree can update.</summary>
     public event EventHandler<EntitySavedEventHandlerArgs>? EntitySaved;
+
+    /// <summary>Raised when the server refused a save because its entity configuration changed (T569).</summary>
+    public event EventHandler? ConfigurationChanged;
 
     private void InitializeComponent()
     {

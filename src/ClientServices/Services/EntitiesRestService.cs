@@ -57,6 +57,23 @@ public class EntitiesRestService(
         */
     }
     
+    private const string ConfigurationCacheKey = "EntitiesConfiguration";
+
+    /// <summary>
+    /// T569: a 409 to an entity write is the server's <c>entity_configuration_changed</c> — the body declared a configuration
+    /// version that is no longer the server's (the only 409 <c>POST</c>/<c>PUT /Entities</c> answer). The cached
+    /// configuration is that stale one, so it is dropped: the next <see cref="GetEntitiesConfigurationAsync"/> reads the
+    /// server's. Nothing was written.
+    /// </summary>
+    private EntitiesConfigurationChangedException ConfigurationChanged(HttpRequestException ex, string operation)
+    {
+        _memoryCacheService.Remove<EntitiesConfiguration>(ConfigurationCacheKey);
+        Logger.Warning("{Operation} was refused: the server's entity configuration changed; the cached one was dropped",
+            operation);
+        return new EntitiesConfigurationChangedException(
+            "The server's entity configuration changed since this entity was loaded. Nothing was saved.", ex);
+    }
+
     public EntitiesConfiguration GetEntitiesConfiguration()
     {
         return GetEntitiesConfigurationAsync().GetAwaiter().GetResult();
@@ -64,7 +81,7 @@ public class EntitiesRestService(
     
     public async Task<EntitiesConfiguration> GetEntitiesConfigurationAsync()
     {
-        var cached = _memoryCacheService.Get<EntitiesConfiguration>("EntitiesConfiguration");
+        var cached = _memoryCacheService.Get<EntitiesConfiguration>(ConfigurationCacheKey);
         
         if(cached != null) return cached;
         
@@ -82,7 +99,7 @@ public class EntitiesRestService(
                 throw new RestComunicationException("Error getting entities configuration");
             }
             
-            _memoryCacheService.Set("EntitiesConfiguration", response);
+            _memoryCacheService.Set(ConfigurationCacheKey, response);
             
             return response;
             
@@ -357,6 +374,10 @@ public class EntitiesRestService(
             return response;
             
         }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            throw ConfigurationChanged(ex, "Creating an entity");
+        }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
@@ -423,6 +444,10 @@ public class EntitiesRestService(
             return response;
             
         }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            throw ConfigurationChanged(ex, $"Saving entity {entityDto.Id}");
+        }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
@@ -486,6 +511,10 @@ public class EntitiesRestService(
             // Only lists already loaded take it: a list that was never cached stays unloaded and is read whole next time.
             ReplaceInCachedLists(response);
             return response;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            throw ConfigurationChanged(ex, "Creating an entity");
         }
         catch (HttpRequestException ex)
         {

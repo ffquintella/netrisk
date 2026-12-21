@@ -9,6 +9,7 @@ using DAL.Entities;
 using GUIClient.Agents.ReadTools;
 using Model.DTO;
 using Model.Entities;
+using Model.Exceptions;
 
 namespace GUIClient.Agents.EditTools;
 
@@ -139,6 +140,7 @@ internal static class AgentEntityReferenceEdits
             throw new AgentToolException(AgentToolErrors.Refused,
                 "A person's record is personal data and is changed only by the user. Nothing was written.");
         var (key, definition) = Property(rule, world.Configuration, entity.DefinitionName);
+        var configurationVersion = world.Configuration.Version;
         RefuseUnsaveable(definition, entity);
         var current = ReferencedIds(entity, key);
         var describe = rule.Describer(world);
@@ -221,9 +223,19 @@ internal static class AgentEntityReferenceEdits
                     return null;
                 }
 
-                if (await s.Entities.SaveEntityAsync(Dto(fresh, definition, key, adding, add ? Array.Empty<int>() : requested))
-                    is null)
-                    throw AgentToolErrors.NoAnswerError();
+                // T569: the body follows the configuration this call read (`definition`), so it declares that version; a
+                // server now on another refuses it whole rather than clearing what that configuration does not know.
+                Entity? saved;
+                try
+                {
+                    saved = await s.Entities.SaveEntityAsync(Dto(fresh, definition, configurationVersion, key, adding,
+                        add ? Array.Empty<int>() : requested));
+                }
+                catch (EntitiesConfigurationChangedException)
+                {
+                    throw ConfigurationChangedError;
+                }
+                if (saved is null) throw AgentToolErrors.NoAnswerError();
                 var after = (await TryReadAsync(s))?.Find(id);
                 var audit = add
                     ? $"entity {id} {key}: {rule.AuditAdded} {Numbers(adding)}"
@@ -298,10 +310,11 @@ internal static class AgentEntityReferenceEdits
     /// <summary>
     /// As <c>EntityFormViewModel.ExecuteSaveAsync</c>: every property the type declares, as stored (a type the definition no
     /// longer declares is left out, and the server leaves its rows alone), one row per value; only the references change. A
-    /// new row is named as the screen names a multi-select value (<c>key-entity-value</c>).
+    /// new row is named as the screen names a multi-select value (<c>key-entity-value</c>). It declares
+    /// <paramref name="configurationVersion"/>, the configuration <paramref name="definition"/> came from (T569).
     /// </summary>
-    private static EntityDto Dto(Entity fresh, EntityDefinition definition, string key, IReadOnlyCollection<int> add,
-        IReadOnlyCollection<int> remove)
+    private static EntityDto Dto(Entity fresh, EntityDefinition definition, string configurationVersion, string key,
+        IReadOnlyCollection<int> add, IReadOnlyCollection<int> remove)
     {
         var rows = (fresh.EntitiesProperties ?? new List<EntitiesProperty>())
             .Where(p => definition.Properties.ContainsKey(p.Type))
@@ -315,9 +328,17 @@ internal static class AgentEntityReferenceEdits
         return new EntityDto
         {
             Id = fresh.Id, DefinitionName = fresh.DefinitionName, Status = fresh.Status, Parent = fresh.Parent,
-            EntitiesProperties = rows
+            EntitiesProperties = rows, ConfigurationVersion = configurationVersion
         };
     }
+
+    /// <summary>
+    /// T569: the server refused the PUT because its entity configuration is no longer the one this call read (and the
+    /// client service dropped its cached copy, so the next call reads the server's). Nothing was written.
+    /// </summary>
+    internal static AgentToolException ConfigurationChangedError => new(AgentToolErrors.Stale,
+        "NetRisk's entity configuration changed while this change waited, so the server refused it. Nothing was written. " +
+        "Read the entity again with get_entity and retry only if your change still applies.");
 
     private static HashSet<int> ReferencedIds(Entity entity, string key) => OrderedReferences(entity, key).ToHashSet();
 

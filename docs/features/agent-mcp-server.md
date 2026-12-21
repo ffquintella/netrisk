@@ -2053,7 +2053,10 @@ overview reads these rows on a `businessProcess`, a `subProcess` and an `itServi
   (`TestLinkEntityApplicationsLinksASubProcessUnderTheShippedConfiguration`). A server still on 2.9 is still refused
   (`TestLinkEntityApplicationsRefusesASubProcessWhenTheServerStillAnswersConfiguration29`). The index, the chain and the
   Entities screen read the sub-process's links too, with no double count (`docs/features/entity-management.md`, T560).
-  Rollout warning: a desktop client still on configuration 2.9 that saves a sub-process drops these links without error (an absent multi-valued key means cleared), so restart all clients before linking applications to sub-processes (`docs/features/entity-management.md`, T569).
+  A client still on configuration 2.9 used to drop these links without error when it saved the sub-process (an absent
+  multi-valued key means cleared). Since T569 the Entities screen and both link tools declare the configuration version
+  their PUT follows, and the server refuses (409) a body built from another, so nothing is cleared; the tools answer that
+  refusal `stale` (`TestALinkTheServerRefusesForAnotherConfigurationIsStaleAndWritesNothing`; `docs/features/entity-management.md`).
 - **D14-c — always confirmed, outside the write budget.** A link changes what the risk overview counts under the entity, as a
   move changes the branch: every write waits for the user whatever the lease, pinned by name in `AgentToolInventory`
   (`AlwaysConfirms`), and spends none of the 20 writes (M72 D1, which the registry enforces). *Rejected:* following the lease
@@ -2134,9 +2137,11 @@ classification view were each removed once (2026-12-16) and each made its test f
 - **Read-modify-write.** The PUT carries the whole property set; a save that lands between the tool's re-read and its PUT
   (one request wide) is overwritten, as for `update_entity_fields` and `move_entity`. The fix is a server-side link route or
   a concurrency token on entities.
-- **The server does not check a link's target.** `EntitiesService.ValidateProperty` accepts any integer in a
-  `Definition(application)` property, and no scope check covers the linked id; the tool checks type, existence in the user's
-  map and classification, but another client could store a link to anything. A server-side check belongs to the API.
+- **The server checks a link's scope, not its type.** Since T570 `EntitiesService.AuthorizeEntityWrite` refuses, for a
+  scoped caller, an application id added to a process's or sub-process's `applications` outside their entity scope (403
+  `entity_outside_scope`; `EntityApplicationLinkScopeTest`), whichever client sends it. It still accepts any integer
+  inside the scope (`ValidateProperty`): the tool checks type, existence in the user's map and classification, but another
+  client could link an entity of another type, and an IT service's `applications` is not scoped.
 - **The entity form does not light a changed link.** Its multi-select binds no agent highlight, so the notice names each
   `linked application #n` row instead.
 

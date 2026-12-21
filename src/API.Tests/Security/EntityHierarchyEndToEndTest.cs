@@ -424,6 +424,114 @@ public class EntityHierarchyEndToEndTest : APITests.BaseControllerTest
         Assert.Equal(new[] { UnitX, SubX, ProcessUnderSubX, SubY }, risks.Select(r => r.EntityId!.Value).Order());
     }
 
+    // --- T570: an application link names an entity; a scoped manager adds only applications inside their scope ---
+
+    private const int ApplicationInX = 40, ApplicationInY = 41;
+
+    private void AddApplications()
+    {
+        using var db = _dal.GetContext(bypassEntityScope: true);
+        db.Entities.AddRange(NewEntity(ApplicationInX, "application", SubX), NewEntity(ApplicationInY, "application", UnitY));
+        db.EntitiesProperties.Add(Property(ApplicationInX, "name", "application in X"));
+        db.EntitiesProperties.Add(Property(ApplicationInY, "name", "application in Y"));
+        db.SaveChanges();
+    }
+
+    private static void AddLink(EntityDto dto, int application) => dto.EntitiesProperties.Add(new EntitiesPropertyDto
+        { Type = "applications", Name = $"applications-{dto.Id}-{application}", Value = application.ToString() });
+
+    [Fact]
+    public void TestAScopedManagerCannotLinkAnApplicationOutsideTheirScopeAndNothingIsWritten()
+    {
+        AddApplications();
+        ActAs(EntityClaim(UnitX), Permission(EntityPermissions.Manage));
+        var controller = Controller<EntitiesController>();
+
+        AssertRefused(controller.Update(ProcessUnderSubX, Body(ProcessUnderSubX, b => AddLink(b, ApplicationInY))).Result,
+            StatusCodes.Status403Forbidden, "entity_outside_scope");
+        Assert.Null(ValueOf(Stored(ProcessUnderSubX), "applications"));
+
+        Assert.IsType<OkObjectResult>(
+            controller.Update(ProcessUnderSubX, Body(ProcessUnderSubX, b => AddLink(b, ApplicationInX))).Result);
+        Assert.Equal(ApplicationInX.ToString(), ValueOf(Stored(ProcessUnderSubX), "applications"));
+    }
+
+    [Fact]
+    public void TestAScopedManagerCannotCreateASubProcessLinkedToAnApplicationOutsideTheirScope()
+    {
+        AddApplications();
+        ActAs(EntityClaim(UnitX), Permission(EntityPermissions.Manage));
+        var controller = Controller<EntitiesController>();
+        var before = CountEntities();
+
+        var outside = NewChild("subProcess", ProcessUnderSubX, "Admissions");
+        AddLink(outside, ApplicationInY);
+        AssertRefused(controller.Create(outside).Result, StatusCodes.Status403Forbidden, "entity_outside_scope");
+        Assert.Equal(before, CountEntities());
+
+        var inside = NewChild("subProcess", ProcessUnderSubX, "Admissions");
+        AddLink(inside, ApplicationInX);
+        Assert.Equal(ApplicationInX.ToString(), ValueOf(Stored(Created(controller.Create(inside))), "applications"));
+    }
+
+    // --- T569: a body built from another configuration version is refused, so it cannot clear what it does not know -
+
+    private string ServerVersion() => new EntitiesService(NSubstitute.Substitute.For<ILogger>(), _dal)
+        .GetEntitiesConfigurationAsync().GetAwaiter().GetResult().Version;
+
+    /// <summary>
+    /// The hazard T560 opened: a form built from configuration 2.9 knows no <c>subProcess.applications</c>, sends the
+    /// sub-process without it, and the reconcile would clear its links without error. Declared, it is a 409 and the links
+    /// stay; the same body declaring the server's version, or none (an older client), saves as before.
+    /// </summary>
+    [Fact]
+    public void TestASaveBuiltFromAnotherConfigurationVersionIsRefusedAndClearsNothing()
+    {
+        AddApplications();
+        ActAs(new Claim("scope", "global"), Permission(EntityPermissions.Manage));
+        var controller = Controller<EntitiesController>();
+        var sub = Created(controller.Create(NewChild("subProcess", ProcessUnderSubX, "Admissions")));
+        Assert.IsType<OkObjectResult>(controller.Update(sub, Body(sub, b => AddLink(b, ApplicationInX))).Result);
+
+        var stale = Body(sub, b =>
+        {
+            b.EntitiesProperties.RemoveAll(p => p.Type == "applications"); // the 2.9 form does not know the key
+            SetProperty(b, "name", "renamed");
+            b.ConfigurationVersion = "2.9";
+        });
+        AssertRefused(controller.Update(sub, stale).Result, StatusCodes.Status409Conflict, "entity_configuration_changed");
+        Assert.Equal((ApplicationInX.ToString(), "Admissions"),
+            (ValueOf(Stored(sub), "applications"), ValueOf(Stored(sub), "name")));
+
+        var current = Body(sub, b => { SetProperty(b, "name", "renamed"); b.ConfigurationVersion = ServerVersion(); });
+        Assert.IsType<OkObjectResult>(controller.Update(sub, current).Result);
+        Assert.Equal((ApplicationInX.ToString(), "renamed"),
+            (ValueOf(Stored(sub), "applications"), ValueOf(Stored(sub), "name")));
+
+        var undeclared = Body(sub, b => SetProperty(b, "name", "again"));
+        Assert.Null(undeclared.ConfigurationVersion);
+        Assert.IsType<OkObjectResult>(controller.Update(sub, undeclared).Result);
+        Assert.Equal("again", ValueOf(Stored(sub), "name"));
+    }
+
+    [Fact]
+    public void TestACreateBuiltFromAnotherConfigurationVersionIsRefusedAndNothingIsCreated()
+    {
+        ActAs(new Claim("scope", "global"), Permission(EntityPermissions.Manage));
+        var controller = Controller<EntitiesController>();
+        var before = CountEntities();
+
+        var stale = NewChild("subProcess", ProcessUnderSubX, "Admissions");
+        stale.ConfigurationVersion = "2.9";
+        AssertRefused(controller.Create(stale).Result, StatusCodes.Status409Conflict, "entity_configuration_changed");
+        Assert.Equal(before, CountEntities());
+
+        var current = NewChild("subProcess", ProcessUnderSubX, "Admissions");
+        current.ConfigurationVersion = ServerVersion();
+        Created(controller.Create(current));
+        Assert.Equal(before + 1, CountEntities());
+    }
+
     // --- T241: the attributes -----------------------------------------------------------------------------------
 
     public static TheoryData<string> WriteActions() =>

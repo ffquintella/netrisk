@@ -12,6 +12,14 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Refuse an entity save built from an older entity configuration instead of clearing the properties it does not know, and reload the configuration in the Entities screen and the agent link tools when that happens (T569, S64)
+
+### Security
+
+- Refuse, for a scoped caller, an application link added to a business process or sub-process that names an application outside their entity scope (T570, S55)
+
 ## [2.90.0] - 2026-12-21
 
 ### Added

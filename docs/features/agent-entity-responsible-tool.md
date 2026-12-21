@@ -338,8 +338,9 @@ No API, ServerServices, ClientServices, DAL or schema change.
 - `JiraIntegrationService.Assets.FindPersonAsync` (`Assets.cs:594–608`) links the **first** person whose name matches,
   case-insensitively, and falls back to e-mail. With two people of one name, the import silently links whichever
   loads first.
-- `EntitiesService.ValidateProperty` (`:186–193`) accepts any integer in any `Definition(...)` property. T570 records
-  this for application links only.
+- `EntitiesService.ValidateProperty` accepts any integer in any `Definition(...)` property. T570 closed the scope half
+  for application links only: a scoped caller cannot add an application outside their scope to a process or
+  sub-process (`EntityApplicationLinkScopeTest`); the type is still unchecked and `Definition(person)` is not covered.
 
 ## Open questions
 
@@ -347,7 +348,7 @@ No API, ServerServices, ClientServices, DAL or schema change.
 |---|---|---|
 | O1 | product owner | Is this recurring (other schools, each change of head) or a one-off of seven units? If one-off, apply it manually and do not grow the surface. |
 | O2 | product owner | Add/remove semantics (D1) and a cap of 5 (D5), or replacement (`set`) in one approval? |
-| O3 | product owner | Should `businessProcess`/`subProcess` get a process owner (`responsible`) in configuration 2.11? That is a separate task, and the T569 stale-client hazard applies to it. |
+| O3 | product owner | Should `businessProcess`/`subProcess` get a process owner (`responsible`) in configuration 2.11? That is a separate task; since T569 a current client cannot clear it on save, but a client released before T569 still can. |
 | O4 | product owner | First release over all five configured types, or organisation units only (excluding data records, data groups and applications)? |
 | O5 | DPO | Approve the third amendment (D12): an agent naming people as responsible, by id, with names shown only to the user. Purpose and legal basis are the DPO's to state, not this spec's. Does it matter that FGV publishes the catalogue (LGPD art. 7 §3–§4)? The D8 and D11-b record references are still pending as well. |
 | O6 | DPO | A person whose `linkStatus` is `left`: allow (default; nothing beyond the name is read), warn the user in the dialog (reads the status in-process, user only), or refuse (tells the agent one bit about employment)? |

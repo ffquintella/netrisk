@@ -789,6 +789,83 @@ public class EntitiesRestServiceTest : BaseServiceTest
         Assert.True(_backend.Sent(Method.Put, "/Entities/5"));
     }
 
+    // ---------------------------------------------------------------- T569: the server's configuration changed
+
+    [Fact]
+    public async Task TestSaveEntityAsyncSendsTheDeclaredConfigurationVersion()
+    {
+        _backend.OnPut("/Entities/5", NamedEntity(5, "Epsilon"));
+        var dto = NamedDto(5, "Epsilon");
+        dto.ConfigurationVersion = "1.2";
+
+        await _service.SaveEntityAsync(dto);
+
+        Assert.Contains("\"configurationVersion\":\"1.2\"", _backend.LastRequest.Body.Replace(" ", ""),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The production client throws on a non-2xx: the 409 the server answers a body built from another configuration is
+    /// told apart from any other failure, the cached (stale) configuration is dropped, and the next read fetches the
+    /// server's. The cached entity lists are left alone: nothing was written.
+    /// </summary>
+    [Fact]
+    public async Task TestASaveRefusedForAnotherConfigurationDropsTheCachedConfigurationAndSaysSo()
+    {
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
+        var cache = new FakeMemoryCache();
+        var service = ProductionLikeService(backend, cache);
+        cache.Set("EntitiesConfiguration", Configuration());
+        cache.Set<List<Entity>>("All", [NamedEntity(5, "Epsilon")]);
+        backend.OnStatus(Method.Put, "/Entities/5", HttpStatusCode.Conflict);
+
+        await Assert.ThrowsAsync<EntitiesConfigurationChangedException>(() => service.SaveEntityAsync(NamedDto(5, "Renamed")));
+
+        Assert.Null(cache.Get<EntitiesConfiguration>("EntitiesConfiguration"));
+        Assert.Equal("Epsilon", Assert.Single(cache.Get<List<Entity>>("All")!).EntitiesProperties.First().Value);
+
+        var newer = Configuration();
+        newer.Version = "1.3";
+        backend.OnGet("/Entities/Configuration", newer);
+        Assert.Equal("1.3", (await service.GetEntitiesConfigurationAsync()).Version);
+    }
+
+    [Fact]
+    public async Task TestACreateRefusedForAnotherConfigurationDropsTheCachedConfigurationToo()
+    {
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
+        var cache = new FakeMemoryCache();
+        var service = ProductionLikeService(backend, cache);
+        cache.Set("EntitiesConfiguration", Configuration());
+        cache.Set<List<Entity>>("All", []);
+        backend.OnStatus(Method.Post, "/Entities", HttpStatusCode.Conflict);
+
+        await Assert.ThrowsAsync<EntitiesConfigurationChangedException>(() => service.CreateEntityAsync(NamedDto(0, "Theta")));
+        Assert.Null(cache.Get<EntitiesConfiguration>("EntitiesConfiguration"));
+
+        cache.Set("EntitiesConfiguration", Configuration());
+        Assert.Throws<EntitiesConfigurationChangedException>(() => service.CreateEntity(NamedDto(0, "Theta")));
+        Assert.Null(cache.Get<EntitiesConfiguration>("EntitiesConfiguration"));
+    }
+
+    /// <summary>Any other refusal keeps the configuration and is the communication error it always was.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task TestAnotherRefusedSaveKeepsTheCachedConfiguration(HttpStatusCode status)
+    {
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
+        var cache = new FakeMemoryCache();
+        var service = ProductionLikeService(backend, cache);
+        cache.Set("EntitiesConfiguration", Configuration());
+        backend.OnStatus(Method.Put, "/Entities/5", status);
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => service.SaveEntityAsync(NamedDto(5, "Renamed")));
+
+        Assert.NotNull(cache.Get<EntitiesConfiguration>("EntitiesConfiguration"));
+    }
+
     // ---------------------------------------------------------------- Delete
 
     [Fact]

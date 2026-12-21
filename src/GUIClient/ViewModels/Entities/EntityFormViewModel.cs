@@ -85,6 +85,12 @@ public class EntityFormViewModel : ViewModelBase
 
     public event EventHandler<EntitySavedEventHandlerArgs>? EntitySaved;
 
+    /// <summary>
+    /// T569: the server refused a save because its entity configuration is no longer the one this form was built from.
+    /// Nothing was saved; the screen reloads the configuration and rebuilds the form, and the user saves again.
+    /// </summary>
+    public event EventHandler? ConfigurationChanged;
+
     #endregion
 
     #region FIELDS
@@ -92,6 +98,9 @@ public class EntityFormViewModel : ViewModelBase
     private readonly IEntitiesService _entitiesService = GetService<IEntitiesService>();
     private Entity? _entity;
     private EntityDefinition? _definition;
+
+    /// <summary>The configuration the fields were built from: its version is what a save declares (T569).</summary>
+    private EntitiesConfiguration? _configuration;
 
     #endregion
 
@@ -127,6 +136,7 @@ public class EntityFormViewModel : ViewModelBase
         }
         _entity = entity;
         AgentWatch.Refresh();
+        _configuration = configuration;
         _definition = configuration.Definitions[entity.DefinitionName];
 
         var strAvailable = Localizer["Available"];
@@ -353,7 +363,10 @@ public class EntityFormViewModel : ViewModelBase
             DefinitionName = _entity.DefinitionName,
             Status = _entity.Status,
             Parent = _entity.Parent,
-            EntitiesProperties = new List<EntitiesPropertyDto>()
+            EntitiesProperties = new List<EntitiesPropertyDto>(),
+            // T569: the fields below are this configuration's only, and the server reads every property it leaves out as
+            // cleared, so the save declares it; a server now on another refuses the save instead of clearing the rest.
+            ConfigurationVersion = _configuration?.Version
         };
 
         foreach (var field in Fields)
@@ -425,6 +438,13 @@ public class EntityFormViewModel : ViewModelBase
         {
             result = await _entitiesService.SaveEntityAsync(dto);
         }
+        catch (Model.Exceptions.EntitiesConfigurationChangedException ex)
+        {
+            Logger.Warning(ex, "Saving entity {Id} was refused: the entity configuration changed", _entity.Id);
+            Toasts.Warning(Localizer["EntityConfigurationChangedMSG"]);
+            ConfigurationChanged?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         catch (Exception ex)
         {
             // The API's refusal (403 for a permission or the scope, T241/T292) or any other failure: said, not thrown
@@ -457,12 +477,10 @@ public class EntityFormViewModel : ViewModelBase
     /// <summary>Discards edits by rebuilding the fields from the entity as last loaded/saved.</summary>
     private void ExecuteCancel()
     {
-        if (_entity == null || _definition == null) return;
+        if (_entity == null || _configuration == null) return;
 
-        Load(_entity, new EntitiesConfiguration
-        {
-            Definitions = new Dictionary<string, EntityDefinition> { [_entity.DefinitionName] = _definition }
-        });
+        // The same configuration, so the next save still declares its version (T569).
+        Load(_entity, _configuration);
     }
 
     #endregion

@@ -486,6 +486,9 @@
     <data name="EntitySavedSuccessMSG" xml:space="preserve">
         <value>Entidade salva com sucesso.</value>
     </data>
+    <data name="EntityConfigurationChangedMSG" xml:space="preserve">
+        <value>A configuração de entidades mudou no servidor, por isso nada foi salvo. O formulário foi recarregado com a nova configuração: revise suas alterações e salve novamente.</value>
+    </data>
     <data name="PleaseSelectAnItemMSG" xml:space="preserve">
         <value>Por favor slecione um item.</value>
     </data>

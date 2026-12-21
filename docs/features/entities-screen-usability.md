@@ -1,6 +1,6 @@
 # Entities screen usability (S64)
 
-> Track 1 · milestone M74 · tasks T479–T485
+> Track 1 · milestone M74 · tasks T479–T485, T569 (§7)
 > status: **delivered** 2026-12-04 — simulated in the running desktop client (see each task's note in
 > the roadmap for what was and was not observed).
 
@@ -165,3 +165,24 @@ definition) is `Neutral`, so it draws grey instead of failing.
   blue–yellow axis, which red–green colour blindness keeps.
 - The label is kept secondary by its 11 px size, not by fading it, because a faded label would drop
   under 4.5:1.
+
+## 7. A form built from an older configuration never clears what it does not know (T569)
+
+The form is built from the entity configuration the screen loaded, and its save sends the fields of that configuration
+only; the server reads every property the body leaves out as cleared (`EntitiesService.ReplaceProperties`). A screen
+left open across a configuration upgrade — or a client inside its 60-minute configuration cache — therefore cleared,
+without error, any property the new configuration added (found on 2026-12-16 with `subProcess.applications`, T560).
+
+- The form keeps the configuration it was built from (also across Cancel) and its save declares that version
+  (`EntityDto.ConfigurationVersion`). The server refuses a body whose declared version is not its own with 409
+  `entity_configuration_changed`, before validating or writing anything.
+- `EntitiesRestService` turns that 409 into `EntitiesConfigurationChangedException` and drops its cached configuration.
+  The form shows `EntityConfigurationChangedMSG` and raises `ConfigurationChanged`; the screen drops its own copy, clears
+  the type filter's entries (rebuilt from the saved filter state, so a new type appears), reloads the map and rebuilds
+  the selected entity's form from the server's configuration. The user's unsaved edits are not carried over: they review
+  and save again.
+- Not checked before a save: the screen does not poll the server's version, so a stale screen is found at its next save.
+  A body that declares no version (a client released before T569) is accepted as before.
+- Tests: `EntityConfigurationVersionTest` and `EntityHierarchyEndToEndTest` (server), `EntitiesRestServiceTest` (the 409,
+  the dropped cache, the next read). The form and the screen are view-models outside `GUIClient.Tests`, so their part is
+  covered by the build only; UI tests not run (S54 §3).

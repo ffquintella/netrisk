@@ -61,6 +61,53 @@ public static class RiskContextProperties
                 StringComparer.Ordinal);
 }
 
+/// <summary>
+/// T570 (S55): the reference properties a scoped caller may only point at entities inside their scope. An application
+/// link pulls the application into the process's closure (risk overview, linkage chain), so it is a claim on that entity.
+/// Only the application links of the two process types: a process's units and objectives sit above a unit holder's
+/// subtree by design, and widening this to other references is an ESI decision (S75 O8).
+/// </summary>
+public static class EntityScopedLinks
+{
+    public const string ApplicationsProperty = "applications";
+
+    private static readonly IReadOnlySet<string> Owners =
+        new HashSet<string>(StringComparer.Ordinal) { "businessProcess", "subProcess" };
+
+    public static bool IsScopedLink(string? definition, string? property) =>
+        definition is not null && Owners.Contains(definition) && property == ApplicationsProperty;
+
+    /// <summary>
+    /// The ids a write adds to the scoped links of <paramref name="definition"/>: in <paramref name="incoming"/> and not in
+    /// <paramref name="stored"/>, compared as numbers (" 25" is 25). The value <c>Parent</c> stands for
+    /// <paramref name="parent"/>, as <c>EntitiesService</c> stores it. A value that is not a number links nothing and is
+    /// left to the property validation. Ids already stored are never returned: a link someone else made is not re-judged.
+    /// </summary>
+    public static IReadOnlyList<int> AddedIds(string? definition, IEnumerable<(string Key, string? Value)> stored,
+        IEnumerable<(string Key, string? Value)> incoming, int? parent)
+    {
+        var before = Ids(definition, stored, parent).ToHashSet();
+        return Ids(definition, incoming, parent).Where(id => !before.Contains(id)).Distinct().Order().ToList();
+    }
+
+    private static IEnumerable<int> Ids(string? definition, IEnumerable<(string Key, string? Value)> pairs, int? parent)
+    {
+        foreach (var (key, value) in pairs)
+        {
+            if (!IsScopedLink(definition, key) || value is null) continue;
+            if (value == "Parent")
+            {
+                if (parent is { } p) yield return p;
+                continue;
+            }
+
+            if (int.TryParse(value, System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var id))
+                yield return id;
+        }
+    }
+}
+
 /// <summary>What a write to the entity map does, for <c>IEntitiesService.AuthorizeEntityWrite</c>.</summary>
 public enum EntityWriteKind
 {
@@ -78,8 +125,17 @@ public static class EntityWriteErrors
     /// <summary>403: the caller holds the permission but a restricted scope (S40 §6.7 item 5).</summary>
     public const string RiskContextRequiresGlobalScope = "risk_context_requires_global_scope";
 
-    /// <summary>403: a scoped caller names an entity, or a new parent, outside their subtree (T292).</summary>
+    /// <summary>
+    /// 403: a scoped caller names an entity, or a new parent, outside their subtree (T292), or adds an application link to
+    /// one (T570, <see cref="EntityScopedLinks"/>).
+    /// </summary>
     public const string EntityOutsideScope = "entity_outside_scope";
+
+    /// <summary>
+    /// 409: the body declares an entity-configuration version that is not the server's (T569): its property set was built
+    /// from another configuration, and the reconcile would clear every property that configuration does not know.
+    /// </summary>
+    public const string ConfigurationChanged = "entity_configuration_changed";
 
     /// <summary>403: a scoped caller creates a root, or moves an entity to the root.</summary>
     public const string RootRequiresGlobalScope = "entity_root_requires_global_scope";

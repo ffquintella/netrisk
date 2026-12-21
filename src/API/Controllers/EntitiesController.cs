@@ -289,6 +289,7 @@ public class EntitiesController: ApiBaseController
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(EntitiesConfiguration))]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public ActionResult<Entity> Update(int id, [FromBody] EntityDto entityDto)
     {
 
@@ -304,6 +305,17 @@ public class EntitiesController: ApiBaseController
         {
             Logger.Warning("User:{User} tried to update entity id:{Id}, which does not exist", user.Value, id);
             return NotFound();
+        }
+
+        // T569, first: a property set built from another configuration version is refused (409) before it is validated —
+        // the reconcile below would read every property that version does not know as cleared.
+        try
+        {
+            _entitiesService.EnsureConfigurationCurrent(entityDto.ConfigurationVersion);
+        }
+        catch (EntityWriteRefusedException ex)
+        {
+            return Refused(ex, user.Value, $"updating entity {id}");
         }
 
         // A PUT carries the entity's complete property set, so validate it as one: this rejects a
@@ -375,6 +387,7 @@ public class EntitiesController: ApiBaseController
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(EntitiesConfiguration))]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public ActionResult<Entity> Create([FromBody] EntityDto entity)
     {
 
@@ -382,7 +395,9 @@ public class EntitiesController: ApiBaseController
 
         try
         {
-            
+            // T569: a body built from another configuration version is refused (409) before anything else.
+            _entitiesService.EnsureConfigurationCurrent(entity.ConfigurationVersion);
+
             _entitiesService.ValidatePropertyList(entity.DefinitionName, entity.EntitiesProperties);
 
             // T241/T292, before the instance is created: the parent inside the caller's subtree, and a
