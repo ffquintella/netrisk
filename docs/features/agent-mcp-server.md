@@ -10,7 +10,7 @@ and T356 remainders (creation, incident timeline, per-control highlight) are in 
 **M65 implemented** (one-click registration — see [Implementation notes (M65)](#implementation-notes-m65)). **M72 implemented in
 code and tests on 2026-12-04** (systematic risk review through an agent: classification, closure, response plan and ATT&CK
 techniques — see [Risk review through an agent (M72)](#risk-review-through-an-agent-m72)); its **human gates are still open**
-(ESI, DPO) and the desktop screens were not seen running. User
+(ESI, DPO) and the desktop screens were not seen running. The tool inventory is kept in [Tool inventory](#tool-inventory-every-registered-tool); the finding batch tools (T667, T668) are in [Finding batches through an agent](#finding-batches-through-an-agent-t667-t668). User
 guide: [docs/product-guides/agent-co-work.md](../product-guides/agent-co-work.md). The rest of this page is the design.
 
 The desktop GUI hosts a **NetRisk MCP server** so an external AI agent (Claude Code, Claude Desktop, any
@@ -105,14 +105,14 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Group | Read (read lease) | Edit (read-and-edit lease) |
 |---|---|---|
 | Risks | search, get, history, reviews, mitigations | create/update risk, add comment, plan mitigation draft; file a risk under an entity or remove its associated entity, link or unlink it to an assessment run, a run answer or a finding (M89) |
-| Vulnerabilities & findings | search (filter `assessmentRunId` for a run's findings, M89), get (with `risk_ids`, M89), lifecycle | update status/assignment, add note |
+| Vulnerabilities & findings | search (filter `assessmentRunId` for a run's findings, M89), get (with `risk_ids`, M89), lifecycle | update status/assignment, add note — one finding, or up to 50 under one approval (T667); link or unlink one risk-finding pair, or up to 50 pairs (T668) |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
 | Assessments | runs, answers (with the answers version, M88), evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554); open a run, answer up to 50 questions of every type per approval, attach a local PDF as evidence (M88; run viewer co-work T566) |
 | Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79); link and unlink existing applications (T559); name or remove an entity's responsible people (T573); register a person's record by name only, under a unit (T575); register, change and delete a host, and find one by address (M91) |
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
 
-**Never exposed:** delete, bulk delete, reopening a closed risk, approvals/sign-offs/gates/committee actions, role and permission
+**Never exposed:** delete, bulk delete (the finding batch tools of T667/T668 edit findings or remove links, they delete no record), reopening a closed risk, approvals/sign-offs/gates/committee actions, role and permission
 administration, settings, plugin and integration configuration, backups, anything that returns a secret
 (credential columns, vault references, keys) — keep it so ([Security Conventions](../../CLAUDE.md)). The M72 additions to this list (creating or editing response plans, TAXII,
 ATT&CK mitigations, groups, software and CVE-to-technique mappings, deleting catalogue rows, a configurable-upward size cap)
@@ -130,8 +130,41 @@ T521 added the first tool that makes NetRisk **read a file from the user's disk*
 (T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
 ([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)). Reading any other kind
 of file, a network share, a URL, a device, or a document's content back stays never exposed.
-Edits are single-item, validated by the same rules as the GUI, and use the item's concurrency token: a
+Edits are single-item (the finding batch tools below are the one exception, T667/T668), validated by the same rules as the GUI, and use the item's concurrency token: a
 stale write fails and the agent must re-read.
+
+### Tool inventory (every registered tool)
+
+The reviewed list `AgentToolInventory.Reviewed` (`src/GUIClient/Agents/Core/AgentToolAccess.cs`) is the source of truth, and
+`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **95 business tools: 32 read
+(`whoami` included) and 63 edit, of which 54 always wait for the user** (marked `*` below); the other nine follow the
+lease's confirm-each-write option and the 20-write budget (`update_risk`, `update_finding_status`,
+`update_finding_assignment`, `add_finding_note`, `update_incident`, `add_incident_timeline_entry`,
+`comment_assessment_run`, `update_entity_fields`, `update_host_fields`). Three bootstrap tools sit outside the lease gate
+(`register_agent`, `request_access`, `get_status`). The permission rule of each tool is in the code, and in the milestone
+section named in the last column.
+
+| Area | Read tools | Edit tools (`*` = always confirmed) | Section |
+|---|---|---|---|
+| Session | `whoami` | — | M62 |
+| Risks | `search_risks`, `get_risk`, `list_risk_categories_and_sources`, `list_risk_reviews`, `list_risk_review_options`, `list_risk_assignees` | `update_risk`, `create_risk`* | M62, M63, T354 |
+| Risk review and techniques | `get_risk_techniques`, `search_attack_techniques` | `update_risk_classification`*, `close_risk`*, `set_risk_response_plan`*, `add_risk_techniques`*, `unlink_risk_techniques`*, `request_risk_review`* | [M72](#risk-review-through-an-agent-m72) |
+| Mitigation and flags | `get_risk_mitigation`, `list_risk_mitigation_options`, `get_risk_flags` | `plan_risk_mitigation`*, `update_risk_mitigation`*, `declare_risk_flag`* | M77 |
+| Risk links | — | `set_risk_entity`*, `unlink_risk_from_entity`*, `link_risk_to_assessment_run`*, `unlink_risk_from_assessment_run`*, `link_risk_to_assessment_answer`*, `unlink_risk_from_assessment_answer`*, `link_risk_to_finding`*, `unlink_risk_from_finding`* | [M89](#risk-links-through-an-agent-m89) |
+| Findings | `search_findings`, `get_finding`, `get_finding_lifecycle` | `update_finding_status`, `update_finding_assignment`, `add_finding_note` | M63 |
+| Finding batches | — | `update_findings_status`*, `update_findings_assignment`*, `add_findings_note`*, `link_risks_to_findings`*, `unlink_risks_from_findings`* | [T667, T668](#finding-batches-through-an-agent-t667-t668) |
+| Incidents | `search_incidents`, `get_incident` | `update_incident`, `create_incident`*, `add_incident_timeline_entry` | M63, T354 |
+| Response plans | `search_response_plans`, `get_response_plan`, `list_response_plan_tasks` | `create_response_plan`*, `update_response_plan`*, `add_response_plan_task`*, `update_response_plan_task`*, `start_response_plan_execution`* | [M78](#incident-response-plans-through-an-agent-m78) |
+| Assessments (structure) | `list_assessments`, `get_assessment_structure` | `update_assessment`*, `create_assessment_questions`*, `update_assessment_question`*, `arrange_assessment_questions`*, `delete_assessment_question`*, `add_assessment_options`*, `update_assessment_option`*, `delete_assessment_option`* | [M87](#assessment-structure-through-an-agent-m87) |
+| Assessments (runs) | `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `comment_assessment_run`, `answer_assessment_question`*, `create_assessment_run`*, `answer_assessment_questions`*, `attach_assessment_evidence`* | [M88](#assessment-runs-through-an-agent-m88) |
+| Entities | `search_entities`, `get_entity`, `get_entity_relationships` | `update_entity_fields`, `create_entity`*, `create_entities`*, `move_entity`*, `delete_entity`*, `link_entity_applications`*, `unlink_entity_applications`*, `assign_entity_responsible`*, `unassign_entity_responsible`*, `create_person`*, `attach_entity_document`* | [M79](#entity-structure-through-an-agent-m79) |
+| Hosts | `search_hosts`, `get_host` | `update_host_fields`, `create_host`*, `update_host`*, `delete_host`* | [M91](#host-lifecycle-through-an-agent-m91) |
+| Cyber Risk Overview | `get_risk_overview`, `list_risk_overview_children` | — | M62 |
+
+A new tool is on this list when `AgentToolInventoryTest` says so; a tool the code registers and this table lacks is a
+documentation defect, not a feature. Planned tools that are **not** registered yet (the delete, retire and register tools
+of S80 M96–M108, `search_people`, `update_person`) are listed in
+[agent-crud-completion-tools.md](agent-crud-completion-tools.md) and are not counted here.
 
 ## One-click registration on installed agents
 
@@ -2396,6 +2429,46 @@ A visible host with the same name, address and FQDN is answered `already_exists`
 refused naming its id. A host an import keeps (an integration link, or a source other than `manual`) keeps its name and
 addresses and is never deleted by an agent; a host with open findings is never deleted by an agent; `delete_host` takes
 the finding count the agent read and refuses any other. `search_hosts` gains `ip` (exact) and `fqdn` (contains).
+
+## Finding batches through an agent (T667, T668)
+
+Status: **implemented in code and tests (T667, T668, S80); not seen running; UI tests not run (S54 §3).** The first part of
+[agent-crud-completion-tools.md](agent-crud-completion-tools.md) (S80) to ship: five edit tools that do what a single-item
+finding tool does for up to 50 findings, or 50 (finding, risk) pairs, under **one** approval. Code:
+`Core/Tools/AgentFindingBatchTools.cs` (the three finding edits, the limit and the shared result) and
+`AgentRiskLinkTools.Batch.cs` (the two link tools).
+
+| Tool | Argument list | Per item | Same rule as | Writes |
+|---|---|---|---|---|
+| `update_findings_status` | `items` (1 to 50) | `finding_id`, `version`, `status` (`active` or `verified`), optional `justification` | `update_finding_status` | the lifecycle status, through the finding lifecycle |
+| `update_findings_assignment` | `items` (1 to 50) | `finding_id`, `version`, `fix_team_id` | `update_finding_assignment` | the fix team |
+| `add_findings_note` | `items` (1 to 50) | `finding_id`, `note` (no version: an append) | `add_finding_note` | one action note per finding |
+| `link_risks_to_findings` | `links` (1 to 50) | `finding_id`, `risk_id` (no version, as the pair tools of S76 D5) | `link_risk_to_finding` | one finding-risk link per pair |
+| `unlink_risks_from_findings` | `links` (1 to 50) | `finding_id`, `risk_id` | `unlink_risk_from_finding` | removes the link only; the finding and the risk stay |
+
+Each tool is on `AgentToolInventory.Reviewed` with its single-item tool's permission rule and the third-line refusal, is
+`AlwaysConfirms` (every call shows a dialog, whatever the lease) and spends no write budget. The one rule of the whole family:
+**the user approves exactly what the agent sent.**
+
+- **Everything is checked before the dialog.** Shape, one item per finding (one pair once), each item's `version` against the
+  finding as read with the user's permissions and the data-class policy, and the fix team against the team list. One failing item
+  refuses the whole call, naming its position; nothing is written and the user is not asked. An item already in the target state
+  is listed as `unchanged` (a pair already linked as `already_linked`, one not linked as `not_linked`); when every item is, the call
+  answers without a dialog.
+- **Skipped, not refused, for an unlink of a pair that is not linked.** `unlink_risk_from_finding` refuses it as `invalid`;
+  the batch lists it as `not_linked` and writes nothing for it, so a batch that stopped midway can be sent again as it was.
+- **One dialog.** Every finding listed by title and `#id`, and each risk by subject; the answer carries ids, statuses and
+  versions only, never a title, a team name or a note.
+- **Read again before the first write.** After the approval every finding is read again (its version, the links, the data
+  class); a change since the dialog refuses the call before anything is written. The writes then go in the agent's order.
+- **A failure midway is a partial result, never an undo.** The writes stop at the first failure; earlier items stand. The
+  answer's `outcome` is `updated_partially`, `created_partially`, `linked_partially` or `unlinked_partially`, the failed item
+  carries `failed` with the error in `failed_status`, and each later item is `not_attempted`. `requested`, `written`,
+  `unchanged` and `not_attempted` count them. Skipping a failing item and writing the rest was rejected.
+- **`version` per item.** For the status and assignment tools each written item answers the finding's new `version`
+  (an unchanged item, the version as read); the note and link tools answer none.
+- **Highlight and presence** record the fields of each finding written (`lifecycle_status` and `justification`, `fix_team`,
+  `note`, and a `linked risk #n` or `unlinked risk #n` field per pair); the link tools move the finding's version (the finding editor sends its whole risk list back on save).
 
 ## Out of scope (first release)
 

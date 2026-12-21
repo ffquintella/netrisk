@@ -1960,7 +1960,8 @@ grants, shortens or refuses it. Design, trust model and threat table:
 > spec: S80, S55
 > depends-on: M97, M98, M99, M100, M102, M103, M104, M105, M106, M108
 
-- [ ] T657 Update `docs/features/agent-mcp-server.md`, `docs/product-guides/agent-co-work.md` and the tool tables of the per-area specs, and the CHANGELOG entries for every tool shipped (S80)
+- [x] T657 Update `docs/features/agent-mcp-server.md`, `docs/product-guides/agent-co-work.md` and the tool tables of the per-area specs, and the CHANGELOG entries for every tool shipped (S80)
+  - note: covers the 95 tools the desktop registers today (32 read, 63 edit, 54 always confirmed), not the tools of M97–M106 and M108, which are not built; those tasks update the same tables when they ship. `agent-mcp-server.md` gains a tool inventory by area and a section on the finding batches (T667, T668) and the agent co-work guide gains the risk review, response plan, finding batch, application link, document and person paragraphs it lacked; the changelog entries that grouped tools (T350, T354, T464, T573, T576–T578, T597–T599) now name each one. Left as written: the dated M62 tool list and the observed-run transcript in `agent-mcp-server.md` (26 tools at that run), and the per-tool permission rule, which stays in `AgentToolInventory` and the per-milestone sections rather than the inventory table. None of it was checked against a running desktop (T658)
 - [ ] T658 Run the security review of every new delete and retire tool and observe each one on a running desktop, ending with the ESI and DPO decision on deleting personal data (S80 O4)
   - note: no tool of M97–M106 counts as done until it has been seen running
 

@@ -3,7 +3,7 @@
 > spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — nothing implemented; the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — only the five finding batch tools of T667 and T668 are implemented (see "Tools"); the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -20,7 +20,7 @@ item by item, so the surface is uneven: an item kind got the verbs a milestone n
 | Risk review | yes (request) | yes | n/a | **no** (no server method either) |
 | Incident | yes | yes | yes | **no** |
 | Response plan and its tasks | yes | yes | yes | **no** |
-| Finding | **no** | yes | status, assignment, notes only | **no** |
+| Finding | **no** | yes | status, assignment, notes only — one finding or up to 50 per call (T667) | **no** |
 | Person | yes | **no** | **no** | **no** |
 | Assessment | **no** (questions and runs only) | yes | yes | **no** (question and option only) |
 | Assessment run | yes | yes | comment, answers | **no** |
@@ -88,6 +88,7 @@ milestone adds it first, with the API action and its permission.
 | M99 | `search_people`, `get_person` | to confirm — read model over the person record |
 | M99 | `update_person`, `delete_person` | `IUsersService.DeleteUser` (exists; refused for a login account) |
 | M99 | `delete_finding` | `IVulnerabilitiesService.Delete` (exists) |
+| M99 (built) | `update_findings_status`, `update_findings_assignment`, `add_findings_note` (T667); `link_risks_to_findings`, `unlink_risks_from_findings` (T668) | the single-item finding tools' calls, up to 50 items per approval, all always confirmed (see [agent-mcp-server.md](agent-mcp-server.md#finding-batches-through-an-agent-t667-t668)) |
 | M99 | `create_finding`, `update_finding_fields` | only if the Findings screen creates findings by hand (O2) |
 | M100 | `create_assessment` | to confirm |
 | M100 | `delete_assessment` | **new**: no assessment-level delete exists (`DeleteRun`, `DeleteQuestion`, `DeleteAnswer` only) |
@@ -122,7 +123,7 @@ carries them as they are; the other sections use named policies, which the inven
 - Soft delete, undelete and a recycle bin (D2).
 - Deleting risk reviews and the approval history (D7).
 - Creating or deleting login accounts, roles and permissions (D5).
-- Bulk delete: one item per call, as for hosts.
+- Bulk delete: one item per call, as for hosts. The finding batch tools of T667 and T668 edit findings or remove links; they delete no record.
 - Casting a committee vote, approving an impact report and reviewing an archive entry: approvals and sign-offs are never tools (D5).
   Opening or withdrawing a committee decision, the third party's assessment and bill-of-materials methods, and overriding an
   AI-model reading are held for the product owner (O5); until then they are on the exclusion list.

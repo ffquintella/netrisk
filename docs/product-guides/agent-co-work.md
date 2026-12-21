@@ -113,18 +113,44 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
 
 ## Read and edit access
 
-- **Read**: the agent can search and read risks, mitigations and reviews, findings and their lifecycle, incidents and
-  response plans, assessments, runs, answers and evidence lists, entities and hosts, and the Cyber Risk Overview — only
-  what **you** can read.
-- **Read and edit**: in addition, twelve edit tools change a few descriptive fields of one item at a time: risk text, a
+- **Read**: the agent can search and read risks, mitigations and their planning options, reviews and the choices a review
+  offers, the people a risk can be assigned to (ids and display names only), a risk's ATT&CK techniques and flags,
+  findings and their lifecycle, incidents, response plans and their tasks, assessments and their structure, runs, answers
+  and evidence lists, entities and hosts, and the Cyber Risk Overview — only what **you** can read. 32 read tools in all.
+- **Read and edit**: in addition, 63 edit tools change items, one at a time unless this page says otherwise. Nine of
+  them change a few descriptive fields and follow your **Confirm each change** choice: risk text, a
   finding's open-work status, fix team or a note, incident text or a new incident timeline entry, an unanswered
-  assessment question or a run's comments, an entity's descriptive fields, a host's comment or OS. Each change uses the
+  assessment question or a run's comments, an entity's descriptive fields, a host's comment or OS. The other 54 **always
+  ask you**, whatever you chose (each is described below). Each of the nine uses the
   item's `version`; if the item changed since the agent read it, the change is refused and nothing is written. The agent
   can also **create a risk or an incident** with descriptive text only: you become its owner or reporter, it starts as
   New, and every person, entity, status and score stays for you to set. **A new risk or incident always waits for your
   approval** — whatever you chose for confirmations — in a dialog that lists everything the new item will get and what
   NetRisk then does by itself: it notifies the subscribers of new risks or incidents, and a new incident may start the
   response plans whose automation matches it.
+- **Risk review** (with **Read and edit**, if you hold risk management, `submit_risks` for a classification and
+  `close_risks` for a closing, unless you are in the third line): the agent can change a risk's classification and
+  assigned people from the lists NetRisk offers, close a risk with a reason, link a risk to an incident response plan or
+  unlink it, add ATT&CK techniques or unlink them, ask for an out-of-cadence review of a risk, and **raise** a flag with a
+  written reason. It can also plan a risk's mitigation and change the descriptive and planning fields of the one it has,
+  never on a closed risk, never naming a person and never raising a plan's progress. **Every one of these always asks you**,
+  with the change in words and, for open work, a box to tick. Withdrawing a flag, re-deriving the flags, approving a
+  mitigation and recording a decision stay with you.
+- **Incident response plans** (with **Read and edit**, if you hold `incident-response-plans`, plus risk management to
+  draft a plan for a risk and `incident_management` to start one): the agent can draft a plan for a risk, edit its text,
+  add and edit its tasks and their dependencies, and start an approved plan for an incident. **Every change always asks
+  you**, field by field, and a start names everyone it e-mails. A dependency cycle is refused before you are asked;
+  approving a plan, recording a task's outcome and deleting stay with people.
+- **Findings, several at a time** (with **Read and edit**, unless you are in the third line): five tools do for up to 50
+  findings what the single-finding tools do for one — set the open-work status (`active` or `verified`), set the fix team,
+  add a note, link risks to findings or unlink them (up to 50 finding and risk pairs). Each needs the same permissions as its
+  single-finding tool (`vulnerabilities`; `vulnerabilities_update` for status, `vulnerabilities_create` for the fix team and
+  for risk links, plus risk management for those). **Every call asks you once**, listing every finding by title and, for
+  links, every risk by subject. Everything is checked **before** you are asked: one item that is malformed, repeated,
+  out of date or one you cannot see refuses the whole call, naming its position, and nothing is written. A finding already
+  as asked, a link that already exists, and an unlink of a risk that is not linked are listed and skipped. If NetRisk
+  refuses one write after you approved, the ones before it **stay** (they are never undone), the agent is told which
+  were written and which were not attempted, and it can send the rest again.
 - **Entity structure** (with **Read and edit**, if you hold `entities_manage`): the agent can create entities — one, or a
   whole tree of up to 200 (a unit, its processes, their activities) in **one** approval that lists every item — move an
   entity under another parent its type allows, and delete an entity. Each of these **always** asks you, whatever you chose
@@ -132,7 +158,11 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   name and parent is skipped, so sending the same tree again creates nothing twice; if NetRisk refuses one item midway, the
   ones before it stay and the agent is told exactly which. A **deletion is permanent** (NetRisk keeps no copy): the dialog
   lists the entity and every entity under it, asks you to tick that you understand, and an entity with children is only
-  deleted if the agent asked for the whole subtree. A person's record is never created, moved or deleted by an agent.
+  deleted if the agent asked for the whole subtree. The agent can also link existing applications to a business process
+  or IT service, or unlink them, and attach **one PDF** to a business process (the dialog shows the file's real path,
+  size and SHA-256, and a file on a network share is refused). Each of these always asks you too. An agent can register a
+  person's record by name only, under an existing unit, with you ticking a box when people of that name already exist;
+  it never moves or deletes a person's record.
 - **Responsible people** (with **Read and edit**, if you hold `entities_manage`, unless you are in the third line): the
   agent can name up to 5 people **already registered in NetRisk** as responsible for an organisation unit, a sub-unit, a
   data record or group, or an application — the Entities screen's Responsible field — or remove them from it. It picks
@@ -232,7 +262,7 @@ include the agent's answers, and it waits while an agent's write is landing.
 ## What an agent can never do
 
 - Anything **you** cannot do: every call goes through your own session and the server decides.
-- Delete anything but an entity, an assessment question or an assessment option you approve deleting (above), approve, sign off, accept a risk, vote, decide a gate, change roles, permissions, settings, plugins,
+- Delete anything but an entity, an assessment question, an assessment option or a host you approve deleting (above), approve, sign off, accept a risk, vote, decide a gate, change roles, permissions, settings, plugins,
   integrations or backups — the agent can prepare, you decide.
 - Read a stored credential: credential fields, vault references and keys are not part of any tool's answer.
 - Use your session token **through NetRisk**: it holds its own key, which is useless without access you granted.

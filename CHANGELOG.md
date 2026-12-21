@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Document every agent tool the desktop registers (95: 32 read, 63 edit, 54 always confirmed) in the MCP server spec, the agent co-work guide and the tool tables of the per-area specs, and name each tool in the changelog entry that delivered it (T657, S80)
+
 ## [2.91.0] - 2026-12-21
 
 ### Fixed
@@ -105,9 +109,9 @@ follow [SemVer](http://semver.org/).
 ### Added
 
 - Add a Tools menu with a command that opens the "Connect an agent" window, to connect Claude, GitHub Copilot and Codex to the NetRisk MCP server (T601, S55)
-- Let an agent register a host with its name and IPv4 address, and optionally its FQDN, OS, comment, status, team and entity, approved on screen, a visible identical host answered with its id and a partial match refused naming it (T597, S78)
-- Let an agent change a host's name, addresses, status, team or entity, each change approved on screen, a host an import keeps refusing its name and addresses (T598, S78)
-- Let an agent delete a host it was shown, approved on screen with a box acknowledging the deletion is permanent, through a new awaited client call that reports the server's refusal (T599, S78)
+- Let an agent register a host (`create_host`) with its name and IPv4 address, and optionally its FQDN, OS, comment, status, team and entity, approved on screen, a visible identical host answered with its id and a partial match refused naming it (T597, S78)
+- Let an agent change a host's name, addresses, status, team or entity (`update_host`), each change approved on screen, a host an import keeps refusing its name and addresses (T598, S78)
+- Let an agent delete a host it was shown (`delete_host`), approved on screen with a box acknowledging the deletion is permanent, through a new awaited client call that reports the server's refusal (T599, S78)
 - Let `search_hosts` find a host by its exact IP address or by its FQDN (T600, S78)
 
 ### Changed
@@ -125,9 +129,9 @@ follow [SemVer](http://semver.org/).
 
 ### Added
 
-- Let an agent file a risk under an entity — both its scope entity and the risk screen's Entity field — or remove its associated entity alone, each change approved on screen, under the risk screen's own permissions (T576, S76)
-- Let an agent link a risk to, or unlink it from, an assessment run or one run's answer to a question, one pair per call, each write approved on screen, an existing link answered without a dialog (T577, S76)
-- Add `POST` and `DELETE /Vulnerabilities/{id}/Risks/{riskId}` to link or unlink one risk without replacing a finding's other risks, and let an agent use them, each write approved on screen (T578, S76)
+- Let an agent file a risk under an entity — both its scope entity and the risk screen's Entity field — or remove its associated entity alone (`set_risk_entity`, `unlink_risk_from_entity`), each change approved on screen, under the risk screen's own permissions (T576, S76)
+- Let an agent link a risk to, or unlink it from, an assessment run or one run's answer to a question (`link_risk_to_assessment_run`, `unlink_risk_from_assessment_run`, `link_risk_to_assessment_answer`, `unlink_risk_from_assessment_answer`), one pair per call, each write approved on screen, an existing link answered without a dialog (T577, S76)
+- Add `POST` and `DELETE /Vulnerabilities/{id}/Risks/{riskId}` to link or unlink one risk without replacing a finding's other risks, and let an agent use them (`link_risk_to_finding`, `unlink_risk_from_finding`), each write approved on screen (T578, S76)
 - Let `search_findings` list the findings one assessment run raised with the `assessmentRunId` filter and `assessment_run_id` on each finding, and let `get_finding` list the risks linked to the finding (T579, S76)
 
 ### Changed
@@ -142,13 +146,13 @@ follow [SemVer](http://semver.org/).
 
 ### Added
 
-- Let an agent register a person NetRisk does not have yet by name only, under an existing unit, with every new person approved on screen, people of the same name shown to the user with a box to tick, and only the new id and version returned to the agent (T575, S75)
+- Let an agent register a person NetRisk does not have yet (`create_person`) by name only, under an existing unit, with every new person approved on screen, people of the same name shown to the user with a box to tick, and only the new id and version returned to the agent (T575, S75)
 
 ## [2.82.0] - 2026-12-17
 
 ### Added
 
-- Let an agent name up to 5 people already registered in NetRisk as the responsible of an organisation unit, sub-unit, data record or group, or application, or remove them, through the Entities screen's own save, with ids to the agent, each person shown to the user by name only and every change approved on screen (T573, S75)
+- Let an agent name up to 5 people already registered in NetRisk (`assign_entity_responsible`, `unassign_entity_responsible`) as the responsible of an organisation unit, sub-unit, data record or group, or application, or remove them, through the Entities screen's own save, with ids to the agent, each person shown to the user by name only and every change approved on screen (T573, S75)
 - Record the assessment run each finding raised by a run submission came from in `vulnerabilities.assessment_run_id` (db_version 135), fill it for existing findings whose description names a run that still exists, and show it read-only in the findings grid, the finding's details and the `get_finding` MCP tool as `assessment_run_id` (T574, S72)
 
 ### Fixed
@@ -221,8 +225,8 @@ follow [SemVer](http://semver.org/).
 - List the assessment runs citing a risk on the risk screen, with assessment, run date, entity and status, and open the run from it (T547, S72)
 - Read an assessment's structure usage at `GET /Assessments/{id}/structure/usage`, counting answers, runs, evidence files, risk links and pending risks per question and option, and have the client's structure calls surface the server's refusals instead of treating `200 "Error"` as success (T549, S73)
 - Add the `get_assessment_structure` MCP tool, which reads an assessment's pages, questions, answer types, options, show/hide rules, entity filters and usage with a structure version, and check rules for cycles, self-references and missing values in a shared condition graph (T551, S73)
-- Add MCP tools to rename an assessment and to create, change and arrange its questions, always approved on screen with the impact on runs and answers (T552, S73)
-- Add MCP tools to add and change options and to delete a question or an option, each deletion approved with a second acknowledgement box and an agent-stated answer count, and add them to the reviewed deletions beside `delete_entity` (T553, S73)
+- Add MCP tools to rename an assessment and to create, change and arrange its questions (`update_assessment`, `create_assessment_questions`, `update_assessment_question`, `arrange_assessment_questions`), always approved on screen with the impact on runs and answers (T552, S73)
+- Add MCP tools to add and change options and to delete a question or an option (`add_assessment_options`, `update_assessment_option`, `delete_assessment_question`, `delete_assessment_option`), each deletion approved with a second acknowledgement box and an agent-stated answer count, and add them to the reviewed deletions beside `delete_entity` (T553, S73)
 
 ### Fixed
 
@@ -572,7 +576,7 @@ follow [SemVer](http://semver.org/).
 
 ### Added
 
-- Let an agent review the risk register with `update_risk_classification`, `close_risk`, `set_risk_response_plan`, the technique tools and the `list_risk_review_options` read tool, every write confirmed on screen under any lease with the change shown in words and a box to tick for open work (T464, S55).
+- Let an agent review the risk register with `update_risk_classification`, `close_risk`, `set_risk_response_plan`, the technique tools (`get_risk_techniques`, `search_attack_techniques`, `add_risk_techniques`, `unlink_risk_techniques`) and the `list_risk_review_options` read tool, every write confirmed on screen under any lease with the change shown in words and a box to tick for open work (T464, S55).
 - Synchronize the MITRE ATT&CK Enterprise catalogue weekly (off by default) with an offline `netrisk-console attack-catalogue import` and `status`, and refuse an unknown or revoked technique id once a catalogue is loaded (T466, S62).
 - Search the ATT&CK catalogue from the technique panel and mark each technique revoked, deprecated or outside the catalogue, with the catalogue version and the ATT&CK attribution (T467, S62).
 - Link an existing response plan to a risk or unlink it (`DELETE /Risks/{riskId}/IncidentResponsePlan`) and name the risk that supersedes it when closing, on the risk screen and the close-risk dialog (T465, T467).
@@ -980,19 +984,19 @@ follow [SemVer](http://semver.org/).
 - Show ChatGPT in the same list as not configured automatically, with the steps and the bridge command to enter in the ChatGPT desktop app, from a client table where a new client is a new row (T365, S55)
 - Test the client configuration merge, removal and per-platform detection with `AgentClientRegistrarMergeTest`, `AgentClientRegistrarRemoveTest` and `AgentClientDetectionTest`, and let `SafePathTool` contain a dotfile name such as `.claude.json` (T366, S55)
 
-- Let an agent create a risk or an incident for the user, with the owner and reporter fixed to the user, no person field settable, every creation confirmed through a full new-item dialog that states the response plans and notifications it may trigger, and add a text entry to an incident's timeline (T354, S55)
+- Let an agent create a risk or an incident (`create_risk`, `create_incident`) for the user, with the owner and reporter fixed to the user, no person field settable, every creation confirmed through a full new-item dialog that states the response plans and notifications it may trigger, and add a text entry to an incident's timeline (`add_incident_timeline_entry`) (T354, S55)
 - Add `POST /Incidents/{id}/Timeline` and the `IIncidentsService.AddTimelineEntryAsync` client call, authorised like an incident update, with the author and time stamped by the server (T354, S55)
 - Highlight each control an agent changed on the risk, incident, finding, host, entity and assessment run screens until the user marks it seen, edits it or saves, and show appended entries without marking the open form stale (T356, S55)
 - Let the user enable the agent server from the Agents window behind a one-time LGPD confirmation, show what an agent can and cannot read in the lease dialog, and document agent co-work in a user guide (T361, S55)
 - Withhold from every agent tool the items classified as sensitive personal data, children's data or sensitive classification, through their entity, catalogue, risk chain and flag links, failing closed when a class cannot be read, with a floor the per-desktop policy cannot remove (T362, S55)
 - Observe the agent server with the official MCP Python SDK through the real stdio bridge, and record the transcript and a checklist for the run against the real GUI (T360, S55)
 - Force confirmation of every further write after the first 20 writes of an edit lease that did not ask for confirm-each-write (T359, S55)
-- Let an agent with a read-and-edit lease change a risk, a finding's status, assignment and notes, an incident, an assessment answer and run comment, and entity and host descriptive fields through nine edit tools that read the item fresh, refuse a stale write, and never set owners, approvers, scores, closure or risk acceptance (T354, S55)
+- Let an agent with a read-and-edit lease change a risk, a finding's status, assignment and notes, an incident, an assessment answer and run comment, and entity and host descriptive fields through nine edit tools (`update_risk`, `update_finding_status`, `update_finding_assignment`, `add_finding_note`, `update_incident`, `answer_assessment_question`, `comment_assessment_run`, `update_entity_fields`, `update_host_fields`) that read the item fresh, refuse a stale write, and never set owners, approvers, scores, closure or risk acceptance (T354, S55)
 - Show agent activity live in a status bar and an activity panel with remaining lease time, Pause and End access, an expiry warning and a one-click "Grant another 10 min" request (T355, S55)
 - Add a confirm-each-write option to a lease that shows the exact old and new value of every field and waits for the user before an edit runs, one pending write per agent (T357, S55)
 - Mark items an agent is working on, refresh them in place when it changes them, and refuse a user's save over an agent's change on risks, incidents, findings, hosts, entities and assessment runs (T356, S55)
 - Send an `X-NetRisk-Agent` header on the API calls an agent tool makes and record "via agent" next to the login in the audit trail of risks, hosts and entities, with the header never affecting authorization (T358, S55)
-- Give a leased agent 23 read-only tools over risks, findings, incidents, response plans, assessments, entities, hosts and the Cyber Risk Overview, listed and run only for what the signed-in user may read and refused after any change of user, permission or lease (T350, T351, S55)
+- Give a leased agent 23 read-only tools, and `whoami`, over risks (`search_risks`, `get_risk`, `get_risk_mitigation`, `list_risk_categories_and_sources`, `list_risk_reviews`), findings (`search_findings`, `get_finding`, `get_finding_lifecycle`), incidents (`search_incidents`, `get_incident`), response plans (`search_response_plans`, `get_response_plan`), assessments (`list_assessments`, `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence`), entities (`search_entities`, `get_entity`, `get_entity_relationships`), hosts (`search_hosts`, `get_host`) and the Cyber Risk Overview (`get_risk_overview`, `list_risk_overview_children`), listed and run only for what the signed-in user may read and refused after any change of user, permission or lease (T350, T351, S55)
 - Wrap every agent tool result as untrusted data and return only allowlisted fields, withholding credential-like values, vault references and personal contact data (T352, S55)
 - Cover the agent tools with `AgentToolsNeverEscalateTest` and `AgentToolInventoryTest`, which fail on an unreviewed tool or an edit tool before M63 (T353, S55)
 - Host a loopback-only MCP server in the desktop client, off by default, with Host/Origin and launch-token guards and an owner-only discovery file, plus a stdio bridge for clients that cannot speak HTTP (T344, T345, S55)
