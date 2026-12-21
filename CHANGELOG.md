@@ -12,6 +12,13 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.89.0] - 2026-12-21
+
+### Added
+
+- Add the Vision One CRI, reference-indicator and security-control panels to the dashboard (T459, S61)
+- Let an administrator with `configuration` set and remove an organisation default dashboard layout, applied to users with no layout of their own and filtered by their permissions (database version 138) (T460, S61)
+
 ## [2.88.0] - 2026-12-18
 
 ### Added
