@@ -11148,9 +11148,6 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="DashboardPanelRequiresPermissionsFMT" xml:space="preserve">
         <value>Requires the {0} permissions</value>
     </data>
-    <data name="DashboardPanelPermissionPending" xml:space="preserve">
-        <value>Available to administrators only, until the permission for this panel is defined</value>
-    </data>
     <data name="DashboardPanelAlreadyPresent" xml:space="preserve">
         <value>Already on the dashboard</value>
     </data>
@@ -11483,6 +11480,12 @@ The override is recorded in the audit trail with your name and justification, an
     </data>
     <data name="RiskReferenceLoadErrorMSG" xml:space="preserve">
         <value>The reference indicators could not be loaded.</value>
+    </data>
+    <data name="DashboardVendorSeriesStartedFMT" xml:space="preserve">
+        <value>Series recorded since {0}: the vendor keeps no history</value>
+    </data>
+    <data name="DashboardVendorNoHistoryMSG" xml:space="preserve">
+        <value>The vendor keeps no history: the series starts with the first reading</value>
     </data>
     <data name="AgentWriteBatchItemsMSG" xml:space="preserve">
         <value>A batch of {1} {0} items, each listed below</value>

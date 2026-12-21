@@ -50,7 +50,6 @@ public static class DashboardEditMessages
 {
     public const string RequiresPermission = "DashboardPanelRequiresPermissionFMT";
     public const string RequiresPermissions = "DashboardPanelRequiresPermissionsFMT";
-    public const string PermissionPending = "DashboardPanelPermissionPending";
     public const string AlreadyPresent = "DashboardPanelAlreadyPresent";
     public const string InstanceLimit = "DashboardPanelInstanceLimitFMT";
     public const string LayoutFull = "DashboardLayoutFullFMT";
@@ -61,8 +60,8 @@ public static class DashboardEditMessages
     /// <summary>Every resource key this class reads.</summary>
     public static IReadOnlyList<string> AllKeys { get; } =
     [
-        RequiresPermission, RequiresPermissions, PermissionPending, AlreadyPresent, InstanceLimit, LayoutFull, ConnectionInUse,
-        UnavailableInVersion, Refused
+        RequiresPermission, RequiresPermissions, AlreadyPresent, InstanceLimit, LayoutFull, ConnectionInUse, UnavailableInVersion,
+        Refused
     ];
 
     /// <summary>The resource key of an outcome's message; null for <c>Changed</c> and <c>Unchanged</c>, which say nothing.</summary>
@@ -70,7 +69,6 @@ public static class DashboardEditMessages
     {
         DashboardEditOutcome.Changed or DashboardEditOutcome.Unchanged => null,
         DashboardEditOutcome.PermissionMissing => RequiresPermission,
-        DashboardEditOutcome.PermissionPending => PermissionPending,
         DashboardEditOutcome.AlreadyPresent => AlreadyPresent,
         DashboardEditOutcome.InstanceLimit => InstanceLimit,
         DashboardEditOutcome.LayoutFull => LayoutFull,

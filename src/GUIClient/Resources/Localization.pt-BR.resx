@@ -11155,9 +11155,6 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="DashboardPanelRequiresPermissionsFMT" xml:space="preserve">
         <value>Requer as permissões {0}</value>
     </data>
-    <data name="DashboardPanelPermissionPending" xml:space="preserve">
-        <value>Disponível só para administradores, até que a permissão deste painel seja definida</value>
-    </data>
     <data name="DashboardPanelAlreadyPresent" xml:space="preserve">
         <value>Já está no painel principal</value>
     </data>
@@ -11490,6 +11487,12 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     </data>
     <data name="RiskReferenceLoadErrorMSG" xml:space="preserve">
         <value>Não foi possível carregar os indicadores de referência.</value>
+    </data>
+    <data name="DashboardVendorSeriesStartedFMT" xml:space="preserve">
+        <value>Série registrada desde {0}: o fornecedor não guarda histórico</value>
+    </data>
+    <data name="DashboardVendorNoHistoryMSG" xml:space="preserve">
+        <value>O fornecedor não guarda histórico: a série começa na primeira leitura</value>
     </data>
     <data name="AgentWriteBatchItemsMSG" xml:space="preserve">
         <value>Um lote de {1} itens do tipo {0}, cada um listado abaixo</value>

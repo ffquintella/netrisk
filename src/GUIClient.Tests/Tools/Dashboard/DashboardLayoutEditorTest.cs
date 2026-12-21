@@ -79,11 +79,13 @@ public class DashboardLayoutEditorTest
     }
 
     [Fact]
-    public void TestThePanelWhosePermissionIsPendingIsOnlyForAdministrators()
+    public void TestTheSecurityControlsPanelNeedsGovernanceAndTheRiskRegister()
     {
         var layout = DashboardLayout.Empty;
 
-        AssertRefused(layout, DashboardLayoutEditor.Add(layout, C.ControlsSecurity, Everything()), O.PermissionPending);
+        AssertRefused(layout, DashboardLayoutEditor.Add(layout, C.ControlsSecurity, Everything()), O.PermissionMissing);
+        AssertRefused(layout, DashboardLayoutEditor.Add(layout, C.ControlsSecurity, User(C.GovernancePermission)), O.PermissionMissing);
+        Assert.True(DashboardLayoutEditor.Add(layout, C.ControlsSecurity, User(C.GovernancePermission, RiskManagement)).IsChanged);
         Assert.True(DashboardLayoutEditor.Add(layout, C.ControlsSecurity, Admin()).IsChanged);
     }
 

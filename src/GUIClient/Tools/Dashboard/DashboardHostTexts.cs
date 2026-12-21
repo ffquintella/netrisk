@@ -61,12 +61,8 @@ public static class DashboardHostTexts
         if (status.State is DashboardPanelState.Loading or DashboardPanelState.Ready) return null;
 
         if (status.State == DashboardPanelState.NoAccess && status.MessageKey is null)
-        {
-            var outcome = descriptor?.PermissionPending == true
-                ? DashboardEditOutcome.PermissionPending
-                : DashboardEditOutcome.PermissionMissing;
-            return DashboardEditMessages.Text(outcome, descriptor, user, text, culture) ?? Lookup(text, NoAccess);
-        }
+            return DashboardEditMessages.Text(DashboardEditOutcome.PermissionMissing, descriptor, user, text, culture) ??
+                   Lookup(text, NoAccess);
 
         return Lookup(text, status.MessageKey ?? Error);
     }

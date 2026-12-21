@@ -14,13 +14,13 @@ namespace GUIClient.Tools.Dashboard;
 /// </summary>
 public static class DashboardPanelAccess
 {
-    /// <summary>Fails closed: no user, a type that lists no permission or one whose permission is still pending is "no".</summary>
+    /// <summary>Fails closed: no user, or a type that lists no permission, is "no".</summary>
     public static bool CanRead(DashboardPanelDescriptor descriptor, AuthenticatedUserInfo? user)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         if (user is null) return false;
         if (AdminRoleClaim.IsHeldBy(user)) return true;
-        if (descriptor.PermissionPending || descriptor.RequiredPermissions.Count == 0) return false;
+        if (descriptor.RequiredPermissions.Count == 0) return false;
         return descriptor.RequiredPermissions.All(p => Holds(user, p));
     }
 
@@ -34,13 +34,18 @@ public static class DashboardPanelAccess
 
     /// <summary>
     /// The resource key that names a permission in a reason ("requires the Vulnerabilities permission"): the name of the
-    /// module that permission opens (<see cref="ModuleAccess"/>), or null for a permission no module is opened by.
+    /// module that permission opens (<see cref="ModuleAccess"/>), else the name of the menu it opens
+    /// (<c>governance</c>, the Governance menu, which has no shell module), or null for any other permission.
     /// </summary>
     public static string? PermissionNameKey(string permission) =>
         Enum.GetValues<AvaliableViews>()
             .Where(v => string.Equals(ModuleAccess.RequiredPermission(v), permission, StringComparison.Ordinal))
             .Select(ModuleAccess.NameKey)
-            .FirstOrDefault();
+            .FirstOrDefault() ?? MenuNameKeys.GetValueOrDefault(permission);
+
+    /// <summary>The permissions that open a menu rather than a module, and the resource that names that menu.</summary>
+    private static readonly IReadOnlyDictionary<string, string> MenuNameKeys =
+        new Dictionary<string, string>(StringComparer.Ordinal) { [DashboardPanelCatalog.GovernancePermission] = "Governance" };
 
     private static bool Holds(AuthenticatedUserInfo user, string permission) =>
         user.UserPermissions?.Any(p => string.Equals(p, permission, StringComparison.Ordinal)) ?? false;

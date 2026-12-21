@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using ClientServices.Interfaces;
 using GUIClient.Models.Dashboard;
@@ -104,6 +106,13 @@ public sealed class DashboardCustomisationOptions
     /// </summary>
     public Func<AuthenticatedUserInfo?, DashboardLayout?, DashboardLayout>? DefaultLayout { get; init; }
 
+    /// <summary>
+    /// The user's Vision One connection with a reading (S61 §6.5; T459): the factory default's <c>vendor.v1cri</c> and a
+    /// new entry of that type start on it. Asked only for a user who reads the index, at sign-in beside the layout; null,
+    /// a failure or an id the setting does not accept leaves the panel out of the default and a new one on "choose".
+    /// </summary>
+    public Func<AuthenticatedUserInfo?, CancellationToken, Task<string?>>? VisionOneConnection { get; init; }
+
     /// <summary>A Yes/No confirmation (IX-4): title and message in, whether the user chose Yes out.</summary>
     public required Func<string, string, Task<bool>> Confirm { get; init; }
 
@@ -135,6 +144,7 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
     private bool _isPickerOpen;
     private string? _noticeKey;
     private string? _editMessage;
+    private string? _visionOneConnection;
     private bool _disposed;
 
     // T460: the organisation default — the layout itself when this version can show it, the revision a write names,
@@ -439,16 +449,22 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
         RoleCannotSave = IsThirdLine(user);
         SetEditing(false);
         Availability = DashboardCustomiseAvailability.Pending;
+        _visionOneConnection = null;
         _host.Start(user, DashboardLayout.Empty);
 
         // The user's own layout and the organisation default (T460) are read together: the default is what a user
         // without a layout sees, what [Restore default] returns to, and what an administrator replaces by its revision.
+        // The Vision One connection (T459) is read beside them, not after: the default needs it only when the user has no
+        // layout of their own.
+        var visionOne = VisionOneConnectionAsync(user, generation);
         var own = ReadOwnLayoutAsync();
         var organisation = ReadOrganisationDefaultAsync();
         var lookup = await own;
         var organisationLookup = await organisation;
 
+        var connection = await visionOne;
         if (generation != _generation || _disposed) return;
+        _visionOneConnection = connection;
         AdoptOrganisationDefault(organisationLookup);
         var resolution = DashboardLayoutResolution.Resolve(lookup, DefaultLayout());
         _host.Show(resolution.Layout);
@@ -474,14 +490,18 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
 
     // --- Edits ------------------------------------------------------------------------------------------------------
 
-    /// <summary>Adds a panel of <paramref name="type"/> at its default size at the end, with the user's default node.</summary>
+    /// <summary>
+    /// Adds a panel of <paramref name="type"/> at its default size at the end, with the user's default node and, for a
+    /// per-connection type, the user's Vision One connection when no entry of the type shows it yet (T459).
+    /// </summary>
     public void AddPanel(string type)
     {
         if (!CanEdit) return;
         var descriptor = DashboardPanelCatalog.Find(type);
         var settings = descriptor is null
             ? null
-            : DashboardPanelSettings.Initial(descriptor, DashboardHostLayout.Context(_user).DefaultNode, null);
+            : DashboardPanelSettings.Initial(descriptor, DashboardHostLayout.Context(_user).DefaultNode,
+                InitialConnection(descriptor, _session!.Current));
         IsPickerOpen = false; // before the change, so the item whose command runs this is not rebuilt under it
         Apply(_session!.Add(type, settings), descriptor);
     }
@@ -1072,7 +1092,34 @@ public sealed class DashboardCustomisation : ReactiveObject, IDashboardPanelEdit
 
     private DashboardLayout DefaultLayout() =>
         _options.DefaultLayout?.Invoke(_user, _organisationDefault) ??
-        DashboardHostLayout.DefaultFor(_user, _options.CanRender, _organisationDefault);
+        DashboardHostLayout.DefaultFor(_user, _options.CanRender, _organisationDefault, _visionOneConnection);
+
+    /// <summary>The Vision One connection a new <c>vendor.v1cri</c> starts on: the user's, unless an entry already shows it.</summary>
+    private string? InitialConnection(DashboardPanelDescriptor descriptor, DashboardLayout layout) =>
+        descriptor.Key == DashboardPanelCatalog.VendorV1Cri && _visionOneConnection is { } connection &&
+        layout.Panels.All(p => p.Type != descriptor.Key ||
+                               !string.Equals(p.Setting(DashboardPanelSetting.ConnectionKey), connection, StringComparison.Ordinal))
+            ? connection
+            : null;
+
+    /// <summary>
+    /// The user's Vision One connection, for a user who reads the index; null otherwise, and on a failure, which is
+    /// reported and only costs the default its <c>vendor.v1cri</c> (§6.5).
+    /// </summary>
+    private async Task<string?> VisionOneConnectionAsync(AuthenticatedUserInfo? user, int generation)
+    {
+        if (_options.VisionOneConnection is not { } read || !RiskIndexAccess.CanView(user)) return null;
+        try
+        {
+            var connection = await read(user, CancellationToken.None);
+            return DashboardPanelSetting.Connection.Accepts(connection) ? connection : null;
+        }
+        catch (Exception ex)
+        {
+            if (generation == _generation) _options.ReportFailure?.Invoke("GET /RiskIndex/Indicators", ex);
+            return null;
+        }
+    }
 
     private DashboardPanelDescriptor? DescriptorOf(string? panelId) =>
         DashboardPanelCatalog.Find((_session?.Current ?? _host.Layout).Find(panelId)?.Type);

@@ -74,6 +74,9 @@
     <Compile Include="..\GUIClient\ViewModels\Dashboard\RiskIndex\DashboardRiskIndexReads.cs" LinkBase="ViewModels/Dashboard/RiskIndex" />
     <Compile Include="..\GUIClient\ViewModels\Dashboard\RiskIndex\DashboardIcrReads.cs" LinkBase="ViewModels/Dashboard/RiskIndex" />
     <Compile Include="..\GUIClient\ViewModels\Dashboard\RiskIndex\DashboardIcrNodeChoices.cs" LinkBase="ViewModels/Dashboard/RiskIndex" />
+    <!-- T459: the vendor panels' reads and the edit bars' choice providers. Pure: ClientServices interfaces in, records out. -->
+    <Compile Include="..\GUIClient\ViewModels\Dashboard\RiskIndex\DashboardVendorReads.cs" LinkBase="ViewModels/Dashboard/RiskIndex" />
+    <Compile Include="..\GUIClient\ViewModels\Dashboard\RiskIndex\DashboardSettingChoiceProviders.cs" LinkBase="ViewModels/Dashboard/RiskIndex" />
     <!-- The desktop mirror of the server's Admin role claim (the admin flag), which the Track 9 access rules and the
          device approval screen gate on. Pure: AuthenticatedUserInfo in, bool out. -->
     <Compile Include="..\GUIClient\Tools\AdminRoleClaim.cs" LinkBase="Tools" />

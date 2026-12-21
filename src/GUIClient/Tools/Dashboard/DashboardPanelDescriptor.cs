@@ -121,12 +121,6 @@ public sealed record DashboardPanelDescriptor(
     IReadOnlyList<string> Sources,
     DashboardPanelRefresh Refresh)
 {
-    /// <summary>
-    /// The permission that guards the panel's data is not named yet (<c>controls.security</c>, T458). Until it is, only
-    /// the <c>Admin</c> role claim, which the server admits for any permission, reads it: fail closed for everyone else.
-    /// </summary>
-    public bool PermissionPending { get; init; }
-
     /// <summary><c>DashboardPanel_‹key›_Name</c>, declared in the three <c>Localization*.resx</c> (§9.2).</summary>
     public string NameKey => $"DashboardPanel_{Key}_Name";
 

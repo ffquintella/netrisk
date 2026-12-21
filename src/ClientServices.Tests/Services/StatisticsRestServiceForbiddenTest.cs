@@ -61,6 +61,27 @@ public class StatisticsRestServiceForbiddenTest : BaseServiceTest
         ["GetEntitiesRiskValues"] = ("/Statistics/EntitiesRiskValues", s => Task.FromResult(s.GetEntitiesRiskValues().Count == 0))
     };
 
+    /// <summary>
+    /// The reads that keep a 403 a refusal (T459): the dashboard's <c>controls.security</c> panel must tell "no access"
+    /// from "no controls" (S61 §6.6), so it reads through a method that raises the refusal instead of emptying it.
+    /// </summary>
+    private static readonly Dictionary<string, (string Route, Func<IStatisticsService, Task> Read)> Refusing = new()
+    {
+        ["GetSecurityControlStatisticsOrRefusalAsync"] = ("/Statistics/SecurityControls",
+            s => s.GetSecurityControlStatisticsOrRefusalAsync())
+    };
+
+    public static TheoryData<string, bool> RefusingReadsOnBothClients()
+    {
+        var data = new TheoryData<string, bool>();
+        foreach (var name in Refusing.Keys)
+        {
+            data.Add(name, true);
+            data.Add(name, false);
+        }
+        return data;
+    }
+
     public static TheoryData<string, bool> ReadsOnBothClients()
     {
         var data = new TheoryData<string, bool>();
@@ -81,12 +102,55 @@ public class StatisticsRestServiceForbiddenTest : BaseServiceTest
         })
         .GetRequiredService<IStatisticsService>();
 
+    /// <summary>Every read is in exactly one list: a new one must decide whether its 403 is an empty figure or a refusal.</summary>
     [Fact]
     public void TestEveryPublicReadIsCovered()
     {
         var reads = typeof(IStatisticsService).GetMethods();
-        Assert.Equal(reads.Length, Reads.Count);
-        Assert.All(reads, m => Assert.Contains(m.Name, Reads.Keys));
+        Assert.Equal(reads.Length, Reads.Count + Refusing.Count);
+        Assert.All(reads, m => Assert.True(Reads.ContainsKey(m.Name) ^ Refusing.ContainsKey(m.Name), m.Name));
+    }
+
+    [Theory]
+    [MemberData(nameof(RefusingReadsOnBothClients))]
+    public async Task TestARefusingReadRaisesA403AsForbiddenAndKeepsTheSession(string read, bool throwsOnErrorResponses)
+    {
+        var (route, call) = Refusing[read];
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = throwsOnErrorResponses };
+        backend.OnStatus(Method.Get, route, HttpStatusCode.Forbidden);
+
+        var raised = await Assert.ThrowsAsync<RestComunicationException>(() => call(Over(backend)));
+
+        Assert.Equal(HttpStatusCode.Forbidden, Assert.IsType<System.Net.Http.HttpRequestException>(raised.InnerException).StatusCode);
+        Assert.True(backend.Sent(Method.Get, route));
+        _authentication.DidNotReceive().DiscardAuthenticationToken();
+    }
+
+    [Theory]
+    [MemberData(nameof(RefusingReadsOnBothClients))]
+    public async Task TestARefusingReadDiscardsTheSessionOnA401(string read, bool throwsOnErrorResponses)
+    {
+        var (route, call) = Refusing[read];
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = throwsOnErrorResponses };
+        backend.OnStatus(Method.Get, route, HttpStatusCode.Unauthorized);
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => call(Over(backend)));
+
+        _authentication.Received(1).DiscardAuthenticationToken();
+    }
+
+    [Theory]
+    [MemberData(nameof(RefusingReadsOnBothClients))]
+    public async Task TestARefusingReadRaisesA500(string read, bool throwsOnErrorResponses)
+    {
+        var (route, call) = Refusing[read];
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = throwsOnErrorResponses };
+        backend.OnStatus(Method.Get, route, HttpStatusCode.InternalServerError);
+
+        var raised = await Assert.ThrowsAsync<RestComunicationException>(() => call(Over(backend)));
+
+        Assert.NotEqual(HttpStatusCode.Forbidden, (raised.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
+        _authentication.DidNotReceive().DiscardAuthenticationToken();
     }
 
     [Theory]

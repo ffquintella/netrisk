@@ -521,6 +521,39 @@ public class StatisticsRestService: RestServiceBase, IStatisticsService
         }
     }
 
+    public async Task<SecurityControlsStatistics> GetSecurityControlStatisticsOrRefusalAsync(CancellationToken cancellationToken = default)
+    {
+        using var client = RestService.GetClient();
+
+        var request = new RestRequest("/Statistics/SecurityControls");
+
+        try
+        {
+            return await client.GetAsync<SecurityControlsStatistics>(request, cancellationToken) ?? new SecurityControlsStatistics();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (HttpRequestException ex) when (IsForbidden(ex))
+        {
+            // The refusal stays a refusal here: the dashboard panel says "no access", not "no controls" (S61 §6.6).
+            Logger.Debug("No permission to read security control statistics");
+            throw new RestComunicationException("No permission to read security control statistics", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) _authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Error getting security control statistics message:{ExMessage}", ex.Message);
+            throw new RestComunicationException("Error getting security control statistics", ex);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Error getting security control statistics message:{ExMessage}", ex.Message);
+            throw new RestComunicationException("Error getting security control statistics", ex);
+        }
+    }
+
     public List<LabeledPoints> GetRisksVsCosts(double minRisk, double maxRisk)
     {
         using var client = RestService.GetClient();

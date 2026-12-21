@@ -9,9 +9,8 @@ namespace GUIClient.Tools.Dashboard;
 
 /// <summary>
 /// The closed catalogue of main-dashboard panel types, v1 (S61 §6.3). A key is stable and never reused: renaming a panel
-/// changes its resource, not its key. Adding a panel is adding an entry here, its strings and, in a later wave, its view.
-/// Several entries read routes that do not exist yet (<c>/RiskIndex/Summary</c>, <c>/Indicators</c>): they are
-/// declared with their permissions now and wired by T457 and T459.
+/// changes its resource, not its key. Adding a panel is adding an entry here, its strings and its view
+/// (<c>ViewModels/Dashboard/DashboardPanelRegistry</c>).
 /// </summary>
 public static class DashboardPanelCatalog
 {
@@ -20,6 +19,12 @@ public static class DashboardPanelCatalog
 
     /// <summary>The permission of the Vulnerabilities module.</summary>
     public const string VulnerabilitiesPermission = "vulnerabilities";
+
+    /// <summary>
+    /// The Governance menu's permission: with <see cref="RiskManagementPermission"/>, what <c>/Statistics/SecurityControls</c>
+    /// requires (T458, S61 §10.1 — <c>StatisticsController.ControlsPermission</c>).
+    /// </summary>
+    public const string GovernancePermission = "governance";
 
     public const string IcrHeadline = "icr.headline";
     public const string IcrTrend = "icr.trend";
@@ -71,6 +76,9 @@ public static class DashboardPanelCatalog
     private static readonly IReadOnlyList<string> Risks = [RiskManagementPermission];
     private static readonly IReadOnlyList<string> Vulnerabilities = [VulnerabilitiesPermission];
 
+    // The controls' statistics sum open risks per control, so they need the risk register's permission too (§10.1).
+    private static readonly IReadOnlyList<string> Controls = [GovernancePermission, RiskManagementPermission];
+
     private static DashboardPanelSetting Window(string @default) =>
         DashboardPanelSetting.Choice(DashboardPanelSetting.WindowDaysKey, @default, WindowChoices);
 
@@ -120,10 +128,9 @@ public static class DashboardPanelCatalog
             DashboardPanelInstancing.Single, [], ["/Statistics/Vulnerabilities"], DashboardPanelRefresh.Statistics),
         new(VulnerabilitiesSla, DashboardPanelCategory.Vulnerabilities, Vulnerabilities, Chart, new(6, 2),
             DashboardPanelInstancing.Single, [], ["/Vulnerabilities/sla/compliance"], DashboardPanelRefresh.Statistics),
-        // S61 §10.1: T458 named the route's permissions — governance and riskmanagement. The panel stays pending (fail closed)
-        // until T459 wires it with them.
-        new(ControlsSecurity, DashboardPanelCategory.GovernanceAndControls, [], Chart, new(6, 2), DashboardPanelInstancing.Single,
-            [], ["/Statistics/SecurityControls"], DashboardPanelRefresh.Statistics) { PermissionPending = true }
+        // S61 §10.1: T458 named the route's permissions, governance and riskmanagement; T459 wires the panel with them.
+        new(ControlsSecurity, DashboardPanelCategory.GovernanceAndControls, Controls, Chart, new(6, 2),
+            DashboardPanelInstancing.Single, [], ["/Statistics/SecurityControls"], DashboardPanelRefresh.Statistics)
     ];
 
     private static readonly IReadOnlyDictionary<string, DashboardPanelDescriptor> ByKey =

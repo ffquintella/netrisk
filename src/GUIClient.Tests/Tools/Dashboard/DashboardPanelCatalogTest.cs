@@ -40,7 +40,7 @@ public class DashboardPanelCatalogTest
         (C.RisksPanel, "riskmanagement", I.Single, 6, 2),
         (C.VulnerabilitiesStats, "vulnerabilities", I.Single, 6, 2),
         (C.VulnerabilitiesSla, "vulnerabilities", I.Single, 6, 2),
-        (C.ControlsSecurity, "", I.Single, 6, 2)
+        (C.ControlsSecurity, "governance+riskmanagement", I.Single, 6, 2)
     ];
 
     public static TheoryData<string, string, I, int, int> SpecTable()
@@ -73,11 +73,12 @@ public class DashboardPanelCatalogTest
         Assert.Null(C.Find(null));
     }
 
+    /// <summary>T459 retired the "permission pending" state: every type now names the permissions its routes demand.</summary>
     [Fact]
-    public void TestOnlyTheSecurityControlsPermissionIsPendingAndEveryOtherTypeNamesOne()
+    public void TestEveryTypeNamesThePermissionsItNeeds()
     {
-        Assert.Equal([C.ControlsSecurity], C.All.Where(d => d.PermissionPending).Select(d => d.Key));
-        Assert.All(C.All.Where(d => !d.PermissionPending), d => Assert.NotEmpty(d.RequiredPermissions));
+        Assert.All(C.All, d => Assert.NotEmpty(d.RequiredPermissions));
+        Assert.Equal(["/Statistics/SecurityControls"], C.Find(C.ControlsSecurity)!.Sources);
     }
 
     [Fact]

@@ -99,7 +99,10 @@ public class DashboardCustomiseTextsTest
         Assert.Equal(
             ["DashboardSetting_windowDays_Name", "DashboardSetting_windowDays_30", "DashboardSetting_windowDays_90", "DashboardSetting_windowDays_365"],
             DashboardCustomiseTexts.SettingKeys(C.Find(C.RisksOverTime)!));
-        Assert.DoesNotContain(DashboardCustomiseTexts.SettingKeys(C.Find(C.VendorV1Cri)!), k => k.Contains("connection", StringComparison.Ordinal));
+        // T459: a connection setting is labelled too — its name and the "Connection {0}" format that names one by its id.
+        var vendorKeys = DashboardCustomiseTexts.SettingKeys(C.Find(C.VendorV1Cri)!).ToList();
+        Assert.Contains("DashboardSetting_connection_Name", vendorKeys);
+        Assert.Contains(DashboardCustomiseTexts.ConnectionIdFormat, vendorKeys);
         Assert.Throws<ArgumentNullException>(() => DashboardCustomiseTexts.SettingKeys(null!).ToList());
     }
 

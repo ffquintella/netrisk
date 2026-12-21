@@ -44,16 +44,17 @@ public sealed record DashboardSettingOption(string Value, string Label)
 }
 
 /// <summary>
-/// The values a setting without a closed list offers this user (the node, §6.4), read when the customise mode opens.
-/// The index panels' provider is <c>ViewModels/Dashboard/RiskIndex/DashboardIcrNodeChoices</c> (T457).
+/// The values a setting without a closed list offers this user (the node and the connection, §6.4), read when the
+/// customise mode opens. The dashboard's provider is <c>ViewModels/Dashboard/RiskIndex/DashboardSettingChoiceProviders</c>:
+/// the index panels' nodes (T457) and the Vision One connections (T459).
 /// </summary>
 public delegate Task<IReadOnlyList<DashboardSettingOption>> DashboardSettingChoices(DashboardPanelSetting setting,
     CancellationToken cancellationToken);
 
 /// <summary>
-/// One setting of a panel as the edit bar offers it (§6.4): a closed list (window, series, class), or the node, whose
-/// values are read when the customise mode opens. Picking a value configures the entry. The connection needs a picker
-/// of its own and is not offered here (T459).
+/// One setting of a panel as the edit bar offers it (§6.4): a closed list (window, series, class), or the node or the
+/// connection, whose values are read when the customise mode opens. Picking a value configures the entry; a connection
+/// another panel of the type already shows is refused by the editor (<c>ConnectionInUse</c>, T459).
 /// </summary>
 public sealed class DashboardSettingEditor : ReactiveObject
 {
@@ -81,7 +82,7 @@ public sealed class DashboardSettingEditor : ReactiveObject
         _options = setting.Kind == DashboardSettingKind.Choice
             ? new(setting.Choices.Select(c =>
                 new DashboardSettingOption(c, DashboardHostTexts.Lookup(text, DashboardCustomiseTexts.SettingChoiceKey(setting.Key, c)))))
-            : new(current is null ? [] : [new DashboardSettingOption(current, OpenValueLabel(setting, current, text))]);
+            : new(current is null ? [] : [new DashboardSettingOption(current, OpenValueLabel(setting, current, text, culture))]);
         _selected = _options.FirstOrDefault(o => string.Equals(o.Value, current, StringComparison.Ordinal));
     }
 
@@ -141,11 +142,19 @@ public sealed class DashboardSettingEditor : ReactiveObject
         }
     }
 
-    /// <summary>The label of an open-list value before its choices are read: the organization by name, else the key.</summary>
-    private static string OpenValueLabel(DashboardPanelSetting setting, string value, TextLookup text) =>
-        setting.Kind == DashboardSettingKind.Node && value == NodeKeyRules.Organization
-            ? DashboardHostTexts.Lookup(text, DashboardCustomiseTexts.SettingChoiceKey(setting.Key, value))
-            : value;
+    /// <summary>
+    /// The label of an open-list value before its choices are read: the organization by name, a connection by its id
+    /// ("Connection 3"), else the key.
+    /// </summary>
+    private static string OpenValueLabel(DashboardPanelSetting setting, string value, TextLookup text, CultureInfo culture) =>
+        setting.Kind switch
+        {
+            DashboardSettingKind.Node when value == NodeKeyRules.Organization =>
+                DashboardHostTexts.Lookup(text, DashboardCustomiseTexts.SettingChoiceKey(setting.Key, value)),
+            DashboardSettingKind.Connection =>
+                string.Format(culture, DashboardHostTexts.Lookup(text, DashboardCustomiseTexts.ConnectionIdFormat), value),
+            _ => value
+        };
 }
 
 /// <summary>
@@ -192,7 +201,7 @@ public sealed class DashboardPanelEditBar : ReactiveObject, IDisposable
         Settings = descriptor is null
             ? []
             : descriptor.Settings
-                .Where(s => s.Kind == DashboardSettingKind.Choice || (s.Kind == DashboardSettingKind.Node && choices is not null))
+                .Where(s => s.Kind == DashboardSettingKind.Choice || choices is not null)
                 .Select(s => new DashboardSettingEditor(slot.Id, title, s,
                     DashboardPanelSettings.Effective(descriptor, slot.Panel)[s.Key], actions, text, culture, choices,
                     reportFailure))

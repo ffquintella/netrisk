@@ -32,6 +32,14 @@ public interface IStatisticsService
     public Task<SecurityControlsStatistics> GetSecurityControlStatisticsAsync();
 
     /// <summary>
+    /// The security controls statistics for the dashboard's <c>controls.security</c> panel (T459, S61 §6.6). Unlike
+    /// <see cref="GetSecurityControlStatisticsAsync"/>, a 403 is not answered as the empty figure: it is raised, wrapped in
+    /// a <see cref="Model.Exceptions.RestComunicationException"/> over the <c>HttpRequestException</c> that carries the
+    /// status, so the panel can tell "no access" from "no controls". The session is kept on a 403 and discarded on a 401.
+    /// </summary>
+    public Task<SecurityControlsStatistics> GetSecurityControlStatisticsOrRefusalAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Gets the vulnerability values by severity by import date.
     /// </summary>
     /// <returns></returns>
