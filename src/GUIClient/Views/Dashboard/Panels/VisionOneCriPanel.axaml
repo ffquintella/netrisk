@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
+             xmlns:vendor="clr-namespace:GUIClient.ViewModels.Dashboard.RiskIndex"
+             xmlns:tools="clr-namespace:GUIClient.Tools.RiskIndex"
+             mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="200"
+             x:DataType="vendor:VisionOneCriChartPanelViewModel"
+             x:Class="GUIClient.Views.Dashboard.Panels.VisionOneCriPanel">
+
+    <!-- vendor.v1cri (S61 §5.2, §6.3; T459): the vendor's value on its own scale, its level as a glyph and a word in a
+         neutral colour (never an ICR band), the three categories, the connection, and the CRI's own series. While the
+         series has fewer than two readings the panel says when it started — the vendor keeps no history (T461). The
+         frame above carries the title, the "not yet official" alert in shadow (P-1) and the date of the reading. -->
+    <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasCard}">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="5 0">
+            <Border Grid.Column="0" Classes="riskHeadline compact" VerticalAlignment="Top">
+                <StackPanel Spacing="2">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Classes="riskHeadlineValue" Text="{Binding Card.ValueText, FallbackValue=''}"/>
+                        <TextBlock Classes="riskHeadlineScale" Text="{Binding Card.ScaleText, FallbackValue=''}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding Card.HasLevel, FallbackValue=False}">
+                        <material:MaterialIcon Classes="riskGlyph" IsVisible="{Binding Card.Level.HasGlyph, FallbackValue=False}"
+                                               Kind="{Binding Card.Level.Glyph, FallbackValue=Circle, TargetNullValue=Circle}"/>
+                        <TextBlock Classes="label-nm" VerticalAlignment="Center" Text="{Binding Card.Level.Text, FallbackValue=''}"/>
+                    </StackPanel>
+                    <Border Classes="riskChip warning" HorizontalAlignment="Left" IsVisible="{Binding Card.IsStale, FallbackValue=False}">
+                        <StackPanel Orientation="Horizontal">
+                            <material:MaterialIcon Classes="riskGlyph" Kind="ClockAlertOutline"/>
+                            <TextBlock VerticalAlignment="Center" Text="{Binding Card.StaleText, FallbackValue=''}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <StackPanel Grid.Column="1" Margin="12 4 0 0" Spacing="2">
+                <ItemsControl ItemsSource="{Binding Parts}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="tools:ReferencePartRow">
+                            <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.Name="{Binding Name}">
+                                <TextBlock VerticalAlignment="Center" Text="{Binding Name}"/>
+                                <material:MaterialIcon Classes="riskGlyph" IsVisible="{Binding Level.HasGlyph, FallbackValue=False}"
+                                                       Kind="{Binding Level.Glyph, FallbackValue=Circle, TargetNullValue=Circle}"/>
+                                <TextBlock Classes="label-nm" VerticalAlignment="Center" Text="{Binding Level.Text, FallbackValue=''}"
+                                           IsVisible="{Binding HasLevel}"/>
+                                <TextBlock Classes="hint" Margin="0" VerticalAlignment="Center" Text="{Binding ValueText}"
+                                           IsVisible="{Binding HasValue}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="hint" Margin="0" TextWrapping="Wrap" Text="{Binding Card.ConnectionName, FallbackValue=''}"
+                           IsVisible="{Binding HasConnectionName}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- The CRI's own series: one line on the vendor's scale, gaps left open (§5.2). -->
+        <lvc:CartesianChart Grid.Row="1" MinHeight="80" IsVisible="{Binding HasChart}"
+                            Series="{Binding ChartSeries}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
+                            LegendPosition="Hidden" TooltipPosition="Top"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="5" VerticalAlignment="Top" IsVisible="{Binding HasSeriesNote}">
+            <material:MaterialIcon Classes="riskGlyph" Kind="InformationOutline"/>
+            <TextBlock Classes="hint" Margin="0" TextWrapping="Wrap" Text="{Binding SeriesNote}"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

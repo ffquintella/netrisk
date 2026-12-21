@@ -169,6 +169,18 @@
                                 <riskViews:RiskGovernanceIndicatorsStrip DataContext="{Binding Governance}"/>
                             </ScrollViewer>
                         </DataTemplate>
+
+                        <!-- The vendor and control panels (S61 §6.3, T459). The vendor ones read in shadow under the frame's
+                             fixed "not yet official" alert (P-1); none draws the ICR beside a vendor reading (§13.4). -->
+                        <DataTemplate DataType="icr:VisionOneCriChartPanelViewModel">
+                            <panelViews:VisionOneCriPanel/>
+                        </DataTemplate>
+                        <DataTemplate DataType="icr:ReferenceIndicatorsPanelViewModel">
+                            <panelViews:ReferenceIndicatorsPanel/>
+                        </DataTemplate>
+                        <DataTemplate DataType="panels:SecurityControlsPanelViewModel">
+                            <panelViews:SecurityControlsPanel/>
+                        </DataTemplate>
                     </ContentControl.DataTemplates>
                 </ContentControl>
 

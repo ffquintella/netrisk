@@ -17,8 +17,8 @@ namespace GUIClient.Tests.Tools.Dashboard;
 
 /// <summary>
 /// A customise mode over a real <see cref="DashboardHost"/>, the real English resource text, a substitute
-/// <see cref="IDashboardLayoutsService"/> and a confirmation the test answers. The four module panels have a view, as
-/// in this version; the index and vendor ones do not (T457, T459).
+/// <see cref="IDashboardLayoutsService"/> and a confirmation the test answers. Only the four module panels have a view
+/// here; the fixture treats every other type as one this version cannot draw, to exercise that card.
 /// </summary>
 internal sealed class CustomisationFixture : IDisposable
 {

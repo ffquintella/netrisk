@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:vendor="clr-namespace:GUIClient.ViewModels.Dashboard.RiskIndex"
+             xmlns:tools="clr-namespace:GUIClient.Tools.RiskIndex"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="160"
+             x:DataType="vendor:ReferenceIndicatorsPanelViewModel"
+             x:Class="GUIClient.Views.Dashboard.Panels.ReferenceIndicatorsPanel">
+
+    <!-- vendor.indicators (S61 §5.1, §6.3; T459): the strip's readings other than the Vision One CRI, each with its source,
+         its value on the vendor's own scale, the vendor's level (glyph and word, neutral colour), the date it was read and
+         the stale mark. Readings beside the index, never part of it: no band pill, no comparison with the ICR. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ItemsControl Margin="5 0" ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="tools:ReferenceIndicatorRow">
+                    <Border Classes="riskSeal" Margin="0 0 24 6" AutomationProperties.Name="{Binding Name}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{Binding Name}"/>
+                            <TextBlock Classes="hint" Margin="0" Text="{Binding Source}" IsVisible="{Binding HasSource}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Classes="label-nm" VerticalAlignment="Center" Text="{Binding ValueText}"/>
+                                <material:MaterialIcon Classes="riskGlyph" IsVisible="{Binding Level.HasGlyph, FallbackValue=False}"
+                                                       Kind="{Binding Level.Glyph, FallbackValue=Circle, TargetNullValue=Circle}"/>
+                                <TextBlock VerticalAlignment="Center" Text="{Binding Level.Text, FallbackValue=''}"
+                                           IsVisible="{Binding HasLevel}"/>
+                            </StackPanel>
+                            <TextBlock Classes="hint" Margin="0" TextWrapping="Wrap" MaxWidth="420"
+                                       Text="{Binding PartsText}" IsVisible="{Binding HasParts}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Classes="hint" Margin="0" VerticalAlignment="Center" Text="{Binding ReadText}"
+                                           IsVisible="{Binding HasReadText}"/>
+                                <Border Classes="riskChip warning" Margin="0" IsVisible="{Binding IsStale}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <material:MaterialIcon Classes="riskGlyph" Kind="ClockAlertOutline"/>
+                                        <TextBlock VerticalAlignment="Center" Text="{Binding StaleText}"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </ScrollViewer>
+</UserControl>

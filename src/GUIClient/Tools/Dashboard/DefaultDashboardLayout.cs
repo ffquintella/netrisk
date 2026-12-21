@@ -18,8 +18,9 @@ public sealed record DashboardDefaultContext(AuthenticatedUserInfo? User, string
 /// <summary>
 /// The layout of a user with none of their own (S61 §6.5): the organisation default when there is one, otherwise the
 /// factory layout, a pure function of the user's permissions. Either way the panels the user cannot read are taken out
-/// (a default never shows a "no access" card), and every node is the user's own default node, so a default never names
-/// a unit. Nothing is copied to the user: until they save, they follow the default.
+/// (a default never shows a "no access" card), every node is the user's own default node and every Vision One connection
+/// the user's own (T459) — so a default never names a unit or a unit's connection. Nothing is copied to the user: until
+/// they save, they follow the default.
 /// </summary>
 public static class DefaultDashboardLayout
 {
@@ -68,7 +69,9 @@ public static class DefaultDashboardLayout
     /// <summary>
     /// A default (the organisation's, or the factory template) as this user sees it: unknown types and types the user
     /// cannot read dropped, instance and panel limits applied, sizes the type does not admit set to its default size,
-    /// undeclared or invalid settings dropped, the node replaced by the user's default node and ids made valid and unique.
+    /// undeclared or invalid settings dropped, the node replaced by the user's default node, the connection by the user's
+    /// Vision One connection — a per-connection entry is dropped when the user has none, as the factory leaves it out —
+    /// and ids made valid and unique.
     /// </summary>
     public static DashboardLayout ForUser(DashboardLayout template, DashboardDefaultContext context)
     {
@@ -83,7 +86,10 @@ public static class DefaultDashboardLayout
             if (!DashboardPanelAccess.CanRead(descriptor, context.User)) continue;
 
             var candidate = new DashboardPanel(panel.Id, descriptor.Key, descriptor.Admits(panel.Size) ? panel.Size : descriptor.DefaultSize,
-                DefaultSettings(descriptor, panel, context.DefaultNode));
+                DefaultSettings(descriptor, panel, context));
+            if (descriptor.Instancing == DashboardPanelInstancing.PerConnection &&
+                candidate.Setting(DashboardPanelSetting.ConnectionKey) is null)
+                continue;
             var layoutSoFar = new DashboardLayout(kept);
             if (layoutSoFar.CountOf(descriptor.Key) >= descriptor.MaxInstances) continue;
             if (descriptor.Instancing == DashboardPanelInstancing.PerConnection &&
@@ -100,14 +106,26 @@ public static class DefaultDashboardLayout
     }
 
     private static IEnumerable<KeyValuePair<string, string>> DefaultSettings(DashboardPanelDescriptor descriptor, DashboardPanel panel,
-        string? defaultNode)
+        DashboardDefaultContext context)
     {
         foreach (var setting in descriptor.Settings)
         {
-            var value = setting.Kind == DashboardSettingKind.Node ? defaultNode : panel.Setting(setting.Key);
+            var value = setting.Kind switch
+            {
+                DashboardSettingKind.Node => context.DefaultNode,
+                DashboardSettingKind.Connection => ConnectionFor(descriptor, context),
+                _ => panel.Setting(setting.Key)
+            };
             if (setting.Accepts(value)) yield return new KeyValuePair<string, string>(setting.Key, value!);
         }
     }
+
+    /// <summary>
+    /// The connection a default's entry shows: the user's Vision One connection for <c>vendor.v1cri</c>, whatever the
+    /// stored one (an administrator's connection may sit outside this user's scope); none for a type of another vendor.
+    /// </summary>
+    private static string? ConnectionFor(DashboardPanelDescriptor descriptor, DashboardDefaultContext context) =>
+        descriptor.Key == DashboardPanelCatalog.VendorV1Cri ? context.VisionOneConnection : null;
 
     /// <summary>A template entry: the node is written as the organisation and replaced per user by <see cref="ForUser"/>.</summary>
     private static DashboardPanel Entry(string type, DashboardPanelSize size, string? connection = null)

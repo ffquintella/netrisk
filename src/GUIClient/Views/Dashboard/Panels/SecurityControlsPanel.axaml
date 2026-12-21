@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:panels="clr-namespace:GUIClient.ViewModels.Dashboard.Panels"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="320"
+             x:DataType="panels:SecurityControlsPanelViewModel"
+             x:Class="GUIClient.Views.Dashboard.Panels.SecurityControlsPanel"
+             Name="SecurityControlsPanelUc">
+
+    <!-- controls.security (S61 §6.3, §10.1; T459): per framework, the controls it maps and their mean maturity beside the
+         desired one (levels side by side, never a ratio), then the controls whose open risks sum highest. Tables like the
+         SLA panel's: these are counts and levels, read faster as numbers than as bars. -->
+    <Grid RowDefinitions="*,Auto,*" Classes="Graph">
+        <DataGrid Grid.Row="0" ItemsSource="{Binding Frameworks}" IsReadOnly="True" AutoGenerateColumns="False"
+                  GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="{Binding #SecurityControlsPanelUc.DataContext.StrFramework}"
+                                    Binding="{Binding Framework}" Width="2*"/>
+                <DataGridTextColumn Header="{Binding #SecurityControlsPanelUc.DataContext.StrControls}"
+                                    Binding="{Binding ControlsText}" Width="*"/>
+                <DataGridTextColumn Header="{Binding #SecurityControlsPanelUc.DataContext.StrMaturity}"
+                                    Binding="{Binding MaturityText}" Width="2*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="1" Classes="header2 dashSub" TextAlignment="Center" Text="{Binding StrTopControls}"
+                   IsVisible="{Binding HasTopControls}"/>
+
+        <DataGrid Grid.Row="2" ItemsSource="{Binding TopControls}" IsReadOnly="True" AutoGenerateColumns="False"
+                  GridLinesVisibility="Horizontal" IsVisible="{Binding HasTopControls}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="{Binding #SecurityControlsPanelUc.DataContext.StrControl}"
+                                    Binding="{Binding Control}" Width="3*"/>
+                <DataGridTextColumn Header="{Binding #SecurityControlsPanelUc.DataContext.StrFramework}"
+                                    Binding="{Binding Framework}" Width="2*"/>
+                <DataGridTextColumn Header="{Binding #SecurityControlsPanelUc.DataContext.StrOpenRisk}"
+                                    Binding="{Binding RiskText}" Width="*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

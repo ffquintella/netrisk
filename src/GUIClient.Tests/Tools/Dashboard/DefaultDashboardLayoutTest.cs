@@ -217,10 +217,11 @@ public class DefaultDashboardLayoutTest
             Panel("x9", C.IcrHeadline, 3, 1), Panel("x10", C.IcrHeadline, 3, 1),
             Panel("x11", C.VendorV1Cri, 4, 1, ("connection", "5")), Panel("x12", C.VendorV1Cri, 4, 1, ("connection", "5")));
 
-        var layout = DefaultDashboardLayout.Resolve(organisation, Global(Everything()));
+        var layout = DefaultDashboardLayout.Resolve(organisation, Global(Everything(), connection: "9"));
 
         Assert.Equal([C.IcrMonthly, C.IcrTrend, C.RisksPanel, C.VulnerabilitiesSla, C.IcrHeadline, C.IcrHeadline, C.IcrHeadline,
             C.IcrHeadline, C.VendorV1Cri], Types(layout));
+        Assert.Equal("9", layout.Panels[^1].Setting("connection"));
         Assert.Equal(new Dictionary<string, string> { ["class"] = "devices", ["node"] = "org" }, layout.Panels[0].Settings);
         Assert.Equal(new DashboardPanelSize(6, 1), layout.Panels[1].Size);
         Assert.Null(layout.Panels[1].Setting("series"));
@@ -232,18 +233,43 @@ public class DefaultDashboardLayoutTest
     public void TestAnOrganisationDefaultKeepsTheInstanceLimitPerType()
     {
         var organisation = new DashboardLayout(Enumerable.Range(1, 30).Select(i => Panel($"z{i}", C.IcrHeadline, 3, 1))
-            .Concat(Enumerable.Range(1, 30).Select(i => Panel($"y{i}", C.VendorV1Cri, 4, 1, ("connection", $"{i}")))));
+            .Concat(Enumerable.Range(1, 30).Select(i => Panel($"y{i}", C.IcrTrend, 6, 1))));
 
         var layout = DefaultDashboardLayout.Resolve(organisation, Global(Everything()));
 
-        Assert.Equal([4, 4], new[] { layout.CountOf(C.IcrHeadline), layout.CountOf(C.VendorV1Cri) });
+        Assert.Equal([4, 4], new[] { layout.CountOf(C.IcrHeadline), layout.CountOf(C.IcrTrend) });
         Assert.True(DashboardLayoutRules.IsValid(layout));
+    }
+
+    /// <summary>
+    /// T459/T460: the stored connection is an administrator's and may sit outside this user's scope, so every Vision One
+    /// entry shows the user's own connection — one card — and none is left when the user has no connection.
+    /// </summary>
+    [Theory]
+    [InlineData("3", 1)]
+    [InlineData(null, 0)]
+    [InlineData("not-an-id", 0)]
+    public void TestAnOrganisationDefaultsVisionOneEntriesShowTheUsersOwnConnection(string? userConnection, int expected)
+    {
+        var organisation = new DashboardLayout(Enumerable.Range(1, 4)
+            .Select(i => Panel($"y{i}", C.VendorV1Cri, 4, 1, ("connection", $"{i + 10}"), ("node", "org")))
+            .Append(Panel("h", C.IcrHeadline, 3, 1)));
+
+        var layout = DefaultDashboardLayout.Resolve(organisation, Global(Everything(), userConnection));
+
+        Assert.Equal(expected, layout.CountOf(C.VendorV1Cri));
+        Assert.All(layout.Panels.Where(p => p.Type == C.VendorV1Cri), p => Assert.Equal(userConnection, p.Setting("connection")));
+        Assert.Equal(1, layout.CountOf(C.IcrHeadline));
+        Assert.All(layout.Panels, p => Assert.DoesNotContain(p.Settings.Values, v => v is "11" or "12" or "13" or "14"));
+        Assert.True(DashboardLayoutRules.IsValid(layout), string.Join(", ", DashboardLayoutRules.Violations(layout)));
     }
 
     [Fact]
     public void TestAnOrganisationDefaultNeverExceedsTheLayoutLimit()
     {
-        var entries = C.All.SelectMany(d => Enumerable.Range(1, d.MaxInstances).Select(i => (d, i))).ToList();
+        // A per-connection type collapses to the user's one connection (see the test above), so it cannot fill the layout.
+        var entries = C.All.Where(d => d.Instancing != DashboardPanelInstancing.PerConnection)
+            .SelectMany(d => Enumerable.Range(1, d.MaxInstances).Select(i => (d, i))).ToList();
         var organisation = new DashboardLayout(entries.Select((e, n) => new DashboardPanel($"o{n}", e.d.Key, e.d.DefaultSize,
             DashboardPanelSettings.Initial(e.d, "org", $"{e.i}"))));
 
@@ -286,6 +312,7 @@ public class DefaultDashboardLayoutTest
             Assert.All(layout.Panels, p => Assert.True(DashboardPanelAccess.CanRead(C.Find(p.Type)!, context.User)));
             Assert.All(layout.Panels.Where(p => C.Find(p.Type)!.FindSetting("node") is not null),
                 p => Assert.Equal(node, p.Setting("node")));
+            Assert.All(layout.Panels.Where(p => p.Type == C.VendorV1Cri), p => Assert.Equal(connection, p.Setting("connection")));
         }
     }
 }

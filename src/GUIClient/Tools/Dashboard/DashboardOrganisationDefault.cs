@@ -32,7 +32,8 @@ public static class DashboardOrganisationDefault
     /// <summary>
     /// The arrangement as the organisation default stores it (§6.5): every node the organisation, which each client then
     /// replaces by the user's own default node, so a default never names a unit. A type with a node setting gets the
-    /// organisation even when the entry carried none; anything else is kept as it is, entries of unknown types included.
+    /// organisation even when the entry carried none. A connection is not stored at all (T459): it belongs to a unit, and
+    /// each client puts the user's own in its place. Anything else is kept, entries of unknown types included.
     /// </summary>
     public static DashboardLayout ForOrganisation(DashboardLayout layout)
     {
@@ -41,7 +42,8 @@ public static class DashboardOrganisationDefault
         {
             var declaresNode = DashboardPanelCatalog.Find(panel.Type)?.Settings.Any(s => s.Kind == DashboardSettingKind.Node) ?? false;
             var carriesNode = panel.Settings.Keys.Where(IsNodeKey).ToList();
-            var result = carriesNode.Aggregate(panel, (current, key) => current.WithSetting(key, null));
+            var result = panel.Settings.Keys.Where(k => IsNodeKey(k) || IsConnectionKey(k)).ToList()
+                .Aggregate(panel, (current, key) => current.WithSetting(key, null));
             return declaresNode || carriesNode.Count > 0
                 ? result.WithSetting(DashboardPanelSetting.NodeKey, NodeKeyRules.Organization)
                 : result;
@@ -51,4 +53,7 @@ public static class DashboardOrganisationDefault
 
     private static bool IsNodeKey(string key) =>
         string.Equals(key, LayoutRules.NodeSettingKey, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsConnectionKey(string key) =>
+        string.Equals(key, DashboardPanelSetting.ConnectionKey, StringComparison.OrdinalIgnoreCase);
 }
