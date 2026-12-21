@@ -1,9 +1,12 @@
 ﻿using System;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using ClientServices.Interfaces;
+using GUIClient.Tools;
 using GUIClient.ViewModels;
+using Serilog;
 using Microsoft.Extensions.Localization;
 using Model.Rest;
 using MsBox.Avalonia;
@@ -44,61 +47,57 @@ public partial class LoginWindow : Window
         AvaloniaXamlLoader.Load(this);
     }
 
-    private void OnOpened(object? sender, EventArgs eventArgs)
+    private async void OnOpened(object? sender, EventArgs eventArgs)
     {
-        //Checking if registration was donne
-        if (!_registrationService.IsRegistered)
-        {
-            var result = _registrationService.Register(_environmentService.DeviceID);
+        var viewModel = (LoginViewModel) DataContext!;
+        _ = LoadAuthenticationMethodsAsync(viewModel);
 
-            if (result.Result == RequestResult.Success)
-            {
-                
-                //var bitmap = new Bitmap(AssetLoader.Open(new Uri("avares://GUIClient/Assets/Hex-Warning.ico")));
-                
-                var messageBoxStandardWindow = MessageBoxManager
-                    .GetMessageBoxStandard(   new MessageBoxStandardParams
-                    {
-                        ContentTitle = _localizer["Warning"],
-                        ContentMessage = _localizer["NoRegistrationMSG"]  + " " +  result.RequestID ,
-                        Icon = MsBox.Avalonia.Enums.Icon.Warning,
-                    });
-                        
-                messageBoxStandardWindow.ShowAsync();
-                
- 
-                
-            }
-            /*else
-            {
-                var messageBoxStandardWindow = MessageBoxManager
-                    .GetMessageBoxStandard(_localizer["Warning"], _localizer["RegistrationErrorMSG"]);
-                messageBoxStandardWindow.ShowAsync();
-            }*/
-        }
-        //else
-        //{
-            
-        // checking if registration was accepted
-        if (!_registrationService.IsAccepted)
+        LoginRegistrationOutcome outcome;
+        try
         {
-            if (!_registrationService.CheckAcceptance(_environmentService.DeviceID))
-            {
-                var messageBoxStandardWindow = MessageBoxManager
-                    .GetMessageBoxStandard(_localizer["Warning"], _localizer["RegistrationNotAcceptedMSG"] 
-                                                                  + " " + _mutableConfigurationService.GetConfigurationValue("RegistrationID"));
-                messageBoxStandardWindow.ShowAsync();
-            }
-            else
-            {
-                ((LoginViewModel) DataContext!).IsAccepted = true;
-            }
+            // Off the UI thread: the registration calls are blocking HTTP requests (see LoginRegistrationCheck).
+            outcome = await LoginRegistrationCheck.RunAsync(_registrationService, _environmentService.DeviceID);
         }
-        else
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Device registration check failed");
+            return;
+        }
+
+        if (outcome.NewlyRegistered)
+        {
+            _ = MessageBoxManager
+                .GetMessageBoxStandard(new MessageBoxStandardParams
+                {
+                    ContentTitle = _localizer["Warning"],
+                    ContentMessage = _localizer["NoRegistrationMSG"] + " " + outcome.RequestId,
+                    Icon = MsBox.Avalonia.Enums.Icon.Warning,
+                }).ShowAsync();
+        }
+
+        if (outcome.IsAccepted)
         {
             ((LoginViewModel) DataContext!).IsAccepted = true;
         }
-        //}
+        else
+        {
+            _ = MessageBoxManager
+                .GetMessageBoxStandard(_localizer["Warning"], _localizer["RegistrationNotAcceptedMSG"]
+                                                              + " " + _mutableConfigurationService.GetConfigurationValue("RegistrationID"))
+                .ShowAsync();
+        }
+    }
+
+    private static async Task LoadAuthenticationMethodsAsync(LoginViewModel viewModel)
+    {
+        try
+        {
+            await viewModel.LoadAuthenticationMethodsAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Could not load the authentication methods");
+        }
     }
 
     protected static T GetService<T>()

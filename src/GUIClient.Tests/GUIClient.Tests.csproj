@@ -47,6 +47,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\GUIClient\Tools\Track9\*.cs" LinkBase="Tools/Track9" />
+    <!-- The login window's device registration check: Avalonia-free, and its off-UI-thread contract is tested. -->
+    <Compile Include="..\GUIClient\Tools\LoginRegistrationCheck.cs" LinkBase="Tools" />
     <!-- T608 (S79 D2.3): the approval dialog's draft is Avalonia-free; the dialog itself is not compiled here. -->
     <Compile Include="..\GUIClient\Tools\Plugins\*.cs" LinkBase="Tools/Plugins" />
     <!-- The Cyber Risk Overview's pure half (M54, S40 §10.1, §12.4): the chart palette map, band glyphs, the headline

@@ -27,6 +27,7 @@ follow [SemVer](http://semver.org/).
 
 ### Fixed
 
+- Stop the desktop client freezing on start-up, with no window, while the server is unreachable: the login window now loads the sign-in methods and checks the device registration off the UI thread
 - Keep a Vision One connection's entity restamp policy when it is edited and saved in the desktop app (T450)
 
 ### Security

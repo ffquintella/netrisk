@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -96,6 +96,13 @@ public class LoginViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Asks the server which sign-in methods it offers, off the UI thread, and applies them on return.</summary>
+    public async Task LoadAuthenticationMethodsAsync()
+    {
+        var methods = await Task.Run(AuthenticationService.GetAuthenticationMethods);
+        AuthenticationMethods = new ObservableCollection<AuthenticationMethod>(methods);
+    }
+
     public ReactiveCommand<Window?, RxVoid> BtSsoClicked { get; }
     public ReactiveCommand<Window?, RxVoid> BtLoginClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtExitClicked { get; }
@@ -151,7 +158,8 @@ public class LoginViewModel : ViewModelBase
         _serverConfiguration = GetService<ServerConfiguration>();
         _mutableConfigurationService = GetService<IMutableConfigurationService>();
 
-        _authenticationMethods = new ObservableCollection<AuthenticationMethod>(AuthenticationService.GetAuthenticationMethods());
+        // Filled by LoadAuthenticationMethodsAsync once the window is open: the lookup is a blocking HTTP call.
+        _authenticationMethods = new ObservableCollection<AuthenticationMethod>();
         AuthenticationMethods = _authenticationMethods;
 
 
