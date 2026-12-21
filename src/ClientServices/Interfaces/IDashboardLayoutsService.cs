@@ -24,4 +24,24 @@ public interface IDashboardLayoutsService
 
     /// <summary>Deletes the caller's layout so the default applies again. Succeeds whether or not there was one.</summary>
     Task ResetAsync(string key = DashboardLayoutRules.MainKey);
+
+    // T460 (S61 §6.5, §8.1, §8.3) — the organisation default, read by every user, written only with `configuration`.
+
+    /// <summary>
+    /// The organisation default: <see cref="DashboardLayoutAvailability.Saved"/> with it, <see cref="DashboardLayoutAvailability.NotSaved"/>
+    /// when none is set, or <see cref="DashboardLayoutAvailability.ServerUnsupported"/> for a server older than T460 (404).
+    /// </summary>
+    Task<DashboardLayoutLookup> GetDefaultAsync(string key = DashboardLayoutRules.MainKey);
+
+    /// <summary>
+    /// Sets the organisation default (create with <c>Revision</c> null, or replace). A 400 or 409 refusal is a
+    /// <see cref="DashboardLayoutRefusedException"/>, <see cref="DashboardLayoutRules.DefaultLayoutNodeNotAllowed"/> included.
+    /// </summary>
+    Task<DashboardLayoutDto> SaveDefaultAsync(DashboardLayoutSaveRequest request, string key = DashboardLayoutRules.MainKey);
+
+    /// <summary>Removes the organisation default so the factory default applies again. Succeeds whether or not one was set.</summary>
+    Task ResetDefaultAsync(string key = DashboardLayoutRules.MainKey);
+
+    /// <summary>How many enabled users have no layout of their own, for the confirmation before the default changes.</summary>
+    Task<DashboardDefaultLayoutReach> GetDefaultReachAsync(string key = DashboardLayoutRules.MainKey);
 }

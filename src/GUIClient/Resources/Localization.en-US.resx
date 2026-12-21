@@ -11461,4 +11461,52 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="SlaAlertSaveFailed" xml:space="preserve">
         <value>The deadline alert setting was not saved:</value>
     </data>
+    <data name="DashboardSetOrganisationDefault" xml:space="preserve">
+        <value>Set as organization default</value>
+    </data>
+    <data name="DashboardSetOrganisationDefaultHintMSG" xml:space="preserve">
+        <value>Make this arrangement the dashboard of every user who has not saved a layout of their own.</value>
+    </data>
+    <data name="DashboardRemoveOrganisationDefault" xml:space="preserve">
+        <value>Remove organization default</value>
+    </data>
+    <data name="DashboardNoOrganisationDefaultMSG" xml:space="preserve">
+        <value>No organization default is set.</value>
+    </data>
+    <data name="DashboardSetOrganisationDefaultConfirmMSG" xml:space="preserve">
+        <value>This arrangement becomes the dashboard of every user who has not saved a layout of their own. Each of them sees only the panels they can read, on their own unit. Set it as the organization default?</value>
+    </data>
+    <data name="DashboardSetOrganisationDefaultConfirmFMT" xml:space="preserve">
+        <value>This arrangement becomes the dashboard of every user who has not saved a layout of their own ({0} at the moment). Each of them sees only the panels they can read, on their own unit. Set it as the organization default?</value>
+    </data>
+    <data name="DashboardRemoveOrganisationDefaultConfirmMSG" xml:space="preserve">
+        <value>Every user who has not saved a layout of their own goes back to the standard layout. Remove the organization default?</value>
+    </data>
+    <data name="DashboardRemoveOrganisationDefaultConfirmFMT" xml:space="preserve">
+        <value>Every user who has not saved a layout of their own ({0} at the moment) goes back to the standard layout. Remove the organization default?</value>
+    </data>
+    <data name="DashboardRestoreOrganisationDefaultConfirmMSG" xml:space="preserve">
+        <value>Discard your layout and go back to the organization's default layout? This cannot be undone.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultSavedMSG" xml:space="preserve">
+        <value>Saved as the organization default. Your own layout has not changed: Save also keeps this arrangement as your own.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultRemovedMSG" xml:space="preserve">
+        <value>The organization default was removed: users without a layout of their own see the standard layout.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultStaleMSG" xml:space="preserve">
+        <value>The organization default was changed in another session, and the current one has been read. Set it again to replace it with this arrangement.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultForbiddenMSG" xml:space="preserve">
+        <value>Only holders of the configuration permission can change the organization default.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultSaveFailedMSG" xml:space="preserve">
+        <value>The organization default could not be saved. Try again.</value>
+    </data>
+    <data name="DashboardOrganisationDefaultRemoveFailedMSG" xml:space="preserve">
+        <value>The organization default could not be removed. Try again.</value>
+    </data>
+    <data name="DashboardLayoutRefused_default_layout_node_not_allowed" xml:space="preserve">
+        <value>The server refused the organization default: a panel names a unit, and a default may only name the organization.</value>
+    </data>
 </root>
