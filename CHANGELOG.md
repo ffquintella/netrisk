@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.92.0] - 2026-12-21
+
 ### Changed
 
 - Show a note on the Vision One CRI dashboard panel, while it has fewer than two readings, that the series started on a date and the vendor provides no index history, since no public route returns one (T461, S61)
