@@ -1,9 +1,12 @@
 using System;
 using System.Reactive.Linq;
+using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using GUIClient.Tools.Hosts;
 using GUIClient.ViewModels;
 using ReactiveUI;
 using ReactiveUI.Binding;
@@ -18,6 +21,7 @@ public partial class HostsView : UserControl
         DataContext = viewModel;
         InitializeComponent();
         BindLeftPaneWidth(viewModel);
+        BindVulnerabilityDoubleClick(viewModel);
 
         // Posted, so it runs after the TabControl has finished applying its own initial selection.
         AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(viewModel.OnViewReady);
@@ -26,6 +30,26 @@ public partial class HostsView : UserControl
     private void InitializeComponent()
     {
         AvaloniaXamlLoader.Load(this);
+    }
+
+    /// <summary>
+    /// A double-click on a finding's row opens its details (T669). Avalonia has no double-tap command binding, so the
+    /// view only finds the row that was hit and hands its item to the view-model's command. A double-click on the
+    /// column header (which sorts) or the empty area below the rows hits no <see cref="DataGridRow"/> and opens nothing.
+    /// </summary>
+    private void BindVulnerabilityDoubleClick(HostsViewModel viewModel)
+    {
+        var grid = this.FindControl<DataGrid>("HostVulnerabilitiesGrid");
+        if (grid == null) return;
+
+        grid.DoubleTapped += (_, e) =>
+        {
+            var row = (e.Source as Visual)?.FindAncestorOfType<DataGridRow>(includeSelf: true);
+            if (row?.DataContext is not HostVulnerabilityRow finding) return;
+
+            ICommand command = viewModel.OpenVulnerabilityDetailsCommand;
+            if (command.CanExecute(finding)) command.Execute(finding);
+        };
     }
 
     /// <summary>

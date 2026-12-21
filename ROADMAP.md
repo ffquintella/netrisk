@@ -132,6 +132,11 @@ the previously logged 162 (a doubled log count). 102 were fixed and 4 waived wit
   - note: "open" is the Master Dashboard's closed set, moved to `Model.Status.ClosedStatuses` so both read one definition; `Total` counts every finding on the host, `Open.Total` the open ones; the batch route has no client method yet because the list does not call it in this milestone
 - [x] T228 Let users read and add comments on a host from the Hosts view
   - note: reuses the existing `comments.host_id` column; the comment is attributed server-side to the authenticated user
+- [x] T669 Open a finding's details in a dialog by double-clicking it in the Hosts view's Vulnerabilities tab, with an explanation of each CVE it names from the CISA KEV catalogue and a link to its NVD page (S38)
+  - note: replaces T230's no-op double-click; a double-click on the column header or the empty area opens nothing, and the grid's selection binding is unchanged
+  - note: a finding is a CVE when its title names one (any case) or its CVE field lists some; the explanation is only what NetRisk already holds — the KEV entry the server synchronized — and a CVE the catalogue lacks says so and points to NVD, which the desktop never calls; the link goes through `ExternalUrlPolicy`
+  - note: up to ten CVEs are looked up one by one, more read the catalogue once; the lookup starts after the window opens and runs off the UI thread, and a failed lookup shows a warning with the NVD links only
+  - note: verified by build, `LintUi` and `GUIClient.Tests` (pure logic and source scans); the dialog has not been observed in a running client and the headless UI tests were not run (S54)
 
 ### [M60] Headless Desktop UI Tests
 > outcome: The desktop client's views are exercised headlessly on macOS, Linux and Windows — styles,

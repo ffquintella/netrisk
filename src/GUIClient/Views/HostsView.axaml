@@ -281,9 +281,11 @@
             <!-- Tabs (S38 §3.3): fill the remaining height; the open one is remembered. -->
             <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
 
-                <!-- 0 — Vulnerabilities (default): needs-action-first order, low-use columns hidden. -->
+                <!-- 0 — Vulnerabilities (default): needs-action-first order, low-use columns hidden.
+                     A double-click on a row opens the finding details dialog (T669; wired in code-behind). -->
                 <TabItem Header="{Binding StrVulnerabilities}">
-                    <DataGrid ItemsSource="{Binding SelectedHostVulnerabilities}"
+                    <DataGrid Name="HostVulnerabilitiesGrid"
+                              ItemsSource="{Binding SelectedHostVulnerabilities}"
                               SelectedItem="{Binding SelectedVulnerability}"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"

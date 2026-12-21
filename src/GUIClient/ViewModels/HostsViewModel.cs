@@ -197,6 +197,7 @@ public class HostsViewModel : ViewModelBase, ISelectableModule
         AgentWatch = new GUIClient.ViewModels.Agents.AgentItemWatcher(GUIClient.Agents.AgentItemKinds.Host,
             () => SelectedHost?.Id, RefreshHostAfterAgentChangeAsync);
         ExportCommand = ReactiveCommand.CreateFromTask(ExportAsync);
+        OpenVulnerabilityDetailsCommand = ReactiveCommand.CreateFromTask<HostVulnerabilityRow?>(OpenVulnerabilityDetailsAsync);
 
         StatusOptions =
         [
@@ -478,14 +479,20 @@ public class HostsViewModel : ViewModelBase, ISelectableModule
     private HostVulnerabilityRow? _selectedVulnerability;
 
     /// <summary>
-    /// The highlighted finding. Double-click deliberately does nothing: the Vulnerabilities view
-    /// can be navigated to but not opened on one finding (S38 §3.3), so the row stays selectable.
+    /// The highlighted finding. A double-click on its row opens <see cref="OpenVulnerabilityDetailsCommand"/>
+    /// (T669); the row stays selectable either way.
     /// </summary>
     public HostVulnerabilityRow? SelectedVulnerability
     {
         get => _selectedVulnerability;
         set => this.RaiseAndSetIfChanged(ref _selectedVulnerability, value);
     }
+
+    /// <summary>
+    /// Opens the finding details dialog (T669) on the double-clicked row, or on the selected one when the view
+    /// passes none. Does nothing without a finding, so a double-click on the header or the empty area is ignored.
+    /// </summary>
+    public ReactiveCommand<HostVulnerabilityRow?, RxVoid> OpenVulnerabilityDetailsCommand { get; }
 
     private ObservableCollection<HostServiceRow> _selectedHostServices = new();
     public ObservableCollection<HostServiceRow> SelectedHostServices
@@ -862,6 +869,22 @@ public class HostsViewModel : ViewModelBase, ISelectableModule
             SelectedHost = result.ResultingHost;
         }
         catch (Exception ex) { Logger.Error("BtEditHostClicked failed: {Message}", ex.Message); }
+    }
+
+    private async Task OpenVulnerabilityDetailsAsync(HostVulnerabilityRow? row)
+    {
+        row ??= SelectedVulnerability;
+        if (row == null) return;
+
+        try
+        {
+            var parameter = new FindingDetailsDialogParameter { Row = row, HostName = SelectedHost?.HostName };
+            await DialogService.ShowDialogAsync(nameof(FindingDetailsDialogViewModel), parameter);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Opening the details of finding {Finding} failed: {Message}", row.Id, ex.Message);
+        }
     }
 
     public async void BtDeleteHostClicked()

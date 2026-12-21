@@ -1,0 +1,126 @@
+<dialogs:DialogWindowBase x:TypeArguments="results:DialogResultBase"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        xmlns:dialogs="clr-namespace:GUIClient.ViewModels.Dialogs"
+        xmlns:results="clr-namespace:GUIClient.ViewModels.Dialogs.Results"
+        xmlns:converters="clr-namespace:GUIClient.Converters"
+        xmlns:hosts="clr-namespace:GUIClient.Tools.Hosts"
+        mc:Ignorable="d" d:DesignWidth="860" d:DesignHeight="720"
+        x:DataType="dialogs:FindingDetailsDialogViewModel"
+        x:Class="GUIClient.Views.Dialogs.FindingDetailsDialog"
+        Title="{Binding StrTitle}"
+        Width="860" Height="720" MinWidth="600" MinHeight="420" CanResize="True"
+        WindowStartupLocation="CenterOwner">
+
+    <!-- T669 (S38): read-only details of one finding from the Hosts view's Vulnerabilities tab. Empty fields are left
+         out. A CVE finding gets one explanation per CVE from the CISA KEV entry the server holds, plus its NVD link;
+         the KEV lookup runs after the window opens, off the UI thread. -->
+    <Window.Resources>
+        <converters:IntStatusToStringConverter x:Key="IntStatusToStringConverter"/>
+        <converters:IntStatusToMaterialIconkindConverter x:Key="IntStatusToMaterialIconkindConverter"/>
+        <converters:SeverityToClassConverter x:Key="SeverityToClassConverter"/>
+    </Window.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="10">
+        <TextBlock Grid.Row="0" Classes="header" TextWrapping="Wrap" Text="{Binding FindingTitle}"/>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" Margin="0 10 0 0">
+            <Border Classes="tooltip" VerticalAlignment="Center" ToolTip.Tip="{Binding StrStatus}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <material:MaterialIcon Kind="{Binding Status, Converter={StaticResource IntStatusToMaterialIconkindConverter}}"/>
+                    <TextBlock VerticalAlignment="Center"
+                               Text="{Binding Status, Converter={StaticResource IntStatusToStringConverter}}"/>
+                </StackPanel>
+            </Border>
+            <Border Classes="severity" VerticalAlignment="Center" ToolTip.Tip="{Binding StrSeverity}"
+                    Classes.s0="{Binding Severity, Converter={StaticResource SeverityToClassConverter}, ConverterParameter=s0}"
+                    Classes.s1="{Binding Severity, Converter={StaticResource SeverityToClassConverter}, ConverterParameter=s1}"
+                    Classes.s2="{Binding Severity, Converter={StaticResource SeverityToClassConverter}, ConverterParameter=s2}"
+                    Classes.s3="{Binding Severity, Converter={StaticResource SeverityToClassConverter}, ConverterParameter=s3}"
+                    Classes.s4="{Binding Severity, Converter={StaticResource SeverityToClassConverter}, ConverterParameter=s4}">
+                <TextBlock Text="{Binding SeverityLabel}"/>
+            </Border>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="2" Margin="0 10 0 0" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10" Margin="0 0 10 0">
+                <ItemsControl ItemsSource="{Binding Fields}" Grid.IsSharedSizeScope="True">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="hosts:FindingDetailField">
+                            <Grid Margin="0 2 0 2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="FindingDetailLabel"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Classes="form_label" Text="{Binding Label}"/>
+                                <SelectableTextBlock Grid.Column="1" TextWrapping="Wrap" Text="{Binding Value}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <ItemsControl ItemsSource="{Binding Sections}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="hosts:FindingDetailSection">
+                            <StackPanel Spacing="5" Margin="0 5 0 5">
+                                <TextBlock Classes="header2" Text="{Binding Title}"/>
+                                <SelectableTextBlock TextWrapping="Wrap" Text="{Binding Text}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Only for a CVE finding. -->
+                <StackPanel Spacing="5" IsVisible="{Binding HasCves}">
+                    <TextBlock Classes="header2" Text="{Binding StrCveSection}"/>
+                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding StrCveIntro}"/>
+                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding StrKevLoading}"
+                               IsVisible="{Binding IsKevLoading}"/>
+                    <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding StrKevFailed}"
+                               IsVisible="{Binding HasKevError}"/>
+                    <ItemsControl ItemsSource="{Binding Explanations}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="hosts:CveExplanation">
+                                <StackPanel Spacing="3" Margin="0 5 0 5">
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <TextBlock Grid.Column="0" Classes="title" VerticalAlignment="Center"
+                                                   Text="{Binding CveId}"/>
+                                        <Button Grid.Column="1" Classes="link" HorizontalAlignment="Left"
+                                                ToolTip.Tip="{Binding NvdUrl}"
+                                                Command="{Binding $parent[Window].((dialogs:FindingDetailsDialogViewModel)DataContext).BtOpenNvdClicked}"
+                                                CommandParameter="{Binding NvdUrl}">
+                                            <TextBlock Text="{Binding $parent[Window].((dialogs:FindingDetailsDialogViewModel)DataContext).StrOpenNvd}"/>
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock Classes="label-nm" TextWrapping="Wrap" Text="{Binding Name}"
+                                               IsVisible="{Binding HasName}"/>
+                                    <SelectableTextBlock TextWrapping="Wrap" Text="{Binding Summary}"
+                                                         IsVisible="{Binding HasSummary}"/>
+                                    <SelectableTextBlock TextWrapping="Wrap" Text="{Binding RequiredAction}"
+                                                         IsVisible="{Binding HasRequiredAction}"/>
+                                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding FactsText}"
+                                               IsVisible="{Binding HasFacts}"/>
+                                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Note}"
+                                               IsVisible="{Binding HasNote}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0 10 0 0">
+            <Button Classes="dialog2" Command="{Binding BtCloseClicked}" IsCancel="True">
+                <StackPanel Orientation="Horizontal">
+                    <material:MaterialIcon Kind="Close" Width="20" Height="20" Margin="0 0 5 0"/>
+                    <TextBlock Text="{Binding StrClose}"/>
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Grid>
+</dialogs:DialogWindowBase>

@@ -96,9 +96,11 @@ fed by the new summary endpoint (§5.3). The card is `Auto`-height; it never scr
   then last detection descending. Default visible columns: status icon, severity (text, with a
   severity class on the cell), title, score, last detection, fix team. `Id`, first detection,
   detection count and analyst stay in the grid but `IsVisible="False"` by default; a column
-  chooser is out of scope (recorded in §8). Double-click opens the vulnerability in the
-  Vulnerabilities view as today's navigation allows; if no such navigation exists it is a no-op
-  and the row stays selectable.
+  chooser is out of scope (recorded in §8). Double-click on a row opens a read-only details
+  dialog for that finding (T669): its non-empty fields and text, and — when the finding is a CVE
+  (the title names one, or the CVE field lists some) — an explanation of each CVE from the CISA
+  KEV entry the server holds, or a note that the catalogue has none, plus a link to its NVD page.
+  A double-click on the header or the empty area does nothing and the row stays selectable.
 - **Overview**: a two-column `Grid` with a vertical `GridSplitter` (`horizontalSplitter` class).
   Left: the label/value details (Id, host name, IP, FQDN, MAC, OS, OS version, status,
   registration date, last verification, source, external id/provider, team, owner, environment,

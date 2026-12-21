@@ -11611,4 +11611,58 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="DashboardSetting_connection_IdFMT" xml:space="preserve">
         <value>Conexão {0}</value>
     </data>
+    <data name="FindingDetailsTitle" xml:space="preserve">
+        <value>Detalhes da vulnerabilidade</value>
+    </data>
+    <data name="FindingDetailsCveSection" xml:space="preserve">
+        <value>Sobre as CVEs</value>
+    </data>
+    <data name="FindingDetailsCveIntro" xml:space="preserve">
+        <value>Cada CVE citada por este achado, explicada pela sua entrada no catálogo CISA Known Exploited Vulnerabilities (KEV), quando houver. A página do NVD traz o registro completo; a descrição e a solução do próprio scanner estão acima.</value>
+    </data>
+    <data name="FindingDetailsKevLoading" xml:space="preserve">
+        <value>Consultando o catálogo CISA KEV…</value>
+    </data>
+    <data name="FindingDetailsKevFailed" xml:space="preserve">
+        <value>Não foi possível ler o catálogo CISA KEV, por isso nada é afirmado aqui sobre estas CVEs. Os links do NVD continuam funcionando.</value>
+    </data>
+    <data name="FindingDetailsOpenNvd" xml:space="preserve">
+        <value>Abrir no NVD</value>
+    </data>
+    <data name="FindingDetailsKevNotFound" xml:space="preserve">
+        <value>Sem entrada no CISA KEV: o catálogo não lista esta CVE como explorada. Veja a descrição no NVD.</value>
+    </data>
+    <data name="FindingDetailsKevProductFMT" xml:space="preserve">
+        <value>Produto afetado: {0}</value>
+    </data>
+    <data name="FindingDetailsKevCwesFMT" xml:space="preserve">
+        <value>Fraquezas (CWE): {0}</value>
+    </data>
+    <data name="FindingDetailsKevDatesFMT" xml:space="preserve">
+        <value>Incluída no catálogo KEV em {0}; prazo da CISA {1}</value>
+    </data>
+    <data name="FindingDetailsKevRansomware" xml:space="preserve">
+        <value>Uso conhecido em campanhas de ransomware</value>
+    </data>
+    <data name="FindingDetailsKevStateFMT" xml:space="preserve">
+        <value>Situação no catálogo: {0}</value>
+    </data>
+    <data name="FindingDetailsCvss3Vector" xml:space="preserve">
+        <value>Vetor CVSS-3</value>
+    </data>
+    <data name="FindingDetailsCvssVector" xml:space="preserve">
+        <value>Vetor CVSS</value>
+    </data>
+    <data name="FindingDetailsVpr" xml:space="preserve">
+        <value>Pontuação VPR</value>
+    </data>
+    <data name="FindingDetailsExploitCodeMaturity" xml:space="preserve">
+        <value>Maturidade do código de exploração</value>
+    </data>
+    <data name="FindingDetailsExploitedByScanner" xml:space="preserve">
+        <value>Explorada pelo scanner</value>
+    </data>
+    <data name="FindingDetailsXref" xml:space="preserve">
+        <value>Referências cruzadas</value>
+    </data>
 </root>

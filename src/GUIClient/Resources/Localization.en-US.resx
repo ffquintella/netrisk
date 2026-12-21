@@ -11548,4 +11548,58 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="DashboardSetting_connection_IdFMT" xml:space="preserve">
         <value>Connection {0}</value>
     </data>
+    <data name="FindingDetailsTitle" xml:space="preserve">
+        <value>Vulnerability details</value>
+    </data>
+    <data name="FindingDetailsCveSection" xml:space="preserve">
+        <value>About the CVEs</value>
+    </data>
+    <data name="FindingDetailsCveIntro" xml:space="preserve">
+        <value>Each CVE this finding names, explained from its entry in the CISA Known Exploited Vulnerabilities (KEV) catalogue when there is one. The NVD page holds the full record; the scanner's own description and solution are above.</value>
+    </data>
+    <data name="FindingDetailsKevLoading" xml:space="preserve">
+        <value>Looking up the CISA KEV catalogue…</value>
+    </data>
+    <data name="FindingDetailsKevFailed" xml:space="preserve">
+        <value>The CISA KEV catalogue could not be read, so nothing is said here about these CVEs. The NVD links still work.</value>
+    </data>
+    <data name="FindingDetailsOpenNvd" xml:space="preserve">
+        <value>Open in NVD</value>
+    </data>
+    <data name="FindingDetailsKevNotFound" xml:space="preserve">
+        <value>No CISA KEV entry: the catalogue does not list this CVE as known exploited. See NVD for its description.</value>
+    </data>
+    <data name="FindingDetailsKevProductFMT" xml:space="preserve">
+        <value>Affected product: {0}</value>
+    </data>
+    <data name="FindingDetailsKevCwesFMT" xml:space="preserve">
+        <value>Weaknesses (CWE): {0}</value>
+    </data>
+    <data name="FindingDetailsKevDatesFMT" xml:space="preserve">
+        <value>Added to the KEV catalogue on {0}; CISA due date {1}</value>
+    </data>
+    <data name="FindingDetailsKevRansomware" xml:space="preserve">
+        <value>Known to be used in ransomware campaigns</value>
+    </data>
+    <data name="FindingDetailsKevStateFMT" xml:space="preserve">
+        <value>Catalogue status: {0}</value>
+    </data>
+    <data name="FindingDetailsCvss3Vector" xml:space="preserve">
+        <value>CVSS-3 vector</value>
+    </data>
+    <data name="FindingDetailsCvssVector" xml:space="preserve">
+        <value>CVSS vector</value>
+    </data>
+    <data name="FindingDetailsVpr" xml:space="preserve">
+        <value>VPR score</value>
+    </data>
+    <data name="FindingDetailsExploitCodeMaturity" xml:space="preserve">
+        <value>Exploit code maturity</value>
+    </data>
+    <data name="FindingDetailsExploitedByScanner" xml:space="preserve">
+        <value>Exploited by the scanner</value>
+    </data>
+    <data name="FindingDetailsXref" xml:space="preserve">
+        <value>Cross-references</value>
+    </data>
 </root>
