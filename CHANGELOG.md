@@ -18,6 +18,11 @@ follow [SemVer](http://semver.org/).
 - Add the `update_person` agent tool, which changes a person's name, e-mail or phone number through the Entities screen's save after the user approves it, never clears a field and never returns a contact value (T633, S80)
 - Add the `delete_person` agent tool, which deletes one person's record — never a login account — after the user approves a dialog that lists it and acknowledges the personal data erased, refused while the person is named on an entity, assigned a response plan task, or named on an incident or a response plan (T634, S80)
 
+### Fixed
+
+- Read entities without change tracking in `GetEntities` and `GetEntity`, so the response no longer carries the whole parent/child tree under every entity and grows linearly with the number of entities instead of quadratically (T572)
+- Read one entity by id in the agent tool `get_entity`, and ask the server for one type in `search_entities`, when the agent data-classification policy excludes nothing, instead of downloading the whole entity map on every call (T572)
+
 ## [2.94.0] - 2026-12-22
 
 ### Added
@@ -245,7 +250,7 @@ follow [SemVer](http://semver.org/).
 
 ### Fixed
 
-- Read one entity by id through `GET /Entities/{id}`, which now answers 404 for a missing entity instead of 500, where the desktop's agent tools and agent-change refresh downloaded the whole entity map to pick it out, and let concurrent reads of the entity list share one request, so several agents working at once no longer drive the desktop client to many gigabytes of memory (T572)
+- Read one entity by id through `GET /Entities/{id}`, which now answers 404 for a missing entity instead of 500, where the desktop's agent edit tools and agent-change refresh downloaded the whole entity map to pick it out, and let concurrent reads of the entity list share one request, so several agents working at once no longer drive the desktop client to many gigabytes of memory (T572)
 
 ## [2.81.1] - 2026-12-17
 

@@ -125,13 +125,13 @@ public class EntitiesGap2InMemoryTest : InMemoryServiceTestBase
     }
 
     [Fact]
-    public void TestGetEntitiesWithPropertyLoad()
+    public async Task TestGetEntitiesWithPropertyLoad()
     {
         var entity = _svc.CreateInstance(1, "person");
         _svc.CreateProperty("person", ref entity, new EntitiesPropertyDto { Type = "name", Value = "Zoe", Name = "name" });
 
-        var all = _svc.GetEntities(propertyLoad: true);
-        var byDef = _svc.GetEntities("person", propertyLoad: true);
+        var all = await _svc.GetEntitiesAsync(propertyLoad: true);
+        var byDef = await _svc.GetEntitiesAsync("person", propertyLoad: true);
 
         Assert.Single(all);
         Assert.Single(byDef);

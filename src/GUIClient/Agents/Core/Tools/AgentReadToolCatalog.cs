@@ -523,7 +523,11 @@ public static class AgentReadToolCatalog
                 var query = args.Text("query", AgentResultLimits.MaxQueryLength);
                 var type = args.Text("type", 64);
                 var (page, pageSize) = args.Paging();
-                var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
+                // T572: with nothing excluded no classification needs the tree, so a type is asked of the server. A name the
+                // server does not know as written (it matches exactly; this tool ignores case) falls back to the whole map.
+                var all = !call.Classification.IsActive && type is not null
+                    ? await s.Entities.GetByDefinitionFromServerAsync(type) ?? await call.Classification.ReadEntitiesAsync(s.Entities, ct)
+                    : await call.Classification.ReadEntitiesAsync(s.Entities, ct);
                 var matching = (await call.Classification.KeepAsync(all, e => AgentItemLinks.ForEntity(e.Id), ct))
                     .Where(e => type is null || string.Equals(e.DefinitionName, type, StringComparison.OrdinalIgnoreCase))
                     .Where(e => query is null || Contains(AgentReadMap.EntityName(e), query))
@@ -538,9 +542,13 @@ public static class AgentReadToolCatalog
             async (call, args, ct) =>
             {
                 var id = args.Id("entity_id");
-                // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache.
-                var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
-                var entity = all.FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("entity");
+                // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache. An active
+                // policy classifies through the whole tree (ancestors, levels, catalogue), so the tool shares that download;
+                // with nothing excluded there is nothing to classify and one entity is read by id (T572).
+                var entity = call.Classification.IsActive
+                    ? (await call.Classification.ReadEntitiesAsync(s.Entities, ct)).FirstOrDefault(e => e.Id == id)
+                    : await s.Entities.GetByIdFromServerAsync(id);
+                if (entity is null || entity.Id != id) throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(entity.Id), cancellationToken: ct);
                 // A link to a withheld entity (a process's 'data', an application's module…) is withheld as well.
                 var hidden = await WithheldReferencesAsync(call, entity, ct);
@@ -553,6 +561,7 @@ public static class AgentReadToolCatalog
             async (call, args, ct) =>
             {
                 var id = args.Id("entity_id");
+                // The whole map even with nothing excluded: the API has no read of an entity's children (T572).
                 var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
                 var entity = all.FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(entity.Id), cancellationToken: ct);

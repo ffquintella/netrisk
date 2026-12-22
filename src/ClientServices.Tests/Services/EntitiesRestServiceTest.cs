@@ -494,6 +494,83 @@ public class EntitiesRestServiceTest : BaseServiceTest
         Assert.Null((thrown.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
     }
 
+    // ---------------------------------------------------------------- GetByDefinitionFromServerAsync (T572)
+
+    [Fact]
+    public async Task TestGetByDefinitionFromServerAsksForThatDefinitionAndLeavesTheCacheAlone()
+    {
+        _cache.Set<List<Entity>>("Server", [NamedEntity(5, "Cached from an earlier session")]);
+        _backend.OnGet("/Entities", new List<Entity> { NamedEntity(5, "Epsilon") });
+
+        var entities = await _service.GetByDefinitionFromServerAsync("Server");
+
+        Assert.Equal("Epsilon", Assert.Single(entities!).EntitiesProperties.Single(p => p.Type == "name").Value);
+        var sent = Assert.Single(_backend.Requests); // one request, never the whole map
+        Assert.Equal("/Entities", sent.Path);
+        Assert.Contains("entityDefinition=Server", sent.Query);
+        Assert.Contains("propertyLoad", sent.Query);
+        Assert.Equal("Cached from an earlier session",
+            Assert.Single(_cache.Get<List<Entity>>("Server")!).EntitiesProperties.Single().Value);
+        Assert.False(_cache.HasCache<List<Entity>>("All"));
+        Assert.Empty(_cache.Removals);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the production client raises every non-2xx; the 404 must still read as "no such definition"
+    public async Task TestGetByDefinitionFromServerAnswersNullForAnUnknownDefinition(bool throwsOnErrorResponses)
+    {
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = throwsOnErrorResponses };
+        backend.OnStatus(Method.Get, "/Entities", HttpStatusCode.NotFound);
+
+        Assert.Null(await ProductionLikeService(backend, new FakeMemoryCache()).GetByDefinitionFromServerAsync("server"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task TestGetByDefinitionFromServerThrowsWithTheStatusWhenRefused(HttpStatusCode status)
+    {
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
+        backend.OnStatus(Method.Get, "/Entities", status);
+
+        var thrown = await Assert.ThrowsAsync<RestComunicationException>(
+            () => ProductionLikeService(backend, new FakeMemoryCache()).GetByDefinitionFromServerAsync("Server"));
+
+        Assert.Equal(status, (thrown.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
+        _authentication.DidNotReceive().DiscardAuthenticationToken();
+    }
+
+    [Fact]
+    public async Task TestGetByDefinitionFromServerDiscardsTheTokenOn401()
+    {
+        var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
+        backend.OnStatus(Method.Get, "/Entities", HttpStatusCode.Unauthorized);
+
+        await Assert.ThrowsAsync<RestComunicationException>(
+            () => ProductionLikeService(backend, new FakeMemoryCache()).GetByDefinitionFromServerAsync("Server"));
+
+        _authentication.Received(1).DiscardAuthenticationToken();
+    }
+
+    [Fact]
+    public async Task TestGetByDefinitionFromServerWrapsATransportFailure()
+    {
+        _backend.OnTransportFailure(Method.Get, "/Entities");
+
+        var thrown = await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetByDefinitionFromServerAsync("Server"));
+
+        Assert.Null((thrown.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
+    }
+
+    [Fact]
+    public async Task TestGetByDefinitionFromServerThrowsOnAnUnreadableBody()
+    {
+        _backend.OnContent(Method.Get, "/Entities", "<html>sign in</html>", "text/html");
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetByDefinitionFromServerAsync("Server"));
+    }
+
     // ---------------------------------------------------------------- shared list requests (T572)
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);

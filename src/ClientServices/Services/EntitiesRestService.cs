@@ -256,6 +256,52 @@ public class EntitiesRestService(
         return response.Data;
     }
 
+    public async Task<List<Entity>?> GetByDefinitionFromServerAsync(string definitionName)
+    {
+        // Error-reporting client: the server's 404 for an unknown definition comes back as a response to read.
+        using var client = RestService.GetClient(reportErrorResponses: true);
+        var request = new RestRequest("/Entities");
+        request.AddParameter("entityDefinition", definitionName);
+        request.AddParameter("propertyLoad", true);
+
+        RestResponse<List<Entity>> response;
+        try
+        {
+            response = await client.ExecuteGetAsync<List<Entity>>(request);
+        }
+        catch (HttpRequestException ex)
+        {
+            Logger.Error("Error getting the entities of one definition from the server message: {Message}", ex.Message);
+            throw new RestComunicationException("Error getting entities", ex);
+        }
+
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+
+        if (response.StatusCode == 0)
+        {
+            Logger.Error("Getting the entities of one definition did not reach the server: {Message}", response.ErrorMessage);
+            throw new RestComunicationException("Error getting entities",
+                response.ErrorException ?? new HttpRequestException(response.ErrorMessage));
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            if (response.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Getting the entities of one definition was refused with {Status}", (int)response.StatusCode);
+            throw new RestComunicationException("Error getting entities",
+                new HttpRequestException($"Request failed with status code {response.StatusCode}", null, response.StatusCode));
+        }
+
+        if (response.Data is null)
+        {
+            Logger.Error("Getting the entities of one definition answered an unreadable body");
+            throw new RestComunicationException("Error getting entities",
+                response.ErrorException ?? new InvalidOperationException("The server answered an empty or unreadable entity list."));
+        }
+
+        return response.Data;
+    }
+
     private List<DAL.Entities.Entity> GetCachedEntities(string? definitionName = null)
     {
         List<DAL.Entities.Entity>? result;

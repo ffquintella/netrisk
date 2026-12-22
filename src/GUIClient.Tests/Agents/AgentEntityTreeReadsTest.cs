@@ -132,6 +132,107 @@ public class AgentEntityTreeReadsTest
         Assert.Equal(1, TreeReads(world.EntitiesService));
     }
 
+    // ---- T572: with nothing excluded, a read tool asks the server for what it returns ---------------------------------
+
+    private static int DefinitionReads(IEntitiesService entities) =>
+        entities.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.GetByDefinitionFromServerAsync));
+
+    private static ClassifiedWorld NothingExcluded() => new() { Policy = AgentExclusionPolicy.None };
+
+    [Fact]
+    public async Task TestWithNothingExcludedGetEntityReadsThatEntityById()
+    {
+        var world = NothingExcluded();
+
+        var answer = await SharingRig(world).CallAsync("get_entity", new JsonObject { ["entity_id"] = 22 });
+
+        Assert.Equal("ok", answer.Status);
+        Assert.Contains("Portal", answer.Body, StringComparison.Ordinal);
+        Assert.Equal(0, TreeReads(world.EntitiesService)); // before: the whole map, to pick one entity out of it
+        await world.EntitiesService.Received(1).GetByIdFromServerAsync(22);
+        await world.Catalogue.DidNotReceive().GetRecordsAsync(Arg.Any<bool>());
+    }
+
+    [Fact]
+    public async Task TestWithNothingExcludedGetEntityOfAnUnknownIdIsNotFound()
+    {
+        var world = NothingExcluded();
+
+        var answer = await SharingRig(world).CallAsync("get_entity", new JsonObject { ["entity_id"] = 999 });
+
+        Assert.Equal(AgentToolErrors.NotFound, answer.Status);
+        Assert.Equal(0, TreeReads(world.EntitiesService));
+        Assert.Equal(1, SingleReads(world.EntitiesService));
+    }
+
+    [Fact]
+    public async Task TestWithNothingExcludedSearchByTypeAsksTheServerForThatType()
+    {
+        var world = NothingExcluded();
+
+        var answer = await SharingRig(world).CallAsync("search_entities", new JsonObject { ["type"] = "application" });
+
+        Assert.Equal("ok", answer.Status);
+        Assert.Contains("Portal", answer.Body, StringComparison.Ordinal);
+        Assert.Contains(ClassifiedWorld.Marker + " clinic", answer.Body, StringComparison.Ordinal); // nothing is excluded
+        Assert.DoesNotContain(ClassifiedWorld.Marker + " module", answer.Body, StringComparison.Ordinal); // another type
+        Assert.Equal(0, TreeReads(world.EntitiesService));
+        await world.EntitiesService.Received(1).GetByDefinitionFromServerAsync("application");
+    }
+
+    [Fact]
+    public async Task TestWithNothingExcludedATypeTheServerDoesNotKnowAsWrittenFallsBackToTheWholeMap()
+    {
+        // The server matches a definition exactly (404 otherwise); this tool has always ignored case, and still does.
+        var world = NothingExcluded();
+
+        var answer = await SharingRig(world).CallAsync("search_entities", new JsonObject { ["type"] = "Application" });
+
+        Assert.Equal("ok", answer.Status);
+        Assert.Contains("Portal", answer.Body, StringComparison.Ordinal);
+        Assert.Equal(1, DefinitionReads(world.EntitiesService));
+        Assert.Equal(1, TreeReads(world.EntitiesService));
+    }
+
+    [Fact]
+    public async Task TestWithNothingExcludedASearchWithoutATypeStillReadsTheWholeMap()
+    {
+        var world = NothingExcluded();
+
+        var answer = await SharingRig(world).CallAsync("search_entities", new JsonObject { ["query"] = "Portal" });
+
+        Assert.Equal("ok", answer.Status);
+        Assert.Equal(1, TreeReads(world.EntitiesService)); // the API has no search by name
+        Assert.Equal(0, DefinitionReads(world.EntitiesService));
+    }
+
+    [Fact]
+    public async Task TestWithAPolicyActiveGetEntityStillClassifiesThroughTheTreeAndWithholds()
+    {
+        var world = new ClassifiedWorld(); // the default policy: entity 20 sits at a sensitive level
+
+        var answer = await SharingRig(world).CallAsync("get_entity", new JsonObject { ["entity_id"] = 20 });
+
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        Assert.Equal(1, TreeReads(world.EntitiesService));
+        Assert.Equal(0, SingleReads(world.EntitiesService));
+    }
+
+    [Fact]
+    public async Task TestWithAPolicyActiveSearchByTypeStillReadsTheTreeAndExcludesTheClassified()
+    {
+        var world = new ClassifiedWorld();
+
+        var answer = await SharingRig(world).CallAsync("search_entities", new JsonObject { ["type"] = "application" });
+
+        Assert.Equal("ok", answer.Status);
+        Assert.Contains("Portal", answer.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        Assert.Equal(1, TreeReads(world.EntitiesService));
+        Assert.Equal(0, DefinitionReads(world.EntitiesService));
+    }
+
     // ---- the post-approval read stays fresh ----------------------------------------------------------------------------
 
     /// <summary>The server's copy replaced while the dialog was open: only a new download after the approval can see it.</summary>

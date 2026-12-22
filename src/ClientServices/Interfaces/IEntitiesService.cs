@@ -63,7 +63,16 @@ public interface IEntitiesService
     /// </summary>
     /// <exception cref="RestComunicationException">Refused (the status in an inner <c>HttpRequestException</c>) or unanswered.</exception>
     public Task<Entity?> GetByIdFromServerAsync(int entityId);
-    
+
+    /// <summary>
+    /// T572: the entities of one definition with their properties, always read from the API with the current session
+    /// (<c>GET /Entities?entityDefinition=</c>): neither reads nor writes the cache, and never the whole map. The server
+    /// matches <paramref name="definitionName"/> exactly against its configuration; null when it has no such definition
+    /// (404), so a caller that matches names more loosely can fall back to <see cref="GetAllFromServerAsync"/>.
+    /// </summary>
+    /// <exception cref="RestComunicationException">Refused (the status in an inner <c>HttpRequestException</c>) or unanswered.</exception>
+    public Task<List<Entity>?> GetByDefinitionFromServerAsync(string definitionName);
+
     /// <summary>
     /// Creates a new entity
     /// </summary>

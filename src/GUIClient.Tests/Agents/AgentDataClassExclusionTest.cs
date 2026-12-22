@@ -1186,6 +1186,11 @@ internal sealed class ClassifiedWorld
 
         EntitiesService.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Entities.ToList()));
         EntitiesService.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => Entities.FirstOrDefault(e => e.Id == c.Arg<int>()));
+        // T572: GET /Entities?entityDefinition= — the server knows a definition only by its configured name, exactly (404: null).
+        EntitiesService.GetByDefinitionFromServerAsync(Arg.Any<string>()).Returns(c =>
+            EntityConfiguration().Definitions.ContainsKey(c.Arg<string>())
+                ? Entities.Where(e => e.DefinitionName == c.Arg<string>()).ToList()
+                : null);
         EntitiesService.SaveEntityAsync(Arg.Any<EntityDto>()).Returns(c => Task.FromResult<Entity?>(Entities.First(e => e.Id == c.Arg<EntityDto>().Id)));
         // M79: the types this world's entities have, the creation (filed where it was asked) and the deletion.
         EntitiesService.GetEntitiesConfigurationAsync().Returns(_ => Task.FromResult(EntityConfiguration()));
@@ -1481,11 +1486,6 @@ internal sealed class ClassifiedWorld
             // T575: a person registered under a unit filed under the withheld clinic application (47, withheld by
             // inheritance), or under a visible unit of the organisation (48).
             "create_person" => PersonArguments(excluded ? 47 : 48),
-            // M89 (T576): visible risk 1 filed under the withheld clinic application (20) or the public catalogue (31); the
-            // withheld risk 2's association removed, or visible risk 1's (the portal, 22).
-            "set_risk_entity" => new JsonObject
-            {
-                ["risk_id"] = 1, ["version"] = AgentVersions.Risk(Risks.First(r => r.Id == 1), null, null), ["entity_id"] = excluded ? 20 : 31
             // M99 (T633, T634): Bruno Reis (50, visible) renamed, or the person filed under the withheld clinic application
             // (51, withheld by inheritance); a visible person who holds nothing (52) deleted, or 51.
             "update_person" => new JsonObject
@@ -1497,6 +1497,11 @@ internal sealed class ClassifiedWorld
                 ["person_id"] = excluded ? 51 : 52, ["version"] = AgentVersions.Entity(PersonOf(excluded ? 51 : 52)),
                 ["expected_dependant_count"] = 0
             },
+            // M89 (T576): visible risk 1 filed under the withheld clinic application (20) or the public catalogue (31); the
+            // withheld risk 2's association removed, or visible risk 1's (the portal, 22).
+            "set_risk_entity" => new JsonObject
+            {
+                ["risk_id"] = 1, ["version"] = AgentVersions.Risk(Risks.First(r => r.Id == 1), null, null), ["entity_id"] = excluded ? 20 : 31
             },
             "unlink_risk_from_entity" => EntityUnlinkArguments(risk),
             // M89 (T577): risk 1 linked to, or unlinked from, the portal's run 1 or the withheld clinic application's run 2, and
@@ -1614,11 +1619,6 @@ internal sealed class ClassifiedWorld
         };
     }
 
-    /// <summary>T575: Carla Dias under unit <paramref name="unitId"/> — 47 under the withheld clinic application, 48 under the organisation.</summary>
-    private JsonObject PersonArguments(int unitId)
-    {
-        if (Entities.All(e => e.Id != unitId))
-            Entities.Add(unitId == 47
     /// <summary>
     /// M99: person 50 (Bruno Reis, visible), 51 (filed under the withheld clinic application) or 52 (a visible person under
     /// the organisation whom nothing names); 51 and 52 are made on first use.
@@ -1632,6 +1632,11 @@ internal sealed class ClassifiedWorld
         return Entities.First(e => e.Id == id);
     }
 
+    /// <summary>T575: Carla Dias under unit <paramref name="unitId"/> — 47 under the withheld clinic application, 48 under the organisation.</summary>
+    private JsonObject PersonArguments(int unitId)
+    {
+        if (Entities.All(e => e.Id != unitId))
+            Entities.Add(unitId == 47
                 ? AgentDataClassExclusionTest.Entity(47, "organizationUnit", Marker + " unit", 20)
                 : AgentDataClassExclusionTest.Entity(unitId, "organizationUnit", "Unit " + unitId, 10));
         return new JsonObject { ["name"] = "Carla Dias", ["parent_id"] = unitId };

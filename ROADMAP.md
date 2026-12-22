@@ -2006,6 +2006,20 @@ grants, shortens or refuses it. Design, trust model and threat table:
 - [ ] T658 Run the security review of every new delete and retire tool and observe each one on a running desktop, ending with the security team and DPO decision on deleting personal data (S80 O4)
   - note: no tool of M97–M106 counts as done until it has been seen running
 
+### [M109] Entity classification skeleton for agent tools
+> outcome: Agent tools classify entities under the active data-classification policy from a projection of the entity map holding only what the classifier reads, with the same withheld items as before and no cache.
+> spec: S81
+> depends-on: M64
+
+- [ ] T674 Add `GET /Entities/Skeleton`: only what the classifier reads, catalogue marks for catalogue readers, unscoped like the map (S81)
+- [ ] T675 Add `idx_entities_properties_type_entity` through an idempotent numbered upgrade if `EXPLAIN` shows the scan (S81)
+- [ ] T676 Add `GetSkeletonFromServerAsync` to the REST client with per-agent fresh coalescing and a 404-only fallback (S81)
+- [ ] T677 Move the pure entity classifier to SharedServices and classify from the skeleton in the agent classification scope (S81)
+- [ ] T678 Read `search_entities`, `get_entity` and `get_entity_relationships` through the skeleton (S81)
+- [ ] T679 Prove the skeleton withholds exactly what the whole-map path withholds, server to tool (S81)
+- [ ] T680 Measure bytes and server time of both paths on a masked homologation copy and record them (S81)
+  - note: each task waits for the security team's decision on S81 D1–D8 in `docs/features/entities-skeleton-endpoint.md` §7
+
 ## Track 12 — Platform Currency
 
 Keeps the codebase on a supported .NET release. A platform upgrade touches every tier and the
@@ -2406,3 +2420,4 @@ mechanism. The decisions S79 takes:
 | S78 | Agent tools for a host's lifecycle: register, change and delete one host, each write approved on screen, a host an import keeps and one with open findings left to the user, ids to the agent and names to the user only | docs/features/agent-host-lifecycle-tools.md |
 | S79 | Plugin extensions: an embedded manifest approved per capability before the first load, a host-mediated read-only data API under the current user, and declarative navigation items and windows drawn by the host | docs/features/plugin-extensions.md |
 | S80 | Agent tools completing create, read, update and delete across every item kind: one deletion contract, a coverage matrix test, and the missing tools for risks, incidents, response plans, findings, people, assessments and risk-governance items | docs/features/agent-crud-completion-tools.md |
+| S81 | Entity classification skeleton for agent tools | docs/features/entities-skeleton-endpoint.md |

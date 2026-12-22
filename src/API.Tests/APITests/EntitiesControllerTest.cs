@@ -85,15 +85,15 @@ public class EntitiesControllerTest : BaseControllerTest
     #region ListAll
 
     [Fact]
-    public void TestListAll()
+    public async Task TestListAll()
     {
-        _entitiesService.GetEntities("host", true).Returns(new List<Entity>
+        _entitiesService.GetEntitiesAsync("host", true).Returns(Task.FromResult(new List<Entity>
         {
             MakeEntity(1, "host"),
             MakeEntity(2, "host")
-        });
+        }));
 
-        var result = _controller.ListAll("host", true);
+        var result = await _controller.ListAll("host", true);
 
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var entities = Assert.IsType<List<Entity>>(okResult.Value);
@@ -103,11 +103,11 @@ public class EntitiesControllerTest : BaseControllerTest
     }
 
     [Fact]
-    public void TestListAllWithDefaultArguments()
+    public async Task TestListAllWithDefaultArguments()
     {
-        _entitiesService.GetEntities(null, false).Returns(new List<Entity> { MakeEntity(1, "host") });
+        _entitiesService.GetEntitiesAsync(null, false).Returns(Task.FromResult(new List<Entity> { MakeEntity(1, "host") }));
 
-        var result = _controller.ListAll();
+        var result = await _controller.ListAll();
 
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var entities = Assert.IsType<List<Entity>>(okResult.Value);
@@ -116,24 +116,24 @@ public class EntitiesControllerTest : BaseControllerTest
     }
 
     [Fact]
-    public void TestListAllUnknownDefinitionReturns404()
+    public async Task TestListAllUnknownDefinitionReturns404()
     {
-        _entitiesService.GetEntities("missing", false)
-            .Returns<List<Entity>>(_ => throw new EntityDefinitionNotFoundException("missing"));
+        _entitiesService.GetEntitiesAsync("missing", false)
+            .Returns<Task<List<Entity>>>(_ => throw new EntityDefinitionNotFoundException("missing"));
 
-        var result = _controller.ListAll("missing");
+        var result = await _controller.ListAll("missing");
 
         var statusResult = Assert.IsType<StatusCodeResult>(result.Result);
         Assert.Equal(StatusCodes.Status404NotFound, statusResult.StatusCode);
     }
 
     [Fact]
-    public void TestListAllReturns500OnError()
+    public async Task TestListAllReturns500OnError()
     {
-        _entitiesService.GetEntities("boom", false)
-            .Returns<List<Entity>>(_ => throw new Exception("boom"));
+        _entitiesService.GetEntitiesAsync("boom", false)
+            .Returns<Task<List<Entity>>>(_ => throw new Exception("boom"));
 
-        var result = _controller.ListAll("boom");
+        var result = await _controller.ListAll("boom");
 
         var statusResult = Assert.IsType<StatusCodeResult>(result.Result);
         Assert.Equal(StatusCodes.Status500InternalServerError, statusResult.StatusCode);

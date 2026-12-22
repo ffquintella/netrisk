@@ -504,20 +504,25 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
         dbContext.SaveChanges();
     }
     
-    public List<Entity> GetEntities(string? entityDefinitionName = null, bool propertyLoad = false)
+    public async Task<List<Entity>> GetEntitiesAsync(string? entityDefinitionName = null, bool propertyLoad = false)
     {
         using var dbContext = DalService.GetContext();
-        List<Entity> entities;
-        if(entityDefinitionName == null)
-            entities = propertyLoad ? dbContext.Entities.Include(e => e.EntitiesProperties)
-                .AsParallel().OrderBy(e => e.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")!.Value).ToList() : dbContext.Entities.ToList();
-        else
+        // Read-only snapshot: a tracked query lets EF fix up ParentNavigation/InverseParentNavigation, and the
+        // API's IgnoreCycles serializer then writes the whole tree under every item (response ~ n squared).
+        IQueryable<Entity> query = dbContext.Entities.AsNoTracking();
+        if(entityDefinitionName != null)
         {
             GetConfig();
             var hasDefinition = _entitiesConfiguration!.Definitions.ContainsKey(entityDefinitionName);
             if(!hasDefinition) throw new EntityDefinitionNotFoundException(entityDefinitionName);
-            entities = propertyLoad ? dbContext.Entities.Include(e => e.EntitiesProperties).Where(e => e.DefinitionName == entityDefinitionName).ToList() : dbContext.Entities.Where(e => e.DefinitionName == entityDefinitionName).ToList();
+            query = query.Where(e => e.DefinitionName == entityDefinitionName);
         }
+        if(propertyLoad) query = query.Include(e => e.EntitiesProperties);
+
+        var entities = await query.ToListAsync();
+        // Ordered by name only for the whole-map read, as before; sorted in memory after one SQL round trip.
+        if(entityDefinitionName == null && propertyLoad)
+            entities = entities.OrderBy(e => e.EntitiesProperties.FirstOrDefault(ep => ep.Type == "name")?.Value).ToList();
 
         return entities;
 
@@ -527,7 +532,7 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
     {
         using var dbContext = DalService.GetContext();
 
-        var entity = dbContext.Entities.Include(e => e.EntitiesProperties).FirstOrDefault(e => e.Id == id);
+        var entity = dbContext.Entities.AsNoTracking().Include(e => e.EntitiesProperties).FirstOrDefault(e => e.Id == id);
         
         //dbContext.Entry(entity!).Collection(e => e.EntitiesProperties).Load();
         

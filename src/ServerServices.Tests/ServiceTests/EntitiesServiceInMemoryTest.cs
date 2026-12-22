@@ -84,7 +84,7 @@ public class EntitiesServiceInMemoryTest : InMemoryServiceTestBase
     }
 
     [Fact]
-    public void TestGetEntitiesAll()
+    public async Task TestGetEntitiesAll()
     {
         Seed(ctx =>
         {
@@ -92,14 +92,67 @@ public class EntitiesServiceInMemoryTest : InMemoryServiceTestBase
             ctx.Entities.Add(NewEntity(2, "organization"));
         });
 
-        Assert.Equal(2, _svc.GetEntities().Count);
-        Assert.Single(_svc.GetEntities("person"));
+        Assert.Equal(2, (await _svc.GetEntitiesAsync()).Count);
+        Assert.Single(await _svc.GetEntitiesAsync("person"));
+    }
+
+    // Regression: a tracked read lets EF fix up ParentNavigation/InverseParentNavigation, and the API's
+    // IgnoreCycles serializer then writes the whole tree under every item (response grows with n squared).
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData("person", false)]
+    [InlineData("person", true)]
+    public async Task TestGetEntitiesDoesNotLinkTheTree(string? definition, bool propertyLoad)
+    {
+        Seed(ctx =>
+        {
+            ctx.Entities.Add(NewEntity(1));
+            var child = NewEntity(2);
+            child.Parent = 1;
+            ctx.Entities.Add(child);
+            var grandchild = NewEntity(3);
+            grandchild.Parent = 2;
+            ctx.Entities.Add(grandchild);
+            ctx.EntitiesProperties.Add(NewProperty(1, 1, "name", "A"));
+            ctx.EntitiesProperties.Add(NewProperty(2, 2, "name", "B"));
+            ctx.EntitiesProperties.Add(NewProperty(3, 3, "name", "C"));
+        });
+
+        var entities = await _svc.GetEntitiesAsync(definition, propertyLoad);
+
+        Assert.Equal(3, entities.Count);
+        Assert.All(entities, e =>
+        {
+            Assert.Null(e.ParentNavigation);
+            Assert.Empty(e.InverseParentNavigation);
+        });
+        if (propertyLoad)
+            Assert.Equal(new[] { "A", "B", "C" }, entities.Select(e => e.EntitiesProperties.Single().Value).ToArray());
     }
 
     [Fact]
-    public void TestGetEntitiesUnknownDefinitionThrows()
+    public void TestGetEntityDoesNotLinkTheTree()
     {
-        Assert.Throws<EntityDefinitionNotFoundException>(() => _svc.GetEntities("does-not-exist"));
+        Seed(ctx =>
+        {
+            ctx.Entities.Add(NewEntity(1));
+            var child = NewEntity(2);
+            child.Parent = 1;
+            ctx.Entities.Add(child);
+            ctx.EntitiesProperties.Add(NewProperty(1, 2, "name", "B"));
+        });
+
+        var entity = _svc.GetEntity(2);
+
+        Assert.Single(entity.EntitiesProperties);
+        Assert.Null(entity.ParentNavigation);
+    }
+
+    [Fact]
+    public async Task TestGetEntitiesUnknownDefinitionThrows()
+    {
+        await Assert.ThrowsAsync<EntityDefinitionNotFoundException>(() => _svc.GetEntitiesAsync("does-not-exist"));
     }
 
     [Fact]
