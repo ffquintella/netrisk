@@ -97,6 +97,22 @@ public sealed class AgentToolPermission
     }
 
     /// <summary>
+    /// M101 (S80 D4): the mirror of a register's read policy — <c>RequireThirdPartyRead</c>, <c>RequireDataCatalogueRead</c>
+    /// and <c>RequireAiGovernanceRead</c> (<c>PermissionPolicyProvider</c>): the <c>Admin</c> or <c>Administrator</c> role
+    /// claim, <c>riskmanagement</c> (the risk register's audience) or the register's own manage permission. The same rule
+    /// the workspace applies to the section (<c>Track9WorkspaceAccess.CanReadRegister</c>).
+    /// </summary>
+    public static AgentToolPermission RegisterRead(string managePermission)
+    {
+        if (string.IsNullOrWhiteSpace(managePermission))
+            throw new ArgumentException("A permission key is required.", nameof(managePermission));
+        const string risk = "riskmanagement";
+        return new AgentToolPermission($"role Admin or Administrator or any of {risk}, {managePermission}",
+            new[] { risk, managePermission },
+            user => AdminRoleClaim.InAdminOnlyAudience(user) || Holds(user, risk) || Holds(user, managePermission));
+    }
+
+    /// <summary>
     /// The mirror of a claims requirement listing several permissions (e.g. <c>RequireMgmtReviewAccess</c>): any one of
     /// them, with no administrator shortcut, because the server grants none.
     /// </summary>
@@ -424,8 +440,64 @@ public static class AgentToolInventory
         new ReviewedAgentTool("delete_assessment", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
         // T639: the run's reads and DELETE /Assessments/{id}/runs/{runId}, the runs list's delete; get_assessment_run_answers
         // reads what it counts only for a user who holds this rule.
-        new ReviewedAgentTool("delete_assessment_run", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true)
+        new ReviewedAgentTool("delete_assessment_run", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+
+        // ---- M101 (S80 D4) the Risk Governance workspace, read. Each rule is the read policy of the section's routes, the
+        // same audience the workspace shows the section to (Track9WorkspaceAccess); a read, so the third line may run it.
+        // A risk-level read that names risks by id also reads GET /Risks (the same rule) to classify them, and only while a
+        // data-classification policy is active (T362).
+        // T640, the six computed sections. GET /RiskFlags/TopRisks, /RiskFlags/Catalogue and /RiskFlags/Flagged
+        // (RiskFlagsController.ReadPolicy = RequireRiskmanagement).
+        new ReviewedAgentTool("get_top_risks", RiskRule, false),
+        new ReviewedAgentTool("list_flagged_risks", RiskRule, false),
+        // GET /Risks (the candidates the screen offers) and POST /TreatmentEconomics/Portfolio, a computation that writes
+        // nothing (RequireRiskmanagement on both).
+        new ReviewedAgentTool("get_treatment_portfolio", RiskRule, false),
+        // GET /Risks and POST /TailRisk/Portfolio, likewise a computation (RequireRiskmanagement).
+        new ReviewedAgentTool("get_portfolio_exposure", RiskRule, false),
+        // GET /Monitoring/Metrics (MonitoringController read policy, RequireRiskmanagement).
+        new ReviewedAgentTool("get_methodology_metrics", RiskRule, false),
+        // GET /ThirdParties/Concentration and GET /ThirdParties (RequireThirdPartyRead).
+        new ReviewedAgentTool("get_supplier_concentration", ThirdPartyReadRule, false),
+        // T641, the records of the eleven editable sections. GET /TailRisk/Correlations (RequireRiskmanagement).
+        new ReviewedAgentTool("list_risk_correlations", RiskRule, false),
+        // GET /Monitoring/Kris and /Kris/{id} (RequireRiskmanagement).
+        new ReviewedAgentTool("list_kris", RiskRule, false),
+        new ReviewedAgentTool("get_kri", RiskRule, false),
+        // GET /Monitoring/Reassessment/Events and /Triggers (RequireRiskmanagement).
+        new ReviewedAgentTool("list_reassessment_events", RiskRule, false),
+        new ReviewedAgentTool("list_reassessment_triggers", RiskRule, false),
+        // GET /RiskArchive/Risks and /RiskArchive/Risks/{riskId} (RequireRiskmanagement).
+        new ReviewedAgentTool("list_risk_archives", RiskRule, false),
+        // GET /Backtesting and /Backtesting/Incidents/{incidentId} (RequireRiskmanagement).
+        new ReviewedAgentTool("list_incident_backtests", RiskRule, false),
+        new ReviewedAgentTool("get_incident_backtest", RiskRule, false),
+        // GET /RiskCommittees, /RiskCommittees/{id} and /RiskCommittees/Decisions (RequireRiskmanagement).
+        new ReviewedAgentTool("list_committees", RiskRule, false),
+        new ReviewedAgentTool("get_committee", RiskRule, false),
+        // GET /ThirdParties and /ThirdParties/{id} (RequireThirdPartyRead).
+        new ReviewedAgentTool("list_third_parties", ThirdPartyReadRule, false),
+        new ReviewedAgentTool("get_third_party", ThirdPartyReadRule, false),
+        // GET /DataCatalogue/Records, /Records/{entityId}, /Requirements, /Dpias and /Dpias/{id} (RequireDataCatalogueRead).
+        new ReviewedAgentTool("list_data_records", DataCatalogueReadRule, false),
+        new ReviewedAgentTool("get_data_record", DataCatalogueReadRule, false),
+        new ReviewedAgentTool("list_legal_requirements", DataCatalogueReadRule, false),
+        new ReviewedAgentTool("list_dpias", DataCatalogueReadRule, false),
+        new ReviewedAgentTool("get_dpia", DataCatalogueReadRule, false),
+        // GET /AiModels, /AiModels/{id} and /AiModels/{id}/Readings (RequireAiGovernanceRead). While a policy is active
+        // get_ai_model also reads GET /Risks to classify the risks it names; refused there, it withholds them all.
+        new ReviewedAgentTool("list_ai_models", AiModelReadRule, false),
+        new ReviewedAgentTool("get_ai_model", AiModelReadRule, false)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
+
+    /// <summary>M101: <c>RequireThirdPartyRead</c> (<see cref="AgentToolPermission.RegisterRead"/>).</summary>
+    private const string ThirdPartyReadRule = "role Admin or Administrator or any of riskmanagement, third_party_manage";
+
+    /// <summary>M101: <c>RequireDataCatalogueRead</c>.</summary>
+    private const string DataCatalogueReadRule = "role Admin or Administrator or any of riskmanagement, data_catalogue_manage";
+
+    /// <summary>M101: <c>RequireAiGovernanceRead</c>.</summary>
+    private const string AiModelReadRule = "role Admin or Administrator or any of riskmanagement, ai_governance_manage";
 
     /// <summary>T577 (S72 D9): RequireAssessmentAccess and RequireRiskmanagement, both.</summary>
     private const string AssessmentRiskRule = AssessmentRule + " and " + RiskRule;

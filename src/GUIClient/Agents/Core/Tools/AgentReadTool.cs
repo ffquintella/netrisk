@@ -83,6 +83,9 @@ public sealed class AgentArgs
             : throw Invalid(name, "must be true or false");
     }
 
+    /// <summary>M101: an optional true or false, null when absent (a filter that is off unless asked for either way).</summary>
+    public bool? OptionalFlag(string name) => Present(name) ? Flag(name, false) : null;
+
     /// <summary>Optional text, trimmed, refused (not cut) when longer than <paramref name="maxLength"/>.</summary>
     public string? Text(string name, int maxLength)
     {
@@ -109,6 +112,65 @@ public sealed class AgentArgs
     public (int Page, int PageSize) Paging() =>
         (OptionalInt("page", 1, AgentResultLimits.MaxPage) ?? 1,
          OptionalInt("page_size", 1, AgentResultLimits.MaxPageSize) ?? AgentResultLimits.DefaultPageSize);
+
+    /// <summary>
+    /// M101: paging for a tool whose rows are large, at most <paramref name="maxPageSize"/> a page (declared by
+    /// <see cref="AgentSchema.PagingUpTo"/>).
+    /// </summary>
+    public (int Page, int PageSize) Paging(int maxPageSize) =>
+        (OptionalInt("page", 1, AgentResultLimits.MaxPage) ?? 1,
+         OptionalInt("page_size", 1, maxPageSize) ?? Math.Min(AgentResultLimits.DefaultPageSize, maxPageSize));
+
+    /// <summary>M101: an optional number (an amount, a capacity), refused outside [<paramref name="min"/>, <paramref name="max"/>].</summary>
+    public decimal? OptionalNumber(string name, decimal min, decimal max)
+    {
+        if (!Present(name)) return null;
+        if (_arguments[name] is not JsonValue v || v.GetValueKind() != JsonValueKind.Number || !v.TryGetValue<decimal>(out var value))
+            throw Invalid(name, "must be a number");
+        if (value < min || value > max) throw Invalid(name, $"must be between {min} and {max}");
+        return value;
+    }
+
+    /// <summary>M101: an optional calendar date, written YYYY-MM-DD.</summary>
+    public DateOnly? OptionalDate(string name)
+    {
+        if (!Present(name)) return null;
+        if (_arguments[name] is not JsonValue v || v.GetValueKind() != JsonValueKind.String ||
+            !DateOnly.TryParseExact(v.GetValue<string>(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var date))
+            throw Invalid(name, "must be a date written YYYY-MM-DD");
+        return date;
+    }
+
+    /// <summary>M101: an optional list of positive ids, distinct, at most <paramref name="maxCount"/>.</summary>
+    public IReadOnlyList<int>? OptionalIds(string name, int maxCount)
+    {
+        if (!Present(name)) return null;
+        if (_arguments[name] is not JsonArray array) throw Invalid(name, "must be an array of ids");
+        if (array.Count == 0 || array.Count > maxCount) throw Invalid(name, $"must hold 1 to {maxCount} ids");
+        var ids = new List<int>(array.Count);
+        foreach (var item in array)
+        {
+            if (item is not JsonValue v || v.GetValueKind() != JsonValueKind.Number || !v.TryGetValue<double>(out var d) ||
+                d != Math.Floor(d) || d is < 1 or > int.MaxValue)
+                throw Invalid(name, "must hold positive integer ids");
+            ids.Add((int)d);
+        }
+        return ids.Distinct().ToList();
+    }
+
+    /// <summary>
+    /// M101: an optional value of <typeparamref name="TEnum"/>, written as <see cref="AgentSchema.Choice{TEnum}"/> lists it
+    /// (its snake_case name); a number or any other spelling is refused.
+    /// </summary>
+    public TEnum? OptionalChoice<TEnum>(string name) where TEnum : struct, Enum
+    {
+        var text = Text(name, 64);
+        if (text is null) return null;
+        foreach (var value in Enum.GetValues<TEnum>())
+            if (string.Equals(AgentSchema.ChoiceName(value), text, StringComparison.Ordinal)) return value;
+        throw Invalid(name, "must be one of " + string.Join(", ", Enum.GetValues<TEnum>().Select(v => AgentSchema.ChoiceName(v))));
+    }
 
     private bool Present(string name) => _arguments[name] is not null;
 
@@ -157,6 +219,45 @@ public static class AgentSchema
         Int("page_size", 1, AgentResultLimits.MaxPageSize,
             $"Items per page (default {AgentResultLimits.DefaultPageSize}, at most {AgentResultLimits.MaxPageSize}).")
     };
+
+    /// <summary>M101: <see cref="Paging()"/> for a tool whose rows are large, at most <paramref name="maxPageSize"/> a page.</summary>
+    public static (string, JsonObject, bool)[] PagingUpTo(int maxPageSize) => new[]
+    {
+        Int("page", 1, AgentResultLimits.MaxPage, "Page number, from 1."),
+        Int("page_size", 1, maxPageSize,
+            $"Items per page (default {Math.Min(AgentResultLimits.DefaultPageSize, maxPageSize)}, at most {maxPageSize}).")
+    };
+
+    /// <summary>M101: an optional number between <paramref name="min"/> and <paramref name="max"/>.</summary>
+    public static (string, JsonObject, bool) Number(string name, decimal min, decimal max, string description, bool required = false) =>
+        (name, new JsonObject { ["type"] = "number", ["minimum"] = min, ["maximum"] = max, ["description"] = description },
+            required);
+
+    /// <summary>M101: an optional calendar date (YYYY-MM-DD).</summary>
+    public static (string, JsonObject, bool) Date(string name, string description) =>
+        (name, new JsonObject { ["type"] = "string", ["format"] = "date", ["description"] = description + " (YYYY-MM-DD)." },
+            false);
+
+    /// <summary>M101: an optional list of ids.</summary>
+    public static (string, JsonObject, bool) IdList(string name, int maxCount, string description) =>
+        (name, new JsonObject
+        {
+            ["type"] = "array", ["minItems"] = 1, ["maxItems"] = maxCount,
+            ["items"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1 }, ["description"] = description
+        }, false);
+
+    /// <summary>M101: an optional value of <typeparamref name="TEnum"/>, by its snake_case name.</summary>
+    public static (string, JsonObject, bool) Choice<TEnum>(string name, string description) where TEnum : struct, Enum =>
+        (name, new JsonObject
+        {
+            ["type"] = "string",
+            ["enum"] = new JsonArray(Enum.GetValues<TEnum>().Select(v => (JsonNode?)JsonValue.Create(ChoiceName(v))).ToArray()),
+            ["description"] = description
+        }, false);
+
+    /// <summary>How an enum value is written in an argument and in a result (the results' snake_case enum names).</summary>
+    public static string ChoiceName<TEnum>(TEnum value) where TEnum : struct, Enum =>
+        JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString());
 }
 
 /// <summary>One page of a search.</summary>
@@ -174,10 +275,14 @@ public sealed record AgentPage<T>(IReadOnlyList<T> Items, int Total, int Page, i
 /// <summary>A list inside an item, capped at <see cref="AgentResultLimits.MaxNestedItems"/>.</summary>
 public sealed record AgentCappedList<T>(IReadOnlyList<T> Items, int Total, bool Truncated)
 {
-    public static AgentCappedList<T> Of<TSource>(IEnumerable<TSource>? source, Func<TSource, T> map)
+    public static AgentCappedList<T> Of<TSource>(IEnumerable<TSource>? source, Func<TSource, T> map) =>
+        Of(source, map, AgentResultLimits.MaxNestedItems);
+
+    /// <summary>M101: the same, capped at <paramref name="limit"/> (at most <see cref="AgentResultLimits.MaxNestedItems"/>).</summary>
+    public static AgentCappedList<T> Of<TSource>(IEnumerable<TSource>? source, Func<TSource, T> map, int limit)
     {
         var all = source?.ToList() ?? new List<TSource>();
-        var items = all.Take(AgentResultLimits.MaxNestedItems).Select(map).ToList();
+        var items = all.Take(Math.Min(limit, AgentResultLimits.MaxNestedItems)).Select(map).ToList();
         return new AgentCappedList<T>(items, all.Count, all.Count > items.Count);
     }
 }

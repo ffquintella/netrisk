@@ -308,8 +308,34 @@ public class AgentToolsNeverEscalateTest
         // DELETE /Assessments/{id} and /{id}/runs/{runId} — every one RequireAssessmentAccess (ThirdLineReadOnlyRequirement).
         ["create_assessment"] = u => Holds(u, "assessments") && !ThirdLine(u),
         ["delete_assessment"] = u => Holds(u, "assessments") && !ThirdLine(u),
-        ["delete_assessment_run"] = u => Holds(u, "assessments") && !ThirdLine(u)
+        ["delete_assessment_run"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        // M101 (T640, T641): RiskFlagsController, TreatmentEconomicsController, TailRiskController, MonitoringController,
+        // RiskArchiveController, BacktestingController and RiskCommitteesController read under RequireRiskmanagement; the
+        // portfolio and register reads that classify through GET /Risks need nothing more.
+        ["get_top_risks"] = RiskRead, ["list_flagged_risks"] = RiskRead, ["get_treatment_portfolio"] = RiskRead,
+        ["get_portfolio_exposure"] = RiskRead, ["get_methodology_metrics"] = RiskRead, ["list_risk_correlations"] = RiskRead,
+        ["list_kris"] = RiskRead, ["get_kri"] = RiskRead, ["list_reassessment_events"] = RiskRead,
+        ["list_reassessment_triggers"] = RiskRead, ["list_risk_archives"] = RiskRead, ["list_incident_backtests"] = RiskRead,
+        ["get_incident_backtest"] = RiskRead, ["list_committees"] = RiskRead, ["get_committee"] = RiskRead,
+        // ThirdPartiesController, DataCatalogueController and AiModelsController: RequireThirdPartyRead,
+        // RequireDataCatalogueRead and RequireAiGovernanceRead (PermissionPolicyProvider).
+        ["get_supplier_concentration"] = u => RegisterRead(u, "third_party_manage"),
+        ["list_third_parties"] = u => RegisterRead(u, "third_party_manage"),
+        ["get_third_party"] = u => RegisterRead(u, "third_party_manage"),
+        ["list_data_records"] = u => RegisterRead(u, "data_catalogue_manage"),
+        ["get_data_record"] = u => RegisterRead(u, "data_catalogue_manage"),
+        ["list_legal_requirements"] = u => RegisterRead(u, "data_catalogue_manage"),
+        ["list_dpias"] = u => RegisterRead(u, "data_catalogue_manage"),
+        ["get_dpia"] = u => RegisterRead(u, "data_catalogue_manage"),
+        ["list_ai_models"] = u => RegisterRead(u, "ai_governance_manage"),
+        ["get_ai_model"] = u => RegisterRead(u, "ai_governance_manage")
     };
+
+    private static bool RiskRead(AuthenticatedUserInfo u) => u.UserRole == "Administrator" || Holds(u, "riskmanagement");
+
+    /// <summary>The three register read policies: the Admin claim, the Administrator role, riskmanagement or the manager.</summary>
+    private static bool RegisterRead(AuthenticatedUserInfo u, string manage) =>
+        AdminClaim(u) || u.UserRole == "Administrator" || Holds(u, "riskmanagement") || Holds(u, manage);
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
 

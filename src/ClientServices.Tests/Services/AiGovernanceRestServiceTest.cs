@@ -279,6 +279,8 @@ public class AiGovernanceRestServiceTest : BaseServiceTest
         {
             var thrown = await Assert.ThrowsAsync<InvalidHttpRequestException>(() => call(_service));
             Assert.True(thrown.Message.Contains(sentence), name);
+            // M101: the status travels with the refusal, so an agent tool can tell a refusal from an outage.
+            Assert.True(thrown.StatusCode == status, name);
         }
     }
 
@@ -291,6 +293,7 @@ public class AiGovernanceRestServiceTest : BaseServiceTest
         {
             var thrown = await Assert.ThrowsAsync<InvalidHttpRequestException>(() => call(_service));
             Assert.True(thrown.Message.Contains($"Error calling {path}"), name);
+            Assert.True(thrown.StatusCode == HttpStatusCode.InternalServerError, name);
         }
     }
 

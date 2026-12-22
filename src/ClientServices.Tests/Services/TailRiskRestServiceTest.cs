@@ -192,6 +192,8 @@ public class TailRiskRestServiceTest : BaseServiceTest
             _service.SaveCorrelationAsync(new RiskCorrelationRequest { RiskAId = 1, RiskBId = 2, Coefficient = 0.9m }));
 
         Assert.Contains(sentence, ex.Message);
+        // M101: the status travels with the refusal, so an agent tool can tell a refusal from an outage.
+        Assert.Equal(status, ex.StatusCode);
     }
 
     [Fact]

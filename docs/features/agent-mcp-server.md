@@ -136,8 +136,8 @@ stale write fails and the agent must re-read.
 ### Tool inventory (every registered tool)
 
 The reviewed list `AgentToolInventory.Reviewed` (`src/GUIClient/Agents/Core/AgentToolAccess.cs`) is the source of truth, and
-`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **100 business tools: 32 read
-(`whoami` included) and 68 edit, of which 59 always wait for the user** (marked `*` below); the other nine follow the
+`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **132 business tools: 59 read
+(`whoami` included) and 73 edit, of which 64 always wait for the user** (marked `*` below); the other nine follow the
 lease's confirm-each-write option and the 20-write budget (`update_risk`, `update_finding_status`,
 `update_finding_assignment`, `add_finding_note`, `update_incident`, `add_incident_timeline_entry`,
 `comment_assessment_run`, `update_entity_fields`, `update_host_fields`). Three bootstrap tools sit outside the lease gate
@@ -161,6 +161,9 @@ section named in the last column.
 | People | `search_people`, `get_person` | `update_person`*, `delete_person`* | [S80 M99](agent-crud-completion-tools.md) (T632–T634) |
 | Hosts | `search_hosts`, `get_host` | `update_host_fields`, `create_host`*, `update_host`*, `delete_host`* | [M91](#host-lifecycle-through-an-agent-m91) |
 | Cyber Risk Overview | `get_risk_overview`, `list_risk_overview_children` | — | M62 |
+| Risk Governance (computed) | `get_top_risks`, `list_flagged_risks`, `get_treatment_portfolio`, `get_portfolio_exposure`, `get_methodology_metrics`, `get_supplier_concentration` | — | [S80 M101](agent-crud-completion-tools.md) (T640) |
+| Risk Governance (risk registers) | `list_risk_correlations`, `list_kris`, `get_kri`, `list_reassessment_events`, `list_reassessment_triggers`, `list_risk_archives`, `list_incident_backtests`, `get_incident_backtest`, `list_committees`, `get_committee` | — | [S80 M101](agent-crud-completion-tools.md) (T641) |
+| Risk Governance (compliance registers) | `list_third_parties`, `get_third_party`, `list_data_records`, `get_data_record`, `list_legal_requirements`, `list_dpias`, `get_dpia`, `list_ai_models`, `get_ai_model` | — | [S80 M101](agent-crud-completion-tools.md) (T641) |
 
 A new tool is on this list when `AgentToolInventoryTest` says so; a tool the code registers and this table lacks is a
 documentation defect, not a feature. Planned tools that are **not** registered yet (the delete, retire and register tools

@@ -29,7 +29,23 @@ public sealed record AgentReadServices(
     /// <summary>T627, T628 (S80): a risk's tasks, acceptances and what delete_risk counts; absent, get_risk and
     /// get_risk_mitigation leave those fields null.</summary>
     public IRiskGovernanceService? Governance { get; init; }
+
+    /// <summary>M101 (T640, T641, S80): the Risk Governance workspace's sections; absent, their read tools are not composed.</summary>
+    public AgentWorkspaceServices? Workspace { get; init; }
 }
+
+/// <summary>
+/// M101: the ClientServices the Risk Governance workspace reads (<c>Track9WorkspaceViewModel</c> and its section view-models),
+/// beside <see cref="AgentReadServices.RiskFlags"/> and <see cref="AgentReadServices.Risks"/>, which it reads too.
+/// </summary>
+public sealed record AgentWorkspaceServices(
+    ITreatmentEconomicsService TreatmentEconomics,
+    ITailRiskService TailRisk,
+    IMonitoringService Monitoring,
+    IDecisionCycleService DecisionCycle,
+    IThirdPartiesService ThirdParties,
+    IDataCatalogueService DataCatalogue,
+    IAiGovernanceService AiModels);
 
 /// <summary>
 /// The M62 read tools (T351, S55 tool surface). Each is a thin wrapper over existing ClientServices calls that reach the
@@ -59,7 +75,15 @@ public static class AgentReadToolCatalog
                 services.GetRequiredService<IExploitationSignalsService>(),
                 services.GetRequiredService<IRiskFlagsService>())
             {
-                Governance = services.GetService<IRiskGovernanceService>()
+                Governance = services.GetService<IRiskGovernanceService>(),
+                Workspace = new AgentWorkspaceServices(
+                    services.GetRequiredService<ITreatmentEconomicsService>(),
+                    services.GetRequiredService<ITailRiskService>(),
+                    services.GetRequiredService<IMonitoringService>(),
+                    services.GetRequiredService<IDecisionCycleService>(),
+                    services.GetRequiredService<IThirdPartiesService>(),
+                    services.GetRequiredService<IDataCatalogueService>(),
+                    services.GetRequiredService<IAiGovernanceService>())
             },
             services.GetServices<IAgentToolSource>().SelectMany(source => source.Tools));
 
@@ -74,6 +98,8 @@ public static class AgentReadToolCatalog
             .Concat(EditTools.AgentAssessmentStructureTools.Reads(s.Assessments)).Concat(Inventory(s))
             // T632 (S80): the person's record, found and read — the name only.
             .Concat(EditTools.AgentPersonTools.Reads(s))
+            // M101 (T640, T641, S80): the Risk Governance workspace, read.
+            .Concat(AgentWorkspaceReadTools.Reads(s))
             .Concat(moduleTools).ToList();
 
     private static IEnumerable<IAgentTool> Session()
@@ -791,21 +817,21 @@ public static class AgentReadToolCatalog
         return hidden;
     }
 
-    private static (string, System.Text.Json.Nodes.JsonObject, bool) NestedPage(string name, string what) =>
+    internal static (string, System.Text.Json.Nodes.JsonObject, bool) NestedPage(string name, string what) =>
         AgentSchema.Int(name, 1, AgentResultLimits.MaxPage,
             $"Page of {what}, from 1 (default 1); 'items_per_page' items per page.");
 
-    private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) ItemsPerPage =
+    internal static readonly (string, System.Text.Json.Nodes.JsonObject, bool) ItemsPerPage =
         AgentSchema.Int("items_per_page", 1, AgentResultLimits.NestedPageSize,
             $"Items per page of the lists inside the item (default and maximum {AgentResultLimits.NestedPageSize}); " +
             "lower it if a page is too large.");
 
-    private static int NestedPageOf(AgentArgs args, string name) =>
+    internal static int NestedPageOf(AgentArgs args, string name) =>
         args.OptionalInt(name, 1, AgentResultLimits.MaxPage) ?? 1;
 
-    private static int ItemsPerPageOf(AgentArgs args) =>
+    internal static int ItemsPerPageOf(AgentArgs args) =>
         args.OptionalInt("items_per_page", 1, AgentResultLimits.NestedPageSize) ?? AgentResultLimits.NestedPageSize;
 
-    private static bool Contains(string? value, string query) =>
+    internal static bool Contains(string? value, string query) =>
         value is not null && value.Contains(query, StringComparison.OrdinalIgnoreCase);
 }

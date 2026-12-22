@@ -174,7 +174,7 @@ public class DecisionCycleRestService(IRestService restService) : RestServiceBas
             if (ex.StatusCode is { } status)
             {
                 Reject(route, method, status, null);
-                throw new InvalidHttpRequestException($"Error calling {route}", route, method.ToString());
+                throw new InvalidHttpRequestException($"Error calling {route}", route, method.ToString()) { StatusCode = status };
             }
 
             Logger.Error("Error calling {Route} message:{Message}", route, ex.Message);
@@ -197,13 +197,13 @@ public class DecisionCycleRestService(IRestService restService) : RestServiceBas
             Logger.Warning("{Method} {Route} refused with {Status}", method, route, status);
             throw new InvalidHttpRequestException(
                 string.IsNullOrWhiteSpace(content) ? $"Error calling {route}" : content, route,
-                method.ToString());
+                method.ToString()) { StatusCode = status };
         }
 
         if (status is not (HttpStatusCode.OK or HttpStatusCode.Created or HttpStatusCode.NoContent))
         {
             Logger.Error("Error calling {Route}: {Status}", route, status);
-            throw new InvalidHttpRequestException($"Error calling {route}", route, method.ToString());
+            throw new InvalidHttpRequestException($"Error calling {route}", route, method.ToString()) { StatusCode = status };
         }
     }
 }

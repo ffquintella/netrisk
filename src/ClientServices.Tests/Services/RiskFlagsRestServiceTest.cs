@@ -137,6 +137,8 @@ public class RiskFlagsRestServiceTest : BaseServiceTest
             _service.RecordDecisionAsync(4, RiskDecisionKind.MonitorAccept, "Within appetite."));
 
         Assert.Contains(sentence, ex.Message);
+        // M101: the status travels with the refusal, so an agent tool can tell a refusal from an outage.
+        Assert.Equal(status, ex.StatusCode);
     }
 
     [Fact]
@@ -144,6 +146,7 @@ public class RiskFlagsRestServiceTest : BaseServiceTest
     {
         _backend.OnStatus(Method.Get, "/RiskFlags/TopRisks", HttpStatusCode.InternalServerError);
 
-        await Assert.ThrowsAsync<InvalidHttpRequestException>(() => _service.GetTopRisksAsync());
+        var failed = await Assert.ThrowsAsync<InvalidHttpRequestException>(() => _service.GetTopRisksAsync());
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
     }
 }

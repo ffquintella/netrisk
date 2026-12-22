@@ -127,7 +127,29 @@ public class AgentCrudCoverageTest
             "link_risk_to_assessment_run", "unlink_risk_from_assessment_run", "link_risk_to_assessment_answer",
             "unlink_risk_from_assessment_answer"],
         // M100 (T639): deleted on the contract, with its answers, evidence files and risk links.
-        [("assessment_run", D)] = ["delete_assessment_run"]
+        [("assessment_run", D)] = ["delete_assessment_run"],
+
+        // M101 (T640): one read tool per computed section of the Risk Governance workspace.
+        [("governance_top_risks", R)] = ["get_top_risks"],
+        [("governance_flagged_risks", R)] = ["list_flagged_risks"],
+        [("governance_treatment_portfolio", R)] = ["get_treatment_portfolio"],
+        [("governance_portfolio_exposure", R)] = ["get_portfolio_exposure"],
+        [("governance_methodology_metrics", R)] = ["get_methodology_metrics"],
+        [("governance_supplier_concentration", R)] = ["get_supplier_concentration"],
+        // M101 (T641): the records of the eleven editable sections, with the version their M102–M106 writes take.
+        [("risk_correlation", R)] = ["list_risk_correlations"],
+        [("risk_indicator", R)] = ["list_kris", "get_kri"],
+        [("reassessment_event", R)] = ["list_reassessment_events", "list_reassessment_triggers"],
+        [("risk_archive", R)] = ["list_risk_archives"],
+        [("incident_backtest", R)] = ["list_incident_backtests", "get_incident_backtest"],
+        [("risk_committee", R)] = ["list_committees", "get_committee"],
+        // A committee's decisions are read with it: their tallies, never the votes (S80 D5).
+        [("committee_decision", R)] = ["get_committee"],
+        [("third_party", R)] = ["list_third_parties", "get_third_party"],
+        [("data_catalogue_record", R)] = ["list_data_records", "get_data_record"],
+        [("legal_requirement", R)] = ["list_legal_requirements"],
+        [("impact_report", R)] = ["list_dpias", "get_dpia"],
+        [("ai_model", R)] = ["list_ai_models", "get_ai_model"]
     };
 
     // ---- the recorded exclusions: a cell no tool fills, and why. A milestone that fills one removes it. ----------------
@@ -139,13 +161,7 @@ public class AgentCrudCoverageTest
         [("finding", C)] = FindingsInProgress + " (S80 O2, T636)",
         [("finding", D)] = FindingsInProgress + " (T635)",
 
-        // The six computed sections: one read tool each (T640), nothing else by nature.
-        [("governance_top_risks", R)] = "pending M101 (T640)",
-        [("governance_flagged_risks", R)] = "pending M101 (T640)",
-        [("governance_treatment_portfolio", R)] = "pending M101 (T640)",
-        [("governance_portfolio_exposure", R)] = "pending M101 (T640)",
-        [("governance_methodology_metrics", R)] = "pending M101 (T640)",
-        [("governance_supplier_concentration", R)] = "pending M101 (T640)",
+        // The six computed sections: read by T640, nothing else by nature.
         [("governance_top_risks", C)] = ComputedView, [("governance_top_risks", U)] = ComputedView,
         [("governance_top_risks", D)] = ComputedView,
         [("governance_flagged_risks", C)] = ComputedView, [("governance_flagged_risks", U)] = ComputedView,
@@ -161,47 +177,36 @@ public class AgentCrudCoverageTest
 
         // The eleven editable sections: read by T641, written by M102–M106; a retire is the deletion (D8).
         [("risk_correlation", C)] = "pending M102 (T642 save_risk_correlation)",
-        [("risk_correlation", R)] = "pending M101 (T641)",
         [("risk_correlation", U)] = "pending M102 (T642 save_risk_correlation)",
         [("risk_correlation", D)] = "pending M102 (T642 delete_risk_correlation)",
         [("risk_indicator", C)] = "pending M102 (T643 create_kri)",
-        [("risk_indicator", R)] = "pending M101 (T641)",
         [("risk_indicator", U)] = "pending M102 (T643 update_kri)",
         [("risk_indicator", D)] = "pending M102 (T643 retire_kri, S80 D8)",
         [("reassessment_event", C)] = "pending M102 (T645 declare_reassessment_event)",
-        [("reassessment_event", R)] = "pending M101 (T641)",
         [("reassessment_event", U)] = "the section offers no change of an event, only adding risks to it (S80, T645 note)",
         [("reassessment_event", D)] = "the section offers no deletion of an event (S80, T645 note)",
         [("risk_archive", C)] = "pending M102 (T659 archive_risk)",
-        [("risk_archive", R)] = "pending M101 (T641)",
         [("risk_archive", U)] = "an archive entry changes only by its review, a sign-off that is never a tool (S80 D5, D9)",
         [("risk_archive", D)] = "pending M102 (T659 reopen_risk_archive, which ends the archive entry; S80 D9)",
         [("incident_backtest", C)] = "the section assesses an existing incident and creates no record (S80: update only)",
-        [("incident_backtest", R)] = "pending M101 (T641)",
         [("incident_backtest", U)] = "pending M102 (T646 assess_incident_backtest)",
         [("incident_backtest", D)] = "the section offers no deletion of an assessment (S80: update only)",
         [("risk_committee", C)] = "pending M103 (T647 create_committee)",
-        [("risk_committee", R)] = "pending M101 (T641)",
         [("risk_committee", U)] = "pending M103 (T647 update_committee)",
         [("risk_committee", D)] = "pending M103 (T647 retire_committee, S80 D8)",
         [("third_party", C)] = "pending M104 (T649 create_third_party)",
-        [("third_party", R)] = "pending M101 (T641)",
         [("third_party", U)] = "pending M104 (T649 update_third_party)",
         [("third_party", D)] = "pending M104 (T649 delete_third_party)",
         [("data_catalogue_record", C)] = "pending M105 (T652 save_data_catalogue_record)",
-        [("data_catalogue_record", R)] = "pending M101 (T641)",
         [("data_catalogue_record", U)] = "pending M105 (T652 save_data_catalogue_record)",
         [("data_catalogue_record", D)] = "the section saves a record (an upsert) and offers no deletion (S80, T652)",
         [("legal_requirement", C)] = "pending M105 (T653 create_legal_requirement)",
-        [("legal_requirement", R)] = "pending M101 (T641)",
         [("legal_requirement", U)] = "pending M105 (T653 update_legal_requirement)",
         [("legal_requirement", D)] = "pending M105 (T653 delete_legal_requirement)",
         [("impact_report", C)] = "pending M105 (T654 create_dpia)",
-        [("impact_report", R)] = "pending M101 (T641)",
         [("impact_report", U)] = "pending M105 (T654 update_dpia)",
         [("impact_report", D)] = "pending M105 (T654 retire_dpia, S80 D8)",
         [("ai_model", C)] = "pending M106 (T655 create_ai_model)",
-        [("ai_model", R)] = "pending M101 (T641)",
         [("ai_model", U)] = "pending M106 (T655 update_ai_model)",
         [("ai_model", D)] = "pending M106 (T655 retire_ai_model, S80 D8)",
 
@@ -218,7 +223,6 @@ public class AgentCrudCoverageTest
 
         // O5: held for the product owner until it decides; on the list meanwhile (S80 "Not covered").
         [("committee_decision", C)] = HeldForProductOwner + " — opening a decision",
-        [("committee_decision", R)] = "pending M101 (T641: committees with members and decisions)",
         [("committee_decision", U)] = HeldForProductOwner,
         [("committee_decision", D)] = HeldForProductOwner + " — withdrawing a decision",
         [("third_party_assessment", C)] = HeldForProductOwner + " (T651)",

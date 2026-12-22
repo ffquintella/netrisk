@@ -329,6 +329,8 @@ public class MonitoringRestServiceTest : BaseServiceTest
         var reading = await Assert.ThrowsAsync<InvalidHttpRequestException>(() =>
             _service.RecordReadingAsync(4, new KriReadingRequest { Value = 1m }));
         Assert.Contains(sentence, reading.Message);
+        // M101: the status travels with the refusal, so an agent tool can tell a refusal from an outage.
+        Assert.Equal(status, reading.StatusCode);
 
         var declared = await Assert.ThrowsAsync<InvalidHttpRequestException>(() =>
             _service.DeclareEventAsync(new ReassessmentEventRequest

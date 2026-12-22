@@ -12,6 +12,17 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.97.0] - 2026-12-22
+
+### Added
+
+- Add the agent read tools `get_top_risks`, `list_flagged_risks`, `get_treatment_portfolio`, `get_portfolio_exposure`, `get_methodology_metrics` and `get_supplier_concentration`, one per computed section of the Risk Governance workspace, under each section's read permission, with owners and critical processes given by id and the two portfolios computed only over the risks the agent may see (T640, S80)
+- Add the agent read tools for the records of the eleven editable Risk Governance sections — correlations, indicators and their readings, reassessment events and triggers, archive entries, incident backtests, committees with their members and decision tallies, third parties, data-catalogue records, legal requirements, impact reports and AI models — each record with the version its later write tool will check, people and linked records given by id, and votes, archive reviews, third-party assessments and AI overrides counted, never listed (T641, S80)
+
+### Fixed
+
+- Keep the HTTP status of a refusal in the Risk Governance REST clients (risk flags, treatment economics, tail risk, monitoring, decision cycle, third parties, data catalogue, AI governance), so an agent tool refused by the server answers `refused` instead of `no_answer` (T640, T641)
+
 ## [2.96.0] - 2026-12-22
 
 ### Added

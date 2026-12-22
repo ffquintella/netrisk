@@ -106,7 +106,13 @@ internal sealed class RealClientServices
             Hosts,
             new UsersRestService(rest, Cache),
             new ExploitationSignalsRestService(rest),
-            new RiskFlagsRestService(rest));
+            new RiskFlagsRestService(rest))
+        {
+            // M101 (T640, T641): the Risk Governance workspace's clients over the same transport.
+            Workspace = new AgentWorkspaceServices(new TreatmentEconomicsRestService(rest), new TailRiskRestService(rest),
+                new MonitoringRestService(rest), new DecisionCycleRestService(rest), new ThirdPartiesRestService(rest),
+                new DataCatalogueRestService(rest), new AiGovernanceRestService(rest))
+        };
         Catalog = AgentReadToolCatalog.Create(Read, new RiskOverviewAgentTools(new RiskIndexRestService(rest, authentication)).Tools);
         Edit = new GUIClient.Agents.EditTools.AgentEditServices(Read.Risks, Read.Findings, new TeamsRestService(rest, Cache),
             Read.Incidents, Read.Assessments, Read.Entities, Read.Hosts, Read.Mitigations, Read.ResponsePlans, Read.Users,
@@ -324,7 +330,34 @@ internal static class AgentReadToolArguments
         // M78: a plan's tasks, their dependencies and versions.
         ["list_response_plan_tasks"] = "{\"plan_id\":1}",
         // M87: how assessment 1 is built.
-        ["get_assessment_structure"] = "{\"assessment_id\":1}"
+        ["get_assessment_structure"] = "{\"assessment_id\":1}",
+        // M101 (T640): the six computed Risk Governance sections; the treatment portfolio needs a budget.
+        ["get_top_risks"] = "{}",
+        ["list_flagged_risks"] = "{}",
+        ["get_treatment_portfolio"] = "{\"budget\":1000}",
+        ["get_portfolio_exposure"] = "{}",
+        ["get_methodology_metrics"] = "{}",
+        ["get_supplier_concentration"] = "{}",
+        // M101 (T641): the records of the eleven editable sections, record 1 of each.
+        ["list_risk_correlations"] = "{}",
+        ["list_kris"] = "{}",
+        ["get_kri"] = "{\"kri_id\":1}",
+        ["list_reassessment_events"] = "{}",
+        ["list_reassessment_triggers"] = "{}",
+        ["list_risk_archives"] = "{}",
+        ["list_incident_backtests"] = "{}",
+        ["get_incident_backtest"] = "{\"incident_id\":1}",
+        ["list_committees"] = "{}",
+        ["get_committee"] = "{\"committee_id\":1}",
+        ["list_third_parties"] = "{}",
+        ["get_third_party"] = "{\"third_party_id\":1}",
+        ["list_data_records"] = "{}",
+        ["get_data_record"] = "{\"entity_id\":1}",
+        ["list_legal_requirements"] = "{}",
+        ["list_dpias"] = "{}",
+        ["get_dpia"] = "{\"dpia_id\":1}",
+        ["list_ai_models"] = "{}",
+        ["get_ai_model"] = "{\"model_id\":1}"
     };
 
     public static IReadOnlyCollection<string> Names => Table.Keys;
@@ -583,8 +616,11 @@ internal sealed class AgentReadFixtures
         users.GetAllAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Assignees.ToList()));
 
         return new AgentReadServices(risks, mitigations, findings, incidents, plans, assessments, evidence, entities, hosts,
-            users, Signals(), RiskFlags());
+            users, Signals(), RiskFlags()) { Workspace = Workspace.Services() };
     }
+
+    /// <summary>M101 (T640, T641): the Risk Governance workspace's records, one of each.</summary>
+    public AgentWorkspaceFixtures Workspace { get; } = new();
 
     /// <summary>
     /// M77: risk 1's gate state — flag 3 declared by a person (whose note carries a vault reference and an injection), flag 4
@@ -620,6 +656,8 @@ internal sealed class AgentReadFixtures
                 Reason = "Gate A condition reached " + Injection, DecidedAt = new DateTime(2026, 11, 2)
             }
         }));
+        // M101 (T640): the Top risks and Flagged risks sections, over risk 1.
+        AgentWorkspaceFixtures.AddRiskFlagReads(flags);
         return flags;
     }
 
@@ -723,8 +761,9 @@ internal static class AgentReadWorstCase
     public static IReadOnlyList<IAgentTool> Catalog()
     {
         var risks = Substitute.For<IRisksService>();
+        // M101: each risk with a mitigation plan, so the treatment portfolio has its largest candidate list.
         risks.GetAllRisksAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Many(i => Fill(new Risk
-            { Id = i, OwnerUser = Fill(new User()), ManagerUser = Fill(new User()), CategoryNavigation = Fill(new Category()) }))));
+            { Id = i, MitigationId = i, OwnerUser = Fill(new User()), ManagerUser = Fill(new User()), CategoryNavigation = Fill(new Category()) }))));
         risks.GetRiskScoringAsync(Arg.Any<int>()).Returns(new RiskScoring { Id = 1 });
         risks.GetRiskCategoriesAsync().Returns(_ => Many(i => Fill(new Category { Value = i })));
         risks.GetRiskSourcesAsync().Returns(_ => Task.FromResult<List<Source>?>(Many(i => Fill(new Source { Value = i }))));
@@ -756,6 +795,7 @@ internal static class AgentReadWorstCase
             }),
             GateA = Fill(new Model.RiskFlags.GateAEvaluationDto { Holds = true })
         }));
+        AgentWorkspaceWorstCase.AddRiskFlagReads(flags);
 
         var findings = Substitute.For<IVulnerabilitiesService>();
         findings.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<bool>())
@@ -858,6 +898,7 @@ internal static class AgentReadWorstCase
             }));
 
         return AgentReadToolCatalog.Create(new AgentReadServices(risks, mitigations, findings, incidents, plans, assessments,
-            evidence, entities, hosts, users, signals, flags), new RiskOverviewAgentTools(riskIndex).Tools);
+            evidence, entities, hosts, users, signals, flags) { Workspace = AgentWorkspaceWorstCase.Services() },
+            new RiskOverviewAgentTools(riskIndex).Tools);
     }
 }

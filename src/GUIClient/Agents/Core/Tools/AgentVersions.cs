@@ -178,6 +178,102 @@ public static class AgentVersions
 
     public static string Host(Host h) => AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Host, h.Id),
         h.HostName, h.Ip, h.Fqdn, h.Os, h.MacAddress, h.Status, h.TeamId, h.EntityId, h.Comment, h.LastVerificationDate);
+
+    // ---- M101 (T641, S80): the records of the Risk Governance workspace's editable sections. Each token is tagged with its
+    // own kind, so it never equals another item's, and covers what the section's write would change; M102–M106's write
+    // tools check the same token. Lists of rows go in id order, whatever order the server returns them in.
+
+    public static string RiskCorrelation(Model.TailRisk.RiskCorrelationDto c) =>
+        AgentItemVersion.Of(new AgentItemRef("risk_correlation", c.Id), c.RiskAId, c.RiskBId, c.Coefficient, c.Rationale,
+            c.UpdatedAt);
+
+    public static string Kri(Model.Monitoring.KriDto k) =>
+        AgentItemVersion.Of(new AgentItemRef("kri", k.Id), k.Name, k.Description, (int)k.Category, k.Source, k.Unit,
+            (int)k.Direction, k.ToleranceThreshold, k.WarningThreshold, k.ToleranceRationale, k.MaxReadingAgeDays, k.OwnerId,
+            k.EntityId, k.RetiredAt, k.UpdatedAt);
+
+    public static string ReassessmentEvent(Model.Monitoring.ReassessmentEventDto e) =>
+        AgentItemVersion.Of(new AgentItemRef("reassessment_event", e.Id), new object?[]
+            {
+                (int)e.TriggerType, e.Title, e.Description, e.OccurredAt, e.IncidentId, e.KriId, e.KriReadingId
+            }
+            .Concat((e.Triggers ?? new()).OrderBy(t => t.Id).SelectMany(t => new object?[] { t.Id, t.RiskId }))
+            .ToArray());
+
+    public static string RiskArchive(Model.DecisionCycle.RiskArchiveDto a) =>
+        AgentItemVersion.Of(new AgentItemRef("risk_archive", a.Id), new object?[]
+            {
+                a.RiskId, (int)a.Status, (int)a.State, a.Justification, a.ArchivedAt, a.NextReviewDueAt, a.LastReviewedAt,
+                a.ReopenedAt
+            }
+            .Concat((a.Conditions ?? new()).SelectMany(c => new object?[] { (int)c.TriggerType, c.Description }))
+            .ToArray());
+
+    /// <summary>An incident's backtest: the assessment <c>assess_incident_backtest</c> records (keyed by the incident).</summary>
+    public static string IncidentBacktest(Model.DecisionCycle.BacktestIncidentDto b) =>
+        AgentItemVersion.Of(new AgentItemRef("incident_backtest", b.IncidentId), (int)b.Outcome, b.AssessedAt, b.AssessedById,
+            b.Note);
+
+    public static string Committee(Model.DecisionCycle.RiskCommitteeDto c) =>
+        AgentItemVersion.Of(new AgentItemRef("risk_committee", c.Id), new object?[]
+            {
+                c.Name, c.Mandate, c.EntityId, c.RequiredApprovals, c.RetiredAt, c.UpdatedAt
+            }
+            .Concat((c.Members ?? new()).Select(m => m.UserId).OrderBy(id => id).Cast<object?>())
+            .ToArray());
+
+    /// <summary>A third party: its own fields and stamps, and its links, subprocessors and data locations by id.</summary>
+    public static string ThirdParty(Model.ThirdParties.ThirdPartyDto t) =>
+        AgentItemVersion.Of(new AgentItemRef("third_party", t.Id), new object?[]
+            {
+                t.Name, t.LegalName, t.Country, t.Description, t.Website, t.EntityId, t.OwnerId, (int)t.Status, t.IsCloudProvider,
+                t.IsIdentityProvider, t.ProcessesPersonalData, t.SubprocessorsDeclaredAt, t.ContractReference, t.ContractStart,
+                t.ContractEnd, t.SlaAvailabilityPercent, t.ContractedRtoMinutes, t.ContractedRpoMinutes, t.VulnerabilityFixDays,
+                t.RightToAudit, t.AuditClauseReference, t.ExitPlan, t.ExitPlanReviewedAt, t.ExitPlanTestedAt, t.DataPortability,
+                t.TerminatedAt, t.UpdatedAt
+            }
+            .Concat((t.Links ?? new()).OrderBy(l => l.EntityId).ThenBy(l => (int)l.Kind)
+                .SelectMany(l => new object?[] { l.EntityId, (int)l.Kind }))
+            .Concat((t.Subprocessors ?? new()).Select(p => p.Id).OrderBy(id => id).Cast<object?>())
+            .Concat((t.DataLocations ?? new()).Select(d => d.Id).OrderBy(id => id).Cast<object?>())
+            .ToArray());
+
+    /// <summary>A data-catalogue record, keyed by its entity: what M105's save tool (T652) writes.</summary>
+    public static string DataCatalogueRecord(Model.DataCatalogue.DataRecordDto r) =>
+        AgentItemVersion.Of(new AgentItemRef("data_catalogue_record", r.EntityId), new object?[]
+            {
+                r.Catalogued, (int?)r.PersonalData, r.InvolvesMinors, r.LargeVolume, r.StrategicResearch, r.DataSubjects,
+                r.DataCategories, r.RetentionPeriodMonths, r.RetentionTrigger, r.RetentionBasis, r.RetentionRequirement?.Id,
+                r.RetentionReviewDueAt, r.RetentionReviewedAt, r.InternationalTransfer, (int?)r.TransferMechanism, r.Notes,
+                r.UpdatedAt
+            }
+            .Concat((r.Purposes ?? new()).Select(p => p.Id).OrderBy(id => id).Cast<object?>())
+            .Concat((r.Locations ?? new()).Select(l => l.Id).OrderBy(id => id).Cast<object?>())
+            .ToArray());
+
+    public static string LegalRequirement(Model.DataCatalogue.LegalRequirementDto r) =>
+        AgentItemVersion.Of(new AgentItemRef("legal_requirement", r.Id), r.Code, r.Title, (int)r.Kind, r.Description,
+            r.Reference, r.ThirdPartyId, r.UpdatedAt);
+
+    public static string Dpia(Model.DataCatalogue.DpiaDto d) =>
+        AgentItemVersion.Of(new AgentItemRef("dpia", d.Id), new object?[]
+            {
+                d.Title, (int)d.Status, d.Summary, d.DocumentReference, (int?)d.ResidualRisk, d.PerformedAt, d.NextReviewDueAt,
+                d.ApprovedAt, d.RetiredAt, d.UpdatedAt
+            }
+            .Concat((d.Links ?? new()).OrderBy(l => l.EntityId).ThenBy(l => (int)l.Kind)
+                .SelectMany(l => new object?[] { l.EntityId, (int)l.Kind }))
+            .ToArray());
+
+    public static string AiModel(Model.AiGovernance.AiModelDto m) =>
+        AgentItemVersion.Of(new AgentItemRef("ai_model", m.Id), new object?[]
+            {
+                m.Name, m.Purpose, (int)m.Kind, (int)m.Source, m.ThirdPartyId, m.Version, (int)m.Status, (int?)m.RiskTier,
+                (int?)m.HumanOversight, m.OwnerId, m.EntityId, m.MaxEvaluationAgeDays, m.DataDeclaredAt, m.Notes, m.RetiredAt,
+                m.UpdatedAt
+            }
+            .Concat((m.Data ?? new()).Select(d => d.Id).OrderBy(id => id).Cast<object?>())
+            .ToArray());
 }
 
 /// <summary>

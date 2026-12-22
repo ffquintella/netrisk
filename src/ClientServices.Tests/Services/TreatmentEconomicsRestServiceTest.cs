@@ -126,6 +126,8 @@ public class TreatmentEconomicsRestServiceTest : BaseServiceTest
             _service.SaveMitigationAsync(10, new MitigationEconomicsRequest { Option = TreatmentOption.Accept }));
 
         Assert.Contains(sentence, ex.Message);
+        // M101: the status travels with the refusal, so an agent tool can tell a refusal from an outage.
+        Assert.Equal(status, ex.StatusCode);
     }
 
     [Fact]

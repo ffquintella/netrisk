@@ -54,7 +54,11 @@ public class AgentToolInventoryTest
                      typeof(IUsersService), typeof(IRiskFlagsService), // M72: the people list and Gate A
                      typeof(IExploitationSignalsService),              // M72: the technique tools
                      typeof(IRiskGovernanceService),                   // M77: request_risk_review
-                     typeof(IEntityDocumentsService)                   // T521: attach_entity_document
+                     typeof(IEntityDocumentsService),                  // T521: attach_entity_document
+                     // M101 (T640, T641): the Risk Governance workspace's read tools.
+                     typeof(ITreatmentEconomicsService), typeof(ITailRiskService), typeof(IMonitoringService),
+                     typeof(IDecisionCycleService), typeof(IThirdPartiesService), typeof(IDataCatalogueService),
+                     typeof(IAiGovernanceService)
                  })
             services.AddSingleton(contract, Substitute.For(new[] { contract }, Array.Empty<object>()));
         services.AddSingleton<IAgentToolSource>(sp => new RiskOverviewAgentTools(sp.GetRequiredService<IRiskIndexService>()));

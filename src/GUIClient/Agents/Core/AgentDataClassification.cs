@@ -185,6 +185,20 @@ public sealed record AgentItemLinks(IReadOnlyList<int> Entities, IReadOnlyList<i
     /// </summary>
     public static AgentItemLinks ForRisk(Risk r) => new(Ids(r.EntityId), Array.Empty<int>(), new[] { r.Id });
 
+    /// <summary>
+    /// M101: a risk known by id and, where the record that names it carries one, its <c>EntityId</c> column — the shape of
+    /// <see cref="ForRisk"/> for a governance row (a top risk, a flagged risk, a linked risk) that is not a <c>Risk</c>.
+    /// </summary>
+    public static AgentItemLinks ForRiskId(int riskId, int? entityId = null) =>
+        new(Ids(entityId), Array.Empty<int>(), new[] { riskId });
+
+    /// <summary>
+    /// M101: an item whose classification cannot be established (a risk the register does not list to this user, a third
+    /// party the register does not hold). It names an entity no map holds, so <c>ClassesOfAsync</c> answers every class
+    /// and the item is withheld while a policy is active, and kept when none is (fail closed, S52 D4).
+    /// </summary>
+    public static AgentItemLinks Unclassifiable { get; } = new(new[] { 0 }, Array.Empty<int>());
+
     /// <summary>A finding: its application, its host's entity, and every risk it is associated with (and theirs).</summary>
     public static AgentItemLinks ForFinding(Vulnerability v) =>
         new(Ids(new[] { v.EntityId }.Concat((v.Risks ?? Array.Empty<Risk>()).Select(r => r.EntityId)).ToArray()),

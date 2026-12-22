@@ -3,7 +3,7 @@
 > spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and M100 (T637–T639), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634), M100 (T637–T639) and M101 (T640, T641), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -94,7 +94,9 @@ milestone adds it first, with the API action and its permission.
 | M100 (built) | `create_assessment` | **new** `IAssessmentsService.CreateAssessmentAsync`: the Assessments screen's `POST /Assessments`, awaited, sent once, a name only |
 | M100 (built) | `delete_assessment` | **new** `IAssessmentsService.DeleteAssessmentAsync` over the screen's existing `DELETE /Assessments/{id}`, whose server delete is now one transaction |
 | M100 (built) | `delete_assessment_run` | **new** `IAssessmentsService.DeleteRunAsync` over the runs list's `DELETE /Assessments/{id}/runs/{runId}` (exists), which now answers 404 for a run of another assessment |
-| M101 | one read tool per computed section (six) and list/get over the records of the eleven editable ones | the section's `ClientServices` read methods |
+| M101 (built) | `get_top_risks`, `list_flagged_risks`, `get_treatment_portfolio`, `get_portfolio_exposure`, `get_methodology_metrics`, `get_supplier_concentration` (T640) | `IRiskFlagsService`, `ITreatmentEconomicsService`, `ITailRiskService`, `IThirdPartiesService` (exist): the six computed sections' reads |
+| M101 (built) | `list_risk_correlations`; `list_kris`, `get_kri`; `list_reassessment_events`, `list_reassessment_triggers`; `list_risk_archives`; `list_incident_backtests`, `get_incident_backtest`; `list_committees`, `get_committee` (T641) | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
+| M101 (built) | `list_third_parties`, `get_third_party`; `list_data_records`, `get_data_record`; `list_legal_requirements`; `list_dpias`, `get_dpia`; `list_ai_models`, `get_ai_model` (T641) | `IThirdPartiesService`, `IDataCatalogueService`, `IAiGovernanceService` (exist) |
 | M102 | `save_risk_correlation`, `delete_risk_correlation`; `create_kri`, `update_kri`, `retire_kri`, `record_kri_reading`, `void_kri_reading`, `link_kri_risk`, `unlink_kri_risk`; `declare_reassessment_event`, `add_reassessment_event_risks`; `assess_incident_backtest`; `archive_risk`, `reopen_risk_archive` | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
 | M103 | `create_committee`, `update_committee`, `retire_committee`, `add_committee_member`, `remove_committee_member` | `IDecisionCycleService` (exist) |
 | M104 | `create_third_party`, `update_third_party`, `delete_third_party`, `link_third_party`, `unlink_third_party` | `IThirdPartiesService` (exist) |
@@ -221,3 +223,10 @@ box. A withheld run or entity-filter root, or an answer naming a withheld entity
 `assessments` claim, not third line — the screen's route (D4); the counts reach only a user holding it. Tests:
 `AgentEditToolTest.AssessmentLifecycle.cs`, `AssessmentsRestServiceTest.Lifecycle.cs` (the clients),
 `AssessmentsControllerExtendedTest`, `AssessmentDeletionInMemoryTest` and `AssessmentDeletionIntegrationTests` (the server).
+
+M101 (T640, T641) is `Tools/AgentWorkspaceReadTools.cs` (the six computed sections) with its `.Risks.cs` and `.Registers.cs`
+partials and `AgentWorkspaceReadDtos.cs`: 25 read tools over the clients the Risk Governance screen uses. Risk-level sections ask
+`riskmanagement` or the Administrator role; the three registers ask `AgentToolPermission.RegisterRead`, the server's read policy
+(Admin claim, Administrator role, `riskmanagement` or the register's manage permission). Risks and entities are classified (T362),
+ids only (D3); reviews, votes, readings' overrides and tax ids are counted or omitted. Tests: `AgentWorkspaceReadToolTest`,
+`AgentWorkspaceClassificationTest`, plus the shared inventory, matrix, escalation, arguments and worst-case tests.
