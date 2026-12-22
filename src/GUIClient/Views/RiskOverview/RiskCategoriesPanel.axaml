@@ -36,28 +36,29 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:RiskCategoryRowViewModel">
                         <StackPanel Classes="riskCategoryRow" Classes.dimmed="{Binding IsDimmed}">
-                            <Grid ColumnDefinitions="44,*,36,Auto" MinHeight="24"
+                            <Grid ColumnDefinitions="44,*,36,96,Auto" MinHeight="24"
                                   IsVisible="{Binding $parent[UserControl].((vm:RiskCategoriesViewModel)DataContext).IsCompact}">
                                 <TextBlock Grid.Column="0" Classes="label-nm" VerticalAlignment="Center" Text="{Binding Code}"/>
                                 <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            Text="{Binding Name}"/>
-                                <TextBlock Grid.Column="2" VerticalAlignment="Center" Classes="label-nm" Text="{Binding ValueText}"/>
-                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsAvailable}">
-                                    <Border Classes="riskBand" IsVisible="{Binding HasBand}"
-                                            Classes.b1="{Binding IsBandStep1}" Classes.b2="{Binding IsBandStep2}"
-                                            Classes.b3="{Binding IsBandStep3}" Classes.b4="{Binding IsBandStep4}"
-                                            Classes.b5="{Binding IsBandStep5}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <material:MaterialIcon Classes="riskGlyph" Kind="{Binding BandGlyph}"/>
-                                            <TextBlock Classes="riskBandText" Text="{Binding BandLabel}"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Classes="riskMeter" Width="{Binding MeterWidth}">
-                                        <Border Classes="riskMeterFill" Width="{Binding MeterFill}"/>
-                                    </Border>
-                                </StackPanel>
-                                <StackPanel Grid.Column="3" Orientation="Horizontal" IsVisible="{Binding HasState}"
-                                            ToolTip.Tip="{Binding StateText}">
+                                <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="label-nm"
+                                           Text="{Binding ValueText}"/>
+                                <!-- Fixed band and meter columns: bands of different widths no longer shift the meters. -->
+                                <Border Grid.Column="3" Classes="riskBand" Margin="8 0 0 0" IsVisible="{Binding HasBand}"
+                                        Classes.b1="{Binding IsBandStep1}" Classes.b2="{Binding IsBandStep2}"
+                                        Classes.b3="{Binding IsBandStep3}" Classes.b4="{Binding IsBandStep4}"
+                                        Classes.b5="{Binding IsBandStep5}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <material:MaterialIcon Classes="riskGlyph" Kind="{Binding BandGlyph}"/>
+                                        <TextBlock Classes="riskBandText" Text="{Binding BandLabel}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="4" Classes="riskMeter" Margin="8 0 0 0" VerticalAlignment="Center"
+                                        Width="{Binding MeterWidth}" IsVisible="{Binding IsAvailable}">
+                                    <Border Classes="riskMeterFill" Width="{Binding MeterFill}"/>
+                                </Border>
+                                <StackPanel Grid.Column="3" Grid.ColumnSpan="2" Margin="8 0 0 0" Orientation="Horizontal"
+                                            IsVisible="{Binding HasState}" ToolTip.Tip="{Binding StateText}">
                                     <material:MaterialIcon Classes="riskGlyph" Kind="{Binding StateGlyph}"/>
                                     <TextBlock Classes="hint" Margin="0" VerticalAlignment="Center" MaxWidth="240"
                                                TextTrimming="CharacterEllipsis" Text="{Binding StateText}"/>

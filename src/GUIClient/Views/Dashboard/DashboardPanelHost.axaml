@@ -120,7 +120,7 @@
                             <riskViews:RiskHeadlineCard DataContext="{Binding Headline}"/>
                         </DataTemplate>
                         <DataTemplate DataType="icr:IcrTrendPanelViewModel" x:DataType="icr:IcrTrendPanelViewModel">
-                            <riskViews:RiskTrendChart DataContext="{Binding Trend}"/>
+                            <riskViews:RiskTrendChart Margin="10 4" DataContext="{Binding Trend}"/>
                         </DataTemplate>
                         <DataTemplate DataType="icr:IcrCategoriesPanelViewModel" x:DataType="icr:IcrCategoriesPanelViewModel">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -128,7 +128,7 @@
                             </ScrollViewer>
                         </DataTemplate>
                         <DataTemplate DataType="icr:IcrAssetClassesPanelViewModel" x:DataType="icr:IcrAssetClassesPanelViewModel">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="10 4">
                                 <ItemsControl ItemsSource="{Binding Classes}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -144,28 +144,28 @@
                             </ScrollViewer>
                         </DataTemplate>
                         <DataTemplate DataType="icr:IcrMonthlyPanelViewModel" x:DataType="icr:IcrMonthlyPanelViewModel">
-                            <riskViews:RiskMonthlySummary DataContext="{Binding Monthly}"/>
+                            <riskViews:RiskMonthlySummary Margin="10 4" DataContext="{Binding Monthly}"/>
                         </DataTemplate>
                         <DataTemplate DataType="icr:IcrRiskFactorsPanelViewModel" x:DataType="icr:IcrRiskFactorsPanelViewModel">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="10 4">
                                 <riskViews:RiskFactorsBlock DataContext="{Binding Tab}"/>
                             </ScrollViewer>
                         </DataTemplate>
                         <DataTemplate DataType="icr:IcrInventoryPanelViewModel" x:DataType="icr:IcrInventoryPanelViewModel">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="10 4">
                                 <riskViews:RiskVisibilityBlock DataContext="{Binding Tab}"/>
                             </ScrollViewer>
                         </DataTemplate>
                         <DataTemplate DataType="icr:IcrQualityPanelViewModel" x:DataType="icr:IcrQualityPanelViewModel">
-                            <riskViews:RiskQualityStrip DataContext="{Binding Quality}"/>
+                            <riskViews:RiskQualityStrip Margin="10 4" DataContext="{Binding Quality}"/>
                         </DataTemplate>
                         <DataTemplate DataType="icr:IcrTopRisksPanelViewModel" x:DataType="icr:IcrTopRisksPanelViewModel">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="10 4">
                                 <riskViews:RiskTopRisksPlaceholder DataContext="{Binding TopRisks}"/>
                             </ScrollViewer>
                         </DataTemplate>
                         <DataTemplate DataType="icr:IcrGovernancePanelViewModel" x:DataType="icr:IcrGovernancePanelViewModel">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="10 4">
                                 <riskViews:RiskGovernanceIndicatorsStrip DataContext="{Binding Governance}"/>
                             </ScrollViewer>
                         </DataTemplate>
