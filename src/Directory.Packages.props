@@ -137,6 +137,6 @@
     <PackageVersion Include="umapx" Version="8.0.2.1" />
     <PackageVersion Include="UOX.Saml2.Authentication" Version="4.2.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>

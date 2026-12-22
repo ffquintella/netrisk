@@ -194,9 +194,9 @@ while IFS= read -r finding_line; do
     findings+=("${finding_line}")
 done < <(grep -E "https://github\.com/advisories/|GHSA-|CVE-" "${REPORT}" || true)
 
-if (( ${#findings[@]-0} == 0 )); then
+if (( ${#findings[@]} == 0 )); then
     echo ""
-    echo "No known-vulnerable packages. (${#SUPPRESSED_ADVISORIES[@]-0} suppression(s) on file, none needed.)"
+    echo "No known-vulnerable packages. (${#SUPPRESSED_ADVISORIES[@]} suppression(s) on file, none needed.)"
     exit 0
 fi
 
@@ -242,5 +242,5 @@ MESSAGE
     exit 1
 fi
 
-echo "All ${#findings[@]-0} finding(s) are covered by unexpired suppressions."
+echo "All ${#findings[@]} finding(s) are covered by unexpired suppressions."
 exit 0
