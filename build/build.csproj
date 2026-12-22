@@ -32,8 +32,8 @@
          this project moved to net11.0 together with them (S56). Keep the three on one version.
          Runtime assets are excluded: the MSBuild Nuke loads is the SDK's, via Microsoft.Build.Locator. -->
     <PackageReference Include="Microsoft.Build" Version="18.12.2" ExcludeAssets="runtime" />
-    <PackageReference Include="Microsoft.Build.Tasks.Core" Version="18.12.2" ExcludeAssets="runtime" />
-    <PackageReference Include="Microsoft.Build.Utilities.Core" Version="18.12.2" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.Build.Tasks.Core" Version="18.13.1" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.Build.Utilities.Core" Version="18.13.1" ExcludeAssets="runtime" />
     <PackageReference Include="Nuke.Common" Version="10.1.0" />
     <PackageReference Include="Tools.InnoSetup" Version="7.1.1" />
     <!-- Explicit overrides for vulnerable transitive packages.
@@ -44,7 +44,7 @@
          and NuGet.Packaging 6.12.1 (GHSA-g4vj-cjjj-v7hg) are pulled in transitively;
          pin them to fixed versions. -->
     <PackageReference Include="System.Security.Cryptography.Xml" Version="11.0.0" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
     <PackageReference Include="NuGet.Packaging" Version="8.0.0" />
     <!-- YamlDotNet < 18.1.2 (GHSA-r5w3-c3gf-w53h, stack exhaustion) arrives transitively via Nuke.Common. -->
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
