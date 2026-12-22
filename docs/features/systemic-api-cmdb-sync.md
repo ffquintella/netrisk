@@ -1,6 +1,6 @@
 # Systemic API for a CMDB synchronisation: external identity, token-writable properties, links, tags and batch
 
-- Status: **proposed, awaiting the product owner's approval; no code written.** Spec S82, milestone M110
+- Status: **approved 2026-12-22; in delivery** — T681, T682 and T683 shipped in 2.95.0 and 2.96.0, T684 onward pending. Spec S82, milestone M110
   (Track 4). Extends S77 ([systemic-api-entities-hosts.md](systemic-api-entities-hosts.md)); everything S77 decides
   (scopes, confinement, ETag, 404/403 rules, strict bodies, no deletion) stays as written.
 - Scope: `Model` (systemic DTOs, scope catalogue), `DAL` (entity external identity, numbered SQL 140),
@@ -58,7 +58,10 @@ Rules, for both resources:
    next to the importers) are refused to tokens: 400 `provider_reserved`. A token can therefore never claim an object an
    importer owns.
 3. Once set, the pair is **immutable** through `PATCH`; the one exception is binding an *empty* pair on an existing host
-   (step 5 below).
+   or entity (step 6 below), exactly once. The product owner extended the rule to entities after T681 shipped without it,
+   so an entity that existed before its register's first sync is bound, not duplicated by the first upsert. Echoing the
+   held pair is a no-op, a reserved provider is refused only when a pair would be written, and a pair another record holds
+   is 409 `already_exists` (the holder named only when in scope).
 4. Read: both fields in summary and detail DTOs; filter `GET /Entities?externalProvider=&externalId=` and the same on
    `/Hosts` (both parameters required together, exact match; result is the usual page, so an out-of-scope match is an
    empty page — not a 404 — exactly like every other filter).
@@ -70,7 +73,9 @@ Rules, for both resources:
      same `ETag` and writes no audit row (that is the idempotence proof);
    - found outside the scope → **404**, as any read;
    - `If-None-Match: *` makes the call create-only (409 `already_exists` with the id when found).
-6. **Host identity chain on create** (no external match): the service looks, among **in-scope hosts only**, for the
+6. **Bind once** (hosts and entities): `PATCH` with `If-Match`, naming `externalProvider`/`externalId` on a record whose
+   pair is empty, writes it, once (200, a new `ETag`, one audit row); from then on the upsert finds the record by it.
+   **Host identity chain on create** (no external match): the service looks, among **in-scope hosts only**, for the
    Jira-import order MAC → FQDN → hostname → IP (hostname only when it is unique), so a host a scanner or the importer
    already created is not duplicated. A match answers **409 `host_exists`** with the host id and the matching key; it is
    **not adopted silently** (adoption would be a write on a record the caller never read). The caller `GET`s it and sends
@@ -94,6 +99,24 @@ person assigns it. The alternative — making it nullable for everyone — chang
 
 `person` stays **not creatable and not editable by tokens**. The collector's rule that would create people (and assign
 them as responsible) stays disabled; the DPO's decision is recorded as pending (see *Gates*).
+
+**Delivered (T683).** Q2 was approved as recommended. Where the delivery differs from or adds to the text above:
+
+- 2.11 also declares `tokenCreatable` on the three types a token already created (`application`, `applicationModule`,
+  `organizationData`), so the code rule "every required property is token-writable" and the hard-coded exclusion list are
+  gone; `creatable` in `Types` is the configuration's, never below a floor of `person`, `organization` and
+  `securityClassificationLevel`.
+- The loader refuses `tokenCreatable` on those three (and any protected type), on a type with a required property a token
+  create could not fill, `derivedFromParent` on a property that is not an entity reference or that a token writes, and a
+  required derived property on a root type. With no API start-up check yet (D3, T684), a refused configuration fails every
+  entity read and write.
+- The derived property holds the **direct** parent's id, as the desktop's `"Parent"` default stores it: a sub-unit under a
+  sub-unit holds the parent sub-unit in `parentOrganizationUnit`. A required property the body leaves out takes its literal
+  default (`itService.isActive` → `True`), as the Entities screen fills it.
+- "Owner pending" is `ownerPending` on the entity detail, true while a required `Definition(person)` property holds no
+  value. No persistence allowance was needed: the systemic create writes its rows directly, and `POST`/`PUT /Entities` keep
+  requiring the owner, so a person's first save assigns it.
+- The `allowedChildren`/`isRoot` refusal keeps the code T588 gave it, 400 `type_not_allowed_here`.
 
 ## D3 — Properties writable by token, driven by configuration (N2, N5)
 
@@ -262,6 +285,7 @@ tools delegating to the shared rules; `Packaging.Tests` untouched. UI tests are 
 
 1. **Q1 — One scope or two for links.** Recommended: `entities:links` separate (D4). Alternative: reuse `entities:write`.
 2. **Q2 — `itService` without a technical owner.** Recommended: allowed for tokens, flagged "owner pending" (D2).
+   **Approved as recommended; delivered by T683.**
 3. **Q3 — Host visibility through links.** Recommended: keep the primary-only rule now, widen later with a census (D5).
 4. **Q4 — Upsert without `If-Match` on an existing record.** Recommended: 428 carrying the current etag (D1.5); the
    alternative (accept last-writer-wins) is rejected because it breaks S77's rule.

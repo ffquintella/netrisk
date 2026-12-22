@@ -28,14 +28,14 @@ public class EntitiesConfigurationRiskContextTest : InMemoryServiceTestBase
     private static EntitiesPropertyDto Dto(string type, string value) => new() { Type = type, Value = value, Name = type };
 
     [Fact]
-    public async Task TestTheConfigurationParsesAtVersion210()
+    public async Task TestTheConfigurationParsesAtVersion211()
     {
         var config = await Config();
 
-        // 2.8 (T497) added the person's link properties, 2.9 (T517) the subProcess type and 2.10 (T560) the sub-process's
-        // application link on top of 2.7; the 2.7 definitions asserted here are unchanged. "2.10", not "2.1": the YAML
-        // quotes it, so no reader takes it for a number.
-        Assert.Equal("2.10", config.Version);
+        // 2.8 (T497) added the person's link properties, 2.9 (T517) the subProcess type, 2.10 (T560) the sub-process's
+        // application link and 2.11 (T683) the token-creation declarations on top of 2.7; the 2.7 definitions asserted here
+        // are unchanged. Quoted in the YAML, so no reader takes "2.10" for the number 2.1.
+        Assert.Equal("2.11", config.Version);
         Assert.Contains("activity", config.Definitions.Keys);
         Assert.Contains("subProcess", config.Definitions.Keys);
     }

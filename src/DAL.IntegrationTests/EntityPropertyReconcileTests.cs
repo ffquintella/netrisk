@@ -42,7 +42,8 @@ public class EntityPropertyReconcileTests(MariaDbContainerFixture fixture)
 
     private async Task SeedAsync()
     {
-        await fixture.InitializeNumberedSchemaAsync(83);
+        // The schema the current EF model expects: a literal stops short of every column a later version adds.
+        await fixture.InitializeNumberedSchemaAsync(MariaDbContainerFixture.TargetSchemaVersion);
 
         await using var conn = new MySqlConnection(fixture.ConnectionString);
         await conn.OpenAsync();

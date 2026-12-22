@@ -21,7 +21,7 @@ secret the way your platform stores secrets. It is shown once and cannot be show
 | `entities:read` | `GET /Systemic/v1/Entities…` | `asset` |
 | `entities:write` | `POST`, `PATCH`, `PUT /Systemic/v1/Entities…` | `asset` and `entities_manage` |
 | `hosts:read` | `GET /Systemic/v1/Hosts…` | `hosts` |
-| `hosts:write` | `POST`, `PATCH /Systemic/v1/Hosts…`, `POST …/Services` | `hosts` and `hosts_create` |
+| `hosts:write` | `POST`, `PATCH`, `PUT /Systemic/v1/Hosts…`, `POST …/Services` | `hosts` and `hosts_create` |
 | `vulnerabilities:read` | adds the open-finding counts to a host's detail | `vulnerabilities` |
 
 A token holds at most the permissions it was given. It is **confined**: it reaches only the actions
@@ -49,7 +49,7 @@ token loses them while they are dormant and gets them back when the owner does.
 | `GET /Systemic/v1/Entities/{id}` | | |
 | `GET /Systemic/v1/Entities/{id}/Children` | | |
 | `GET /Systemic/v1/Entities/Types` | what each type exposes, accepts as a write and whether it can be created | |
-| `GET /Systemic/v1/Hosts` | `q`, `ip`, `fqdn`, `entityId`, `includeDescendants`, `status`, `source`, `verifiedSince` | `id` (default), `hostName`, `lastVerificationDate` |
+| `GET /Systemic/v1/Hosts` | `q`, `ip`, `fqdn`, `entityId`, `includeDescendants`, `status`, `source`, `verifiedSince`, `externalProvider` with `externalId` (both, exact) | `id` (default), `hostName`, `lastVerificationDate` |
 | `GET /Systemic/v1/Hosts/{id}` | | |
 
 Paging is `page` (from 1) and `pageSize` (default 50, at most 200; a larger value is lowered to 200
@@ -58,7 +58,8 @@ without an error). A list answers the total in `X-Total-Count` and in the body:
 ```json
 { "items": [ { "id": 31, "hostName": "app01", "ip": "192.0.2.10", "fqdn": "app01.example.com",
   "os": "Linux", "macAddress": "00-00-5E-00-53-01", "status": 1, "source": "systemic-api",
-  "entityId": 2, "registrationDate": "2026-12-22T13:05:41", "lastVerificationDate": null,
+  "entityId": 2, "externalProvider": "ExampleCmdb", "externalId": "srv-0001",
+  "registrationDate": "2026-12-22T13:05:41", "lastVerificationDate": null,
   "etag": "\"Q2x…\"" } ], "total": 1, "page": 1, "pageSize": 50, "hasMore": false }
 ```
 
@@ -72,7 +73,8 @@ What you will not see:
   the entity with those that have no name (first, by id);
 - the properties of a `person` entity, a value the property policy screens (credential-like keys and
   values) and keys the policy does not declare. The detail counts what it withheld in `withheld`
-  (`personal`, `secret`, `undeclared`, `outOfScopeReference`);
+  (`personal`, `secret`, `undeclared`, `outOfScopeReference`), and says in `ownerPending` whether the
+  type requires a person (an IT service's technical owner) that the entity does not hold yet (§3.3);
 - a host's free-form properties, never;
 - a host's open-finding counts without `vulnerabilities:read` and the `vulnerabilities` permission:
   `openFindings` is `null` and `findingsWithheld` is `true`.
@@ -85,6 +87,11 @@ register gave it (§3.1), both `null` when none did. The filter
 `?externalProvider=ExampleCmdb&externalId=app-0001` matches exactly (case and every character count);
 one parameter without the other is 400 `invalid_parameter`, and an entity outside your scope is an
 empty page, like any other filter.
+
+A host carries the same two fields: the identity on its own record, which your register gave it
+(§3.2) or one of NetRisk's importers wrote (`JiraAssets`, a scanner), both `null` when it has none.
+The same filter on `/Hosts` matches exactly, and also finds a host by an identity a scanner recorded
+for it, which its own fields do not show.
 
 ## 3. Writing
 
@@ -104,11 +111,12 @@ service, whose header carries the host's new ETag), so a chain of writes needs n
 
 | Write | Body fields | Notes |
 |---|---|---|
-| `POST /Systemic/v1/Entities` | `type`, `parentId`, `name`, `description`, `objective`, `technology`, `externalProvider` with `externalId` | Only the types `Types` marks `creatable` (today `application`, `applicationModule`, `organizationData`); `name` up to 300 characters, the others up to 4000, each tightened by the type's own limit. 201 with the detail |
-| `PATCH /Systemic/v1/Entities/{id}` | `name`, `description`, `objective`, `technology` | `If-Match` required. A `person` entity is 403 `entity_protected`. `externalProvider`/`externalId` may be sent only as they are (a no-op); any other value is 400 `identity_immutable` |
+| `POST /Systemic/v1/Entities` | `type`, `parentId`, `name`, `description`, `objective`, `technology`, `externalProvider` with `externalId` | Only the types `Types` marks `creatable` (today `application`, `applicationModule`, `organizationData`, `organizationUnit`, `subOrganizationUnit`, `itService`), under a parent whose type allows them (§3.3); `name` up to 300 characters, the others up to 4000, each tightened by the type's own limit. 201 with the detail |
+| `PATCH /Systemic/v1/Entities/{id}` | `name`, `description`, `objective`, `technology` | `If-Match` required. A `person` entity is 403 `entity_protected`. `externalProvider`/`externalId` bind a pair once, to an entity that has none (§3.1); afterwards only the same pair (a no-op) is accepted, any other is 400 `identity_immutable` |
 | `PUT /Systemic/v1/Entities/by-external/{provider}/{id}` | the `POST` fields | The upsert of §3.1 |
-| `POST /Systemic/v1/Hosts` | `hostName` (required), `ip`, `fqdn`, `os`, `macAddress`, `comment`, `status`, `entityId` | `source` is set to `systemic-api`; the MAC is normalised to `00-00-5E-00-53-01` form; without `entityId` the host is filed under the token's only entity when it has exactly one. 201 with the detail |
-| `PATCH /Systemic/v1/Hosts/{id}` | the same fields | `If-Match` required. Clearing `entityId` needs global scope |
+| `POST /Systemic/v1/Hosts` | `hostName` (required), `ip`, `fqdn`, `os`, `macAddress`, `comment`, `status`, `entityId`, `externalProvider` with `externalId` | `source` is set to `systemic-api`; the MAC is normalised to `00-00-5E-00-53-01` form; without `entityId` the host is filed under the token's only entity when it has exactly one. A host in your scope with the same MAC, FQDN, host name (when one host has it) or IP is 409 `host_exists` (§3.2). 201 with the detail |
+| `PATCH /Systemic/v1/Hosts/{id}` | the same fields | `If-Match` required. Clearing `entityId` needs global scope. `externalProvider`/`externalId` bind a pair once, to a host that has none (§3.2); afterwards only the same pair (a no-op) is accepted, any other is 400 `identity_immutable` |
+| `PUT /Systemic/v1/Hosts/by-external/{provider}/{id}` | the `POST` fields | The upsert of §3.2 |
 | `POST /Systemic/v1/Hosts/{id}/Services` | `name`, `protocol` (lower-cased, up to 32), `port` (0 to 65535) | `If-Match` is the host's ETag; answers the service with the host's new ETag |
 
 Bodies are read strictly: an unknown field is 400 `unknown_field` and nothing is written. Text over
@@ -119,8 +127,8 @@ its limit is refused, never cut. There are no deletes in v1.
 Give each entity your register's identity and let NetRisk find it again: `externalProvider` names
 your register (1 to 32 letters, digits, `.`, `_` or `-`) and `externalId` its id for the item (1 to
 128 printable characters, no control characters, not beginning or ending with a space). Both are
-sent together or not at all, are taken exactly as sent, and are set when the entity is created; they
-do not change afterwards. One entity holds a pair. The providers NetRisk's own importers write
+sent together or not at all, are taken exactly as sent, and are set when the entity is created or
+bound once afterwards (below); they do not change after that. One entity holds a pair. The providers NetRisk's own importers write
 (`JiraAssets`, `TrendMicroVisionOne`, `SecurityScorecard`, `TenableVulnerabilityManagement`, in any
 case) are refused as 400 `provider_reserved`.
 
@@ -149,8 +157,74 @@ curl -s -X PUT "$NETRISK_URL/Systemic/v1/Entities/by-external/ExampleCmdb/app-00
   -d '{ "type": "application", "parentId": 2, "name": "Inventory", "technology": "Invented stack" }'
 ```
 
-An entity that existed before your register's first run has no identity, and this API cannot give it
-one: the first `PUT` creates a second entity. Ask a NetRisk administrator before the first run.
+An entity that existed before your register's first run has no identity. Give it one once, before
+the first `PUT` would create a second entity: `GET` the entity, then `PATCH /Systemic/v1/Entities/{id}`
+with `If-Match` and `{ "externalProvider": …, "externalId": … }`. It answers 200 with a new `ETag`;
+from then on the `PUT` finds the entity. A pair another entity holds is 409 `already_exists` (`id`
+names it when it is in your scope), and a provider NetRisk's importers write is 400 `provider_reserved`.
+Once an entity holds a pair, any other pair, or clearing it, is 400 `identity_immutable`, and sending
+the same pair again is a no-op.
+
+### 3.2 Keeping hosts in step with a register
+
+Hosts take the same identity, with the same rules (§3.1), and
+`PUT /Systemic/v1/Hosts/by-external/{provider}/{id}` answers exactly as the entity upsert's table
+says — 201, 428 with the current `etag`, 200 with the same ETag when nothing changed, 412, 404 outside
+your scope, `If-None-Match: *` for create-only. The pair is found on a host's own record or among the
+identities a scanner recorded for it, in or out of your scope; it is written only on the host's own
+record. Writes that name a pair are serialised per pair: if another request is writing the same pair
+for more than 5 seconds the answer is 409 `identity_busy`, and repeating the request is safe.
+
+Hosts differ from entities in two ways, because scanners and importers create hosts too:
+
+- **No duplicate of a host you can see.** A create (`POST`, or a `PUT` that finds no host with the
+  pair) first looks among the hosts in your scope for the same MAC address (any separators and
+  case), then FQDN, then host name (only when exactly one host has it), then IP. A match is
+  409 `host_exists` with the host's `id` and `matchedBy` (`macAddress`, `fqdn`, `hostName` or `ip`);
+  nothing is created and nothing is taken over. A host outside your scope never matches. A host your
+  register already knows by another id is another of its objects, so it never matches either.
+- **Bind once.** A host that has no identity takes yours through `PATCH /Systemic/v1/Hosts/{id}` with
+  `If-Match` and `{ "externalProvider": …, "externalId": … }`. From then on the `PUT` finds it. A pair
+  another host holds is 409 `already_exists`.
+
+A daily run is therefore: `PUT`; on 201 keep the `ETag`; on 428 repeat with the `etag` it answered;
+on 409 `host_exists` read the host it names and, if it is yours, bind your pair to it once.
+
+```bash
+curl -s -X PUT "$NETRISK_URL/Systemic/v1/Hosts/by-external/ExampleCmdb/srv-0001" \
+  -H "Authorization: Bearer $NETRISK_TOKEN" -H "Content-Type: application/json" \
+  -d '{ "hostName": "app01", "ip": "192.0.2.10", "macAddress": "00-00-5E-00-53-01", "entityId": 2 }'
+```
+
+A host that already carries an importer's identity (a scanner's or the Jira import's) cannot take
+yours: its pair is not empty. Such a host answers your creates with 409 `host_exists` on every run
+until a person decides which record it is.
+
+### 3.3 Units, sub-units and IT services
+
+The entity configuration says which types a token creates (`tokenCreatable`, reported as `creatable`
+by `GET /Systemic/v1/Entities/Types`) and where each may go: a new entity's parent must be of a type
+whose `allowedChildren` lists it, and an entity without `parentId` must be of a type marked `isRoot`
+(and needs a token with global scope). Otherwise the create is 400 `type_not_allowed_here`. Today:
+
+| Type | Parent it goes under | What NetRisk fills |
+|---|---|---|
+| `organizationUnit` | an `organization` | `mainOrganization`, the parent's id |
+| `subOrganizationUnit` | an `organizationUnit` or another `subOrganizationUnit` | `parentOrganizationUnit`, the parent's id |
+| `itService` | an `organization`, `organizationUnit` or `subOrganizationUnit`, or none (a root) | `isActive` set to `True`; `technicalOwner` left empty |
+
+The property that mirrors the parent is never sent: a body naming it (or `technicalOwner`, or any
+other field the route does not list) is 400 `unknown_field`. An IT service needs a technical owner,
+who is a person, and a token never sets a person: one you create has none, and its detail answers
+`"ownerPending": true` until someone assigns the owner in NetRisk. `ownerPending` is computed, so it
+is never sent either. People, the organization itself and its classification levels are never created
+through this API (400 `type_not_creatable`).
+
+```bash
+curl -s -X PUT "$NETRISK_URL/Systemic/v1/Entities/by-external/ExampleCmdb/ou-0001" \
+  -H "Authorization: Bearer $NETRISK_TOKEN" -H "Content-Type: application/json" \
+  -d '{ "type": "organizationUnit", "parentId": 1, "name": "Finance" }'
+```
 
 ## 4. Errors
 
@@ -161,16 +235,17 @@ Every refusal the systemic API makes itself is `{ "error": "<code>", "message": 
 |---|---|---|
 | 400 | `invalid_parameter` | A query parameter is malformed, over 100 characters, or an unknown `sort` |
 | 400 | `invalid_body`, `invalid_field`, `unknown_field` | The body is not an object, names a field twice or changes nothing; a field is malformed or over its limit; a field the route does not take |
-| 400 | `type_not_creatable`, `parent_not_found`, `type_not_allowed_here` | Entity create rules (`Types` says which apply) |
-| 400 | `provider_reserved`, `identity_immutable` | The provider is one NetRisk's importers write; an entity's identity does not change |
+| 400 | `type_not_creatable`, `parent_not_found`, `type_not_allowed_here` | Entity create rules: the type is not `creatable`, the parent does not exist, or the parent's type does not allow this type (or it is not a root type) — `Types` says which apply (§3.3) |
+| 400 | `provider_reserved`, `identity_immutable` | The provider is one NetRisk's importers write; an identity is bound once, to a host or entity that has none, and does not change afterwards |
 | 400 | `multi_valued`, `value_withheld` | The field holds several values, or its current value is withheld; a person resolves it in the desktop |
 | 403 | `entity_outside_scope` | A create or move to an entity outside the token's scope, decided before the entity's existence is read |
 | 403 | `entity_protected` | A `person` entity is edited only by a person |
 | 403 | `insufficient_scope` | The token lacks the route's scope; the body lists `required` and `granted` |
 | 404 | `not_found` | Missing, or outside the scope: the same answer |
-| 409 | `host_exists` | A host in your scope already has this IP or FQDN; the message names its id. One outside the scope is not reported |
+| 409 | `host_exists` | A host in your scope already has this MAC, FQDN, host name (when unique) or IP; `id` names it and `matchedBy` the field. One outside the scope is not reported |
 | 409 | `service_exists`, `type_not_configured` | Duplicate service; the entity's type left the configuration |
-| 409 | `already_exists` | Another entity holds this external identity; `id` names it when it is in your scope |
+| 409 | `already_exists` | Another entity or host holds this external identity (on a create or a bind); `id` names it when it is in your scope |
+| 409 | `identity_busy` | Another request is writing the same external identity; repeat the request |
 | 412 | `precondition_failed` | Stale `If-Match`; the current ETag is in the `ETag` header and the body's `etag` |
 | 428 | `precondition_required` | `If-Match` missing or `*`; on an upsert that found the entity, the body's `etag` is the current one |
 | 429 | `rate_limited` | Over the token's own limit; wait `Retry-After` seconds |
@@ -191,6 +266,8 @@ entity deleted).
   non-conformity with the UTC rule, S77 change document). Compare `updatedSince` with values the API
   returned, never with your own clock.
 - **Two writers racing.** `If-Match` protects sequential writes. Two writes that pass the check at
-  the same moment are not serialised; the second one wins.
+  the same moment are not serialised; the second one wins. Writes that name a host's external
+  identity are the exception: they are serialised per pair, so two runs never create two hosts for
+  one pair.
 - **Rotation.** When your token is rotated, the old one keeps working for the overlap the operator
   configured (default 24 hours). Swap the secret within it. See [API tokens](api-tokens.md#4-rotation-and-revocation).

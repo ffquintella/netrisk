@@ -6,7 +6,11 @@
 # default active) and `leftAt` (a Date accepted only while linkStatus is left, never after today). All three are
 # nullable, so every person saved under 2.7 stays valid and reads active. `Choice` takes `options` (value + label
 # resource key), `Date` is stored as yyyy-MM-dd and takes `allowFuture`, and any property may take `onlyWhen`.
-version: "2.10" # 2.9 (T517) subProcess; 2.10 (T560) its applications link. Quoted: a bare 2.10 is the YAML number 2.1.
+# 2.11 (T683, S82 D2): `tokenCreatable: True` on a type lets an API token (entities:write) create it through
+# /Systemic/v1/Entities, and `derivedFromParent: True` on a property makes the server store the parent's id in it on such
+# a create (a token never names it). No type or property changed. The loader refuses `tokenCreatable` on person,
+# organization and securityClassificationLevel, and on a type whose required properties a token create could not fill.
+version: "2.11" # 2.9 (T517) subProcess; 2.10 (T560) its applications link; 2.11 (T683) token creation. Quoted: a bare 2.10 is the YAML number 2.1.
 definitions:
   organization:
     isRoot: True
@@ -163,6 +167,7 @@ definitions:
   organizationUnit:
     isRoot: False
     iconKind: OfficeBuilding
+    tokenCreatable: True
     allowedChildren: 
       - businessProcess
       - person
@@ -188,6 +193,7 @@ definitions:
         maxSize: -1
         nullable: False
         defaultValue: "Parent"
+        derivedFromParent: True
       responsible:
         type: Definition(person)
         label: Responsible
@@ -205,6 +211,7 @@ definitions:
   subOrganizationUnit:
     isRoot: False
     iconKind: OfficeBuildingCog
+    tokenCreatable: True
     allowedChildren:
       - subOrganizationUnit
       - businessProcess
@@ -230,6 +237,7 @@ definitions:
         maxSize: -1
         nullable: False
         defaultValue: "Parent"
+        derivedFromParent: True
       responsible:
         type: Definition(person)
         label: Responsible
@@ -282,6 +290,7 @@ definitions:
   organizationData:
     isRoot: False
     iconKind: FileDocumentOutline
+    tokenCreatable: True
     allowedChildren:
     properties:
       name:
@@ -356,6 +365,7 @@ definitions:
   application:
     isRoot: False
     iconKind: Application
+    tokenCreatable: True
     allowedChildren:
       - applicationModule
     properties:
@@ -418,6 +428,7 @@ definitions:
   applicationModule:
     isRoot: False
     iconKind: ApplicationBraces
+    tokenCreatable: True
     allowedChildren:
     properties:
       name:
@@ -608,6 +619,7 @@ definitions:
   itService:
     isRoot: True
     iconKind: ServerNetwork
+    tokenCreatable: True
     allowedChildren:
     properties:
       name:

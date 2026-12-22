@@ -251,29 +251,206 @@ public class SystemicExternalIdentityTest : BaseControllerTest
         Assert.Equal(before, Counts(dal));
     }
 
+    /// <summary>
+    /// Deliberately changed with the bind-once rule (T681): this test used to assert that a PATCH naming a pair on an
+    /// entity with an EMPTY pair was 400 <c>identity_immutable</c>. That case is now a bind (see the "bind once" tests
+    /// below); what stays here is the rule for an entity that already holds a pair.
+    /// </summary>
     [Fact]
-    public async Task TestAPatchNeverChangesTheIdentityAndTheSameValueIsANoOp()
+    public async Task TestAPatchNeverChangesABoundIdentityAndTheSameValueIsANoOp()
     {
-        var dal = Seed(nameof(TestAPatchNeverChangesTheIdentityAndTheSameValueIsANoOp));
+        var dal = Seed(nameof(TestAPatchNeverChangesABoundIdentityAndTheSameValueIsANoOp));
         var (_, portal) = Read<SystemicEntityDetail>(await Controller(dal).Get(Portal));
-        var (_, plain) = Read<SystemicEntityDetail>(await Controller(dal).Get(Plain));
 
         var changed = Read<SystemicError>(await Controller(dal, portal.Etag).Update(Portal,
             Body("""{"externalProvider":"ExampleCmdb","externalId":"app-0999"}""")));
         var cleared = Read<SystemicError>(await Controller(dal, portal.Etag).Update(Portal,
             Body("""{"externalProvider":null,"externalId":null}""")));
-        var bound = Read<SystemicError>(await Controller(dal, plain.Etag).Update(Plain,
-            Body("""{"externalProvider":"ExampleCmdb","externalId":"app-0003"}""")));
         var (status, same) = Read<SystemicEntityDetail>(await Controller(dal, portal.Etag).Update(Portal,
             Body("""{"name":"Portal 2","externalProvider":"ExampleCmdb","externalId":"app-0001"}""")));
 
         Assert.Equal((400, "identity_immutable"), (changed.Status, changed.Value.Error));
         Assert.Equal((400, "identity_immutable"), (cleared.Status, cleared.Value.Error));
-        Assert.Equal((400, "identity_immutable"), (bound.Status, bound.Value.Error));
         Assert.Equal(200, status);
         Assert.Equal(("Portal 2", "app-0001"), (same.Summary.Name, same.Summary.ExternalId));
+    }
+
+    // ---- PATCH: bind once, then immutable (T681, S82 D1.3) ----------------------------------------------------------
+
+    private const string BindPlain = """{"externalProvider":"ExampleCmdb","externalId":"app-0003"}""";
+
+    private static async Task<string> EtagOf(InMemoryDalService dal, int id) =>
+        Read<SystemicEntityDetail>(await Controller(dal).Get(id)).Value.Etag;
+
+    /// <summary>
+    /// An entity with no identity takes one through PATCH with <c>If-Match</c>: 200, a new ETag, one audit row. Afterwards
+    /// the upsert finds it by the pair, and a repeated PUT is idempotent (nothing written, the same ETag).
+    /// </summary>
+    [Fact]
+    public async Task TestAPatchBindsAnEmptyPairOnceAndThePutThenFindsIt()
+    {
+        var dal = Seed(nameof(TestAPatchBindsAnEmptyPairOnceAndThePutThenFindsIt));
+        var before = await EtagOf(dal, Plain);
+        var counts = Counts(dal);
+
+        var (status, bound) = Read<SystemicEntityDetail>(await Controller(dal, before).Update(Plain, Body(BindPlain)));
+
+        Assert.Equal(200, status);
+        Assert.Equal((Provider, "app-0003"), (bound.Summary.ExternalProvider, bound.Summary.ExternalId));
+        Assert.NotEqual(before, bound.Etag);
+        Assert.Equal(bound.Etag, await EtagOf(dal, Plain));
+        var after = Counts(dal);
+        Assert.Equal((counts.Entities, counts.Properties, counts.Audits + 1), after);
+        using (var check = dal.GetContext(bypassEntityScope: true))
+        {
+            var stored = check.Entities.Single(e => e.Id == Plain);
+            Assert.Equal((Provider, "app-0003"), (stored.ExternalProvider, stored.ExternalId));
+        }
+
+        // The upsert now finds it (428 with the current tag), and a PUT carrying that tag changes nothing.
+        var found = Read<SystemicError>(await Controller(dal).UpsertByExternal(Provider, "app-0003", Body(NewApp)));
+        Assert.Equal((428, bound.Etag), (found.Status, found.Value.Etag));
+        var (putStatus, put) = Read<SystemicEntityDetail>(await Controller(dal, bound.Etag)
+            .UpsertByExternal(Provider, "app-0003", Body("""{"name":"Plain"}""")));
+        Assert.Equal((200, Plain, bound.Etag), (putStatus, put.Summary.Id, put.Etag));
+        Assert.Equal(after, Counts(dal));
+    }
+
+    /// <summary>Once bound, the pair is immutable: another pair, or clearing it, is 400 and nothing is written.</summary>
+    [Fact]
+    public async Task TestASecondBindWithADifferentPairIsImmutable()
+    {
+        var dal = Seed(nameof(TestASecondBindWithADifferentPairIsImmutable));
+        var (_, bound) = Read<SystemicEntityDetail>(await Controller(dal, await EtagOf(dal, Plain)).Update(Plain, Body(BindPlain)));
+        var counts = Counts(dal);
+
+        var changed = Read<SystemicError>(await Controller(dal, bound.Etag).Update(Plain,
+            Body("""{"externalProvider":"ExampleCmdb","externalId":"app-0004"}""")));
+        var otherProvider = Read<SystemicError>(await Controller(dal, bound.Etag).Update(Plain,
+            Body("""{"externalProvider":"OtherCmdb","externalId":"app-0003"}""")));
+        var cleared = Read<SystemicError>(await Controller(dal, bound.Etag).Update(Plain,
+            Body("""{"externalProvider":null,"externalId":null}""")));
+
+        Assert.Equal((400, "identity_immutable"), (changed.Status, changed.Value.Error));
+        Assert.Equal((400, "identity_immutable"), (otherProvider.Status, otherProvider.Value.Error));
+        Assert.Equal((400, "identity_immutable"), (cleared.Status, cleared.Value.Error));
+        Assert.Equal(counts, Counts(dal));
+        Assert.Equal(bound.Etag, await EtagOf(dal, Plain));
+    }
+
+    /// <summary>Echoing the bound pair is a no-op: 200, the same ETag, no row, no audit.</summary>
+    [Fact]
+    public async Task TestEchoingTheBoundPairIsANoOp()
+    {
+        var dal = Seed(nameof(TestEchoingTheBoundPairIsANoOp));
+        var (_, bound) = Read<SystemicEntityDetail>(await Controller(dal, await EtagOf(dal, Plain)).Update(Plain, Body(BindPlain)));
+        var counts = Counts(dal);
+
+        var (status, same) = Read<SystemicEntityDetail>(await Controller(dal, bound.Etag).Update(Plain, Body(BindPlain)));
+
+        Assert.Equal((200, bound.Etag), (status, same.Etag));
+        Assert.Equal(counts, Counts(dal));
+    }
+
+    /// <summary>An empty pair asked to stay empty (explicit nulls) is no change; it is not a bind and not a refusal.</summary>
+    [Fact]
+    public async Task TestExplicitNullsOnAnEmptyPairAreANoOp()
+    {
+        var dal = Seed(nameof(TestExplicitNullsOnAnEmptyPairAreANoOp));
+        var etag = await EtagOf(dal, Plain);
+        var counts = Counts(dal);
+
+        var (status, same) = Read<SystemicEntityDetail>(await Controller(dal, etag).Update(Plain,
+            Body("""{"externalProvider":null,"externalId":null}""")));
+
+        Assert.Equal((200, etag), (status, same.Etag));
+        Assert.Equal(counts, Counts(dal));
+    }
+
+    /// <summary>A provider an importer writes is refused (400 <c>provider_reserved</c>) when a pair would be written.</summary>
+    [Theory]
+    [InlineData("JiraAssets")]
+    [InlineData("jiraassets")]
+    [InlineData("TrendMicroVisionOne")]
+    public async Task TestBindingAReservedProviderIsRefused(string provider)
+    {
+        var dal = Seed(nameof(TestBindingAReservedProviderIsRefused) + provider);
+        var etag = await EtagOf(dal, Plain);
+        var counts = Counts(dal);
+
+        var (status, error) = Read<SystemicError>(await Controller(dal, etag).Update(Plain,
+            Body($$"""{"externalProvider":"{{provider}}","externalId":"obj-1"}""")));
+
+        Assert.Equal((400, "provider_reserved"), (status, error.Error));
+        Assert.Equal(counts, Counts(dal));
+        Assert.Equal(etag, await EtagOf(dal, Plain));
+    }
+
+    /// <summary>A pair another entity holds is 409 <c>already_exists</c>, naming the holder only when the caller can see it.</summary>
+    [Fact]
+    public async Task TestBindingAPairAnotherEntityHoldsIsAConflictNamingOnlyAVisibleHolder()
+    {
+        var dal = Seed(nameof(TestBindingAPairAnotherEntityHoldsIsAConflictNamingOnlyAVisibleHolder));
+        var etag = await EtagOf(dal, Plain);
+        var counts = Counts(dal);
+
+        var visible = Read<SystemicError>(await Controller(dal, etag).Update(Plain,
+            Body("""{"externalProvider":"ExampleCmdb","externalId":"app-0001"}""")));
+        var hidden = Read<SystemicError>(await Controller(dal, etag).Update(Plain,
+            Body("""{"externalProvider":"ExampleCmdb","externalId":"app-0002"}""")));
+
+        Assert.Equal((409, "already_exists", Portal), (visible.Status, visible.Value.Error, visible.Value.Id));
+        Assert.Equal((409, "already_exists", (int?)null), (hidden.Status, hidden.Value.Error, hidden.Value.Id));
+        Assert.Equal(counts, Counts(dal));
+        Assert.Equal(etag, await EtagOf(dal, Plain));
+    }
+
+    [Fact]
+    public async Task TestABindWithoutIfMatchIsPreconditionRequiredAndAStaleOneIsPreconditionFailed()
+    {
+        var dal = Seed(nameof(TestABindWithoutIfMatchIsPreconditionRequiredAndAStaleOneIsPreconditionFailed));
+        var etag = await EtagOf(dal, Plain);
+        var counts = Counts(dal);
+
+        var missing = Read<SystemicError>(await Controller(dal).Update(Plain, Body(BindPlain)));
+        var stale = Read<SystemicError>(await Controller(dal, "\"stale\"").Update(Plain, Body(BindPlain)));
+
+        Assert.Equal(428, missing.Status);
+        Assert.Equal(412, stale.Status);
+        Assert.Equal(counts, Counts(dal));
+        Assert.Equal(etag, await EtagOf(dal, Plain));
+    }
+
+    [Theory]
+    [InlineData("""{"externalProvider":"ExampleCmdb"}""")]
+    [InlineData("""{"externalId":"app-0003"}""")]
+    [InlineData("""{"externalProvider":"ExampleCmdb","externalId":null}""")]
+    [InlineData("""{"externalProvider":"bad provider","externalId":"app-0003"}""")]
+    public async Task TestABindNeedsBothHalvesAndValidValues(string body)
+    {
+        var dal = Seed(nameof(TestABindNeedsBothHalvesAndValidValues) + body.Length);
+        var etag = await EtagOf(dal, Plain);
+        var counts = Counts(dal);
+
+        var (status, error) = Read<SystemicError>(await Controller(dal, etag).Update(Plain, Body(body)));
+
+        Assert.Equal((400, "invalid_field"), (status, error.Error));
+        Assert.Equal(counts, Counts(dal));
+    }
+
+    /// <summary>An entity outside the scope is 404 on a bind, exactly as on any other write, whether or not it has a pair.</summary>
+    [Fact]
+    public async Task TestABindOnAnEntityOutsideTheScopeIsNotFound()
+    {
+        var dal = Seed(nameof(TestABindOnAnEntityOutsideTheScopeIsNotFound));
+        var counts = Counts(dal);
+
+        var (status, error) = Read<SystemicError>(await Controller(dal, "\"any\"").Update(OtherOrg, Body(BindPlain)));
+
+        Assert.Equal((404, "not_found"), (status, error.Error));
+        Assert.Equal(counts, Counts(dal));
         using var check = dal.GetContext(bypassEntityScope: true);
-        Assert.Null(check.Entities.Single(e => e.Id == Plain).ExternalId);
+        Assert.Null(check.Entities.Single(e => e.Id == OtherOrg).ExternalId);
     }
 
     [Fact]

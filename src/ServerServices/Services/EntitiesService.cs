@@ -12,6 +12,7 @@ using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 using Microsoft.EntityFrameworkCore;
 using ServerServices.Security;
+using ServerServices.Systemic;
 
 
 namespace ServerServices.Services;
@@ -38,18 +39,30 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
         if(currentDir == null) currentDir = "/netrisk";
         
         var configPath = $"{currentDir}/EntitiesConfiguration.yaml";
-        
-        var deserializer = new DeserializerBuilder()
-            .WithNamingConvention( CamelCaseNamingConvention.Instance)  
-            .Build();
 
         var yml = await System.IO.File.ReadAllTextAsync(configPath);
-        
-        var config = deserializer.Deserialize<EntitiesConfiguration>(yml);
-        
+
+        var config = ParseConfiguration(yml);
+
         _entitiesConfiguration = config;
 
         return config;
+    }
+
+    /// <summary>
+    /// The entity configuration in <paramref name="yaml"/>, as the loader reads <c>EntitiesConfiguration.yaml</c>. One whose
+    /// token-creation declarations break <see cref="EntityTokenCreationPolicy"/> (T683) does not load: every entity read and
+    /// write then fails, rather than a token creating what it must not.
+    /// </summary>
+    public static EntitiesConfiguration ParseConfiguration(string yaml)
+    {
+        var deserializer = new DeserializerBuilder()
+            .WithNamingConvention( CamelCaseNamingConvention.Instance)
+            .Build();
+
+        var configuration = deserializer.Deserialize<EntitiesConfiguration>(yaml);
+        EntityTokenCreationPolicy.EnsureValid(configuration);
+        return configuration;
     }
 
     private EntitiesConfiguration GetConfig()

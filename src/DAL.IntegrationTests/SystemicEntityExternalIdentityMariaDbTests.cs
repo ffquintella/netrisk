@@ -38,14 +38,15 @@ public class SystemicEntityExternalIdentityMariaDbTests(MariaDbContainerFixture 
         var entities = Substitute.For<IEntitiesService>();
         entities.GetEntitiesConfigurationAsync().Returns(new EntitiesConfiguration
         {
-            Version = "2.10",
+            Version = "2.11",
             Definitions =
             {
                 ["organization"] = new EntityDefinition
                     { IsRoot = true, AllowedChildren = ["application"], Properties = { ["name"] = Text(false) } },
+                // 2.11 (T683): a token creates a type only when the configuration declares it, as the shipped one does.
                 ["application"] = new EntityDefinition
                 {
-                    IsRoot = false, AllowedChildren = [],
+                    IsRoot = false, AllowedChildren = [], TokenCreatable = true,
                     Properties = { ["name"] = Text(false), ["technology"] = Text(true) }
                 }
             }

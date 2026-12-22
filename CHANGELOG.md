@@ -12,6 +12,14 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.96.0] - 2026-12-22
+
+### Added
+
+- Bind an external identity once to an entity that has none through `PATCH /Systemic/v1/Entities/{id}` on the systemic API, as hosts already allow — `If-Match` required, 200 with a new ETag and one audit row, the pair immutable afterwards (400 `identity_immutable`) and the same pair a no-op, a reserved provider refused as `provider_reserved` only when a pair would be written, and a pair another entity holds answered 409 `already_exists` (T681, S82)
+- Add an external identity to hosts on the systemic API — `externalProvider` and `externalId` on every read and in the ETag, accepted on `POST`, bound once through `PATCH` to a host that has none, the `GET /Systemic/v1/Hosts?externalProvider=&externalId=` filter over the host's own pair and the scanner identities, and the idempotent upsert `PUT /Systemic/v1/Hosts/by-external/{provider}/{id}` serialised per pair by a named lock (409 `identity_busy` on timeout), with a create refused as 409 `host_exists`, naming the host and `matchedBy`, when a host in the caller's scope has the same MAC, FQDN, unique host name or IP (T682, S82)
+- Let an API token create organisational units, sub-units and IT services through `POST` and the by-external `PUT` of `/Systemic/v1/Entities`, as declared by `tokenCreatable` in entity configuration 2.11, with the property that mirrors the parent filled by the server from `parentId` (naming it is 400 `unknown_field`), the parent's `allowedChildren` and the type's `isRoot` enforced, and an IT service created without its technical owner marked `ownerPending` in its detail until a person assigns one, while people, the organization and its classification levels stay refused and the loader rejects a configuration that declares them creatable (T683, S82)
+
 ## [2.95.0] - 2026-12-22
 
 ### Added

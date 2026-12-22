@@ -23,10 +23,6 @@ namespace ServerServices.Systemic;
 /// </summary>
 public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService entities) : ISystemicEntitiesService
 {
-    /// <summary>Types a token never creates (S77 D6 row 5): people, the organization itself and its classification levels.</summary>
-    public static readonly IReadOnlySet<string> NotCreatable =
-        new HashSet<string>(StringComparer.Ordinal) { "person", "organization", "securityClassificationLevel" };
-
     private static readonly string[] IdentityFields = [SystemicExternalIdentity.ProviderField, SystemicExternalIdentity.IdField];
 
     private static readonly string[] CreateFields =
@@ -111,7 +107,8 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
     {
         var scope = dal.GetCurrentEntityScope();
         await using var db = dal.GetContext();
-        return Project(await LoadVisibleAsync(db, scope, id, tracked: false), scope);
+        var entity = await LoadVisibleAsync(db, scope, id, tracked: false);
+        return Project(entity, scope, await DefinitionOfAsync(entity));
     }
 
     public async Task<SystemicPage<SystemicEntitySummary>> ChildrenAsync(int id, int? page, int? pageSize)
@@ -133,7 +130,7 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
             return new SystemicEntityType(d.Key, d.Value.IsRoot, d.Value.AllowedChildren ?? [],
                 guarded ? [] : keys.Where(k => EntityPropertyPolicy.Screen(k, null) is null).ToList(),
                 guarded ? [] : keys.Where(EntityPropertyPolicy.EditableEntityProperties.ContainsKey).ToList(),
-                IsCreatable(d.Key, d.Value));
+                EntityTokenCreationPolicy.IsCreatable(d.Key, d.Value));
         }).ToList();
     }
 
@@ -159,7 +156,7 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
 
         if (!configuration.Definitions.TryGetValue(typeName, out var definition))
             throw SystemicRequestException.InvalidField("type", "names no entity type (see /Systemic/v1/Entities/Types)");
-        if (!IsCreatable(typeName, definition))
+        if (!EntityTokenCreationPolicy.IsCreatable(typeName, definition))
             throw new SystemicRequestException(400, "type_not_creatable",
                 $"An entity of type '{typeName}' is not created through this API. Nothing was written.");
 
@@ -169,9 +166,6 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
         if (parentId is null ? !scope.IsUnrestricted : !scope.Allows(parentId)) throw SystemicRequestException.OutsideScope();
 
         var values = WritableValues(fields, typeName, definition);
-        if (definition.Properties.Where(p => !p.Value.Nullable).Select(p => p.Key).FirstOrDefault(k => !values.ContainsKey(k))
-            is { } missing)
-            throw SystemicRequestException.InvalidField(missing, $"is required for an entity of type '{typeName}'");
 
         await using var db = dal.GetContext();
         if (parentId is { } pid)
@@ -188,6 +182,8 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
         else if (!definition.IsRoot)
             throw new SystemicRequestException(400, "type_not_allowed_here",
                 $"An entity of type '{typeName}' needs a parent. Nothing was written.");
+
+        FillRequired(values, typeName, definition, parentId);
 
         if (externalProvider is not null && await IdentityHolderAsync(db, externalProvider, externalId!) is { } holder)
             throw AlreadyExists(holder, scope);
@@ -217,7 +213,30 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
         foreach (var row in entity.EntitiesProperties) row.Name = $"{row.Type}-{entity.Id}";
         await db.SaveChangesAsync();
 
-        return Project(await LoadAsync(db, entity.Id, tracked: false) ?? entity, scope);
+        return Project(await LoadAsync(db, entity.Id, tracked: false) ?? entity, scope, definition);
+    }
+
+    /// <summary>
+    /// What a token create stores besides the body (T683, S82 D2), on the configuration's word alone: the parent's id in
+    /// every <c>derivedFromParent</c> property — as the desktop's <c>"Parent"</c> default stores it, the direct parent
+    /// whatever its type — and, for a required property the body left out, its literal default. A required person
+    /// reference stays empty, which <see cref="EntityTokenCreationPolicy.OwnerPending"/> reports until a person assigns
+    /// it. Anything else required and missing is refused; the loader keeps a token-creatable type from having one.
+    /// </summary>
+    private static void FillRequired(Dictionary<string, string> values, string typeName, EntityDefinition definition,
+        int? parentId)
+    {
+        foreach (var (key, property) in definition.Properties)
+        {
+            if (values.ContainsKey(key)) continue;
+            if (property.DerivedFromParent && parentId is { } parent)
+                values[key] = parent.ToString(CultureInfo.InvariantCulture);
+            else if (property.Nullable || EntityTokenCreationPolicy.IsPersonReference(property)) continue;
+            else if (EntityTokenCreationPolicy.LiteralDefault(property) is { } fallback)
+                values[key] = fallback;
+            else
+                throw SystemicRequestException.InvalidField(key, $"is required for an entity of type '{typeName}'");
+        }
     }
 
     public async Task<SystemicEntityDetail> UpdateAsync(int actorUserId, int id, string? ifMatch, JsonElement body)
@@ -232,7 +251,10 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
         SystemicEtag.Require(ifMatch, Project(entity, scope).Etag);
         if (fields.Names.Count == 0) throw SystemicRequestException.InvalidBody("The body changes nothing. Nothing was written.");
 
-        return await ApplyAsync(db, entity, fields, identity, actorUserId, scope);
+        var binding = Binding(entity, identity);
+        if (binding is { } pair && await IdentityHolderAsync(db, pair.Provider, pair.Id) is { } holder)
+            throw AlreadyExists(holder, scope);
+        return await ApplyAsync(db, entity, fields, binding, actorUserId, scope);
     }
 
     public async Task<SystemicUpsertResult> UpsertByExternalAsync(int actorUserId, string? provider, string? externalId,
@@ -269,21 +291,35 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
         SystemicEtag.RequireOnFound(ifMatch, Project(entity, scope).Etag, "entity");
 
         RefuseMoveOrRetype(fields, entity, scope);
-        return new SystemicUpsertResult(await ApplyAsync(db, entity, fields, named, actorUserId, scope), false);
+        return new SystemicUpsertResult(await ApplyAsync(db, entity, fields, null, actorUserId, scope), false);
     }
 
     /// <summary>
-    /// The <c>PATCH</c> rules on a loaded, visible, unprotected entity whose tag was checked: the identity never changes
-    /// (the same pair is a no-op), only writable properties are set, and nothing is written — no row, no audit, the same
+    /// What a <c>PATCH</c> body's pair asks of a stored entity (T681, S82 D1.3, as for a host): nothing when it names none or
+    /// the pair the entity holds (and an empty pair asked to stay empty), or a pair to bind onto an entity that holds none
+    /// — once, and never a provider an importer writes. Any other pair, or clearing one, is 400 <c>identity_immutable</c>.
+    /// </summary>
+    private static (string Provider, string Id)? Binding(Entity entity, SystemicExternalIdentity.Requested identity)
+    {
+        var empty = string.IsNullOrEmpty(entity.ExternalProvider) && string.IsNullOrEmpty(entity.ExternalId);
+        if (!identity.Given || (empty ? identity.Provider is null : identity.Matches(entity.ExternalProvider, entity.ExternalId)))
+            return null;
+        if (!empty || identity.Provider is null)
+            throw new SystemicRequestException(400, "identity_immutable",
+                "An entity's external identity is set once, when it has none, and never changed through this API. " +
+                "Nothing was written.");
+        SystemicExternalIdentity.RefuseReserved(identity.Provider);
+        return (identity.Provider, identity.Id!);
+    }
+
+    /// <summary>
+    /// The <c>PATCH</c> rules on a loaded, visible, unprotected entity whose tag was checked: binds <paramref name="binding"/>
+    /// when given (its holders checked), sets only writable properties, and writes nothing — no row, no audit, the same
     /// tag — when nothing changes, which is what makes a repeated upsert idempotent (D1.5).
     /// </summary>
     private async Task<SystemicEntityDetail> ApplyAsync(AuditableContext db, Entity entity, SystemicBody fields,
-        SystemicExternalIdentity.Requested identity, int actorUserId, EntityScope scope)
+        (string Provider, string Id)? binding, int actorUserId, EntityScope scope)
     {
-        if (identity.Given && !identity.Matches(entity.ExternalProvider, entity.ExternalId))
-            throw new SystemicRequestException(400, "identity_immutable",
-                "An entity's external identity is set when it is created and never changed through this API. Nothing was written.");
-
         var configuration = await entities.GetEntitiesConfigurationAsync();
         var definition = configuration.Definitions.GetValueOrDefault(entity.DefinitionName)
                          ?? throw new SystemicRequestException(409, "type_not_configured",
@@ -319,10 +355,26 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
             }
         }
 
-        if (!changed) return Project(entity, scope);
+        if (binding is { } bound)
+        {
+            entity.ExternalProvider = bound.Provider;
+            entity.ExternalId = bound.Id;
+            changed = true;
+        }
+
+        if (!changed) return Project(entity, scope, definition);
 
         entity.UpdatedBy = actorUserId;
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException raced) when (binding is not null && IsDuplicate(raced, IdentityIndex))
+        {
+            // Two writes of one pair passed the holder check together; the index let one in. Answer as the check would.
+            await using var fresh = dal.GetContext();
+            throw AlreadyExists(await IdentityHolderAsync(fresh, binding.Value.Provider, binding.Value.Id) ?? 0, scope);
+        }
 
         // `Updated` belongs to the store (ON UPDATE CURRENT_TIMESTAMP; EF never writes it), which moves it only when another
         // column of the row changes, and a property edit by the actor who last edited changes none: bump it, so updatedSince
@@ -331,7 +383,7 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE entities SET Updated = CURRENT_TIMESTAMP() WHERE Id = {entity.Id}");
         await db.Entry(entity).ReloadAsync();
-        return Project(entity, scope);
+        return Project(entity, scope, definition);
     }
 
     private static void RefuseProtected(Entity entity)
@@ -375,10 +427,9 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
         return false;
     }
 
-    /// <summary>Creatable by a token: not excluded, and every property the type requires is one a token may write.</summary>
-    private static bool IsCreatable(string name, EntityDefinition definition) =>
-        !NotCreatable.Contains(name) && !EntityPropertyPolicy.ProtectedDefinitions.Contains(name) &&
-        definition.Properties.Where(p => !p.Value.Nullable).All(p => EntityPropertyPolicy.EditableEntityProperties.ContainsKey(p.Key));
+    /// <summary>The configuration's definition of the entity's type, or null when the type left the configuration.</summary>
+    private async Task<EntityDefinition?> DefinitionOfAsync(Entity entity) =>
+        (await entities.GetEntitiesConfigurationAsync()).Definitions.GetValueOrDefault(entity.DefinitionName);
 
     /// <summary>The body's writable fields, each one the type has, validated as text within the tighter of the two limits.</summary>
     private static Dictionary<string, string> WritableValues(SystemicBody fields, string typeName, EntityDefinition definition)
@@ -425,9 +476,10 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
     /// <summary>
     /// The DTO of one entity. A person's properties are all withheld (Q13), its name kept in the summary; any other
     /// entity's go through <see cref="EntityPropertyPolicy.Screen"/>, and a reference to an entity outside the scope is
-    /// withheld too. The tag hashes only what is returned.
+    /// withheld too. The tag hashes only what is returned. With the type's <paramref name="definition"/>, the detail says
+    /// whether a required owner is pending (T683); summaries and tag checks need no definition.
     /// </summary>
-    internal static SystemicEntityDetail Project(Entity entity, EntityScope scope)
+    internal static SystemicEntityDetail Project(Entity entity, EntityScope scope, EntityDefinition? definition = null)
     {
         var rows = entity.EntitiesProperties.OrderBy(p => p.Type, StringComparer.Ordinal).ThenBy(p => p.Id).ToList();
         var nameRow = rows.FirstOrDefault(p => p.Type == "name");
@@ -468,6 +520,8 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
             entity.ExternalProvider, entity.ExternalId, entity.Created, entity.Updated, properties, withheld);
         var summary = new SystemicEntitySummary(entity.Id, entity.DefinitionName, name, entity.Status, parentId,
             entity.ExternalProvider, entity.ExternalId, entity.Created, entity.Updated, etag);
-        return new SystemicEntityDetail(summary, properties, withheld, etag);
+        var ownerPending = definition is not null &&
+                           EntityTokenCreationPolicy.OwnerPending(entity.DefinitionName, definition, entity.EntitiesProperties);
+        return new SystemicEntityDetail(summary, properties, withheld, etag, ownerPending);
     }
 }

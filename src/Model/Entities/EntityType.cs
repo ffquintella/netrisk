@@ -25,6 +25,13 @@ public class EntityType
 
     /// <summary>A <c>Date</c> property set to false refuses a date after today. Ignored by every other type.</summary>
     public Boolean AllowFuture { get; set; } = true;
+
+    /// <summary>
+    /// Configuration 2.11 (T683, S82 D2): the property mirrors the entity's parent, so a token never names it — the server
+    /// stores the parent's id on a token create, as the desktop stores its <c>"Parent"</c> default. A <c>Definition(…)</c>
+    /// property only; the loader refuses it anywhere else.
+    /// </summary>
+    public Boolean DerivedFromParent { get; set; }
 }
 
 /// <summary>One value of a <c>Choice</c> property: what is stored, and the resource key of what is shown.</summary>

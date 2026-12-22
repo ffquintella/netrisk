@@ -332,7 +332,7 @@ public class SystemicEntitiesControllerTest : BaseControllerTest
         Assert.Equal($"/Systemic/v1/Entities/{detail.Summary.Id}", controller.Response.Headers.Location.ToString());
         using var check = dal.GetContext();
         var stored = check.Entities.Single(e => e.Id == detail.Summary.Id);
-        Assert.Equal((Actor, Actor, "application", "2.10"), (stored.CreatedBy, stored.UpdatedBy, stored.DefinitionName, stored.DefinitionVersion));
+        Assert.Equal((Actor, Actor, "application", "2.11"), (stored.CreatedBy, stored.UpdatedBy, stored.DefinitionName, stored.DefinitionVersion));
     }
 
     [Fact]

@@ -36,9 +36,14 @@ public sealed record SystemicEntityProperty(string Key, string Value);
 /// <summary>How many property values were not returned, by reason. The values themselves never are.</summary>
 public sealed record SystemicWithheldCounts(int Personal, int Secret, int Undeclared, int OutOfScopeReference);
 
+/// <summary>
+/// An entity's detail. <see cref="OwnerPending"/> (T683, S82 D2) is computed, never written: the entity's type requires a
+/// person reference (an IT service's <c>technicalOwner</c>) and none is stored — a token created it, and a person has not
+/// assigned one yet. It is derived from the stored properties the tag already covers, so it is not hashed separately.
+/// </summary>
 public sealed record SystemicEntityDetail(
     SystemicEntitySummary Summary, IReadOnlyList<SystemicEntityProperty> Properties, SystemicWithheldCounts Withheld,
-    string Etag);
+    string Etag, bool OwnerPending = false);
 
 /// <summary>An entity type as the systemic API sees it: what a read exposes, what a token may write, and whether it may create one.</summary>
 public sealed record SystemicEntityType(
