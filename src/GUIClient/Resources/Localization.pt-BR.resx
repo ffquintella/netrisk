@@ -10789,6 +10789,18 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentAckDeleteResponsePlanTaskApprovedPlanMSG" xml:space="preserve">
         <value>Entendo que este plano foi aprovado por pessoas e que remover uma de suas tarefas altera o plano que aprovaram.</value>
     </data>
+    <data name="AgentUpdatePersonSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk salva o registro da pessoa como a tela de Entidades faz: os valores mostrados substituem os atuais e todos os outros campos ficam como estão. Um e-mail ou telefone enviado pelo agente é gravado mesmo quando é o que já está armazenado; o agente é informado de quais campos foram gravados, nunca de seus valores.</value>
+    </data>
+    <data name="AgentDeletePersonSideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. O registro da pessoa sai com todos os campos e documentos dele. Riscos, hosts, achados, incidentes e avaliações registrados sob ele permanecem, sem ele; as execuções de avaliação sobre ele são excluídas junto; acessos concedidos sobre este registro e tokens de API vinculados a ele deixam de valer. Nenhuma conta de login, papel ou permissão é alterada.</value>
+    </data>
+    <data name="AgentAckDeletePersonPermanentMSG" xml:space="preserve">
+        <value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o registro da pessoa.</value>
+    </data>
+    <data name="AgentAckDeletePersonPersonalDataMSG" xml:space="preserve">
+        <value>Entendo que isto apaga dados pessoais de uma pessoa — o nome e todos os outros campos do registro — e que apagá-los é uma decisão de retenção, não apenas de permissão.</value>
+    </data>
     <data name="AgentCancelMitigationTaskSideEffectsMSG" xml:space="preserve">
         <value>A tarefa não é excluída: permanece no plano de mitigação, marcada como Cancelada, com título, responsável, datas e evidências como estão, e deixa de ser trabalho em aberto. Nenhuma tela do desktop reabre uma tarefa cancelada.</value>
     </data>

@@ -111,7 +111,8 @@ public class AgentToolInventoryTest
         // plus create_host, update_host and delete_host. T667, T668: plus update_findings_status, update_findings_assignment,
         // add_findings_note, link_risks_to_findings and unlink_risks_from_findings. M97 (T627, T628): plus delete_risk and
         // cancel_mitigation_task. M98 (T629–T631): plus delete_incident, delete_response_plan and delete_response_plan_task.
-        Assert.Equal(68, edits.Count);
+        // M99 (T633, T634): plus update_person and delete_person.
+        Assert.Equal(70, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -292,7 +293,9 @@ public class AgentToolInventoryTest
         // M97 (T627, T628, S80): a risk's deletion and a mitigation task's cancellation — always confirmed, outside the budget.
         "delete_risk", "cancel_mitigation_task",
         // M98 (T629–T631, S80): an incident's, a response plan's and a plan task's deletion — always confirmed, outside the budget.
-        "delete_incident", "delete_response_plan", "delete_response_plan_task"
+        "delete_incident", "delete_response_plan", "delete_response_plan_task",
+        // M99 (T633, T634, S80): a person's record changed or deleted — always confirmed, outside the budget.
+        "update_person", "delete_person"
     };
 
     /// <summary>
@@ -544,7 +547,9 @@ public class AgentToolInventoryTest
         // M98 (T629–T631), on the deletion contract: one incident, one response plan, one task of a plan.
         ["delete_incident"] = nameof(IIncidentsService.DeleteAsync),
         ["delete_response_plan"] = nameof(IIncidentResponsePlansService.DeleteAsync),
-        ["delete_response_plan_task"] = nameof(IIncidentResponsePlansService.DeleteTaskAsync)
+        ["delete_response_plan_task"] = nameof(IIncidentResponsePlansService.DeleteTaskAsync),
+        // M99 (T634), on the deletion contract: one person's record, through the Entities screen's delete — never IUsersService.
+        ["delete_person"] = nameof(IEntitiesService.DeleteAsync)
     };
 
     [Fact]
@@ -604,6 +609,8 @@ public class AgentToolInventoryTest
             // M98 (T629–T631): one incident, one response plan, one task of a plan, each shown with what goes with it and
             // approved with the acknowledgement boxes.
             "delete_incident -> " + nameof(IIncidentsService.DeleteAsync),
+            // M99 (T634): one person's record, shown with the count of the fields it erases and approved with both boxes.
+            "delete_person -> " + nameof(IEntitiesService.DeleteAsync),
             "delete_response_plan -> " + nameof(IIncidentResponsePlansService.DeleteAsync),
             "delete_response_plan_task -> " + nameof(IIncidentResponsePlansService.DeleteTaskAsync),
             // M97 (T627): one risk, shown with everything that goes with it and approved with the acknowledgement boxes.
@@ -938,10 +945,11 @@ public class AgentToolInventoryTest
     // M91 (T599, S78 D7): delete_host, on the owner's request — a host, never one an import keeps or one with open findings.
     // M97 (T627, S80 O1 answered 2026-12-22): delete_risk — every record that goes counted, listed and acknowledged.
     // M98 (T629–T631, S80): delete_incident, delete_response_plan and delete_response_plan_task, on the same contract.
+    // M99 (T634, S80 D5): delete_person — a person's record, never a login account, refused while it holds records.
     private static readonly string[] ReviewedDeletions =
     {
         "delete_assessment_option", "delete_assessment_question", "delete_entity", "delete_host", "delete_incident",
-        "delete_response_plan", "delete_response_plan_task", "delete_risk"
+        "delete_person", "delete_response_plan", "delete_response_plan_task", "delete_risk"
     };
 
     [Fact]

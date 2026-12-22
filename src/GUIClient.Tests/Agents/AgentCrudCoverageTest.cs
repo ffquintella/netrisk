@@ -100,6 +100,10 @@ public class AgentCrudCoverageTest
             "unlink_risks_from_findings"],
 
         [("person", C)] = ["create_person"],
+        // M99 (T632–T634): the name only out; name and contact fields in; deleted on the contract, never a login account.
+        [("person", R)] = ["search_people", "get_person"],
+        [("person", U)] = ["update_person"],
+        [("person", D)] = ["delete_person"],
 
         [("assessment", R)] = ["list_assessments", "get_assessment_structure"],
         [("assessment", U)] = ["update_assessment"],
@@ -129,9 +133,6 @@ public class AgentCrudCoverageTest
         [("risk_review", D)] = "a risk review is an audit record no service deletes; the agent will not be the first caller (S80 D7)",
         [("finding", C)] = FindingsInProgress + " (S80 O2, T636)",
         [("finding", D)] = FindingsInProgress + " (T635)",
-        [("person", R)] = "pending M99 (T632 search_people, get_person)",
-        [("person", U)] = "pending M99 (T633 update_person)",
-        [("person", D)] = "pending M99 (T634 delete_person)",
         [("assessment", C)] = "pending M100 (T637 create_assessment)",
         [("assessment", D)] = "pending M100 (T638 delete_assessment)",
         [("assessment_run", D)] = "pending M100 (T639 delete_assessment_run)",

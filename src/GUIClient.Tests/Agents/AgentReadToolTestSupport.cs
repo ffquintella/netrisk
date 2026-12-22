@@ -305,6 +305,9 @@ internal static class AgentReadToolArguments
         ["search_entities"] = "{}",
         ["get_entity"] = "{\"entity_id\":1}",
         ["get_entity_relationships"] = "{\"entity_id\":1}",
+        // M99 (T632): the person's records; person 3 is the one the read fixtures hold.
+        ["search_people"] = "{}",
+        ["get_person"] = "{\"person_id\":3}",
         ["search_hosts"] = "{}",
         ["get_host"] = "{\"host_id\":1}",
         ["get_risk_overview"] = "{}",
@@ -795,12 +798,18 @@ internal static class AgentReadWorstCase
         evidence.GetRunEvidenceAsync(Arg.Any<int>()).Returns(_ => Many(i => Fill(new AssessmentAnswerEvidence { QuestionId = i })));
 
         var entities = Substitute.For<IEntitiesService>();
-        Entity Oversized(int i) => Fill(new Entity
+        Entity Oversized(int i)
         {
-            Id = i, Parent = i == 1 ? null : 1,
-            EntitiesProperties = Enumerable.Range(1, Items)
-                .Select(p => new EntitiesProperty { Type = p == 1 ? "name" : "description", Value = Text }).ToList()
-        });
+            var entity = Fill(new Entity
+            {
+                Id = i, Parent = i == 1 ? null : 1,
+                EntitiesProperties = Enumerable.Range(1, Items)
+                    .Select(p => new EntitiesProperty { Type = p == 1 ? "name" : "description", Value = Text }).ToList()
+            });
+            // M99 (T632): every odd entity is a person's record, so the people tools answer their largest page as well.
+            if (i % 2 == 1) entity.DefinitionName = "person";
+            return entity;
+        }
         entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Many(Oversized));
         entities.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => c.Arg<int>() is >= 1 and <= Items ? Oversized(c.Arg<int>()) : null);
 

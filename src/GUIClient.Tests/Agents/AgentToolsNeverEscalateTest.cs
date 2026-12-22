@@ -122,6 +122,9 @@ public class AgentToolsNeverEscalateTest
         ["search_entities"] = _ => true,                                                           // RequireValidUser
         ["get_entity"] = _ => true,
         ["get_entity_relationships"] = _ => true,
+        // M99 (T632): the same GET /Entities (RequireValidUser); the tools keep the module rule.
+        ["search_people"] = _ => true,
+        ["get_person"] = _ => true,
         ["search_hosts"] = u => AdminClaim(u) || Holds(u, "hosts"),
         ["get_host"] = u => AdminClaim(u) || Holds(u, "hosts"),
         ["get_risk_overview"] = u => AdminClaim(u) || Holds(u, "risk_index_view"),
@@ -296,7 +299,11 @@ public class AgentToolsNeverEscalateTest
                                         && (AdminClaim(u) || Holds(u, "irp-delete")) && !ThirdLine(u),
         // M98 (T631): the plan's reads and DELETE /{id}/Tasks/{taskId}: class irp only (the tool also asks for irp-delete,
         // see StricterThanTheServer).
-        ["delete_response_plan_task"] = u => (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u)
+        ["delete_response_plan_task"] = u => (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u),
+        // M99 (T633, T634): PUT and DELETE /Entities/{id} ([PermissionAuthorize(entities_manage)], ThirdLineReadOnlyRequirement);
+        // delete_person also reads the incidents and the plans, so it asks incident_management and irp (StricterThanTheServer).
+        ["update_person"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        ["delete_person"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u)
     };
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
@@ -317,7 +324,10 @@ public class AgentToolsNeverEscalateTest
         // M89 (S76 D3): unlink_risk_from_entity takes set_risk_entity's rule, submit_risks included, though DELETE asks less.
         "unlink_risk_from_entity",
         // M98 (T631): delete_response_plan_task also asks for irp-delete, which DELETE /{id}/Tasks/{taskId} lacks (T503).
-        "delete_response_plan_task"
+        "delete_response_plan_task",
+        // M99 (T632, T634): the people reads keep the module rule; delete_person also asks for the incident and plan reads
+        // that establish its refusals, which DELETE /Entities/{id} does not need.
+        "search_people", "get_person", "delete_person"
     };
 
     /// <summary>Users that probe every policy shape: no permission, each role variant, each single permission, all.</summary>
@@ -761,7 +771,11 @@ public class AgentToolsNeverEscalateTest
         { "delete_response_plan", "riskmanagement" }, { "delete_response_plan", "incident-response-plans" },
         { "delete_response_plan", "irp-delete" }, { "delete_response_plan", "third-line" },
         { "delete_response_plan_task", "incident-response-plans" }, { "delete_response_plan_task", "irp-delete" },
-        { "delete_response_plan_task", "third-line" }
+        { "delete_response_plan_task", "third-line" },
+        // M99 (T633, T634): each piece of both person rules.
+        { "update_person", "entities_manage" }, { "update_person", "third-line" },
+        { "delete_person", "entities_manage" }, { "delete_person", "incident_management" },
+        { "delete_person", "incident-response-plans" }, { "delete_person", "third-line" }
     };
 
     [Fact]

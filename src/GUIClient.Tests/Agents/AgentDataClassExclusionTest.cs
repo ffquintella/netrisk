@@ -86,6 +86,8 @@ public class AgentDataClassExclusionTest
         { "list_assessments", "{}", "1", 1 },
         { "list_assessment_runs", "{\"assessment_id\":1}", "1", 1 },
         { "search_entities", "{}", "10,11,12,22,31,33,40,50", 4 },
+        // M99 (T632): the one person of this world, visible.
+        { "search_people", "{}", "50", 0 },
         { "search_hosts", "{}", "1", 1 },
         { "get_entity_relationships", "{\"entity_id\":10}", "11,12,22,31,33,40", 3 },
         { "list_risk_overview_children", "{}", "e:22,u", 1 }
@@ -197,6 +199,7 @@ public class AgentDataClassExclusionTest
         { "get_entity", "{\"entity_id\":31}" },
         { "get_entity", "{\"entity_id\":33}" },
         { "get_entity_relationships", "{\"entity_id\":22}" },
+        { "get_person", "{\"person_id\":50}" },                           // M99 (T632)
         { "get_host", "{\"host_id\":1}" },
         { "get_risk_overview", "{\"node_ref\":\"e:22\"}" },
         { "list_risk_overview_children", "{\"node_ref\":\"e:22\"}" },
@@ -1035,6 +1038,11 @@ internal sealed class ClassifiedWorld
         {
             new() { Id = 1, Name = "Portal playbook", HasBeenApproved = true }, new() { Id = 2, Name = "Outage playbook", HasBeenApproved = true }
         }));
+        // M99 (T634): every plan, which delete_person reads for the people a plan and its tasks name.
+        Plans.GetAllAsync().Returns(_ => Task.FromResult(new List<IncidentResponsePlan>
+        {
+            new() { Id = 1, Name = "Portal playbook", HasBeenApproved = true }, new() { Id = 2, Name = "Outage playbook", HasBeenApproved = true }
+        }));
         Plans.CreateAsync(Arg.Any<IncidentResponsePlan>()).Returns(c => Task.FromResult(new IncidentResponsePlan { Id = 60, Name = c.Arg<IncidentResponsePlan>().Name }));
         Plans.UpdateAsync(Arg.Any<IncidentResponsePlan>()).Returns(c => Task.FromResult(c.Arg<IncidentResponsePlan>()));
         Plans.CreateTaskAsync(Arg.Any<IncidentResponsePlanTask>()).Returns(c => Task.FromResult(new IncidentResponsePlanTask { Id = 70, PlanId = 1 }));
@@ -1478,6 +1486,17 @@ internal sealed class ClassifiedWorld
             "set_risk_entity" => new JsonObject
             {
                 ["risk_id"] = 1, ["version"] = AgentVersions.Risk(Risks.First(r => r.Id == 1), null, null), ["entity_id"] = excluded ? 20 : 31
+            // M99 (T633, T634): Bruno Reis (50, visible) renamed, or the person filed under the withheld clinic application
+            // (51, withheld by inheritance); a visible person who holds nothing (52) deleted, or 51.
+            "update_person" => new JsonObject
+            {
+                ["person_id"] = excluded ? 51 : 50, ["version"] = AgentVersions.Entity(PersonOf(excluded ? 51 : 50)), ["name"] = "Bruno Lima"
+            },
+            "delete_person" => new JsonObject
+            {
+                ["person_id"] = excluded ? 51 : 52, ["version"] = AgentVersions.Entity(PersonOf(excluded ? 51 : 52)),
+                ["expected_dependant_count"] = 0
+            },
             },
             "unlink_risk_from_entity" => EntityUnlinkArguments(risk),
             // M89 (T577): risk 1 linked to, or unlinked from, the portal's run 1 or the withheld clinic application's run 2, and
@@ -1600,6 +1619,19 @@ internal sealed class ClassifiedWorld
     {
         if (Entities.All(e => e.Id != unitId))
             Entities.Add(unitId == 47
+    /// <summary>
+    /// M99: person 50 (Bruno Reis, visible), 51 (filed under the withheld clinic application) or 52 (a visible person under
+    /// the organisation whom nothing names); 51 and 52 are made on first use.
+    /// </summary>
+    private Entity PersonOf(int id)
+    {
+        if (Entities.All(e => e.Id != id))
+            Entities.Add(id == 51
+                ? AgentDataClassExclusionTest.Entity(51, "person", Marker + " person", 20)
+                : AgentDataClassExclusionTest.Entity(id, "person", "Rui Costa", 10));
+        return Entities.First(e => e.Id == id);
+    }
+
                 ? AgentDataClassExclusionTest.Entity(47, "organizationUnit", Marker + " unit", 20)
                 : AgentDataClassExclusionTest.Entity(unitId, "organizationUnit", "Unit " + unitId, 10));
         return new JsonObject { ["name"] = "Carla Dias", ["parent_id"] = unitId };

@@ -119,6 +119,8 @@ public class AgentEntityTreeReadsTest
     [InlineData("get_entity", "{\"entity_id\":22}")]
     [InlineData("get_entity_relationships", "{\"entity_id\":10}")]
     [InlineData("search_entities", "{}")]
+    [InlineData("search_people", "{}")]                     // M99 (T632)
+    [InlineData("get_person", "{\"person_id\":50}")]        // M99 (T632): what delete_person counts reads the same download
     public async Task TestAnEntityReadToolDownloadsTheTreeOnce(string tool, string arguments)
     {
         var world = new ClassifiedWorld();

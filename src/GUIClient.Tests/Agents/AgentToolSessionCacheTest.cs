@@ -54,13 +54,17 @@ public class AgentToolSessionCacheTest
     [InlineData("get_entity")]
     [InlineData("get_entity_relationships")]
     [InlineData("search_entities")]
+    // M99 (T632): the person reads go through the same session-scoped download.
+    [InlineData("get_person")]
+    [InlineData("search_people")]
     public async Task TestEntityToolsAskTheApiAndNeverServeAnotherSessionsCachedEntities(string tool)
     {
         var api = new RefusingRestService();
         var services = new RealClientServices(api);
+        var person = tool is "get_person" or "search_people";
         var alice = new Entity
         {
-            Id = 1, DefinitionName = "application", Status = "Active",
+            Id = person ? 3 : 1, DefinitionName = person ? "person" : "application", Status = "Active",
             EntitiesProperties = new List<EntitiesProperty> { new() { Type = "name", Value = "alice-payroll" } }
         };
         api.Responder = (_, path) => path == "/Entities" ? Json(new List<Entity> { alice }) : null;
@@ -73,7 +77,7 @@ public class AgentToolSessionCacheTest
 
         Assert.Contains(api.Requests.Skip(before), r => r.EndsWith("/Entities", StringComparison.Ordinal));
         Assert.DoesNotContain("alice-payroll", answer.Body);
-        if (tool != "search_entities") Assert.Equal(AgentToolErrors.NotFound, answer.Status);
+        if (tool is not ("search_entities" or "search_people")) Assert.Equal(AgentToolErrors.NotFound, answer.Status);
         else Assert.Equal(0, (int)answer.Data!["total"]!);
     }
 

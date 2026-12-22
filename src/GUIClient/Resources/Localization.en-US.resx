@@ -10726,6 +10726,18 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentAckDeleteResponsePlanTaskApprovedPlanMSG" xml:space="preserve">
         <value>I understand this plan was approved by people, and removing one of its tasks changes the plan they approved.</value>
     </data>
+    <data name="AgentUpdatePersonSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk saves the person's record as the Entities screen does: the values shown replace the current ones and every other field stays as it is. An e-mail or phone the agent sent is written even when it is the one already stored; the agent is told which fields were written, never their values.</value>
+    </data>
+    <data name="AgentDeletePersonSideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. The person's record goes with every field and document on it. Risks, hosts, findings, incidents and assessments filed under it stay, without it; assessment runs on it are deleted with it; access granted on this record and API tokens bound to it stop applying. No login account, role or permission is touched.</value>
+    </data>
+    <data name="AgentAckDeletePersonPermanentMSG" xml:space="preserve">
+        <value>I understand this deletion is permanent and NetRisk cannot restore the person's record.</value>
+    </data>
+    <data name="AgentAckDeletePersonPersonalDataMSG" xml:space="preserve">
+        <value>I understand this erases a person's personal data — the name and every other field on the record — and that erasing it is a decision about retention, not only a permission.</value>
+    </data>
     <data name="AgentCancelMitigationTaskSideEffectsMSG" xml:space="preserve">
         <value>The task is not deleted: it stays in the mitigation plan, marked Cancelled, with its title, owner, dates and evidence as they are, and is no longer open work. No desktop screen reopens a cancelled task.</value>
     </data>

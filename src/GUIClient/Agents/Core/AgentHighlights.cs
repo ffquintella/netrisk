@@ -174,15 +174,18 @@ public static class AgentHighlightScreens
     // deletion's entities and risk count are named in the notice; the form has no control that lights for them. T559: nor an
     // application link (one row per application), since the form's multi-select lights nothing. T573: nor a responsible
     // person (one row each), nor the "responsible now" row that only shows who holds the field before the change. T575: nor
-    // create_person's "same name" row, which only lists who else is registered under the name.
+    // create_person's "same name" row, which only lists who else is registered under the name. T633: a person's e-mail and
+    // phone light their own fields. T634: delete_person's count of the fields it erases is named in the notice.
     public static AgentHighlightScreen EntityForm { get; } = new("entity_form", AgentItemKinds.Entity, Map(
-        ("name", "name"), ("description", "description"), ("objective", "objective"), ("technology", "technology")),
+        ("name", "name"), ("description", "description"), ("objective", "objective"), ("technology", "technology"),
+        ("email", "email"), ("phoneNumber", "phoneNumber")),
         new[]
         {
             EditTools.AgentEntityTools.DefinitionField, EditTools.AgentEntityTools.ParentField,
             EditTools.AgentEntityTools.DefaultsField, EditTools.AgentEntityTools.TreeField,
             EditTools.AgentEntityTools.RisksFiledUnderField, McpDispatcher.BatchCreatedField,
-            EditTools.AgentEntityResponsibleTools.CurrentField, EditTools.AgentEntityTools.SameNameField
+            EditTools.AgentEntityResponsibleTools.CurrentField, EditTools.AgentEntityTools.SameNameField,
+            EditTools.AgentPersonTools.PersonalFieldsField
         },
         new[] { EditTools.AgentEntityTools.BatchItemFieldPrefix, EditTools.AgentEntityTools.DeletedEntityFieldPrefix }
             .Concat(EditTools.AgentEntityLinkTools.FieldPrefixes).Concat(EditTools.AgentEntityResponsibleTools.FieldPrefixes)

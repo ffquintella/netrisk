@@ -3,7 +3,7 @@
 > spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628) and M98 (T629–T631), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631) and M99's people tools (T632–T634), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -85,9 +85,10 @@ milestone adds it first, with the API action and its permission.
 | M98 (built) | `delete_incident` | `IIncidentsService.DeleteAsync` (exists, awaited; the server's method is `DeleteByIdAsync`); refused for an incident with attachments |
 | M98 (built) | `delete_response_plan` | `IIncidentResponsePlansService.DeleteAsync` (exists); refused while a risk or a running execution points to the plan, or for an attachment |
 | M98 (built) | `delete_response_plan_task` | `IIncidentResponsePlansService.DeleteTaskAsync` (exists), reached through its plan; refused for a task with attachments |
-| M99 | `search_people`, `get_person` | to confirm — read model over the person record |
-| M99 | `update_person`, `delete_person` | `IUsersService.DeleteUser` (exists; refused for a login account) |
-| M99 | `delete_finding` | `IVulnerabilitiesService.Delete` (exists) |
+| M99 (built) | `search_people`, `get_person` | `IEntitiesService.GetAllFromServerAsync` (exists): the person's record is the entity of type `person`; the name only |
+| M99 (built) | `update_person` | `IEntitiesService.SaveEntityAsync` (exists): the Entities screen's save, name, e-mail and phone only |
+| M99 (built) | `delete_person` | `IEntitiesService.DeleteAsync` (exists), **not** `IUsersService.DeleteUser`: every user row is a login account (D5) |
+| M99 | `delete_finding` | `IVulnerabilitiesService.Delete` (exists); not started in M99 — the findings work in progress, reconciled with it |
 | M99 (built) | `update_findings_status`, `update_findings_assignment`, `add_findings_note` (T667); `link_risks_to_findings`, `unlink_risks_from_findings` (T668) | the single-item finding tools' calls, up to 50 items per approval, all always confirmed (see [agent-mcp-server.md](agent-mcp-server.md#finding-batches-through-an-agent-t667-t668)) |
 | M99 | `create_finding`, `update_finding_fields` | only if the Findings screen creates findings by hand (O2) |
 | M100 | `create_assessment` | to confirm |
@@ -113,8 +114,9 @@ carries them as they are; the other sections use named policies, which the inven
 - Every delete is `alwaysConfirms` and outside the unattended write budget, whatever the lease (`McpDispatcher`: a plan that deletes
   and is not always-confirmed is refused).
 - A delete refused for a dependency answers with the reason and ids only; a withheld record names nothing (S78 rule).
-- `delete_person` refuses a record that is a login account: removing access belongs to role and user administration, which are never
-  tools (D5).
+- `delete_person` never reaches a login account: it finds only a person's record (an entity of type `person`, which no user row is
+  linked to) and never calls `IUsersService`; removing access belongs to role and user administration, which are never tools (D5).
+  `AgentEditToolTest.People.cs` (`TestNoPersonToolEverReachesALoginAccount`) asserts that no person tool calls the users service.
 - Each milestone's regression tests fail on the code before the milestone: the tool absent, the permission missing, the version stale,
   the count wrong, the approval refused (nothing written), the dependants listed.
 
@@ -146,7 +148,8 @@ carries them as they are; the other sections use named policies, which the inven
   opening or withdrawing a committee decision, the third-party assessment and bill-of-materials methods, and overriding an AI-model
   reading. Recommendation: they stay out, because each is a decision or overrides a control.
 - **O4** — The agent deletion of risks, incidents and people awaits the security team and DPO, as S78 does for hosts: deleting personal data is a
-  decision about retention and the right to erasure, not only a permission. `delete_risk` (T627) and `delete_incident` (T629) are built and still await it.
+  decision about retention and the right to erasure, not only a permission. `delete_risk` (T627), `delete_incident` (T629) and `delete_person` (T634) are built and still await it. `get_person` withholds every
+  contact field while `EntityPropertyPolicy.WithholdPersonalContactData` is on; `update_person` writes contact data it never returns.
 
 ## Code
 
@@ -186,3 +189,19 @@ three client deletes now keep the server's status when it answers with an empty 
 `delete_response_plan_task` also asks for `irp-delete`, which its route lacks (the open defect T503): the agent does not widen it.
 Tests: `AgentEditToolTest.IncidentDeletion.cs` (the three tools), `AgentDeletionContractTest` (the parent form),
 `IncidentAndPlanDeleteRestServiceTest` (the clients).
+
+M99's people tools (T632–T634) are `Tools/AgentPersonTools.cs`. A person is the entity of type `person` that `create_person` makes;
+`search_people` and `get_person` read the entity map with this session under the Entities screen's module rule, and `get_person`
+returns the name and version only, every other field withheld and counted. `update_person` writes the name, e-mail and phone through
+the screen's save, re-reading the whole property set after the approval; a contact value is always written, even when equal, so
+the outcome says nothing about what is stored. `delete_person` is the contract's sixth adapter: its count is the record's fields
+other than its name, erased with it (`PersonDependants`, compared by id after the approval), with a box for the personal data. It is
+refused, naming ids only, while a record would be deleted with the person or left pointing at nobody: an entity under the record
+(`fk_parent` cascades) or naming the person in a property the configuration types `Definition(person)` (a string, left dangling); a
+response plan task assigned to them (`fk_irpt_task_assigned_to` cascades); an incident reported by or impacting them, or a plan
+approved, tested, exercised or reviewed by them, a plan task last tested by them or an execution run by them (restricting keys: the
+server would fail). A task execution's executor is not read (no route lists it), so the server's deletion fails whole. What the
+database clears or cascades without a refusal — risks, hosts, findings, incidents and assessments filed under the record (set null),
+assessment runs on it, access granted on it and the entity binding of API tokens — is named in the dialog's side-effect line, not
+counted. Rule: `entities_manage` with `incident_management` and `incident-response-plans` for the reads that establish the refusals,
+not third line. Tests: `AgentEditToolTest.People.cs`, plus the shared inventory, matrix, escalation, exclusion and screen-guard tests.

@@ -528,7 +528,9 @@ internal sealed class AgentEditFixtures
         Id = p.Id, Name = p.Name, Description = p.Description, Notes = p.Notes, Status = p.Status, CreationDate = p.CreationDate,
         CreatedById = p.CreatedById, LastUpdate = p.LastUpdate, UpdatedById = p.UpdatedById, HasBeenApproved = p.HasBeenApproved,
         HasBeenTested = p.HasBeenTested, HasBeenUpdated = p.HasBeenUpdated, HasBeenExercised = p.HasBeenExercised,
-        HasBeenReviewed = p.HasBeenReviewed, ApprovalDate = p.ApprovalDate, ApprovedById = p.ApprovedById
+        HasBeenReviewed = p.HasBeenReviewed, ApprovalDate = p.ApprovalDate, ApprovedById = p.ApprovedById,
+        // T634: the people a plan names, which a person's deletion reads.
+        LastTestedById = p.LastTestedById, LastExercisedById = p.LastExercisedById, LastReviewedById = p.LastReviewedById
     };
 
     public static IncidentResponsePlanTask CopyTask(IncidentResponsePlanTask t) => new()
@@ -539,7 +541,8 @@ internal sealed class AgentEditFixtures
         AssignedToId = t.AssignedToId, SuccessCriteria = t.SuccessCriteria, FailureCriteria = t.FailureCriteria,
         CompletionCriteria = t.CompletionCriteria, VerificationCriteria = t.VerificationCriteria,
         ConditionToProceed = t.ConditionToProceed, ConditionToSkip = t.ConditionToSkip, CreationDate = t.CreationDate,
-        CreatedById = t.CreatedById, LastUpdate = t.LastUpdate, UpdatedById = t.UpdatedById, HasBeenTested = t.HasBeenTested
+        CreatedById = t.CreatedById, LastUpdate = t.LastUpdate, UpdatedById = t.UpdatedById, HasBeenTested = t.HasBeenTested,
+        LastTestedById = t.LastTestedById
     };
 
     public IncidentResponsePlan PlanOf(int id) => PlansList.Single(p => p.Id == id);
@@ -673,7 +676,12 @@ internal sealed class AgentEditFixtures
                     ["parentApplication"] = new() { Type = "Definition(application)", Nullable = true, DefaultValue = "Parent", MaxSize = 250 }
                 }
             },
-            ["person"] = new() { IsRoot = true, Properties = new Dictionary<string, EntityType> { ["name"] = Text(false) } }
+            // T633: the contact fields of configuration 2.10, nullable.
+            ["person"] = new()
+            {
+                IsRoot = true,
+                Properties = new Dictionary<string, EntityType> { ["name"] = Text(false), ["email"] = Text(true), ["phoneNumber"] = Text(true) }
+            }
         }
     };
 
@@ -951,7 +959,10 @@ internal sealed class AgentEditFixtures
             .Returns(c => Task.FromResult(Listing(TaskAttachments, c.ArgAt<int>(1))));
         Plans.GetExecutionsByPlanIdAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
             (PlanExecutions.GetValueOrDefault(c.Arg<int>()) ?? new List<IncidentResponsePlanExecution>())
-            .Select(e => new IncidentResponsePlanExecution { Id = e.Id, PlanId = e.PlanId, Status = e.Status }).ToList()));
+            .Select(e => new IncidentResponsePlanExecution { Id = e.Id, PlanId = e.PlanId, Status = e.Status, ExecutedById = e.ExecutedById })
+            .ToList()));
+        // T634: every plan, as the Risks screen's plan list reads them (copies, as the REST client deserializes them).
+        Plans.GetAllAsync().Returns(_ => Task.FromResult(PlansList.Select(CopyPlan).ToList()));
         Incidents.DeleteAsync(Arg.Any<int>()).Returns(c =>
         {
             WriteScopes.Add((nameof(IIncidentsService.DeleteAsync), ClientServices.Http.AgentCallContext.Current));
@@ -1565,6 +1576,12 @@ internal sealed class AgentEditFixtures
         "unassign_entity_responsible" => ResponsibleArguments(responsibleNow: true),
         // T575: Carla Dias, whom NetRisk does not have, registered under the Finance unit.
         "create_person" => new JsonObject { ["name"] = "Carla Dias", ["parent_id"] = 4 },
+        // M99 (T633, T634): Ana (3) renamed; and a person under Finance who holds nothing, deleted (Ana is assigned plan tasks).
+        "update_person" => new JsonObject { ["person_id"] = 3, ["version"] = AgentVersions.Entity(Person), ["name"] = "Ana Ribeiro" },
+        "delete_person" => new JsonObject
+        {
+            ["person_id"] = SparePersonId, ["version"] = AgentVersions.Entity(SparePerson()), ["expected_dependant_count"] = 0
+        },
         // M87: assessment 1's structure, each tool at the version get_assessment_structure hands out now — renamed; two
         // questions added to page 2, the second shown by the first; question 11 reworded; page 2 reordered; question 12
         // deleted (its two answers stated); an option added to question 10; option 101 renamed; and option 101 deleted.
@@ -1643,6 +1660,11 @@ internal sealed class AgentEditFixtures
         "unlink_risks_from_findings" => FindingsUnlinkBatchArguments(),
         _ => throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };
+
+    /// <summary>T634: a person's record under the Finance unit that nothing names — the one delete_person may remove.</summary>
+    public const int SparePersonId = 95;
+
+    public Entity SparePerson() => EntityMap.FirstOrDefault(e => e.Id == SparePersonId) ?? AddEntity(SparePersonId, "person", "Rui Costa", 4);
 
     /// <summary>T577: question 2 of run 1, answered first, and <paramref name="riskId"/>.</summary>
     public JsonObject AnswerLinkArguments(int riskId)

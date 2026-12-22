@@ -72,6 +72,8 @@ public static class AgentReadToolCatalog
             .Concat(EditTools.AgentRiskMitigationTools.Reads(s)).Concat(EditTools.AgentRiskFlagTools.Reads(s)).Concat(Findings(s))
             .Concat(Incidents(s)).Concat(EditTools.AgentResponsePlanTools.Reads(s)).Concat(Assessments(s))
             .Concat(EditTools.AgentAssessmentStructureTools.Reads(s.Assessments)).Concat(Inventory(s))
+            // T632 (S80): the person's record, found and read — the name only.
+            .Concat(EditTools.AgentPersonTools.Reads(s))
             .Concat(moduleTools).ToList();
 
     private static IEnumerable<IAgentTool> Session()

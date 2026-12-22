@@ -225,8 +225,9 @@ No e-mail, phone, `linkType`, `linkStatus` or `leftAt` is read for this tool, sh
 - **Classification (T362).** `TestNoEditToolTouchesAnExcludedItem` and `TestAnEditToolStillWritesAnIncludedItem`
   enumerate every edit tool, so the new tools need fixture arguments: a withheld person, and a visible one.
 - **Protected definitions.** `ProtectedDefinitions` is unchanged. A person's record is never the entity written and never
-  edited. Only a reference to it is stored on another entity. (Since T575 one tool, `create_person`, creates one — by name
-  only; every generic entity tool still refuses a person.)
+  edited by these tools. Only a reference to it is stored on another entity. (Since T575 one tool, `create_person`, creates
+  one — by name only — and since M99 (S80, T633–T634) `update_person` and `delete_person` change and delete one; every generic
+  entity tool still refuses a person.)
 - **Result shape.** The ids-only record is checked when the registry is composed (`AgentToolResultShapeTest`).
 - **Rows removed.** `unassign_entity_responsible` removes property rows (an association, not a record), so it joins
   `TestOnlyTheUnlinkToolsDeleteAnyRow`'s allowed list by name.

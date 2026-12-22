@@ -883,6 +883,9 @@ public partial class AgentEditToolTest
             case "delete_incident": f.Incident.Status = 3; break;
             case "delete_response_plan": f.PlanOf(3).Notes = "Changed by someone else"; break;
             case "delete_response_plan_task": f.TaskOf(11).Notes = "Changed by someone else"; break;
+            // M99 (T633, T634): someone saves the person being changed or deleted (Updated moves on every save).
+            case "update_person": f.Person.Updated = new DateTime(2026, 12, 1); break;
+            case "delete_person": f.SparePerson().Updated = new DateTime(2026, 12, 1); break;
             default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
         }
     }

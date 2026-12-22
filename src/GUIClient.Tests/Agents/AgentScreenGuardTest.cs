@@ -200,6 +200,12 @@ public class AgentScreenGuardTest
             arguments["team_id"] = 3;
             arguments["entity_id"] = 2;
         }
+        if (tool == "update_person")
+        {
+            // M99 (T633): every field update_person can write — the contact fields beside the fixture's new name.
+            arguments["email"] = "ana.ribeiro@example.org";
+            arguments["phone_number"] = "+1 555 0100";
+        }
         return arguments;
     }
 

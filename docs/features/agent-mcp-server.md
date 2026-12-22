@@ -158,12 +158,13 @@ section named in the last column.
 | Assessments (structure) | `list_assessments`, `get_assessment_structure` | `update_assessment`*, `create_assessment_questions`*, `update_assessment_question`*, `arrange_assessment_questions`*, `delete_assessment_question`*, `add_assessment_options`*, `update_assessment_option`*, `delete_assessment_option`* | [M87](#assessment-structure-through-an-agent-m87) |
 | Assessments (runs) | `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `comment_assessment_run`, `answer_assessment_question`*, `create_assessment_run`*, `answer_assessment_questions`*, `attach_assessment_evidence`* | [M88](#assessment-runs-through-an-agent-m88) |
 | Entities | `search_entities`, `get_entity`, `get_entity_relationships` | `update_entity_fields`, `create_entity`*, `create_entities`*, `move_entity`*, `delete_entity`*, `link_entity_applications`*, `unlink_entity_applications`*, `assign_entity_responsible`*, `unassign_entity_responsible`*, `create_person`*, `attach_entity_document`* | [M79](#entity-structure-through-an-agent-m79) |
+| People | `search_people`, `get_person` | `update_person`*, `delete_person`* | [S80 M99](agent-crud-completion-tools.md) (T632–T634) |
 | Hosts | `search_hosts`, `get_host` | `update_host_fields`, `create_host`*, `update_host`*, `delete_host`* | [M91](#host-lifecycle-through-an-agent-m91) |
 | Cyber Risk Overview | `get_risk_overview`, `list_risk_overview_children` | — | M62 |
 
 A new tool is on this list when `AgentToolInventoryTest` says so; a tool the code registers and this table lacks is a
 documentation defect, not a feature. Planned tools that are **not** registered yet (the delete, retire and register tools
-of S80 M99–M108, `search_people`, `update_person`) are listed in
+of S80 M99–M108) are listed in
 [agent-crud-completion-tools.md](agent-crud-completion-tools.md) and are not counted here.
 
 ## One-click registration on installed agents
@@ -2301,8 +2302,9 @@ with where the record sits). When there is one, the warning side-effect line and
 `AgentEditResult`: ids, version and field names only, byte-identical whether or not someone else has the name.
 
 **`ProtectedDefinitions` is unchanged.** `create_entity` and `create_entities` still refuse `person` (now naming
-`create_person`). Editing, moving, deleting or linking from a person's record stays with the user, the record
-`create_person` made included.
+`create_person`). Moving or linking from a person's record stays with the user, the record `create_person` made included.
+Since M99 (S80, T632–T634) `search_people` and `get_person` read it (the name only), `update_person` changes its name,
+e-mail or phone and `delete_person` deletes it, never a login account; see [agent-crud-completion-tools.md](agent-crud-completion-tools.md).
 
 ### Security: what establishes each claim
 

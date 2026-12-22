@@ -240,6 +240,34 @@ public sealed record AgentEntityDetail(int Id, string Type, string? Name, string
 
 public sealed record AgentEntityRef(int Id, string Type, string? Name);
 
+/// <summary>
+/// T632 (S80 D3, D5): one person's record as search_people lists it — the id, the name, the status and the unit the record
+/// sits under. Never a login account, and never contact or employment data.
+/// </summary>
+public sealed record AgentPersonSummary(int Id, string? Name, string? Status, int? ParentId, DateTime Updated);
+
+/// <summary>
+/// T632 (S80 D3, D5): one person's record as get_person reads it. Only the name is returned: every other field (e-mail,
+/// phone, employment link) is withheld and counted in <see cref="WithheldFields"/>. <see cref="Version"/> is what
+/// update_person and delete_person take. <see cref="TotalDependants"/> and <see cref="Dependants"/> are filled only for a
+/// user who may delete people.
+/// </summary>
+public sealed record AgentPersonDetail(int Id, string? Name, string? Status, int? ParentId, DateTime Created, DateTime Updated,
+    int WithheldFields, string Version, int? TotalDependants = null, AgentPersonDependants? Dependants = null);
+
+/// <summary>
+/// T634 (S80 D1, D3): what delete_person erases with a person's record and what refuses the deletion, by count and id only.
+/// <see cref="Total"/> is delete_person's expected_dependant_count (the record's fields other than its name, erased with
+/// it). Any id in the other lists refuses the deletion (<see cref="DeletionRefused"/>): those records would be deleted with
+/// the person or left pointing at nobody. Withheld entities and incidents are neither counted nor listed.
+/// </summary>
+public sealed record AgentPersonDependants(int Total, int PersonalFields, IReadOnlyList<int> ChildEntityIds,
+    IReadOnlyList<int> NamedOnEntityIds, IReadOnlyList<AgentPersonTask> AssignedTasks, IReadOnlyList<int> IncidentIds,
+    IReadOnlyList<int> ResponsePlanIds, bool DeletionRefused);
+
+/// <summary>T634: a response plan task assigned to the person, by its plan's id and its own.</summary>
+public sealed record AgentPersonTask(int PlanId, int TaskId);
+
 public sealed record AgentEntityRelationships(int Id, AgentEntityRef? Parent, AgentCappedList<AgentEntityRef> Children);
 
 public sealed record AgentHostSummary(int Id, string? HostName, string? Ip, string? Fqdn, string? Os, int Status,

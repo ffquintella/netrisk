@@ -269,6 +269,18 @@ public static class AgentWritePermissions
     public static AgentToolPermission DeleteResponsePlanTask { get; } =
         AgentToolPermission.Granted(ReadTools.AgentReadToolCatalog.ResponsePlansPermission)
             .And(AgentToolPermission.Granted("irp-delete")).And(AgentToolPermission.NotThirdLine);
+
+    // T633 (S80): GET /Entities and /Entities/Configuration (valid user) and PUT /Entities/{id} ([PermissionAuthorize(
+    // entities_manage)]; the server re-checks the record's scope): the Entities screen's own rule, update_entity_fields' too.
+    public static AgentToolPermission UpdatePerson { get; } = Entity;
+
+    // T634 (S80 D4, D5): GET /Entities and /Entities/Configuration (valid user), GET /Incidents (class incident_management),
+    // GET /IncidentResponsePlans, /{id}/Tasks and /{id}/Executions (irp) and DELETE /Entities/{id} (entities_manage).
+    // Stricter than the route, which asks entities_manage only: the reads establish the refusals, and they are never skipped.
+    public static AgentToolPermission DeletePerson { get; } = AgentToolPermission.Granted(EntityPermissions.Manage)
+        .And(AgentToolPermission.Granted("incident_management"))
+        .And(AgentToolPermission.Granted(ReadTools.AgentReadToolCatalog.ResponsePlansPermission))
+        .And(AgentToolPermission.NotThirdLine);
 }
 
 /// <summary>
@@ -329,6 +341,8 @@ public static class AgentEditToolCatalog
             .Concat(AgentRiskDeletionTools.Edits(s)).Concat(AgentMitigationTaskTools.Edits(s))
             // T629–T631 (S80): an incident, a response plan and a plan's task deleted on the deletion contract.
             .Concat(AgentIncidentDeletionTools.Edits(s)).Concat(AgentResponsePlanDeletionTools.Edits(s))
+            // T633, T634 (S80): a person's record changed and deleted — never a login account.
+            .Concat(AgentPersonTools.Edits(s))
             .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =

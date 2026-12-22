@@ -170,9 +170,9 @@ public static partial class AgentEntityTools
     /// <summary>
     /// The name as the agent sent it, screened: <see cref="AgentEditArgs.Text"/> (control, format and separator characters,
     /// a credential-looking value, the bound), then runs of spaces made one and the text composed (NFC), then
-    /// <see cref="IsPersonName"/>. The refusal never repeats the value.
+    /// <see cref="IsPersonName"/>. The refusal never repeats the value. T633: <c>update_person</c> screens a new name the same way.
     /// </summary>
-    private static string PersonName(AgentEditArgs args)
+    internal static string PersonName(AgentEditArgs args)
     {
         var name = NormalizedName(args.Text("name", AgentEditLimits.TitleLength, required: true));
         if (!IsPersonName(name))

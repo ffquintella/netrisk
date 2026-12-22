@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Add the `search_people` and `get_person` agent read tools, which find a person's record by name or unit and return its name, status, unit and version only, every contact and employment field withheld and counted, and to a user who may delete people what refuses the deletion by id (T632, S80)
+- Add the `update_person` agent tool, which changes a person's name, e-mail or phone number through the Entities screen's save after the user approves it, never clears a field and never returns a contact value (T633, S80)
+- Add the `delete_person` agent tool, which deletes one person's record — never a login account — after the user approves a dialog that lists it and acknowledges the personal data erased, refused while the person is named on an entity, assigned a response plan task, or named on an incident or a response plan (T634, S80)
+
 ## [2.94.0] - 2026-12-22
 
 ### Added

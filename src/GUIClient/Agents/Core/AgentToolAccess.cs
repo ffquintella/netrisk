@@ -184,6 +184,10 @@ public static class AgentToolInventory
         new ReviewedAgentTool("search_entities", "module Entities (asset)", false),
         new ReviewedAgentTool("get_entity", "module Entities (asset)", false),
         new ReviewedAgentTool("get_entity_relationships", "module Entities (asset)", false),
+        // T632 (S80): the same GET /Entities, the person's records only, the name only; get_person reads what
+        // delete_person counts only for a user who holds its rule.
+        new ReviewedAgentTool("search_people", "module Entities (asset)", false),
+        new ReviewedAgentTool("get_person", "module Entities (asset)", false),
         // [PermissionAuthorize("hosts")] on HostsController.
         new ReviewedAgentTool("search_hosts", "permission hosts", false),
         new ReviewedAgentTool("get_host", "permission hosts", false),
@@ -400,7 +404,15 @@ public static class AgentToolInventory
         // /{id}/Tasks/{taskId}: the class's irp, the plan window's task delete, plus irp-delete — stricter than the route,
         // which lacks it (T503).
         new ReviewedAgentTool("delete_response_plan_task",
-            "permission " + PlanPermission + " and permission irp-delete" + NotThirdLine, true, AlwaysConfirms: true)
+            "permission " + PlanPermission + " and permission irp-delete" + NotThirdLine, true, AlwaysConfirms: true),
+        // T633: GET /Entities and /Entities/Configuration (valid user) and PUT /Entities/{id} (entities_manage): the
+        // Entities screen's person form, always confirmed and outside the write budget.
+        new ReviewedAgentTool("update_person", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        // T634: DELETE /Entities/{id} (entities_manage) after GET /Incidents (incident_management) and the plans, their
+        // tasks and executions (irp), which establish the refusals: stricter than the route, on purpose.
+        new ReviewedAgentTool("delete_person",
+            "permission entities_manage and permission incident_management and permission " + PlanPermission + NotThirdLine,
+            true, AlwaysConfirms: true)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
     /// <summary>T577 (S72 D9): RequireAssessmentAccess and RequireRiskmanagement, both.</summary>

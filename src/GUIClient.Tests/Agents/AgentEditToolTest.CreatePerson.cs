@@ -115,9 +115,10 @@ public partial class AgentEditToolTest
         var answer = await rig.CallAsync(CreatePerson);
 
         Assert.False(answer.IsError, answer.Body);
-        Assert.Equal(new[] { ("name", "Carla Dias"), ("linkStatus", "active"), ("email", "") },
+        // In the order the configuration declares them: the fixture's person type declares email (T633) before linkStatus.
+        Assert.Equal(new[] { ("name", "Carla Dias"), ("email", ""), ("linkStatus", "active") },
             Assert.Single(f.CreatedEntities).EntitiesProperties.Select(p => (p.Type, p.Value)));
-        Assert.Equal("status: active\nlinkStatus: active\nemail: (empty)",
+        Assert.Equal("status: active\nemail: (empty)\nlinkStatus: active",
             prompter.WritePrompts.Single().Changes.Single(c => c.Field == "defaults").After);
     }
 
