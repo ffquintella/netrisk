@@ -115,6 +115,11 @@ public class SystemicHostExternalIdentityMariaDbTests(MariaDbContainerFixture fi
                 Service(TimeSpan.FromSeconds(1)).UpsertByExternalAsync(Provider, "srv-held", null, null, body, false));
             Assert.Equal((409, "identity_busy"), (busy.Status, busy.Error));
             Assert.Equal(0, await ScalarAsync("SELECT COUNT(*) FROM `hosts` WHERE `external_id` = 'srv-held'"));
+
+            // Released explicitly, as the service does: closing a pooled connection keeps its session, and the lock.
+            await using var release = new MySqlCommand("SELECT RELEASE_LOCK(@name)", holder);
+            release.Parameters.AddWithValue("@name", name);
+            Assert.Equal(1L, Convert.ToInt64(await release.ExecuteScalarAsync()));
         }
 
         var created = await Service(TimeSpan.FromSeconds(1)).UpsertByExternalAsync(Provider, "srv-held", null, null, body, false);

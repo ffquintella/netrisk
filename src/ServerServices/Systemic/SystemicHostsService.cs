@@ -21,18 +21,23 @@ namespace ServerServices.Systemic;
 /// T589 (S77 D6 rows 7-11). Every query runs on a scoped context, so the DAL's host filter decides visibility; a host
 /// outside it answers exactly as a missing one. Writes apply the hosts service's own rules — the sole-claim filing and
 /// the server-owned stamps (T282) — and check a named entity's scope before its existence. <c>properties</c> is never
-/// read into a DTO.
+/// read into a DTO. T682 (S82 D1): the external identity is the pair on the host's own record, found also through
+/// <c>host_external_ids</c>, and written under <see cref="IExternalIdentityLock"/> (see <see cref="FindHolderAsync"/>).
 /// </summary>
 public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, IExternalIdentityLock? identityLock = null)
     : ISystemicHostsService
 {
-    public Task<SystemicHostUpsertResult> UpsertByExternalAsync(string? provider, string? externalId, string? ifMatch,
-        string? ifNoneMatch, JsonElement body, bool includeFindings) => throw new NotImplementedException();
-
     private const int NameLength = 255, ProtocolLength = 32;
 
-    private static readonly string[] HostFields = ["hostName", "ip", "fqdn", "os", "macAddress", "comment", "status", "entityId"];
+    private static readonly string[] HostFields =
+    [
+        "hostName", "ip", "fqdn", "os", "macAddress", "comment", "status", "entityId",
+        SystemicExternalIdentity.ProviderField, SystemicExternalIdentity.IdField
+    ];
+
     private static readonly string[] ServiceFields = ["name", "protocol", "port"];
+
+    private readonly IExternalIdentityLock _identityLock = identityLock ?? ExternalIdentityLock.Default;
 
     private static readonly IReadOnlyDictionary<string, Func<IQueryable<Host>, IOrderedQueryable<Host>>> Sorts =
         new Dictionary<string, Func<IQueryable<Host>, IOrderedQueryable<Host>>>(StringComparer.OrdinalIgnoreCase)
@@ -51,6 +56,7 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
         var sort = SystemicPaging.Text("sort", query.Sort) ?? "id";
         if (!Sorts.TryGetValue(sort, out var order))
             throw SystemicRequestException.InvalidParameter("sort", "must be one of hostName, id, lastVerificationDate");
+        var identity = SystemicExternalIdentity.FromQuery(query.ExternalProvider, query.ExternalId);
 
         await using var db = dal.GetContext();
         IQueryable<Host> visible = db.Hosts.AsNoTracking();
@@ -67,6 +73,12 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
             // The subtree is the tree's, intersected with what the context's filter already lets through.
             int[] ids = query.IncludeDescendants ? dal.GetEntityTree().ScopeFor([entityId]).EntityIds.ToArray() : [entityId];
             visible = visible.Where(h => h.EntityId != null && ids.Contains(h.EntityId.Value));
+        }
+        if (identity is { } pair)
+        {
+            // Through the scoped sets (S82 D1.4): a host outside the scope is an empty page, like any other filter.
+            var holders = await HoldersAsync(db.HostExternalIds.AsNoTracking(), db.Hosts.AsNoTracking(), pair.Provider, pair.Id);
+            visible = visible.Where(h => holders.Contains(h.Id));
         }
 
         var (page, size) = SystemicPaging.Clamp(query.Page, query.PageSize);
@@ -86,53 +98,69 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
     public async Task<SystemicHostDetail> CreateAsync(JsonElement body, bool includeFindings)
     {
         var fields = SystemicBody.Parse(body, HostFields);
-        var host = new Host { Source = ISystemicHostsService.Source, Status = 1, RegistrationDate = DateTime.UtcNow };
-        Apply(fields, host, creating: true);
+        var identity = SystemicExternalIdentity.FromBody(fields);
+        SystemicExternalIdentity.RefuseReserved(identity.Provider);
 
         await using var db = dal.GetContext();
-        HostRules.FileUnderSoleClaim(db, host);
-        EnsureEntityAssignable(db, null, host);
-
-        // An in-scope host with the same address is the caller's own duplicate; one outside the scope is invisible here
-        // and is not reported, so the answer reveals nothing beyond the scope.
-        var ip = host.Ip;
-        var fqdn = host.Fqdn?.ToLowerInvariant();
-        var existing = await db.Hosts.AsNoTracking()
-            .Where(h => (ip != null && h.Ip == ip) || (fqdn != null && h.Fqdn != null && h.Fqdn.ToLower() == fqdn))
-            .OrderBy(h => h.Id).Select(h => (int?)h.Id).FirstOrDefaultAsync();
-        if (existing is { } duplicate)
-            throw new SystemicRequestException(409, "host_exists",
-                $"A host with this IP address or FQDN already exists: host {duplicate}. Nothing was written.");
-
-        HostRules.StampServerOwnedFields(null, host);
-        db.Hosts.Add(host);
-        await db.SaveChangesAsync();
-        // Answer what is stored, not what was sent: the store keeps whole seconds and no UTC kind, so a tag over the
-        // in-memory registration date would differ from the next read's and refuse the caller's first patch (T594).
-        await db.Entry(host).ReloadAsync();
-        return await DetailAsync(host, includeFindings);
+        await using var held = identity.Provider is null
+            ? null
+            : await _identityLock.AcquireAsync(db, ExternalIdentityLock.Hosts, identity.Provider, identity.Id!);
+        return await CreateCoreAsync(db, fields, identity.Provider, identity.Id, checkHolder: true, includeFindings);
     }
 
     public async Task<SystemicHostDetail> UpdateAsync(int id, string? ifMatch, JsonElement body, bool includeFindings)
     {
         var fields = SystemicBody.Parse(body, HostFields);
+        var identity = SystemicExternalIdentity.FromBody(fields);
         await using var db = dal.GetContext();
         var host = await LoadVisibleAsync(db, id, tracked: true);
         SystemicEtag.Require(ifMatch, Project(host, null, false).Etag);
         if (fields.Names.Count == 0) throw SystemicRequestException.InvalidBody("The body changes nothing. Nothing was written.");
 
-        // Clearing the entity would move the host out of a scoped caller's reach, which only a global caller may do.
-        if (fields.IsNull("entityId") && !db.EntityScope.IsUnrestricted) throw SystemicRequestException.OutsideScope();
-        var incoming = new Host { EntityId = host.EntityId };
-        Apply(fields, host, creating: false, incoming);
-        EnsureEntityAssignable(db, host, incoming);
+        var binding = Binding(host, identity);
+        await using var held = binding is { } bind
+            ? await _identityLock.AcquireAsync(db, ExternalIdentityLock.Hosts, bind.Provider, bind.Id)
+            : null;
+        if (binding is { } pair && await FindHolderAsync(db, pair.Provider, pair.Id) is { Found: true } holder)
+            throw AlreadyExists(holder.VisibleId);
+        return await ApplyUpdateAsync(db, host, fields, binding, includeFindings);
+    }
 
-        // The stamps read the stored host and the incoming values; only the entity can change here, so only its writer moves.
-        HostRules.StampEntitySource(host, incoming);
-        host.EntityId = incoming.EntityId;
-        host.EntitySource = incoming.EntitySource;
-        await db.SaveChangesAsync();
-        return await DetailAsync(host, includeFindings);
+    public async Task<SystemicHostUpsertResult> UpsertByExternalAsync(string? provider, string? externalId, string? ifMatch,
+        string? ifNoneMatch, JsonElement body, bool includeFindings)
+    {
+        // Everything the request alone decides, before any lookup (D1.7): the path, the headers, the body's shape.
+        var (externalProvider, id) = SystemicExternalIdentity.FromPath(provider, externalId);
+        SystemicExternalIdentity.RefuseReserved(externalProvider);
+        var createOnly = SystemicEtag.CreateOnly(ifMatch, ifNoneMatch);
+        var fields = SystemicBody.Parse(body, HostFields);
+        var named = SystemicExternalIdentity.FromBody(fields);
+        if (named.Given && !named.Matches(externalProvider, id))
+            throw SystemicRequestException.InvalidField(named.Provider is null || named.Provider == externalProvider
+                    ? SystemicExternalIdentity.IdField
+                    : SystemicExternalIdentity.ProviderField,
+                "must equal the identity the path names");
+
+        await using var db = dal.GetContext();
+        await using var held = await _identityLock.AcquireAsync(db, ExternalIdentityLock.Hosts, externalProvider, id);
+        var holder = await FindHolderAsync(db, externalProvider, id);
+        if (!holder.Found)
+        {
+            if (!string.IsNullOrWhiteSpace(ifMatch))
+                throw new SystemicRequestException(412, "precondition_failed",
+                    "No host has this external identity, so If-Match names no version of it. Nothing was written.");
+            return new SystemicHostUpsertResult(
+                await CreateCoreAsync(db, fields, externalProvider, id, checkHolder: false, includeFindings), true);
+        }
+
+        // Found outside the scope: exactly a read's answer (D1.5), whatever the headers ask.
+        if (holder.VisibleId is not { } hostId) throw SystemicRequestException.NotFound("host");
+        var host = await LoadVisibleAsync(db, hostId, tracked: true);
+        if (createOnly) throw AlreadyExists(hostId);
+        SystemicEtag.RequireOnFound(ifMatch, Project(host, null, false).Etag, "host");
+
+        // The host holds the path's pair (that is how it was found), so the body's pair, equal to the path, is no change.
+        return new SystemicHostUpsertResult(await ApplyUpdateAsync(db, host, fields, null, includeFindings), false);
     }
 
     public async Task<(SystemicHostService Service, string HostEtag)> AddServiceAsync(int id, string? ifMatch, JsonElement body)
@@ -154,6 +182,186 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
         await db.SaveChangesAsync();
         return (new SystemicHostService(service.Id, service.Name, service.Protocol, service.Port), Project(host, null, false).Etag);
     }
+
+    /// <summary>
+    /// A new host from a <c>POST</c> body, with the external identity given (both or neither, validated, the lock held).
+    /// The entity's scope is checked before its existence; then a pair another host holds is 409 <c>already_exists</c>
+    /// (when not already looked up), and an in-scope host the chain matches is 409 <c>host_exists</c> (D1.6).
+    /// </summary>
+    private async Task<SystemicHostDetail> CreateCoreAsync(AuditableContext db, SystemicBody fields, string? externalProvider,
+        string? externalId, bool checkHolder, bool includeFindings)
+    {
+        var host = new Host { Source = ISystemicHostsService.Source, Status = 1, RegistrationDate = DateTime.UtcNow };
+        Apply(fields, host, creating: true);
+        HostRules.FileUnderSoleClaim(db, host);
+        EnsureEntityAssignable(db, null, host);
+
+        if (checkHolder && externalProvider is not null &&
+            await FindHolderAsync(db, externalProvider, externalId!) is { Found: true } holder)
+            throw AlreadyExists(holder.VisibleId);
+        if (await ChainMatchAsync(db, host, externalProvider, externalId) is { } match)
+            throw new SystemicRequestException(409, "host_exists",
+                $"A host with this {match.Label} already exists: host {match.HostId}. Nothing was written.",
+                id: match.HostId, matchedBy: match.Field);
+
+        host.ExternalProvider = externalProvider;
+        host.ExternalId = externalId;
+        HostRules.StampServerOwnedFields(null, host);
+        db.Hosts.Add(host);
+        await db.SaveChangesAsync();
+        // Answer what is stored, not what was sent: the store keeps whole seconds and no UTC kind, so a tag over the
+        // in-memory registration date would differ from the next read's and refuse the caller's first patch (T594).
+        await db.Entry(host).ReloadAsync();
+        return await DetailAsync(host, includeFindings);
+    }
+
+    /// <summary>
+    /// The <c>PATCH</c> rules on a loaded, visible host whose tag was checked, binding <paramref name="binding"/> when
+    /// given (its lock held, its holders checked). Nothing changed writes nothing — no row, no audit, the same tag — which
+    /// is what makes a repeated upsert idempotent (D1.5).
+    /// </summary>
+    private async Task<SystemicHostDetail> ApplyUpdateAsync(AuditableContext db, Host host, SystemicBody fields,
+        (string Provider, string Id)? binding, bool includeFindings)
+    {
+        // Clearing the entity would move the host out of a scoped caller's reach, which only a global caller may do.
+        if (fields.IsNull("entityId") && !db.EntityScope.IsUnrestricted) throw SystemicRequestException.OutsideScope();
+        var incoming = new Host { EntityId = host.EntityId };
+        Apply(fields, host, creating: false, incoming);
+        EnsureEntityAssignable(db, host, incoming);
+
+        // The stamps read the stored host and the incoming values; only the entity can change here, so only its writer moves.
+        HostRules.StampEntitySource(host, incoming);
+        host.EntityId = incoming.EntityId;
+        host.EntitySource = incoming.EntitySource;
+        if (binding is { } bound)
+        {
+            host.ExternalProvider = bound.Provider;
+            host.ExternalId = bound.Id;
+        }
+        await db.SaveChangesAsync();
+        return await DetailAsync(host, includeFindings);
+    }
+
+    /// <summary>
+    /// What a <c>PATCH</c> body's pair asks of a stored host (D1.3): nothing when it names none or the pair the host holds,
+    /// or a pair to bind onto a host that holds none — once, and never a provider an importer writes. Any other pair, or
+    /// clearing one, is 400 <c>identity_immutable</c>.
+    /// </summary>
+    private static (string Provider, string Id)? Binding(Host host, SystemicExternalIdentity.Requested identity)
+    {
+        var empty = string.IsNullOrEmpty(host.ExternalProvider) && string.IsNullOrEmpty(host.ExternalId);
+        if (!identity.Given || (empty ? identity.Provider is null : identity.Matches(host.ExternalProvider, host.ExternalId)))
+            return null;
+        if (!empty || identity.Provider is null)
+            throw new SystemicRequestException(400, "identity_immutable",
+                "A host's external identity is set once, when it has none, and never changed through this API. " +
+                "Nothing was written.");
+        SystemicExternalIdentity.RefuseReserved(identity.Provider);
+        return (identity.Provider, identity.Id!);
+    }
+
+    /// <summary>Who holds a pair: whether any host does, in or out of the scope, and the first the caller may see.</summary>
+    private readonly record struct Holder(bool Found, int? VisibleId);
+
+    /// <summary>
+    /// The holders of a pair across the whole store — uniqueness is not a per-scope rule — read as ids only, through the
+    /// one narrow query that lifts the scope filter; which of them the caller may see is then asked of the scoped set.
+    /// Hosts may already repeat a pair, so no unique index holds one host per pair: every write naming a pair runs this
+    /// under <see cref="IExternalIdentityLock"/>, and a token's pair is written only to the host's own record.
+    /// </summary>
+    private static async Task<Holder> FindHolderAsync(AuditableContext db, string provider, string externalId)
+    {
+        var holders = await HoldersAsync(db.HostExternalIds.IgnoreQueryFilters().AsNoTracking(),
+            db.Hosts.IgnoreQueryFilters().AsNoTracking(), provider, externalId);
+        if (holders.Count == 0) return new Holder(false, null);
+        var visible = await db.Hosts.AsNoTracking().Where(h => holders.Contains(h.Id)).Select(h => h.Id).ToListAsync();
+        var first = holders.FirstOrDefault(visible.Contains);
+        return new Holder(true, first == 0 ? null : first);
+    }
+
+    /// <summary>
+    /// The hosts holding the pair in <paramref name="identities"/> (the scanner chain's rows, first) or on their own
+    /// record, lowest id first. Both stores compare without regard to case (<c>utf8mb4_unicode_ci</c>) through the index;
+    /// a register's id is exact, so the byte-for-byte equal ones are kept here, as entities compare.
+    /// </summary>
+    private static async Task<List<int>> HoldersAsync(IQueryable<HostExternalId> identities, IQueryable<Host> hostRecords,
+        string provider, string externalId)
+    {
+        var rows = await identities.Where(x => x.Provider == provider && x.ExternalId == externalId).OrderBy(x => x.Id)
+            .Select(x => new { x.HostId, x.Provider, x.ExternalId }).ToListAsync();
+        var records = await hostRecords.Where(h => h.ExternalProvider == provider && h.ExternalId == externalId)
+            .OrderBy(h => h.Id).Select(h => new { h.Id, h.ExternalProvider, h.ExternalId }).ToListAsync();
+        return rows.Where(r => Exact(r.Provider, r.ExternalId)).Select(r => r.HostId)
+            .Concat(records.Where(r => Exact(r.ExternalProvider, r.ExternalId)).Select(r => r.Id))
+            .Distinct().ToList();
+
+        bool Exact(string? p, string? i) =>
+            string.Equals(p, provider, StringComparison.Ordinal) && string.Equals(i, externalId, StringComparison.Ordinal);
+    }
+
+    private static SystemicRequestException AlreadyExists(int? visibleId) =>
+        new(409, "already_exists", "A host already has this external identity. Nothing was written.", id: visibleId);
+
+    private sealed record ChainMatch(int HostId, string Field, string Label);
+
+    private sealed record ChainRow(int Id, string? Mac, string? Fqdn, string? HostName, string? Ip, string? Provider,
+        string? ExternalId);
+
+    /// <summary>
+    /// The identity chain on create (D1.6), in the Jira import's order — MAC, FQDN, host name only when one host has it,
+    /// IP — among the caller's hosts only (the scoped set: a host outside the scope never matches, so the answer reveals
+    /// nothing beyond it). A host the same register knows by another id is another of its objects on a recycled address,
+    /// never a match (the scanner chain's rule). MACs compare without separators or case, names and FQDNs without case.
+    /// </summary>
+    private static async Task<ChainMatch?> ChainMatchAsync(AuditableContext db, Host incoming, string? provider,
+        string? externalId)
+    {
+        var mac = MacKey(incoming.MacAddress);
+        var fqdn = incoming.Fqdn?.ToLowerInvariant();
+        var name = incoming.HostName?.ToLowerInvariant();
+        var ip = incoming.Ip;
+
+        var rows = await db.Hosts.AsNoTracking()
+            .Where(h => (mac != null && h.MacAddress != null &&
+                         h.MacAddress.Replace(":", "").Replace("-", "").Replace(".", "").Replace(" ", "").ToLower() == mac) ||
+                        (fqdn != null && h.Fqdn != null && h.Fqdn.ToLower() == fqdn) ||
+                        (name != null && h.HostName != null && h.HostName.ToLower() == name) ||
+                        (ip != null && h.Ip == ip))
+            .OrderBy(h => h.Id)
+            .Select(h => new ChainRow(h.Id, h.MacAddress, h.Fqdn, h.HostName, h.Ip, h.ExternalProvider, h.ExternalId))
+            .ToListAsync();
+
+        if (provider is not null && rows.Count > 0)
+        {
+            var ids = rows.Select(r => r.Id).ToList();
+            var known = await db.HostExternalIds.AsNoTracking().Where(x => ids.Contains(x.HostId) && x.Provider == provider)
+                .Select(x => new { x.HostId, x.Provider, x.ExternalId }).ToListAsync();
+            var others = rows.Where(r => Other(r.Provider, r.ExternalId)).Select(r => r.Id)
+                .Concat(known.Where(k => Other(k.Provider, k.ExternalId)).Select(k => k.HostId)).ToHashSet();
+            rows = rows.Where(r => !others.Contains(r.Id)).ToList();
+        }
+
+        if (mac is not null && rows.FirstOrDefault(r => MacKey(r.Mac) == mac) is { } byMac)
+            return new ChainMatch(byMac.Id, "macAddress", "MAC address");
+        if (fqdn is not null && rows.FirstOrDefault(r => string.Equals(r.Fqdn, fqdn, StringComparison.OrdinalIgnoreCase)) is { } byFqdn)
+            return new ChainMatch(byFqdn.Id, "fqdn", "FQDN");
+        if (name is not null && rows.Where(r => string.Equals(r.HostName, name, StringComparison.OrdinalIgnoreCase)).ToList()
+                is [var byName])
+            return new ChainMatch(byName.Id, "hostName", "host name");
+        if (ip is not null && rows.FirstOrDefault(r => r.Ip == ip) is { } byIp)
+            return new ChainMatch(byIp.Id, "ip", "IP address");
+        return null;
+
+        bool Other(string? p, string? i) =>
+            string.Equals(p, provider, StringComparison.Ordinal) && i is not null &&
+            !string.Equals(i, externalId, StringComparison.Ordinal);
+    }
+
+    /// <summary>A MAC as the chain compares it: lower case, without the separators importers write (<c>: - .</c> and space).</summary>
+    private static string? MacKey(string? mac) =>
+        string.IsNullOrWhiteSpace(mac)
+            ? null
+            : new string(mac.Where(c => c is not (':' or '-' or '.' or ' ')).Select(char.ToLowerInvariant).ToArray());
 
     /// <summary>
     /// Copies the body's fields onto <paramref name="target"/>, validated (S77 D6): names and FQDN up to 255, the IP
@@ -221,17 +429,20 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
     }
 
     /// <summary>
-    /// The DTO of one host, never its <c>properties</c>. The tag covers the host's own fields — summary, comment and
-    /// services — and not the finding counts, which other records move and which not every caller sees.
+    /// The DTO of one host, never its <c>properties</c>. The tag covers the host's own fields — summary (the external
+    /// identity included, T682), comment and services — and not the finding counts, which other records move and which
+    /// not every caller sees.
     /// </summary>
     private static SystemicHostDetail Project(Host host, SystemicFindingCounts? findings, bool withheld)
     {
         var services = host.HostsServices.OrderBy(s => s.Id)
             .Select(s => new SystemicHostService(s.Id, s.Name, s.Protocol, s.Port)).ToList();
         var etag = SystemicEtag.Compute(host.Id, host.HostName, host.Ip, host.Fqdn, host.Os, host.MacAddress, host.Status,
-            host.Source, host.EntityId, host.RegistrationDate, host.LastVerificationDate, host.Comment, services);
+            host.Source, host.EntityId, host.ExternalProvider, host.ExternalId, host.RegistrationDate,
+            host.LastVerificationDate, host.Comment, services);
         var summary = new SystemicHostSummary(host.Id, host.HostName, host.Ip, host.Fqdn, host.Os, host.MacAddress,
-            host.Status, host.Source, host.EntityId, null, null, host.RegistrationDate, host.LastVerificationDate, etag);
+            host.Status, host.Source, host.EntityId, host.ExternalProvider, host.ExternalId, host.RegistrationDate,
+            host.LastVerificationDate, etag);
         return new SystemicHostDetail(summary, host.Comment, services, findings, withheld, etag);
     }
 }

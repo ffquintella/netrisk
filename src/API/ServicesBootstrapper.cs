@@ -201,6 +201,8 @@ public static class ServicesBootstrapper
         // S77 (T588, T589): the /Systemic/v1 surface for other systems.
         services.AddTransient<ServerServices.Systemic.ISystemicEntitiesService, ServerServices.Systemic.SystemicEntitiesService>();
         services.AddTransient<ServerServices.Systemic.ISystemicHostsService, ServerServices.Systemic.SystemicHostsService>();
+        // S82 (T682): the named lock that serialises the writes of one host external identity (GET_LOCK on MariaDB).
+        services.AddSingleton<ServerServices.Systemic.IExternalIdentityLock>(ServerServices.Systemic.ExternalIdentityLock.Default);
         services.AddTransient<ServerServices.Systemic.ISystemicWhoamiService, ServerServices.Systemic.SystemicWhoamiService>();
         // S77 (T585, T586): one throttle per process, so a token's last use is written at most once a minute whichever
         // transient service instance records it; the policy settings are cached for a minute; one limiter per process.
