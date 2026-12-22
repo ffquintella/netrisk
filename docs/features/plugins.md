@@ -193,7 +193,7 @@ no source filter; a malformed entry refuses every sync request). On every host:
 `Secrets:MasterKeyManagedExternally`.
 
 **Not observed at runtime.** Everything in this section is unit- and integration-tested; it has not
-been run against real containers (task T404 is open), and ESI approval of the integration mechanism
+been run against real containers (task T404 is open), and security-team approval of the integration mechanism
 is pending.
 
 ## Client

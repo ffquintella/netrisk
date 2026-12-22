@@ -11,7 +11,7 @@ On `apldc1vpr0131` every BastionVault vault connection in App ID mode fails its 
 
 ```
 HTTP 400 machine_token is required: AppID logins must present a FerroGate machine token
-(node https://segdc1fpr0005.fgv.br:5200)
+(node https://ferrogate-node.example.com:5200)
 ```
 
 The App ID role has machine binding on (`auth/approle/config.require_machine`, BastionVault's
@@ -47,14 +47,14 @@ one additive SDK change (§4.1).
 The child token's `aud` and the proof's `htu` are compared with that one configured value (§2), so it
 is the only correct input. The plugin reads it from `auth/ferrogate/requirement` on every machine login.
 
-**`(node https://segdc1fpr0005.fgv.br:5200)` is not from the vault.** NetRisk appends it:
+**`(node https://ferrogate-node.example.com:5200)` is not from the vault.** NetRisk appends it:
 `SecretVaultService.TestConnectionAsync` does `view.Message = $"{view.Message} (node
 {view.ResolvedEndpoint})"`, where `ResolvedEndpoint` is the BastionVault node `VaultEndpointResolver`
 chose for the connection's base URL. The vault's own message ends at "machine token". So the suffix is
 neither an audience nor a FerroGate node, and nothing parses it.
 
 **Which FerroGate node: none, from NetRisk.** NetRisk never dials CMIS. The agent attests to CMIS
-through its own configuration — on this host the SRV record `_ferrogate._tcp.esi.fgv.br`, which names
+through its own configuration — on this host the SRV record `_ferrogate._tcp.example.com`, which names
 both cluster nodes (`segbo1fpr0004`, `segdc1fpr0005`) sharing one signing identity — and the vault
 fetches its JWKS through its own `cmis_srv`. There is no per-node setting and no node in code.
 
@@ -304,14 +304,14 @@ including the four acceptance cases).
    `spiffe_id=<spiffe-id>` (optionally `environments`).
 5. **Turn on "FerroGate machine identity"** on the NetRisk vault connection and run its test.
 
-## 7. Security (Track 7, FGV NRM)
+## 7. Security (Track 7, NRM)
 
 - No credential in the repository; no secret in configuration — the socket path is not a secret.
 - The agent token, proof and vault machine token live only in memory for one login; the machine
   token is revoked after use (NRM §5.3.2, reversible data for the shortest time).
 - Bounded input on every frame and field (§5.3.5); every failure logged once, without credentials.
-- Pending human gates: **ESI approval of the integration mechanism** (agent socket + vault FerroGate
-  login) and of the cipher profile (Ed25519 DPoP, composite ML-DSA-65+Ed25519 tokens) — the ESI cipher
+- Pending human gates: **security-team approval of the integration mechanism** (agent socket + vault FerroGate
+  login) and of the cipher profile (Ed25519 DPoP, composite ML-DSA-65+Ed25519 tokens) — the security team cipher
   list was not available to this work.
 
 ## 8. Evidence

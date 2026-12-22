@@ -27,7 +27,7 @@ S45 §3 ("Escopo negativo") and T164's note excluded a synchronized catalogue wi
 ("above the 16 MiB limit of `IOutboundHttpClient`") and the licence/attribution. **The size reason no longer holds.**
 `IOutboundHttpClient.DownloadToFileAsync` takes a per-request `MaxBytes` and a `Timeout`, and `PluginSyncReceiver`
 already downloads plugin archives with a limit of its own rather than the 16 MiB default. **The attribution reason still
-holds** and is handled in [§12](#12-human-gates-still-open) (attribution in the product, ESI sign-off).
+holds** and is handled in [§12](#12-human-gates-still-open) (attribution in the product, security-team sign-off).
 
 This specification therefore **reverses the exclusion**. The reversal is recorded, with this reason, in both places that
 carried it: the scope list of S45 §3 and the note of T164 in the roadmap (the historical text is kept, not erased).
@@ -50,8 +50,8 @@ A technique **still never changes the priority band** (S45 D7): it describes *ho
   wording the desktop shows (`AttackCatalogueAttributionMSG`, "© 2026 The MITRE Corporation. …") was NOT verified against
   MITRE's official terms**: the one attempt to read them returned a summary. It is a draft, and a precondition of production
   is a human gate (§12).
-- **Outbound integration.** This is a **new external integration** (a new destination host). Under the FGV norm every
-  integration mechanism goes through the ESI (§12). It follows the same rules as the CISA KEV and FIRST EPSS feeds of
+- **Outbound integration.** This is a **new external integration** (a new destination host). Under the corporate security norm every
+  integration mechanism goes through the security team (§12). It follows the same rules as the CISA KEV and FIRST EPSS feeds of
   S45 §6: `IOutboundHttpClient` only, HTTPS only, the SSRF policy (`OutboundUrlPolicy`) applied, the URL from deployment
   configuration and never from a user, run by the job host, off the request path.
 - **Personal data.** None. The request carries no NetRisk data; the catalogue is public and global (not entity-scoped).
@@ -161,7 +161,7 @@ the remote body, at most 1,000 characters (`MaxErrorLength`).
 | Key | Meaning |
 |---|---|
 | `ExploitationSignals:Enabled` | the existing master switch for the feeds (on unless `false`); off means the catalogue sync is skipped too |
-| `ExploitationSignals:AttackCatalogueEnabled` | enables this feed. **Default: off** (delivered), because it is a new external integration pending the ESI (§12) |
+| `ExploitationSignals:AttackCatalogueEnabled` | enables this feed. **Default: off** (delivered), because it is a new external integration pending the security team (§12) |
 | `ExploitationSignals:AttackCatalogueUrl` | the bundle URL. **HTTPS required**, then `OutboundUrlPolicy`. Default: the MITRE bundle on `raw.githubusercontent.com`. An **internal mirror is allowed** by pointing this at it (a private host is reachable unless `Integrations:BlockPrivateNetworks` is set, and then through `Integrations:AllowedPrivateHosts`) |
 | `ExploitationSignals:AttackCatalogueSha256` | optional pin; when set, a download whose SHA-256 differs is refused (D10); a value that is not 64 hexadecimal characters is a configuration error (`Unavailable`) |
 | `ExploitationSignals:AttackCatalogueIndexUrl` | where a **mirror** publishes its `index.json`. **Without it a mirror does not query any index**; the default index is consulted only when the bundle URL is the default one (§3.1) |
@@ -292,7 +292,7 @@ not the API:
 **API** (`ExploitationSignalsController`; the controller already carries `[Authorize(Policy = "RequireValidUser")]`
 and the new actions are annotated so `ControllerAuthorizationInventoryTest` passes;
 `ExploitationSignalsAuthorizationTest.TestCatalogueReadsCarryExactlyTheValidUserPolicyAndAreGets` pins them). All reads are
-**`RequireValidUser`** because the data is public MITRE data with no permission of its own — **to be validated by the ESI** (§12).
+**`RequireValidUser`** because the data is public MITRE data with no permission of its own — **to be validated by the security team** (§12).
 A technique refused by the catalogue is a 400 whose `error` is the code (`TestATechniqueRefusedByTheCatalogueIsA400WithItsReason`):
 
 | Route | Notes |
@@ -331,11 +331,11 @@ unverified, §2).
 
 Nothing below is presumed approved; each precedes production, not the build.
 
-1. **ESI — the new external integration** to `raw.githubusercontent.com` and the **ATT&CK attribution** required by the
+1. **Security team — the new external integration** to `raw.githubusercontent.com` and the **ATT&CK attribution** required by the
    MITRE terms of use, before production (NRM "Mecanismos de integração"). The attribution wording the GUI shows is **not
    verified against MITRE's official terms** (§2).
-2. **ESI — `RequireValidUser` on the catalogue reads** (public data without a permission of its own).
-3. **ESI — the default of `AttackCatalogueEnabled`** (delivered off until 1 is signed).
+2. **Security team — `RequireValidUser` on the catalogue reads** (public data without a permission of its own).
+3. **Security team — the default of `AttackCatalogueEnabled`** (delivered off until 1 is signed).
 4. The DPO item of S55 (owner and manager) does not concern this specification.
 
 ## 13. Risks and tests

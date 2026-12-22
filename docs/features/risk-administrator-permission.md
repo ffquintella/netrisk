@@ -117,8 +117,8 @@ recorded the same way.
 
 ## Residual risks and open decisions
 
-- **MFA.** FGV NRM §5.3.1 asks for MFA on sensitive operations. The override has no step-up today; that is the
-  ESI's decision. It is not done here.
+- **MFA.** NRM §5.3.1 asks for MFA on sensitive operations. The override has no step-up today; that is the
+  the security team's decision. It is not done here.
 - **Not observed at runtime.** The override was not exercised against a running API and MariaDB, and the
   desktop dialog was not run. GUIClient.UiTests were not run (S54 §3). Atomicity on MariaDB rests on EF Core's single
   `SaveChanges` transaction, tested in memory only.

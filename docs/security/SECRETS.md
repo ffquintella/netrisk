@@ -297,8 +297,8 @@ revoke it (§3.5); the API replaces it at the next check.
 
 **Not verified.** The confinement, provisioning and rotation are unit- and integration-tested; none of
 it has been run against real containers (T404 is open). The question of whether a credential the
-system issues to itself, with no person in the loop, is acceptable under FGV's access-control norm is
-unresolved and needs ESI's reading.
+system issues to itself, with no person in the loop, is acceptable under the access-control norm is
+unresolved and needs the security team's reading.
 
 **The API certificate pin (job host).** `PluginSync:ApiUrl` must be `https://`.
 `PluginSync:ApiCertificateSha256` holds one or two SHA-256 fingerprints of the API's DER leaf

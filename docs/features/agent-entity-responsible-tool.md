@@ -3,7 +3,7 @@
 > spec S75 · task T573 (milestone M79, agent-assisted entity structure) · extends S55 ([agent-mcp-server.md](agent-mcp-server.md))
 > and reuses the T559 link engine ("Application links through an agent (M79, T559)") · depends on S52/T362 (data-class
 > exclusion) and S68 ([entity-history.md](entity-history.md)) · status: **implemented in code and tests on 2026-12-17, not
-> committed, not seen running; see [Delivery notes](#delivery-notes-2026-12-17). The DPO and ESI reviews (O5–O8) have not
+> committed, not seen running; see [Delivery notes](#delivery-notes-2026-12-17). The DPO and security-team reviews (O5–O8) have not
 > been done yet.** **Amended on 2026-12-17 (T575):** an agent may now also *create* a person's record, by name only — see
 > [Amendment: creating a person (T575)](#amendment-creating-a-person-t575). D4's "never by the agent" no longer holds.
 
@@ -19,7 +19,7 @@ the `responsible` property as person entity ids. It can also find a person recor
 - M63/T354 kept people fields human-set. M72 D8 (risk owner and manager) and M78 D11-b (a response-plan task's
   assignee) each amended that rule for one field only.
 
-The request that prompted this: the FGV CPDOC catalogue (a PDF) names the heads of the school's units: Diretoria,
+The request that prompted this: a school catalogue (a PDF) names the heads of the school's units: Diretoria,
 Vice-Diretoria, Gerência Executiva, and the Coordenações de Graduação, Pós-Graduação and Documentação. The Pesquisa
 coordination is vacant. The units exist in the entity map. The user wants the agent to record each head as the unit's
 `responsible`, choosing **only people already registered**.
@@ -57,7 +57,7 @@ The rest of this section is what the code shows:
 | D1 | **Two tools with add/remove semantics: `assign_entity_responsible` and `unassign_entity_responsible`.** Assign adds the people named. People already responsible stay. Unassign removes only the people named, each of whom must be responsible now. Replacing a unit's head therefore takes two calls and two approvals. | **`set_entity_responsible` / `clear_entity_responsible` (replace the whole list).** `responsible` is multi-valued, so a replacement silently drops co-responsibles the agent did not name. A "clear" leaves a unit with nobody accountable in one click. Both also depart from the reviewed T559 engine (D13). The names `remove_…`/`delete_…` are refused by the forbidden-name rule (`AgentToolInventoryTest.WordStems`). `assign`/`unassign` pass it, and no argument carries the forbidden stem `assign`. |
 | D2 | **Ids in, ids out.** The tool takes `person_ids`. The agent finds them with the existing `search_entities` (`type: "person"`, `query`: part of the name), which returns id, type, name, status, parent id and update time. It never returns e-mail, phone or link data. **No new read tool.** | **A `person_name` argument resolved inside the tool.** Homonyms would be resolved by a guess inside a write, and the tool's arguments (which the activity panel shows) would carry personal data. **A new `find_people` read.** It would duplicate `search_entities`, which has been reviewed since M62 (S55 M64 notes: "`person` entities carry no S52 class … their names are returned"). |
 | D3 | **Only `responsible`, found in the configuration the server answers.** The entity's type must declare a property keyed exactly `responsible`, multi-valued, typed `Definition(person)`, and on both `AgentDataPolicy.SafeEntityProperties` and `EntityReferenceProperties`. That way `get_entity` shows it and the entity's `version` covers it. Anything else is `refused_by_rule`. The types then follow the configuration: the five listed above in 2.10. | **A generic tool over every `Definition(person)` property.** It would reach `members`, `leader` and `technicalOwner`, which the request does not need (the T559 D14-a reasoning). **Matching "the one multi-valued `Definition(person)` property".** On a `team` that property is `members`. **A client-side list of types.** It drifts from the configuration (T559 D14-a). Whether the first release should be narrower is O4. |
-| D4 | **Amended by T575 (see the amendment below).** **Only person records that already exist** in the user's entity map, of type `person`, and not withheld by the data-class policy. The tool never creates, edits or reads a person beyond its name (D8). A person missing from NetRisk is reported to the user, who creates the record on the Entities screen. | **The agent creating the missing person.** `ProtectedDefinitions` forbids it, and a directory filled from document text fills up with duplicates. The Jira import already refuses to do this, for the same reason (`JiraIntegrationService.Assets.cs:540–551`). **Requiring the person to be inside the caller's entity scope.** The screen does not, and `responsible` grants nothing. The ESI may still ask for it (O8). |
+| D4 | **Amended by T575 (see the amendment below).** **Only person records that already exist** in the user's entity map, of type `person`, and not withheld by the data-class policy. The tool never creates, edits or reads a person beyond its name (D8). A person missing from NetRisk is reported to the user, who creates the record on the Entities screen. | **The agent creating the missing person.** `ProtectedDefinitions` forbids it, and a directory filled from document text fills up with duplicates. The Jira import already refuses to do this, for the same reason (`JiraIntegrationService.Assets.cs:540–551`). **Requiring the person to be inside the caller's entity scope.** The screen does not, and `responsible` grants nothing. The security team may still ask for it (O8). |
 | D5 | **1–5 people, one entity per call** (`MaxPerCall = 5`), one dialog row each. | **T559's 20.** People are not applications: a unit has one to three responsible people, and a short dialog is the approval-fatigue answer. **One call over several entities.** One `PUT` per entity with no transaction would need partial-failure semantics for a seven-unit job that takes seven short approvals anyway. |
 | D6 | **Every write always waits for the user, and spends none of the 20-write budget.** `AlwaysConfirms` is pinned by name in `AgentToolInventory`, as `link_entity_applications` is. The registry enforces the budget side: a tool that always confirms and creates nothing must not count (`AgentToolRegistry`, `AgentToolAccess.cs:382–385`). *Why always confirmed:* the field records accountability, and the value is a person, so a human must see each change. *Why outside the budget:* the budget bounds unconfirmed writes. A write that always asks cannot be the one that tips a lease into confirm-each-write, and an agent looping on it cannot use the budget up to reach a state where a cheaper tool runs unconfirmed (M72 D1). | **Following the lease, like `update_entity_fields`.** Under a lease without confirm-each-write, 20 accountability changes would land unseen. **Counting against the budget.** The registry refuses that combination for a tool that creates nothing. |
 | D7 | **The permission is the screen's:** `AgentWritePermissions.Entity`, reviewed as `"permission entities_manage and not the third line"`. It mirrors `[PermissionAuthorize(entities_manage)]` on `PUT /Entities/{id}`, plus the third line's read-only rule. The server still decides `entities_manage` and the entity's subtree scope (`EntitiesService.AuthorizeEntityWrite`). | **A stricter, agent-only rule** (an Administrator, or `data_catalogue_manage`). That would give "may name a responsible" two meanings. Naming a unit's head is governance, not the LGPD catalogue. |
@@ -211,7 +211,7 @@ No e-mail, phone, `linkType`, `linkStatus` or `leftAt` is read for this tool, sh
   only (S55 "no field values for personal data").
 - **Known non-conformity, not introduced here.** `audit_logs` is append-only by the application, not by a database
   restriction, and it lives in the production instance ([entity-history.md §5](entity-history.md#5-lgpd-the-retention-decision-pending-dpo-and-esi)).
-  That is an open ESI point under NRM §5.3.1.
+  That is an open security-team point under NRM §5.3.1.
 
 ## How it fits the existing guards
 
@@ -350,24 +350,24 @@ No API, ServerServices, ClientServices, DAL or schema change.
 | O2 | product owner | Add/remove semantics (D1) and a cap of 5 (D5), or replacement (`set`) in one approval? |
 | O3 | product owner | Should `businessProcess`/`subProcess` get a process owner (`responsible`) in configuration 2.11? That is a separate task; since T569 a current client cannot clear it on save, but a client released before T569 still can. |
 | O4 | product owner | First release over all five configured types, or organisation units only (excluding data records, data groups and applications)? |
-| O5 | DPO | Approve the third amendment (D12): an agent naming people as responsible, by id, with names shown only to the user. Purpose and legal basis are the DPO's to state, not this spec's. Does it matter that FGV publishes the catalogue (LGPD art. 7 §3–§4)? The D8 and D11-b record references are still pending as well. |
+| O5 | DPO | Approve the third amendment (D12): an agent naming people as responsible, by id, with names shown only to the user. Purpose and legal basis are the DPO's to state, not this spec's. Does it matter that the organisation publishes the catalogue (LGPD art. 7 §3–§4)? The D8 and D11-b record references are still pending as well. |
 | O6 | DPO | A person whose `linkStatus` is `left`: allow (default; nothing beyond the name is read), warn the user in the dialog (reads the status in-process, user only), or refuse (tells the agent one bit about employment)? |
 | O7 | DPO | `search_entities` with `type: person` lets an agent page through every name in the directory. Restrict it (a minimum query length, a cap like `list_risk_assignees`' 50)? That changes an existing tool and would be its own task. |
-| O8 | ESI | Widen T570 so the server refuses a `Definition(person)` value that is not a person, and decide whether the person's scope matters. |
+| O8 | Security team | Widen T570 so the server refuses a `Definition(person)` value that is not a person, and decide whether the person's scope matters. |
 
 ## Human gates
 
 1. **Product owner:** O1–O4, and D12 (the third amendment). The build waits for these.
 2. **DPO:** O5–O7. The build waits for these. Since T575 also: an agent registering a person's record (purpose, legal
    basis, the name-only rule A2), not reviewed; the owner went ahead without it on 2026-12-17.
-3. **ESI:** the new write surface before production (NRM: security verification before production), `create_person`'s
+3. **Security team:** the new write surface before production (NRM: security verification before production), `create_person`'s
    included, O8, and the pre-existing audit-trail point above.
 
 ## Delivery notes (2026-12-17)
 
 **Product owner's answers (2026-12-17):** build it now (O1); add/remove, a cap of 5 (O2); no configuration change, so
 processes still have no `responsible` (O3); all five configured types (O4); a person whose `linkStatus` is `left` is
-allowed — the default above, nothing beyond the name is read (O6); T570 is not widened (O8). **The DPO and ESI reviews
+allowed — the default above, nothing beyond the name is read (O6); T570 is not widened (O8). **The DPO and security-team reviews
 (O5–O8, gates 2 and 3) have not been done yet**; by the owner's instruction they did not block the build or change its
 scope, tests or behaviour, and they remain open before production.
 
@@ -398,7 +398,7 @@ What was built, against this spec:
 
 **Decided by the product owner on 2026-12-17:** an MCP agent may create a person's record. This reverses D4's "the agent
 creating the missing person" (rejected above) and the line in the `assign_entity_responsible` description that a missing
-person "is created by the user on the Entities screen, never by an agent". **The DPO and ESI reviews have not been done**
+person "is created by the user on the Entities screen, never by an agent". **The DPO and security-team reviews have not been done**
 (neither for S75 O5–O8 nor for this amendment); the owner decided to go ahead without them, and they stay open before
 production (gates 2 and 3 below now cover this tool too). The reason: some of the unit heads a published catalogue names
 are people NetRisk does not have yet.
@@ -443,7 +443,7 @@ tool gained the tool (listed in [agent-mcp-server.md](agent-mcp-server.md#creati
 same-name re-check, the fresh classification view and the prepare-time parent visibility were each removed once
 (2026-12-17), and each made its tests fail.
 
-## FGV conformance (a proposal; my interpretation where the norm is silent)
+## Corporate-norm conformance (a proposal; my interpretation where the norm is silent)
 
 - **Meets the norm by design:**
   - authorisation by profile (`entities_manage`) through the single API path, with the user's session;

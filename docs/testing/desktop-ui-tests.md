@@ -72,7 +72,7 @@ define quando ela roda.
 | FlaUI | MIT | ❌ | ❌ | ✅ | Só Windows |
 | Dogtail / pyatspi | (L)GPL | ❌ | ✅ | ❌ | Só Linux, em Python, voltado a GTK/Qt |
 | Verify.Avalonia (comparação por snapshot) | MIT + taxa | ✅ | ✅ | ✅ | **Rejeitada**: versões lançadas depois de 2026-09-01 cobram uma "Open Source Maintenance Fee" de organizações com receita e de órgãos de governo |
-| WinAppDriver / Appium Windows Driver | — | — | — | ✅ | Descontinuados; a norma FGV proíbe componente sem suporte (NRM §5.4.3) |
+| WinAppDriver / Appium Windows Driver | — | — | — | ✅ | Descontinuados; a norma corporativa proíbe componente sem suporte (NRM §5.4.3) |
 
 ### 2.3 Por que esta
 
@@ -255,7 +255,7 @@ nenhum acesso a rede ou banco, e erro de binding reprova o teste.
 | A8 | `./scripts/security/scan-dependencies.sh` passa com a nova dependência | gate local de supply chain |
 | A9 | CLAUDE.md, `AI_TESTING_INSTRUCTIONS.md` e o checklist de release contêm a regra da §3 | revisão |
 
-## 9. Conformidade (norma FGV de desenvolvimento seguro)
+## 9. Conformidade (norma corporativa de desenvolvimento seguro)
 
 - **Componente sem suporte (NRM §5.4.3):** `Avalonia.Headless.XUnit` é mantido pela AvaloniaUI
   (12.1.4 em 2026-10-09). WinAppDriver e o Appium Windows Driver, descontinuados, foram
@@ -265,7 +265,7 @@ nenhum acesso a rede ou banco, e erro de binding reprova o teste.
 - **Dados de produção:** proibidos nos testes. As fixtures são sintéticas, porque dado de produção
   em ambiente de teste exige o script de mascaramento (NRM §5.3.2).
 - **Versão e tag (NRM §5.3.6):** o gate roda contra o mesmo commit que recebe a tag.
-- **Pendente de aprovação humana:** nenhum portão do ESI é acionado. Não há mudança de arquitetura
+- **Pendente de aprovação humana:** nenhum portão da equipe de segurança é acionado. Não há mudança de arquitetura
   de produção, de componente de segurança nem de integração.
 - **Lacuna de informação:** o G-002 v2.0 (2026-07-29) pode conter requisitos de SDLC/DevSecOps
   sobre gates de teste que esta análise não reflete.

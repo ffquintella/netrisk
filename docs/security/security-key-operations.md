@@ -72,7 +72,7 @@ Every registration, confirmation, sign-in, refusal, revoke, reset, code and flag
 
 ## Open before production (human gates)
 
-- ESI approval of the S60 FGV table (session length, lockout schedule vs. the norm's 3/1 min rule,
+- security-team approval of the S60 norm table (session length, lockout schedule vs. the norm's 3/1 min rule,
   audit instance) and of the authenticator policy.
 - Observe the portal's ceremonies with a physical YubiKey and a real browser (T433), and the desktop's
   native ceremonies on Windows (elevated), macOS and Linux (T539).

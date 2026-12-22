@@ -78,7 +78,7 @@ by country.
 missing, incomplete, non-conforming or expired; personal data, sub-processors or data location not declared; no right to
 audit; no exit plan, an exit plan never exercised by a supplier of a critical process, no data portability; **an RTO or
 RPO not contracted, or looser than what the BIA requires** of the services and processes it supplies; a
-vulnerability-fix deadline over 30 days (FGV NRM §5.2) or undeclared; a contract that ended while the supplier is still
+vulnerability-fix deadline over 30 days (NRM §5.2) or undeclared; a contract that ended while the supplier is still
 active; no SLA. A finding refuses nothing.
 
 ## 5. Concentration

@@ -170,7 +170,7 @@ NetRisk will record (`gate_a: does not hold → holds`, `review_requested: no �
 
 ## Human gates
 
-- **ESI**: a new agent write surface on governance data (mitigation plans, flags, review requests) — security review
+- **Security team**: a new agent write surface on governance data (mitigation plans, flags, review requests) — security review
   before production, as for M72.
 - **Product owner**: D1 (the name), D3 (no owner field), D4 (no progress raised by an agent), D5 (closed risks), D8
   (`accept_mitigation`), and the excluded gate routes. None is presumed approved.

@@ -379,7 +379,7 @@ follow [SemVer](http://semver.org/).
 
 ### Changed
 
-- Record every entity property in the audit trail with its old and new value, a person's name, email and phone included, values capped at 1024 characters and secret-like keys recorded without their value — a retention decision pending DPO and ESI approval (T510, T515, S68).
+- Record every entity property in the audit trail with its old and new value, a person's name, email and phone included, values capped at 1024 characters and secret-like keys recorded without their value — a retention decision pending DPO and security-team approval (T510, T515, S68).
 - Group the saves of one `POST`, `PUT` or `DELETE /Entities` request under one correlation id, so the history shows one change set per save (T512, S68).
 - Read a deleted entity's history with global scope only (T513, S68).
 - Find an entity's property changes through an owner field and a new `audit_logs` index (database version 131) instead of matching the text of every recorded property, older rows still read (T519, S68).
@@ -410,7 +410,7 @@ follow [SemVer](http://semver.org/).
 
 ### Added
 
-- Add the change document the FGV norm requires for the security-key sign-in release (2.58.0 to 2.64.0), with the S60 FGV table as seven numbered items for the ESI (T445, S60).
+- Add the change document the corporate security norm requires for the security-key sign-in release (2.58.0 to 2.64.0), with the S60 norm table as seven numbered items for the security team (T445, S60).
 - Attach, list, download and remove documentation files on a business process from the Entities screen, through `/Entities/{id}/Documents`, which allows business processes only, reads by entity scope, writes with `entities_manage` and scope, caps a file at 20 MiB and a process at 50 files, refuses these files on the generic `/Files` write routes, and deletes them with the process (db_version 129) (T504).
 
 ### Fixed
@@ -1300,7 +1300,7 @@ follow [SemVer](http://semver.org/).
 - Record HECVAT assessments with how many questions the vendor was asked and score them on read, so that a partially answered questionnaire reads as incomplete with no score and never as conforming, and an expired, unscorable or voided one never passes (T202, T205, S51)
 - Import a supplier's SBOM from CycloneDX or SPDX JSON text, storing its components and the document's SHA-256 (T202, S51)
 - Declare a third party's sub-processors — an empty list included — and the countries where it stores, processes, backs up and reaches the data (T202, S51)
-- List what the register does not know or what does not hold for each supplier — the HECVAT, personal data, sub-processors and location, the right to audit, the exit plan and portability, a contracted RTO/RPO absent or looser than the BIA requires, a vulnerability-fix deadline over the 30 days of FGV's NRM §5.2, an ended contract and the SLA (T202, S51)
+- List what the register does not know or what does not hold for each supplier — the HECVAT, personal data, sub-processors and location, the right to audit, the exit plan and portability, a contracted RTO/RPO absent or looser than the BIA requires, a vulnerability-fix deadline over the 30 days of the NRM §5.2, an ended contract and the SLA (T202, S51)
 - Measure concentration by supplier, cloud and identity through `GET /ThirdParties/Concentration`, counting each supplier once per active critical process that depends on it through the BIA cascade or a registered sub-processor, whatever the reader's scope (T203, T205, S51)
 - Read a third party's audit trail through `GET /ThirdParties/{id}/History`, after the supplier is found visible (T201, S51)
 

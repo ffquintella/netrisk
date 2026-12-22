@@ -18,7 +18,7 @@ evidence, comment a run, and answer one **multiple-choice or drop-down** questio
 4. **submit** the run.
 
 The case that prompted this: run the assessment 47 "PENTEST - EXECUÇÃO EXTERNA" (40 questions, 5 pages, every S71 type)
-from the Oplium report *RT_FGV_Exames_14122026*, whose answer sheet is §8 of
+from a penetration-test report, whose answer sheet is §8 of
 `docs/security/proposta-assessment-pentest-execucao-externa.md` (git-ignored). Reading the code for this design also showed
 that the one existing answer tool writes a table the run viewer never reads (Defects, #1), so it is fixed here too.
 
@@ -227,7 +227,7 @@ were. GUIClient.Tests unless named; the run tools' tests are the partials `Agent
 ## Use: the Oplium run of assessment 47
 
 1. The user grants a read-write lease. The agent reads `get_assessment_structure` (47) and finds the entity with
-   `search_entities` (579, `exames.fgv.br`).
+   `search_entities` (579, `exams.example.com`).
 2. `create_assessment_run` (47, entity 579, no host) — one dialog. The PDF is read by the agent itself, outside NetRisk.
 3. `answer_assessment_questions` with the §8 sheet: the choice answers by option id, 2.2 by `entity_id` 579, 3.4/3.6/3.7 as
    numbers, 2.8 and 4.9 as text, each with the report section as `comment`; every "a confirmar" item is left out, never
@@ -301,7 +301,7 @@ or a network share; batch evidence (one file per approval); scoring or creating 
 ## Human gates
 
 1. **Product owner** — O1–O6; D4 (no overwrite) and D9's 20 MiB limit for agent-read files.
-2. **ESI** — the new write surface, a second tool that reads the user's disk and sends the file to the server, and the larger
+2. **Security team** — the new write surface, a second tool that reads the user's disk and sends the file to the server, and the larger
    read limit (S55 D13 gate still open).
 3. **DPO** — evidence and text answers can carry personal data (the Oplium report names exposed personal documents); the run's
    analyst is set to the signed-in user only, never chosen by the agent.

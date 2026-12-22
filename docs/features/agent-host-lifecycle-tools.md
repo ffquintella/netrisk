@@ -115,7 +115,7 @@ rechecks, the `hosts_delete` rule and the client's 404 mapping.
 | O1 | product owner | Should an agent ever delete, or rename, a host an import keeps? Proposal: no (D6). |
 | O2 | product owner | Should an agent ever delete a host with open findings? Proposal: no (D7). |
 | O3 | product owner | Keep FQDN and team optional for `create_host`, unlike the screen's dialog (D5)? |
-| O4 | ESI | A physical deletion with cascades by an agent, approved per write by a user holding `hosts_delete`: is that enough, or is more control needed (NRM §5.3.1; the Norma de Controle de Acessos was not available)? Also: the security verification before production. |
+| O4 | Security team | A physical deletion with cascades by an agent, approved per write by a user holding `hosts_delete`: is that enough, or is more control needed (NRM §5.3.1; the Norma de Controle de Acessos was not available)? Also: the security verification before production. |
 | O5 | product owner | Merge `update_host_fields` into `update_host` in a later release? |
 
 ## Code
@@ -130,5 +130,5 @@ agent tests (GUIClient.Tests), `HostDeleteRestServiceTest` (ClientServices.Tests
 - **Meets by design:** authorisation by profile through the single API path with the user's session; every write approved
   and audited locally (ids only) and attributed on the server (`X-NetRisk-Agent`); bounded, validated inputs; fixed error
   sentences; data minimisation (ids to the agent, names to the user); a deletion behind a permanence acknowledgement.
-- **Pending human approval:** O4 (ESI), the security verification before production (ESI).
+- **Pending human approval:** O4 (security team), the security verification before production (security team).
 - **Missing information:** the Norma de Controle de Acessos (who may delete inventory); G-002 v2 could not be read.

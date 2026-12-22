@@ -31,10 +31,10 @@ There are three ways an account gets a key:
 
 - A password can be phished, guessed and reused. A FIDO2 credential is bound to the origin it was
   registered on, and its private key never leaves the device.
-- The FGV norm asks for a second factor on every sensitive operation (NRM §5.3.1) and ranks
+- The corporate security norm asks for a second factor on every sensitive operation (NRM §5.3.1) and ranks
   WebAuthn/FIDO2 first among second factors (G-002 §6.3). A key with user verification meets that in
   one step.
-- The FGV password policy (rotation every six months, 15 characters when the password is the only
+- The corporate password policy (rotation every six months, 15 characters when the password is the only
   factor) stops applying to an account that has no password.
 
 ## What exists today
@@ -419,20 +419,20 @@ physical YubiKey, and the desktop's native ceremonies have an observation task o
 authenticator may add repeatable coverage but does not replace that. Desktop UI tests are updated to
 compile and are not run (S54 §3).
 
-## FGV norm
+## Corporate security norm
 
 This feature does not change the data handled, so the product's classification stands. Items that
 need a human decision and are not presumed here:
 
 | Item | Gate |
 |---|---|
-| Changing a basic security component (the sign-in) | ESI approval before production |
-| Own authentication instead of federation to the corporate directory | Already the product's position for local accounts; the ESI's standing justification must cover the new method |
-| Session length for a key session (G-002 §6.3: re-authentication in 12 hours, 15 minutes idle for administrative functions) | ESI. This milestone does not change the JWT lifetime or the bearer renewal |
-| Progressive lockout (3 errors → 1 minute, +2 → 15 minutes, +2 → 1 hour, by address first) | `LoginAttemptTracker` allows four free failures and backs off from 5 seconds to 15 minutes. The new paths inherit it. Bringing it to the norm is separate work for the ESI to prioritise |
+| Changing a basic security component (the sign-in) | security-team approval before production |
+| Own authentication instead of federation to the corporate directory | Already the product's position for local accounts; the security team's standing justification must cover the new method |
+| Session length for a key session (G-002 §6.3: re-authentication in 12 hours, 15 minutes idle for administrative functions) | Security team. This milestone does not change the JWT lifetime or the bearer renewal |
+| Progressive lockout (3 errors → 1 minute, +2 → 15 minutes, +2 → 1 hour, by address first) | `LoginAttemptTracker` allows four free failures and backs off from 5 seconds to 15 minutes. The new paths inherit it. Bringing it to the norm is separate work for the security team to prioritise |
 | Audit trail on a separate instance with a database-enforced insert-only rule | Existing gap, see residual risk |
-| Whether a password alone may register a first key (`enrolmentProof`), and whether an administrator on a password may register keys for others | Recommended: `code`, and `requireHardwareFactorForAdmins` on. The ESI's call |
-| T446 moved origin binding into the desktop, types the key's PIN into NetRisk and needs an elevated NetRisk on Windows (native cases 23 to 26) | ESI review before the native ceremony reaches production; the `webauthn.dll` follow-up removes the elevation |
+| Whether a password alone may register a first key (`enrolmentProof`), and whether an administrator on a password may register keys for others | Recommended: `code`, and `requireHardwareFactorForAdmins` on. The the security team's call |
+| T446 moved origin binding into the desktop, types the key's PIN into NetRisk and needs an elevated NetRisk on Windows (native cases 23 to 26) | security-team review before the native ceremony reaches production; the `webauthn.dll` follow-up removes the elevation |
 
 Each release that ships part of this milestone carries the change document the norm requires
 (`documento-de-mudanca`), produced in T445.

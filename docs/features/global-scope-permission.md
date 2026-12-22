@@ -79,7 +79,7 @@ same save, naming the actor.
 
 **Residual risk.** A grant made directly in SQL or from another API instance is seen when the principal
 cache entry expires (`Security:PrincipalCacheSeconds`, 30 s by default). This is the same for every
-permission. Making MFA mandatory on permission changes (FGV NRM §5.3.1) is the ESI's decision. It is not
+permission. Making MFA mandatory on permission changes (NRM §5.3.1) is the security team's decision. It is not
 done here.
 
 ## Evidence

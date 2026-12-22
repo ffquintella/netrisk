@@ -4,7 +4,7 @@
   below has been taken by the product owner; each one is marked with the recommendation and the
   alternative rejected. The token gaps G2–G7 found while writing it (*What the design stands on*) are
   **not fixed and not yet in the findings register**; T580 registers them and T582–T586 close them
-  before any new scope ships (FGV NRM §5.3.7: an open grave flaw blocks new functionality).
+  before any new scope ships (NRM §5.3.7: an open grave flaw blocks new functionality).
 - Scope: `Model` (scopes, scope catalogue, systemic DTOs), `DAL` (`api_tokens` columns,
   `api_token_permissions`), `ConsoleClient` (numbered SQL 139), `SharedServices` (the entity property
   policy moved out of the desktop), `ServerServices` (token service, systemic services), `API`
@@ -246,7 +246,7 @@ This closes NR-2026-038 for every token issued after T585, and for all tokens on
 **Rejected:** putting `[RequireApiScope]` on the existing `EntitiesController` and
 `HostsController`. They return EF entities (`Host.Properties`, navigation collections), the entity
 map is unpaged and unscoped for reads, and their shape follows the desktop's needs — a contract an
-external system cannot depend on (FGV G-002: an explicit, versioned contract exposing only what is
+external system cannot depend on (G-002: an explicit, versioned contract exposing only what is
 needed). The existing controllers are **not** changed for people; for tokens they become unreachable
 once confinement applies, since they declare no scope.
 
@@ -320,10 +320,10 @@ X-Total-Count: 1
 
 | Concern | Rule |
 |---|---|
-| Expiry | **Required** for every new token. Default `api_tokens_default_lifetime_days` = 90; ceiling `api_tokens_max_lifetime_days` = 180 (FGV: integration credentials rotate within 6 months); the setting cannot exceed 365, and a value above 180 needs the FGV annual-exception record (Q6). A request without `expiresAt` gets the default and the response says so; it never gets "no expiry". |
+| Expiry | **Required** for every new token. Default `api_tokens_default_lifetime_days` = 90; ceiling `api_tokens_max_lifetime_days` = 180 (norm: integration credentials rotate within 6 months); the setting cannot exceed 365, and a value above 180 needs the annual-exception record (Q6). A request without `expiresAt` gets the default and the response says so; it never gets "no expiry". |
 | Binding | Optional. Must be inside the **issuer's and the owner's** current scope at issue (403 `entity_outside_scope` before existence), and inside the owner's current scope at **every** request (delegated tokens: refused, 401, Warning logged; legacy tokens: after T583, see Q2). Covers the entity and its descendants (`EntityTree`). `is_entity_bound` makes a deleted entity disable the token instead of unbinding it (G5). |
 | Issue on behalf | Only through the administration endpoint, only by a `configuration` holder, only for an enabled user; the rules of D3 apply with the issuer's keys; an administrator owner only when the issuer is an administrator (403 `owner_more_privileged`); recorded as `created_by_id ≠ user_id`; the owner is notified in-app (T591). |
-| Self-service | `api_tokens_own` (new permission, granted to nobody by the seed, given through profiles like any other — FGV: authorization by profile). The holder issues only as themselves; at most `api_tokens_max_active_per_user` (default 10) usable tokens (409 `too_many_tokens`); names unique among the owner's usable tokens (409 `name_in_use`). |
+| Self-service | `api_tokens_own` (new permission, granted to nobody by the seed, given through profiles like any other — the norm: authorization by profile). The holder issues only as themselves; at most `api_tokens_max_active_per_user` (default 10) usable tokens (409 `too_many_tokens`); names unique among the owner's usable tokens (409 `name_in_use`). |
 | Rotation | `POST …/{id}/rotate`: a new delegated token with the same name, scopes, permissions (legacy: the required set), binding and owner, a fresh expiry; the old one's `expires_at` becomes `min(current, now + overlap)` with `api_tokens_rotation_overlap_hours` default 24, maximum 168; `replaces_token_id` links them. The new secret is shown once. |
 | Revocation | Immediate and irreversible, as today; `revocation_reason` = Manual \| Rotated \| OwnerRemoved \| Policy; the owner can revoke a token issued on their behalf. |
 | Last use | `last_used_at` and `last_used_ip`, written **at most once a minute per token** (in-memory throttle), outside the audit trail's per-request path (G7). |
@@ -739,7 +739,7 @@ The plugin-sync token stays confined by T406; its provisioner issues a delegated
 - `docs/security/THREAT_MODEL.md` — the API-token rows; `docs/security/SECRETS.md` — token rotation.
 - `docs/features/README.md` — index entry (added with this spec as *Planned*).
 - `docs/product-guides/usage` — the two screens.
-- A change document under `docs/security/changes/` carrying the FGV items below for the ESI.
+- A change document under `docs/security/changes/` carrying the norm items below for the security team.
 
 ## Changelog entries (to add under `[Unreleased]` as each task ships)
 
@@ -753,7 +753,7 @@ The plugin-sync token stays confined by T406; its provisioner issues a delegated
 - Added: Let a user with the new `api_tokens_own` permission issue, rotate and revoke their own API tokens (T590, S77)
 - Changed: Show every API token with its owner, permissions, entity and state, and issue, rotate and revoke from dialogs with a one-time secret window (T592, S77)
 
-## Security and FGV conformity
+## Security and corporate-norm conformity
 
 - **Conforms:** a single authentication point (the existing schemes); authorization checked on the
   server for every request and per object (entity scope, 404 out of scope); least privilege per
@@ -761,16 +761,16 @@ The plugin-sync token stays confined by T406; its provisioner issues a delegated
   logged (only its id and key id); credentials expire within 6 months by default; strict input
   schemas with size limits; errors logged, not shown; issuance, rotation, revocation and delegation
   recorded; every integration write attributed to the token.
-- **Interpretation to be confirmed by the ESI:** the G-002 rule *authorize by profile, never by user
+- **Interpretation to be confirmed by the security team:** the G-002 rule *authorize by profile, never by user
   directly* — a token's delegation is a per-credential **narrowing** of what its owner's profile
   already grants, never a grant; self-service issuance is itself granted by profile
   (`api_tokens_own`).
-- **Pending human approval (cannot be closed here):** ESI approval of the systemic API as an
-  integration mechanism (every integration); ESI security verification before production; the
-  change to a basic security component (authentication and permissioning) needs the ESI's review;
+- **Pending human approval (cannot be closed here):** security-team approval of the systemic API as an
+  integration mechanism (every integration); security-team verification before production; the
+  change to a basic security component (authentication and permissioning) needs the security team's review;
   DPO review of the host and entity fields returned (Q10, Q13).
 - **Information gaps:** MFA on credential creation (NRM §5.3.1) — the product has no step-up for a
-  single action (S60 *Out of scope*), so Q5's password re-proof is a partial answer; the FGV annual
+  single action (S60 *Out of scope*), so Q5's password re-proof is a partial answer; the annual
   rotation exception needs all seven conditions (no interactive use, vault-held, 24+ characters,
   minimal scope, network allow-list, every use audited, inventory) — the network allow-list does not
   exist (T596); the audit trail lives in the production database, not a separate insert-only
@@ -793,14 +793,14 @@ The plugin-sync token stays confined by T406; its provisioner issues a delegated
    scope. Alternative: the whole map, as people see it (an external system would learn the
    organisation's whole structure from any token).
 5. **Step-up at issue and rotate?** Recommend: current password for Password accounts now; key and
-   SAML accounts without step-up until a step-up mechanism exists; ESI to accept the gap.
-6. **Lifetime ceiling?** Recommend: 180 days, configurable up to 365 only with the FGV exception
+   SAML accounts without step-up until a step-up mechanism exists; security team to accept the gap.
+6. **Lifetime ceiling?** Recommend: 180 days, configurable up to 365 only with the norm exception
    record.
 7. **Who manages everyone's tokens?** Recommend: keep `configuration`, closing G3 by rule.
    Alternative: a new `api_tokens_admin` key.
 8. **May a non-administrator `configuration` holder issue on behalf at all?** Recommend: yes, under
    the subset rules, never for an administrator owner. Alternative: administrators only.
-9. **A non-interactive service-account user type?** Recommend: a follow-up spec; it is what the FGV
+9. **A non-interactive service-account user type?** Recommend: a follow-up spec; it is what the norm
    annual exception's first condition needs.
 10. **`last_used_ip` is personal data when the owner is a person.** Recommend: keep only the last
     value, show it to the owner and `configuration` holders, add it to the data catalogue; DPO to
@@ -810,7 +810,7 @@ The plugin-sync token stays confined by T406; its provisioner issues a delegated
     expiry as backlog T595.
 13. **Person entities?** Recommend: summaries (id, type, name) only, every property withheld until the
     DPO review — the desktop agent policy's switch, applied server-side.
-14. **Per-token network allow-list?** Recommend: backlog T596; it is FGV condition 5 and the cheapest
+14. **Per-token network allow-list?** Recommend: backlog T596; it is norm condition 5 and the cheapest
     theft mitigation for a fixed CMDB host.
 
 ## Implementation tasks (M90)
@@ -822,6 +822,6 @@ for a non-administrator issuer") · T584 delegated permissions ·
 T585 confinement and inventory (G1) · T586 per-token rate limit and throttled last use (G6, G7) ·
 T587 scopes and catalogue · T588 `/Systemic/v1/Entities` and the shared property policy · T589
 `/Systemic/v1/Hosts` and `Whoami` · T590 token management endpoints · T591 attribution and owner
-notices · T592 desktop screens · T593 documentation, change document and ESI items · T594 runtime
+notices · T592 desktop screens · T593 documentation, change document and security team items · T594 runtime
 observation. Backlog: T595 expiry reminders, T596 per-token network allow-list. Details in
 [ROADMAP.md](../../ROADMAP.md), Track 4.

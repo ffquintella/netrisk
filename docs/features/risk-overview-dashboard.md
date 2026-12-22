@@ -1510,7 +1510,7 @@ regra se aplica na sincronização da conexão.
 
 ```
 ┌ Mapeamento de entidades ───────────────────────────────────────────────────────────────────────────┐
-│ Provedor [Vision One ▾]  Conexão [Tenant FGV ▾]                                         [+] [⟳]    │
+│ Provedor [Vision One ▾]  Conexão [Tenant A   ▾]                                         [+] [⟳]    │
 │ ┌ Prior. ┬ Tipo ─────────────────┬ Valor ──────────────────┬ Entidade ───────────┬ Recarimbo ─────────┬ Hab. ┐ │
 │ │ 1      │ Tag personalizada V1  │ BU: Escola de Direito   │ Escola de Direito   │ só não atribuídos  │ ☑    │ │
 │ │ 2      │ Tag personalizada V1  │ Site: Botafogo          │ Campus Botafogo     │ seguir mapeamento  │ ☑    │ │
@@ -1633,13 +1633,13 @@ existe em `Jira`). O layout espelha a aba de postura (`IntegrationsView.axaml:85
 ┌ Tenable ───────────────────────────────────────────────────────────────────────────────────────────┐
 │ Conexões  [+] [⟳]                                                                                   │
 │ ┌ Nome ───────────┬ Produto ─────────────────┬ URL base ──────────────────┬ Última sinc. ┬ Status ┐ │
-│ │ Tenable FGV     │ Vulnerability Management │ https://cloud.tenable.com  │ 05/10 01:58  │ ✓      │ │
+│ │ Tenable A       │ Vulnerability Management │ https://cloud.tenable.com  │ 05/10 01:58  │ ✓      │ │
 │ └─────────────────┴──────────────────────────┴────────────────────────────┴──────────────┴────────┘ │
 │ ┌ CONEXÃO ─────────────────────────────────┐ ┌ AUTENTICAÇÃO ─────────────────────────────────────┐ │
-│ │ Nome [Tenable FGV               ]        │ │ Access key [•••••••••••] [🔑] [⊘]                  │ │
+│ │ Nome [Tenable A                 ]        │ │ Access key [•••••••••••] [🔑] [⊘]                  │ │
 │ │ Produto [Vulnerability Management ▾]     │ │ Secret key [•••••••••••] [🔑] [⊘]                  │ │
 │ │ URL base [https://cloud.tenable.com] 🔒   │ │ 🛡 vault: cofre-prod › tenable/netrisk#access      │ │
-│ │ Entidade padrão [Organização FGV ▾]      │ │ ⓘ Use um usuário dedicado à integração (Tenable).  │ │
+│ │ Entidade padrão [Organização A   ▾]      │ │ ⓘ Use um usuário dedicado à integração (Tenable).  │ │
 │ └──────────────────────────────────────────┘ └────────────────────────────────────────────────────┘ │
 │ ┌ SINCRONIZAÇÃO ───────────────────────────┐ ┌ MAPEAMENTO ───────────────────────────────────────┐ │
 │ │ Intervalo (h) [24]                        │ │ 4 regras de tag → entidade                         │ │
@@ -2892,7 +2892,7 @@ concessão em massa do `netrisk-console user` não incluem a chave, mas o servid
 lista de permissões enviada por um administrador (`PUT /Users/{id}/permissions` e
 `PUT /Users/{id}/with-permissions`), e `GET /Users/permissions` ainda a lista — um cliente desktop antigo
 poderia incluí-la num "Selecionar todos". (3) Concessão direta ao usuário, não a perfil (G-002), e sem MFA
-de reforço no ato: decisões pendentes da ESI.
+de reforço no ato: decisões pendentes da equipe de segurança.
 
 ### 11.5 O ICR não é entrada de decisão
 

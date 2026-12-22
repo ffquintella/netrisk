@@ -6,7 +6,7 @@ shows it through a **History** button. Milestone M80, tasks T510–T516 and T519
 
 > **Approval status.** Recording the properties of a `person` entity (name, email, phone and every
 > other property) in the append-only audit trail is a **deliberate retention decision taken by the
-> product owner. It is pending approval by the DPO and by the ESI** (FGV NRM §5.3.1, LGPD). It is not
+> product owner. It is pending approval by the DPO and by the security team** (NRM §5.3.1, LGPD). It is not
 > approved; until it is, this document records a proposal that is implemented, not a sanctioned
 > processing operation. See [§5](#5-lgpd-the-retention-decision-pending-dpo-and-esi).
 
@@ -93,13 +93,13 @@ person's history carries a notice that it holds personal data. The labelling is
   every property create/delete dump for the three risk-context keys; not changed here.
 - Not observed against a running API or desktop client; UI tests not run (S54 §3).
 
-## 5. LGPD: the retention decision, pending DPO and ESI
+## 5. LGPD: the retention decision, pending DPO and security team
 
 - **What:** a person's name, email, phone, link type and status and every other property, with every
   earlier value, are kept in `audit_logs` together with who changed them.
 - **Why:** the product owner requires every change to an entity to be traceable, people included.
 - **Who decided:** the product owner. **Pending:** DPO validation of the LGPD premises (purpose, legal
-  basis, retention) and ESI verification (FGV NRM §5.3.1, §5.4.2 — auditing is a basic security
+  basis, retention) and security-team verification (NRM §5.3.1, §5.4.2 — auditing is a basic security
   component). Recorded as T516, open.
 - **Deletion:** no product action, endpoint or screen deletes or edits an `audit_logs` row. The only
   removal is the retention pass (`AuditTrailService.ApplyRetentionAsync`, run by
@@ -107,7 +107,7 @@ person's history carries a notice that it holds personal data. The labelling is
   days, five years). There is no per-person erasure: deleting a person's entity, or a data subject's
   erasure request (LGPD art. 18, VI), leaves their earlier values in the trail until that retention
   removes them. The append-only property is the application's, not a database restriction: the
-  application account can still `DELETE` from `audit_logs`, which the FGV norm asks to be enforced
-  by the database — an open point for the ESI.
+  application account can still `DELETE` from `audit_logs`, which the corporate security norm asks to be enforced
+  by the database — an open point for the security team.
 - **Who reads it:** only through `/Entities/{id}/History`, under the permission and scope above.
 - Change document: [docs/security/changes/2.71.0-historico-de-entidades-documento-de-mudanca.md](../security/changes/2.71.0-historico-de-entidades-documento-de-mudanca.md).

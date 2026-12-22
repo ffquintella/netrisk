@@ -136,7 +136,7 @@ each removed once on 2026-12-17, and their tests failed.
 | O1 | product owner | Align `update_risk_classification`'s `entity_id` with `set_risk_entity` (both fields), or remove it from that tool? |
 | O2 | product owner | Should an agent ever clear a risk's scope entity? Proposal: no (D2). |
 | O3 | product owner | Add a reverse read (the runs and findings citing a risk) later, under both permissions of S72 D14? |
-| O4 | ESI | Moving a risk's scope entity changes who can see it. Is the per-write approval under `riskmanagement` + `submit_risks` enough, or is it an "alteração de permissões" needing more (NRM §5.3.1; the Norma de Controle de Acessos was not available)? Also: security verification of the two new routes before production. |
+| O4 | Security team | Moving a risk's scope entity changes who can see it. Is the per-write approval under `riskmanagement` + `submit_risks` enough, or is it an "alteração de permissões" needing more (NRM §5.3.1; the Norma de Controle de Acessos was not available)? Also: security verification of the two new routes before production. |
 | O5 | product owner | Run links under `assessments` + `riskmanagement` (S72 D9), or the stricter `update_risk` rule (`submit_risks` too)? |
 
 ## Code
@@ -156,6 +156,6 @@ tests (GUIClient.Tests), `VulnerabilityRiskLinksInMemoryTest`, `VulnerabilityFil
 - **Meets by design:** authorisation by profile through the single API path with the user's session; every write
   approved and audited locally (ids only) and attributed on the server (`X-NetRisk-Agent`); bounded inputs (ids only);
   fixed error sentences; data minimisation (ids to the agent, names to the user).
-- **Pending human approval:** O4 (ESI), the security verification before production (ESI).
+- **Pending human approval:** O4 (security team), the security verification before production (security team).
 - **Missing information:** the Norma de Controle de Acessos (whether a scope move is a permission change); G-002 v2 could
   not be read.

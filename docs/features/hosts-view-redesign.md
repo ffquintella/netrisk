@@ -43,7 +43,7 @@ Full notes with sources are in §9. The patterns that drove the design:
 ```
 ┌──────────────┬─┬──────────────────────────────────────────────────────────────────┐
 │ Hosts        │ │ ▌ WEBDC1VPR0120            ● Active   [Critical 5]  Produção     │
-│ ┌──────────┐ │ │   10.156.124.57 · webdc1vpr0120.fgv.br · Windows Server 2019     │
+│ ┌──────────┐ │ │   10.156.124.57 · webdc1.example.com · Windows Server 2019     │
 │ │ search   │ │ │   Team INFRA-WEB-WINDOWS · Owner … · Risk 72                    │
 │ └──────────┘ │ │   Open vulnerabilities  [C 2] [H 5] [M 11] [L 3]                 │
 │ Status ▾     │ ├─┼──────────────────────────────────────────────────────────────────┤

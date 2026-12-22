@@ -10,7 +10,7 @@ and T356 remainders (creation, incident timeline, per-control highlight) are in 
 **M65 implemented** (one-click registration — see [Implementation notes (M65)](#implementation-notes-m65)). **M72 implemented in
 code and tests on 2026-12-04** (systematic risk review through an agent: classification, closure, response plan and ATT&CK
 techniques — see [Risk review through an agent (M72)](#risk-review-through-an-agent-m72)); its **human gates are still open**
-(ESI, DPO) and the desktop screens were not seen running. The tool inventory is kept in [Tool inventory](#tool-inventory-every-registered-tool); the finding batch tools (T667, T668) are in [Finding batches through an agent](#finding-batches-through-an-agent-t667-t668). User
+(security team, DPO) and the desktop screens were not seen running. The tool inventory is kept in [Tool inventory](#tool-inventory-every-registered-tool); the finding batch tools (T667, T668) are in [Finding batches through an agent](#finding-batches-through-an-agent-t667-t668). User
 guide: [docs/product-guides/agent-co-work.md](../product-guides/agent-co-work.md). The rest of this page is the design.
 
 The desktop GUI hosts a **NetRisk MCP server** so an external AI agent (Claude Code, Claude Desktop, any
@@ -286,7 +286,7 @@ Windows and Linux packages do not ship the bridge yet (T373).
 | Risk | Answer |
 |---|---|
 | **Prompt injection** — vulnerability titles, incident text or comments are attacker-influenced and reach the agent | Agent authority = lease mode; no tool can approve, delete or escalate; confirm-each-write, and after 20 unconfirmed writes in a lease every write is confirmed; tool outputs tagged as untrusted data, with invisible, bidirectional and look-alike characters escaped; the write dialog shows cleaned text and the changed span; activity panel makes odd behaviour visible. **Does not hold against an agent with a shell or file access as the same OS user:** a prompt-injected Claude Code can read the session token from the profile folder (see "Same-user agent") |
-| **Data leaves the machine** — items go to the agent's model provider (LGPD, FGV norm) | Lease dialog states it; per-item classification (S52) can exclude classes from agent tools; off by default; noted in the DPIA/ROPA records |
+| **Data leaves the machine** — items go to the agent's model provider (LGPD, corporate security norm) | Lease dialog states it; per-item classification (S52) can exclude classes from agent tools; off by default; noted in the DPIA/ROPA records |
 | Stolen agent key | Useless without a human-granted lease; leases are minutes; revocation list; key hashed at rest |
 | Registering rewrites another app's config | Detect → diff preview → explicit click, merge-only, `.bak`, no secret written |
 | Malicious local process | Loopback + origin checks, discovery file permissions, registration needs on-screen approval with fingerprint. **A process of the same OS user** — including the agent itself when it has a shell — can read the profile folder and the session token in it; nothing at the MCP layer stops it |
@@ -1206,7 +1206,7 @@ header, setting and test named below exists, and each test name in the [rule →
 against the code on that date. A claim that has no test says so; a claim traced in the code but never observed running says
 so too ([Residuals and gaps](#residuals-and-gaps-found-at-delivery)). **Not done:** the desktop screens (risk screen, close
 dialog, write dialog, technique panel) were not seen running and `GUIClient.UiTests` were not run (S54 §3); the catalogue sync
-was never run against the real MITRE source; and nothing below is presumed approved by the ESI or the DPO
+was never run against the real MITRE source; and nothing below is presumed approved by the security team or the DPO
 ([Human gates still open](#human-gates-still-open)). An independent review of the delivery found defects that were fixed on the
 same date, each with a test that failed first: the catalogue version with Unicode digits (`AttackCatalogueVersion`, `AttackTechniqueIds`,
 `CveIds` now `[0-9]`), the closure body's `Id` (`closure.Id = 0`, `RisksControllerTest.TestCloseRiskStampsTheCallerNotTheBodyUser`),
@@ -1473,7 +1473,7 @@ looser than the server. All edit tools below are `kind=edit`, declare `AlwaysCon
 | `add_risk_techniques` | edit | `POST /ExploitationSignals/Risks/{id}/Techniques` | the `update_risk` rule (stricter than the server, which asks only `RequireRiskmanagement`) | `risk_id`, `techniques_version`, `technique_ids` 1 to 5 |
 | `unlink_risk_techniques` | edit | `DELETE /ExploitationSignals/Risks/{id}/Techniques/{associationId}` | the `update_risk` rule | `risk_id`, `techniques_version`, `technique_ids` 1 to 5 |
 | `get_risk_techniques` | read | `GET /ExploitationSignals/Risks/{id}/Techniques` | role `Administrator` or `riskmanagement` | `risk_id`; returns the techniques and `techniques_version`, in the untrusted-data envelope |
-| `search_attack_techniques` | read | `GET /ExploitationSignals/Attack/Techniques` | a valid user (the catalogue is public MITRE data; a pending ESI confirmation, below) | `query` (≤ 64), optional `include_revoked`, paging |
+| `search_attack_techniques` | read | `GET /ExploitationSignals/Attack/Techniques` | a valid user (the catalogue is public MITRE data; a pending security-team confirmation, below) | `query` (≤ 64), optional `include_revoked`, paging |
 | `list_risk_assignees` | read | `GET /Users/Listings` (the GUI's owner/manager pickers), read from the API on every call, never from the REST client's process-wide cache | role `Administrator` or `riskmanagement`, **not third line** — stricter than the route, which asks only `RequireValidUser` (D10-b) | optional `query` (part of a name, ≤ 64); returns `people` (`id`, `name`), `total` and `truncated`; at most 50 people, no paging |
 | `list_risk_review_options` | read | `GET /Risks/CloseReasons`, `/Probabilities`, `/Impacts` (each `RequireValidUser`) | the risk rule (role `Administrator` or `riskmanagement`; stricter than the routes); the third line may read it | none; returns the close reasons, likelihoods and impacts, each as `id` and `name` (D10-c) |
 
@@ -1545,12 +1545,12 @@ TAXII; the ATT&CK **mitigations, groups, software and CVE-to-technique mappings*
 ### Human gates still open
 
 Nothing below is presumed approved; each is a precondition of production, not of the build.
-1. **ESI** — the new external integration (`raw.githubusercontent.com`, the MITRE ATT&CK data) and the ATT&CK terms-of-use
+1. **Security team** — the new external integration (`raw.githubusercontent.com`, the MITRE ATT&CK data) and the ATT&CK terms-of-use
    **attribution**, before production (NRM "Mecanismos de integração"; S62 §12). The attribution wording the desktop shows
    ("© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation. MITRE
    ATT&CK® is a registered trademark of The MITRE Corporation.", key `AttackCatalogueAttributionMSG`) was **not verified
-   against MITRE's official terms**: the one attempt to read them returned only a summary. It is a draft for the ESI.
-2. **ESI** — `RequireValidUser` on the catalogue read routes (public data, no permission beyond a valid session), the same for
+   against MITRE's official terms**: the one attempt to read them returned only a summary. It is a draft for the security team.
+2. **Security team** — `RequireValidUser` on the catalogue read routes (public data, no permission beyond a valid session), the same for
    the agent's `search_attack_techniques`, **and the permission of `list_risk_assignees`**, which is the risk rule and not the
    third line, stricter than the `RequireValidUser` of the route it reads (D10-b).
 3. **DPO** — the reference of the record that approves the agent changing the risk owner and manager (D8). **Declared by the
@@ -1719,7 +1719,7 @@ Rules that bind every tool:
 1. **Product owner** — D11-a (reversing the M72 exclusion) and D11-b (assignees), taken on the brief, not by an approval
    recorded here.
 2. **DPO** — D11-b, as for D8: the agent chooses who is e-mailed a link that carries incident data.
-3. **ESI** — the new write surface, and T503 before production.
+3. **Security team** — the new write surface, and T503 before production.
 
 ## Entity structure through an agent (M79)
 
@@ -1838,7 +1838,7 @@ as one clean line (`AgentWriteDisplay.Line`).
 ### Human gates still open
 
 1. **Product owner** — D12-e (reversing "never exposed: delete" for `delete_entity`) and D12-b (a non-atomic batch).
-2. **ESI** — the new write and delete surface before production; T509 for an atomic subtree delete and an impact read.
+2. **Security team** — the new write and delete surface before production; T509 for an atomic subtree delete and an impact read.
 3. **DPO** — none new: a person's record is never created, moved or deleted by these tools (T575 later added one tool of
    its own that creates one, by name only: [Creating a person through an agent (M79, T575)](#creating-a-person-through-an-agent-m79-t575)).
 
@@ -1850,7 +1850,7 @@ inspector), `GUIClient/Agents/Core/Tools/AgentEntityDocumentTools.cs`; `IEntityD
 of `UploadDocumentAsync` (the file overload now calls it) and `GetDocumentContentAsync` (in memory). No API or
 ServerServices change: the same chunk staging and `POST /Entities/{id}/Documents` as the documents panel (T504).
 
-### Decisions (the owner decided; the S55 change still needs the owner and the ESI)
+### Decisions (the owner decided; the S55 change still needs the owner and the security team)
 
 The first design (an intake folder, a bare file name only; T521, shipped in 2.72.0) was **reversed by the owner on
 2026-12-14 (T522)**: the agent now names
@@ -2063,7 +2063,7 @@ answer `not_configured` (`AgentLocalPathTest.TestTheFolderOnlySwitchRestrictsBot
 
 ### Human gates still open
 
-1. **Product owner and ESI** — D13 as a whole: the first agent tool that reads the user's disk (S55 "never exposed").
+1. **Product owner and security team** — D13 as a whole: the first agent tool that reads the user's disk (S55 "never exposed").
 2. **DPO** — a process document may carry personal data; the tool attaches only what the user put in the folder and approves.
 
 ## Application links through an agent (M79, T559)
@@ -2195,7 +2195,7 @@ classification view were each removed once (2026-12-16) and each made its test f
 
 1. **Product owner** — D14-a (applications only, no generic linking), D14-b (sub-processes link applications from
    configuration 2.10, T560) and D14-d (a dialog even when nothing would change).
-2. **ESI** — the new write surface before production, and the server-side target check above.
+2. **Security team** — the new write surface before production, and the server-side target check above.
 3. **DPO** — none new: no person's record is linked from or to.
 
 Since T573 the prepare-and-write body of these tools is `AgentEntityReferenceEdits` (the engine the responsible tools share,
@@ -2204,7 +2204,7 @@ S75 D13); T559's constants, sentences and behaviour are unchanged, and `AgentEdi
 ## Responsible people through an agent (M79, T573)
 
 Status: **implemented in code and tests on 2026-12-17 (T573); not committed, not seen running.** Design, decisions D1–D13
-and the open questions: [agent-entity-responsible-tool.md](agent-entity-responsible-tool.md) (S75). The DPO and ESI reviews
+and the open questions: [agent-entity-responsible-tool.md](agent-entity-responsible-tool.md) (S75). The DPO and security-team reviews
 (S75 O5–O8) have not been done yet; they are recorded there and did not change the scope. `GUIClient.UiTests` were not run
 (S54 §3). Code: `GUIClient/Agents/Core/Tools/AgentEntityResponsibleTools.cs` over the shared engine
 `AgentEntityReferenceEdits.cs` (extracted from T559); tests: `GUIClient.Tests/Agents/AgentEditToolTest.EntityResponsible.cs`,
@@ -2283,7 +2283,7 @@ were each removed once (2026-12-17) and each made its tests fail.
 
 Status: **implemented in code and tests on 2026-12-17 (T575); not committed, not seen running.** It amends S75 D4, on
 the product owner's decision of 2026-12-17. Decisions A1–A10, the LGPD table and the tests are in
-[agent-entity-responsible-tool.md](agent-entity-responsible-tool.md#amendment-creating-a-person-t575). **The DPO and ESI
+[agent-entity-responsible-tool.md](agent-entity-responsible-tool.md#amendment-creating-a-person-t575). **The DPO and security team
 reviews have not been done**; the owner decided to go ahead, and they remain open before production. `GUIClient.UiTests`
 were not run (S54 §3). Code: `GUIClient/Agents/Core/Tools/AgentEntityTools.Person.cs`. No API, ServerServices,
 ClientServices, DAL or schema change: the write is the Entities screen's own `POST /Entities`.

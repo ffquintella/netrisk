@@ -2,7 +2,7 @@
 
 - Status: **proposed, 2026-12-18. Design only — nothing in this document is built.** Every security
   claim below is a design claim, *to be proven* by the test it names; none is in force today. Pending
-  the product owner's answers to the four open questions at the end, and ESI approval of the
+  the product owner's answers to the four open questions at the end, and security-team approval of the
   integration mechanism (the plugin data API is a new integration point).
 - Specification: S79. Decision record: [ADR 0003](../adr/0003-plugin-extensions-declarative-and-granted.md).
   Milestones M92–M95 (Track 14), tasks T602–T622.
@@ -514,7 +514,7 @@ Both event tables get `BEFORE UPDATE` and `BEFORE DELETE` triggers that `SIGNAL 
 (`trg_plugin_grant_events_no_update`, `…_no_delete`, and the same pair for the access table) — the
 first append-only rule in this schema enforced by the **database** rather than the application
 (`PluginEventTablesAreAppendOnlyTests` in `DAL.IntegrationTests`). Retention is not invented here: rows
-are kept until the ESI sets a period (see *Security and FGV conformity*).
+are kept until the security team sets a period (see *Security and corporate-norm conformity*).
 
 ### D2.12 Endpoints
 
@@ -756,7 +756,7 @@ then neutral, then `text` — ADR 0001's rule, done server-side in `PluginUiCata
 icon-checked. The desktop fetches it after sign-in, after any approval change made in this client, and
 every 10 minutes; another client's change shows at the next fetch. Visibility is a convenience: the
 query endpoint re-decides every call, so a stale item yields a "no longer available" message, never
-data (FGV: hiding a button is not access control).
+data (norm: hiding a button is not access control).
 
 ### D4.5 When an item or window is hidden
 
@@ -910,9 +910,9 @@ Each milestone ships something usable and verifiable on its own.
 | **M94** Navigation items and windows | The user-visible feature | T614–T618 | T614 in parallel with M93; T615 after T605+T614; T616 after T611+T615; T617 after T615; T618 after T616+T617 |
 | **M95** Hardening, compatibility, documentation | `plugins_require_manifest`; step-up (Q3); observed compatibility; documentation | T619–T622 | T619 after T606; T620 after Q3; T621 after T618; T622 last |
 
-## Security and FGV conformity
+## Security and corporate-norm conformity
 
-Against the NRM and G-002 (skill `fgv-desenvolvimento-seguro`). A proposal, subject to the ESI.
+Against the NRM and G-002 (the secure-development skill). A proposal, subject to the security team.
 
 - **Conforme (as designed):** authorization decided centrally on the server and re-checked every call,
   hiding only as convenience (§4.2, "ocultar um botão não é controle de acesso"); deny by default
@@ -925,10 +925,10 @@ Against the NRM and G-002 (skill `fgv-desenvolvimento-seguro`). A proposal, subj
 - **Não conforme (inherited, not introduced):** audit rows live in the production database instance,
   like every audit table in NetRisk (§5.3.1 asks for a separate instance); and NR-2026-027 — a loaded
   plugin runs with the API's authority.
-- **Pendente de aprovação humana:** ESI — the plugin data API as an integration mechanism, the security
+- **Pendente de aprovação humana:** equipe de segurança — the plugin data API as an integration mechanism, the security
   premises of this design, and this threat model; product owner — Q1–Q4.
 - **Lacuna de informação:** MFA for "alteração de permissões" (§5.3.1) — NetRisk has no step-up
-  today (Q3); audit retention period (not invented here, rows are kept until the ESI sets one); the
+  today (Q3); audit retention period (not invented here, rows are kept until the security team sets one); the
   Norma de Controle de Acessos, which may require separation of duties between the admin who uploads
   and the one who approves (not enforced in this design; a setting can add it later).
 
@@ -937,11 +937,11 @@ Against the NRM and G-002 (skill `fgv-desenvolvimento-seguro`). A proposal, subj
 1. **Whose permissions may a plugin read?** The request says "permissões dos usuários". This design
    reads only the caller's own (D3.5). *Recommendation:* ship self only; if an access-review plugin is
    a real need, specify `data.users.permissions.read` separately (administrator callers only, its own
-   audit) after ESI review.
+   audit) after security-team review.
 2. **Should plugins read data without a signed-in user** (a connector or job on the job host)?
    *Recommendation:* not in this track; when needed, bind it to an administrator-chosen service user
    with delegated permissions, the S77 model, so the intersection rule still has a user side.
-3. **Step-up authentication for approvals.** The FGV norm requires MFA for permission changes and
+3. **Step-up authentication for approvals.** The corporate security norm requires MFA for permission changes and
    NetRisk has none. *Recommendation:* add T620 — approving or widening a grant requires a fresh
    security-key assertion (S60) for an administrator who has a key enrolled, refused otherwise; until it
    ships, the gap is recorded in the findings register.
@@ -994,4 +994,4 @@ Against the NRM and G-002 (skill `fgv-desenvolvimento-seguro`). A proposal, subj
   available" on the next query, not instantly.
 - Approval is interactive only. A console command for unattended (Puppet) approval is a deliberate
   non-goal: it would be a second path to grant authority, and it needs its own design.
-- Audit volume: one row per reader call, bounded by the rate limit; retention awaits the ESI.
+- Audit volume: one row per reader call, bounded by the rate limit; retention awaits the security team.

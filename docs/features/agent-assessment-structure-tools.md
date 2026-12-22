@@ -337,5 +337,5 @@ read-only for agents).
 
 1. **Product owner** — D1–D4 were decided on 2026-12-16; the stricter rules (D7) and the reinforced confirmation (D9) are
    this design's and need confirming.
-2. **ESI** — the new write surface and two more reviewed deletions beyond `delete_entity` (S55 "never exposed: delete").
+2. **Security team** — the new write surface and two more reviewed deletions beyond `delete_entity` (S55 "never exposed: delete").
 3. **DPO** — none new: no person field is read or set (`risk_owner` is neither returned nor written by the agent).

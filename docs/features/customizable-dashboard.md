@@ -638,7 +638,7 @@ atualização" ficam no cabeçalho do painel principal.
 
 ## 10. Segurança e autorização
 
-Aplica a norma NRM e o guia G-002 da FGV e as convenções do Track 7; onde as duas valem, a mais
+Aplica a norma NRM e o guia G-002 e as convenções do Track 7; onde as duas valem, a mais
 estrita.
 
 | Regra | Implementação | Teste |
@@ -834,7 +834,7 @@ os mesmos arquivos.
 
 | Risco ou decisão | Tratamento |
 |---|---|
-| A forma de `securityPosture` nunca foi conferida contra um tenant real (nota da T271) | Leitura tolerante (§5.1) e uma verificação observada contra o tenant da FGV antes de fechar a T448, registrada na nota da tarefa |
+| A forma de `securityPosture` nunca foi conferida contra um tenant real (nota da T271) | Leitura tolerante (§5.1) e uma verificação observada contra o tenant da organização antes de fechar a T448, registrada na nota da tarefa |
 | Em sombra, os painéis do ICR ficam invisíveis para quase todos | Decisão P-1: os de fornecedor aparecem, com alerta; o estado "em sombra" dos painéis do ICR é explícito, não um cartão vazio |
 | A exceção de sombra pode vazar para outras rotas | Lista fechada e teste por reflexão sobre todas as ações de valor (§10) |
 | Restringir `/Statistics` esvazia o painel de quem não tem os módulos | O arranjo padrão omite o que o usuário não pode ler (§6.5); a ordem de ativação com cliente antigo é conferida na T458 |

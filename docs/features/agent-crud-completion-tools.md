@@ -142,7 +142,7 @@ carries them as they are; the other sections use named policies, which the inven
   on screen** (D9); it is the same effect as `close_risk`, under the close-risk permission the archive routes need. Still open:
   opening or withdrawing a committee decision, the third-party assessment and bill-of-materials methods, and overriding an AI-model
   reading. Recommendation: they stay out, because each is a decision or overrides a control.
-- **O4** — The agent deletion of risks, incidents and people awaits the ESI and DPO, as S78 does for hosts: deleting personal data is a
+- **O4** — The agent deletion of risks, incidents and people awaits the security team and DPO, as S78 does for hosts: deleting personal data is a
   decision about retention and the right to erasure, not only a permission.
 
 ## Code

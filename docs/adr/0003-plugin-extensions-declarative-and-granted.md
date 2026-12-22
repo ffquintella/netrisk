@@ -1,7 +1,7 @@
 # ADR 0003 — Plugins extend the desktop declaratively, under capabilities an administrator grants at install time
 
 - Date: 2026-12-18
-- Status: **proposed** — awaiting the product owner's answers to S79's open questions and ESI
+- Status: **proposed** — awaiting the product owner's answers to S79's open questions and security team
   approval of the plugin data API as an integration mechanism. Nothing is built.
 - Scope: `netrisk-plugin-sdk` (`Contracts.Data`, `Contracts.Extensions`), `Model`, `DAL`,
   `ServerServices`, `API`, `BackgroundJobs` (load gate only), `ClientServices`, `GUIClient`

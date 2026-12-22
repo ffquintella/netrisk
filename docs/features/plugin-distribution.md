@@ -5,7 +5,7 @@
   `PluginSync:ApiUrl`, `PluginSync:ApiCertificateSha256` and `Secrets:MasterKeyManagedExternally` from
   `FACTER_PLUGIN_SYNC_URL`, `FACTER_PLUGIN_SYNC_API_CERT_SHA256` and `FACTER_SECRET_MASTER_KEY_MANAGED`
   (T400, T405). The host-module hand-off that passes them and mounts the key file (T407) is delivered in
-  `puppet-dockerapp_netrisk` 1.7.0, tested under Regent only. Still open: ESI approval of the integration
+  `puppet-dockerapp_netrisk` 1.7.0, tested under Regent only. Still open: security-team approval of the integration
   mechanism. A deployment on an older module, or without a pin, does not turn sync on, and the job host
   loads its local folder exactly as before. Where the code differs from this design, see
   *Where the code differs from this design*, below (S57, milestone M67, decision record
@@ -122,7 +122,7 @@ Non-goals:
 | C. mTLS | Strong mutual authentication. | Kestrel configures client certificates per listener; asking for one on a single route needs delayed renegotiation, which HTTP/2 does not support. It also needs an internal CA and certificate rotation, and the API has no client-certificate authentication handler. |
 | D. JWT signed with `ServerSecretToken` | — | The job host would have to hold the session signing key and could then mint a session for any user. CLAUDE.md keeps that key out of every other use, and NR-2026-012 bound sessions to issuer and audience so that a token minted for another purpose cannot pass as one. |
 | E. Basic authentication as a service user | Exists. | bcrypt work factor 15 on every request, lockout interacting with a scheduler, and a password in the environment instead of a revocable token. |
-| F. Anonymous endpoint, integrity from hashes only | Simplest. | FGV webservice rule (encryption **and** an access key), the `ControllerAuthorizationInventoryTest` allowlist, and an unauthenticated 100 MB download is a denial-of-service lever. |
+| F. Anonymous endpoint, integrity from hashes only | Simplest. | webservice rule (encryption **and** an access key), the `ControllerAuthorizationInventoryTest` allowlist, and an unauthenticated 100 MB download is a denial-of-service lever. |
 
 ### Chosen: A2 (product owner, 2026-11-30)
 
@@ -148,7 +148,7 @@ where the job host finds it.
   32 CSPRNG bytes that are discarded, so it is never shown and never known. The API creates the user
   and the role (*The auto-provisioned credential*, below).
 - **The token:** acts as `svc-netrisk-jobs`, scope `plugins:sync` and nothing else, expiry 180 days
-  (FGV §5.3.8: system credentials are rotated every six months), rate limit 30 per minute, named
+  (NRM §5.3.8: system credentials are rotated every six months), rate limit 30 per minute, named
   `plugin-sync (auto-provisioned)` so it is recognisable in the GUI token list.
 - **Confinement (T406).** A token is not confined to the actions that declare its scope (see *What
   the design stands on*). Without a fix, the sync token could call every action that needs only a
@@ -205,7 +205,7 @@ where the job host finds it.
   `Integrations:AllowedPrivateHosts`. The URL comes from the host's own environment, never from the
   database or a request, so SSRF exposure is minimal; the seam is used for uniformity and
   testability, not because SSRF is the threat here.
-- **Optional network filter (FGV §5.3.5, "IP filter where possible"):** `PluginSync:AllowedClientCidrs`
+- **Optional network filter (NRM §5.3.5, "IP filter where possible"):** `PluginSync:AllowedClientCidrs`
   on the API. When set, the sync actions answer 403 to any other source address. Empty (the default)
   means no filter.
 
@@ -765,7 +765,7 @@ not in this repository.
   - keep it out of git, logs and Puppet reports;
   - if a backup copy is exposed, treat it as a compromise of every stored credential and rotate (§3.7).
 
-  I found no FGV clause in this repository's documentation that addresses key backups specifically,
+  I found no norm clause in this repository's documentation that addresses key backups specifically,
   so none is cited here.
 
 ---
@@ -897,7 +897,7 @@ the key → nothing.
 
 ---
 
-## Security and FGV conformity
+## Security and corporate-norm conformity
 
 - **Conforms:** single authentication point (the API's existing schemes); a dedicated identity, not
   shared with CI or any person; least privilege (a permission and a scope that only download,
@@ -911,13 +911,13 @@ the key → nothing.
   and restoring the master key*).
 - **Not as strong as the rejected option A, and stated plainly:** the token is protected by the
   master key and database access together, not by a separate operator-held secret (*What A2 costs*).
-  The FGV rule that reversible data is opened only in server memory, for as short a time as possible
+  The norm rule that reversible data is opened only in server memory, for as short a time as possible
   (§5.3.2), holds: the plaintext exists only in API and job-host memory, for one pass.
-- **Pending human approval (cannot be closed here):** ESI approval of the new integration mechanism
-  (FGV: every integration), and ESI security verification before production.
+- **Pending human approval (cannot be closed here):** security-team approval of the new integration mechanism
+  (norm: every integration), and security-team verification before production.
 - **Information gap:** whether a credential the system issues to itself, with no person in the loop,
-  is acceptable under the Norma de Controle de Acessos (FGV asks for MFA on credential creation by a
-  person; here no person creates it). This needs the ESI's reading; it is not settled by this
+  is acceptable under the Norma de Controle de Acessos (the norm asks for MFA on credential creation by a
+  person; here no person creates it). This needs the security team's reading; it is not settled by this
   design.
 
 ## Where the code differs from this design (recorded 2026-11-30)
@@ -1061,8 +1061,8 @@ wins. The same file is mounted in the API, job-host and console containers and b
 provider is told by `Secrets:MasterKeyManagedExternally`, and with it set it reads only that file and
 fails closed instead of creating a key.
 
-Still open, outside the product owner's remit: ESI approval of the integration mechanism, and the
-ESI's reading on a credential the system issues to itself.
+Still open, outside the product owner's remit: security-team approval of the integration mechanism, and the
+the security team's reading on a credential the system issues to itself.
 
 ## Implementation tasks (M67)
 

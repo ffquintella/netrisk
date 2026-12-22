@@ -2,7 +2,7 @@
 
 - Date: 2026-11-27; amended 2026-11-30 with the product owner's three decisions and the master-key
   rule
-- Status: **accepted** — by the product owner on 2026-11-30; pending ESI approval of the integration
+- Status: **accepted** — by the product owner on 2026-11-30; pending security-team approval of the integration
   mechanism. Implemented in the API and the job host and tested (M67: T394–T403, T406), **not yet
   observed at runtime** (T404). The container-layer Puppet renders the settings from
   `FACTER_PLUGIN_SYNC_URL`, `FACTER_PLUGIN_SYNC_API_CERT_SHA256` and `FACTER_SECRET_MASTER_KEY_MANAGED`
@@ -79,7 +79,7 @@ installer mechanics.**
 | An operator-issued token delivered through the `0600` environment file (**considered, not chosen**) | It was the recommendation, because it does not depend on a shared master key and an operator holds the credential. The product owner preferred zero configuration (2026-11-30). |
 | A new service-to-service scheme (a job-host ECDSA key enrolled in the database, or mTLS) | Each needs a new authentication handler or listener configuration on the API and an enrolment or certificate-issuing step. The API token scheme already provides scopes, expiry, revocation, rate limiting, hashing at rest and an audit trail. |
 | A JWT signed with `ServerSecretToken` | It is the session key. NR-2026-012 bound sessions to issuer and audience precisely so that a service token minted under it cannot pass as a user session. |
-| An anonymous endpoint, relying on hashes | The FGV webservice rule (encryption and an access key), the authorization inventory, and an unauthenticated 100 MB download. |
+| An anonymous endpoint, relying on hashes | The webservice rule (encryption and an access key), the authorization inventory, and an unauthenticated 100 MB download. |
 | A per-file download endpoint | Turns file paths into API input and multiplies the requests. A zip validated by the existing `PluginPackageInstaller` rules is less surface. |
 | Retaining and serving the uploaded zip | Plugins copied in by hand have no zip, and an uploaded zip is not what the API loaded after its signature policy and superseding ran. |
 | A capability filter, with a test failing on an unclassified capability (**considered, not chosen**) | It was the recommendation, on least-privilege grounds: `LoadPluginsAsync` instantiates every plugin type it finds. The product owner preferred one rule, "the job host has what the API has" (2026-11-30). |
