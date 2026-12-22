@@ -12,6 +12,20 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.94.0] - 2026-12-22
+
+### Added
+
+- Add the `delete_risk` agent tool, which deletes one risk after the user approves a dialog that counts and lists its reviews, mitigation plan and tasks, acceptances, decisions, flags and links and acknowledges losing them, refused while Gate A holds, and return the count it takes from `get_risk` (T627, S80)
+- Add the `cancel_mitigation_task` agent tool, which marks one open task of a risk's mitigation plan Cancelled after the user approves it, and list each task with its version in `get_risk_mitigation` (T628, S80)
+- Add the `delete_incident` agent tool, which deletes one incident after the user approves a dialog that counts and lists its response-plan links, refused for an incident with attachments, and return the count it takes from `get_incident` (T629, S80)
+- Add the `delete_response_plan` agent tool, which deletes one response plan with its tasks and finished executions after the user approves a dialog that counts and lists them, refused while a risk or a running execution points to the plan or an attachment is kept, and return the count it takes from `get_response_plan` (T630, S80)
+- Add the `delete_response_plan_task` agent tool, which deletes one task of a response plan after the user approves a dialog that counts and lists its dependencies, refused for a task with attachments, and return the count it takes from `list_response_plan_tasks` (T631, S80)
+
+### Fixed
+
+- Keep the server's status when an incident, response plan or plan task deletion is refused with an empty answer, so a missing item is reported as not found instead of failing to read the answer (T629, T630, T631, S80)
+
 ## [2.93.0] - 2026-12-22
 
 ### Added
@@ -31,7 +45,7 @@ follow [SemVer](http://semver.org/).
 
 ### Changed
 
-- Build the `delete_host` agent tool on a shared deletion contract that the later agent delete tools reuse, with no change to what it asks, shows or deletes (T625, S80)
+- Build the `delete_host` agent tool on a shared deletion contract that the later agent delete tools reuse, with no change to what it asks, shows or deletes, except that a host an import claims while the approval is open is now refused instead of deleted (T625, S80)
 - Record the address of an API token's last use, and write its last use at most once a minute without an audit row (T586, S77)
 - Issue a new API token requested without `permissions` as a delegated token carrying its scopes' required permissions, and refuse a delegated permission no chosen scope uses or a chosen scope whose required permission is left out (T587, S77)
 - Give every API token a person asks for the policy's default lifetime when no expiry is named, and refuse one past the policy's maximum (T590, S77)

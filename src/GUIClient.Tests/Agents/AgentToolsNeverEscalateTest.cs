@@ -278,7 +278,25 @@ public class AgentToolsNeverEscalateTest
         ["create_host"] = u => (AdminClaim(u) || Holds(u, "hosts")) && (AdminClaim(u) || Holds(u, "hosts_create")) && !ThirdLine(u),
         ["update_host"] = u => (AdminClaim(u) || Holds(u, "hosts")) && (AdminClaim(u) || Holds(u, "hosts_create")) && !ThirdLine(u),
         // M91 (T599): GET /Hosts, /Services and /VulnerabilitySummary (class hosts), DELETE /Hosts/{id} ([PermissionAuthorize(hosts_delete)]).
-        ["delete_host"] = u => (AdminClaim(u) || Holds(u, "hosts")) && (AdminClaim(u) || Holds(u, "hosts_delete")) && !ThirdLine(u)
+        ["delete_host"] = u => (AdminClaim(u) || Holds(u, "hosts")) && (AdminClaim(u) || Holds(u, "hosts_delete")) && !ThirdLine(u),
+        // M97 (T627): DELETE /Risks/{id} is RequireDeleteRisk (the Admin claim or delete_risk); the dependant reads are the
+        // risk reads (RequireRiskmanagement) and GET …/MgmtReviews (RequireMgmtReviewAccess, any review permission).
+        ["delete_risk"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
+                               && (AdminClaim(u) || Holds(u, "delete_risk"))
+                               && AgentReadToolCatalog.ReviewPermissions.Any(p => Holds(u, p)) && !ThirdLine(u),
+        // M97 (T628): PUT /MitigationTasks is RequirePlanMitigations; the risk and its tasks are read under RequireRiskmanagement.
+        ["cancel_mitigation_task"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
+                                          && (u.UserRole == "Administrator" || Holds(u, "plan_mitigations")) && !ThirdLine(u),
+        // M98 (T629): GET /Incidents, its plan links and attachments and DELETE /Incidents/{id}: class incident_management.
+        ["delete_incident"] = u => (AdminClaim(u) || Holds(u, "incident_management")) && !ThirdLine(u),
+        // M98 (T630): the plan, task, execution and attachment reads (class irp), GET /Risks (RequireRiskmanagement) and
+        // DELETE /IncidentResponsePlans/{id} (class irp + [PermissionAuthorize(irp-delete)]).
+        ["delete_response_plan"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
+                                        && (AdminClaim(u) || Holds(u, "incident-response-plans"))
+                                        && (AdminClaim(u) || Holds(u, "irp-delete")) && !ThirdLine(u),
+        // M98 (T631): the plan's reads and DELETE /{id}/Tasks/{taskId}: class irp only (the tool also asks for irp-delete,
+        // see StricterThanTheServer).
+        ["delete_response_plan_task"] = u => (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u)
     };
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
@@ -297,7 +315,9 @@ public class AgentToolsNeverEscalateTest
         // M78: create_response_plan links the plan to the risk with set_risk_response_plan's rule, submit_risks included.
         "create_response_plan",
         // M89 (S76 D3): unlink_risk_from_entity takes set_risk_entity's rule, submit_risks included, though DELETE asks less.
-        "unlink_risk_from_entity"
+        "unlink_risk_from_entity",
+        // M98 (T631): delete_response_plan_task also asks for irp-delete, which DELETE /{id}/Tasks/{taskId} lacks (T503).
+        "delete_response_plan_task"
     };
 
     /// <summary>Users that probe every policy shape: no permission, each role variant, each single permission, all.</summary>
@@ -730,7 +750,18 @@ public class AgentToolsNeverEscalateTest
         // M91 (T597–T599): each piece of every host lifecycle tool's rule.
         { "create_host", "hosts" }, { "create_host", "hosts_create" }, { "create_host", "third-line" },
         { "update_host", "hosts" }, { "update_host", "hosts_create" }, { "update_host", "third-line" },
-        { "delete_host", "hosts" }, { "delete_host", "hosts_delete" }, { "delete_host", "third-line" }
+        { "delete_host", "hosts" }, { "delete_host", "hosts_delete" }, { "delete_host", "third-line" },
+        // M97 (T627, T628): each piece of both rules. delete_risk takes ANY review permission, so lacking one of them alone
+        // is not a refusal (TestDeleteRiskNeedsTheDeletePermissionAndAReviewPermission covers lacking all of them).
+        { "delete_risk", "riskmanagement" }, { "delete_risk", "delete_risk" }, { "delete_risk", "third-line" },
+        { "cancel_mitigation_task", "riskmanagement" }, { "cancel_mitigation_task", "plan_mitigations" },
+        { "cancel_mitigation_task", "third-line" },
+        // M98 (T629–T631): each piece of the three deletion rules.
+        { "delete_incident", "incident_management" }, { "delete_incident", "third-line" },
+        { "delete_response_plan", "riskmanagement" }, { "delete_response_plan", "incident-response-plans" },
+        { "delete_response_plan", "irp-delete" }, { "delete_response_plan", "third-line" },
+        { "delete_response_plan_task", "incident-response-plans" }, { "delete_response_plan_task", "irp-delete" },
+        { "delete_response_plan_task", "third-line" }
     };
 
     [Fact]

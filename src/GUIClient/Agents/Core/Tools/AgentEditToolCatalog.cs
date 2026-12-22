@@ -237,6 +237,38 @@ public static class AgentWritePermissions
     // ([PermissionAuthorize(hosts_delete)]); the server's scope filter answers 404 for a host outside the caller's scope.
     public static AgentToolPermission DeleteHost { get; } = AgentToolPermission.Granted("hosts")
         .And(AgentToolPermission.Granted("hosts_delete")).And(AgentToolPermission.NotThirdLine);
+
+    // T627 (S80 D4): GET /Risks, /Scoring, /Entity, /Mitigation, /MitigationTasks, /Acceptances, /Vulnerabilities, the risk's
+    // flags, decisions and techniques (RequireRiskmanagement), GET /Risks/{id}/MgmtReviews (RequireMgmtReviewAccess: read,
+    // never skipped — what goes must be counted) and DELETE /Risks/{id} and /Scoring (RequireDeleteRisk: the Admin role claim
+    // or delete_risk, which Granted mirrors).
+    public static AgentToolPermission DeleteRisk { get; } = AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")
+        .And(AgentToolPermission.Granted("delete_risk"))
+        .And(AgentToolPermission.AnyOf(ReadTools.AgentReadToolCatalog.ReviewPermissions))
+        .And(AgentToolPermission.NotThirdLine);
+
+    // T628 (S80 D8): GET /Risks and /Risks/{id}/MitigationTasks (RequireRiskmanagement) and PUT /MitigationTasks/{id}
+    // (RequirePlanMitigations: the Administrator role or plan_mitigations) — plan_risk_mitigation's rule exactly.
+    public static AgentToolPermission CancelMitigationTask { get; } = PlanMitigation;
+
+    // T629 (S80 D4): GET /Incidents, /Incidents/{id}/IncidentResponsePlans and /Incidents/{id}/Attachments and DELETE
+    // /Incidents/{id}: the class's [PermissionAuthorize(incident_management)] only — the Incidents screen's delete.
+    public static AgentToolPermission DeleteIncident { get; } = Incident;
+
+    // T630 (S80 D4): GET /IncidentResponsePlans/{id}, /{id}/Tasks, /{id}/Executions, /{id}/Attachments and
+    // /{id}/Tasks/{taskId}/Attachments (irp), GET /Risks (RequireRiskmanagement: the risks that point to the plan are read,
+    // and the only screen that deletes a plan is the Risks screen) and DELETE /IncidentResponsePlans/{id} (irp + irp-delete).
+    public static AgentToolPermission DeleteResponsePlan { get; } = AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")
+        .And(AgentToolPermission.Granted(ReadTools.AgentReadToolCatalog.ResponsePlansPermission))
+        .And(AgentToolPermission.Granted("irp-delete")).And(AgentToolPermission.NotThirdLine);
+
+    // T631 (S80 D4): GET /IncidentResponsePlans/{id}, /{id}/Tasks, /{id}/Dependencies, /{id}/Executions and
+    // /{id}/Tasks/{taskId}/Attachments and DELETE /{id}/Tasks/{taskId}: the class's irp only, the plan window's task delete —
+    // plus irp-delete, stricter than the route: a task delete that skips irp-delete is the open defect T503, and an agent
+    // deletion does not widen it.
+    public static AgentToolPermission DeleteResponsePlanTask { get; } =
+        AgentToolPermission.Granted(ReadTools.AgentReadToolCatalog.ResponsePlansPermission)
+            .And(AgentToolPermission.Granted("irp-delete")).And(AgentToolPermission.NotThirdLine);
 }
 
 /// <summary>
@@ -293,6 +325,10 @@ public static class AgentEditToolCatalog
             .Concat(AgentFindingBatchTools.Edits(s)).Concat(AgentRiskLinkTools.BatchEdits(s))
             // T597–T599 (S78): a host's whole life — create, update, delete.
             .Concat(AgentHostTools.Edits(s))
+            // T627, T628 (S80): a risk deleted on the deletion contract; a mitigation task cancelled, never deleted.
+            .Concat(AgentRiskDeletionTools.Edits(s)).Concat(AgentMitigationTaskTools.Edits(s))
+            // T629–T631 (S80): an incident, a response plan and a plan's task deleted on the deletion contract.
+            .Concat(AgentIncidentDeletionTools.Edits(s)).Concat(AgentResponsePlanDeletionTools.Edits(s))
             .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =

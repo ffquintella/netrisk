@@ -24,7 +24,12 @@ public sealed record AgentReadServices(
     IHostsService Hosts,
     IUsersService Users,
     IExploitationSignalsService Signals,
-    IRiskFlagsService RiskFlags);
+    IRiskFlagsService RiskFlags)
+{
+    /// <summary>T627, T628 (S80): a risk's tasks, acceptances and what delete_risk counts; absent, get_risk and
+    /// get_risk_mitigation leave those fields null.</summary>
+    public IRiskGovernanceService? Governance { get; init; }
+}
 
 /// <summary>
 /// The M62 read tools (T351, S55 tool surface). Each is a thin wrapper over existing ClientServices calls that reach the
@@ -52,7 +57,10 @@ public static class AgentReadToolCatalog
                 services.GetRequiredService<IHostsService>(),
                 services.GetRequiredService<IUsersService>(),
                 services.GetRequiredService<IExploitationSignalsService>(),
-                services.GetRequiredService<IRiskFlagsService>()),
+                services.GetRequiredService<IRiskFlagsService>())
+            {
+                Governance = services.GetService<IRiskGovernanceService>()
+            },
             services.GetServices<IAgentToolSource>().SelectMany(source => source.Tools));
 
     /// <param name="moduleTools">
@@ -114,7 +122,9 @@ public static class AgentReadToolCatalog
         yield return new AgentReadTool<AgentRiskDetail>("get_risk",
             "One risk: subject, status, owner, assessment and notes, scenario, links and current score; for the review " +
             "tools, also its closure when closed (reason and superseding risk), how far its mitigation is " +
-            "(mitigation_percent) and whether a review was requested.",
+            "(mitigation_percent) and whether a review was requested. For a user who may delete risks, also what " +
+            "delete_risk would delete with it, by count and id (dependants) and their sum (total_dependants), which " +
+            "delete_risk takes as expected_dependant_count; null when it could not be read.",
             risks, AgentSchema.Object(AgentSchema.Id("risk_id", "The risk id.")),
             async (call, args, ct) =>
             {
@@ -131,7 +141,9 @@ public static class AgentReadToolCatalog
                 // tool's rule) and GET /Risks/CloseReasons (valid user); the closure only for a closed risk.
                 var mitigation = await s.Mitigations.GetByRiskIdAsync(id);
                 var closure = risk.CloseId is null ? null : await ClosureAsync(s, call, all, id, ct);
-                return AgentReadMap.RiskDetail(risk, scoring, entityId, closure, mitigation?.MitigationPercent);
+                var dependants = await DependantsAsync(s, call, risk, ct);
+                return AgentReadMap.RiskDetail(risk, scoring, entityId, closure, mitigation?.MitigationPercent)
+                    with { TotalDependants = dependants?.Total, Dependants = dependants };
             });
 
         // T354: the lists create_risk takes ids from (EditRiskViewModel's two pickers). GET /Risks/Categories and /Sources
@@ -197,14 +209,23 @@ public static class AgentReadToolCatalog
 
         yield return new AgentReadTool<AgentRiskMitigation>("get_risk_mitigation",
             "The mitigation plan of one risk: strategy, effort, cost, owner, solution and progress, and its 'version', " +
-            "which update_risk_mitigation takes.",
+            "which update_risk_mitigation takes; and its tasks (at most " + AgentResultLimits.MaxNestedItems + ", by id: " +
+            "title, status, due date, owner id, whether completion evidence was recorded and the 'version' " +
+            "cancel_mitigation_task takes) with total_tasks — both null when the tasks could not be read.",
             risks, AgentSchema.Object(AgentSchema.Id("risk_id", "The risk id.")),
             async (call, args, ct) =>
             {
                 await EnsureRiskVisibleAsync(s, call, args.Id("risk_id"), ct);
                 var mitigation = await s.Mitigations.GetByRiskIdAsync(args.Id("risk_id"))
                                  ?? throw AgentToolErrors.NotFoundError("mitigation for a risk");
-                return AgentReadMap.Mitigation(mitigation);
+                // T628: GET /Risks/{id}/MitigationTasks (RequireRiskmanagement, this tool's rule); lenient, never "none".
+                var tasks = await TasksAsync(s, args.Id("risk_id"));
+                return AgentReadMap.Mitigation(mitigation) with
+                {
+                    Tasks = tasks?.OrderBy(t => t.Id).Take(AgentResultLimits.MaxNestedItems).Select(AgentReadMap.MitigationTask)
+                        .ToList(),
+                    TotalTasks = tasks?.Count
+                };
             });
 
         // RequireMgmtReviewAccess on GET /Risks/{id}/MgmtReviews: one of the review permissions, no role.
@@ -312,7 +333,10 @@ public static class AgentReadToolCatalog
             });
 
         yield return new AgentReadTool<AgentIncidentDetail>("get_incident",
-            "One incident with its description, impact, cause, solution, linked response plans and a dated timeline.",
+            "One incident with its description, impact, cause, solution, linked response plans and a dated timeline. For a " +
+            "user who may delete incidents, also what delete_incident would remove with it and what refuses it, by count and " +
+            "id (dependants), and total_dependants, which delete_incident takes as expected_dependant_count; null when it " +
+            "could not be read.",
             incidents,
             AgentSchema.Object(AgentSchema.Id("incident_id", "The incident id."), NestedPage("timeline_page", "timeline entries"), ItemsPerPage),
             async (call, args, ct) =>
@@ -324,7 +348,9 @@ public static class AgentReadToolCatalog
                 var incident = all.FirstOrDefault(i => i.Id == id) ?? throw AgentToolErrors.NotFoundError("incident");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForIncident(incident), cancellationToken: ct);
                 var planIds = await s.Incidents.GetIncidentResponsPlanIdsByIdAsync(id) ?? throw AgentToolErrors.NoAnswerError();
-                return AgentReadMap.IncidentDetail(incident, planIds, timelinePage, ItemsPerPageOf(args));
+                var dependants = await IncidentDependantsAsync(s, call, id);
+                return AgentReadMap.IncidentDetail(incident, planIds, timelinePage, ItemsPerPageOf(args))
+                    with { TotalDependants = dependants?.Total, Dependants = dependants };
             });
 
         yield return new AgentReadTool<AgentPage<AgentResponsePlanSummary>>("search_response_plans",
@@ -346,18 +372,22 @@ public static class AgentReadToolCatalog
 
         yield return new AgentReadTool<AgentResponsePlanDetail>("get_response_plan",
             "One incident response plan with a page of its tasks (in execution order) and a page of its executions " +
-            "(newest first); page through them with task_page and execution_page.",
+            "(newest first); page through them with task_page and execution_page. For a user who may delete plans, also what " +
+            "delete_response_plan would delete with it and what refuses it, by count and id (dependants), and " +
+            "total_dependants, which delete_response_plan takes as expected_dependant_count; null when it could not be read.",
             plans,
             AgentSchema.Object(AgentSchema.Id("plan_id", "The response plan id."), NestedPage("task_page", "tasks"),
                 NestedPage("execution_page", "executions"), ItemsPerPage),
-            async (_, args, _) =>
+            async (call, args, ct) =>
             {
                 var id = args.Id("plan_id");
                 var taskPage = NestedPageOf(args, "task_page");
                 var executionPage = NestedPageOf(args, "execution_page");
                 var plan = await s.ResponsePlans.GetByIdAsync(id, includeTasks: true) ?? throw AgentToolErrors.NoAnswerError();
                 var executions = await s.ResponsePlans.GetExecutionsByPlanIdAsync(id) ?? throw AgentToolErrors.NoAnswerError();
-                return AgentReadMap.PlanDetail(plan, executions, taskPage, executionPage, ItemsPerPageOf(args));
+                var dependants = await PlanDependantsAsync(s, call, plan, ct);
+                return AgentReadMap.PlanDetail(plan, executions, taskPage, executionPage, ItemsPerPageOf(args))
+                    with { TotalDependants = dependants?.Total, Dependants = dependants };
             });
     }
 
@@ -591,6 +621,78 @@ public static class AgentReadToolCatalog
     /// T362, for the tools that name a risk but do not read it (mitigation, reviews): the risk is read and classified
     /// first, only while the policy is active. A risk this user cannot read cannot be classified, so it is withheld.
     /// </summary>
+    /// <summary>
+    /// T627 (S80 D3): what delete_risk counts, read only for a user who holds delete_risk's whole rule (the review read
+    /// included); null when the services are absent or any read fails — the deletion then cannot be prepared from it.
+    /// </summary>
+    private static async Task<AgentRiskDependants?> DependantsAsync(AgentReadServices s, AgentToolCall call,
+        DAL.Entities.Risk risk, System.Threading.CancellationToken ct)
+    {
+        if (s.Governance is null || !EditTools.AgentWritePermissions.DeleteRisk.IsHeldBy(call.User)) return null;
+        try
+        {
+            var all = await EditTools.RiskDependants.ReadAsync(s.Risks, s.Mitigations, s.Governance, s.RiskFlags, s.Signals,
+                risk);
+            return all.ToResult(await call.Classification.KeepAsync(all.Findings, AgentItemLinks.ForFinding, ct));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// T629 (S80 D3): what delete_incident counts, read only for a user who holds its rule; null when any read fails — the
+    /// deletion then cannot be prepared from it.
+    /// </summary>
+    private static async Task<AgentIncidentDependants?> IncidentDependantsAsync(AgentReadServices s, AgentToolCall call, int id)
+    {
+        if (!EditTools.AgentWritePermissions.DeleteIncident.IsHeldBy(call.User)) return null;
+        try
+        {
+            return (await EditTools.IncidentDependants.ReadAsync(s.Incidents, id)).ToResult();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// T630 (S80 D3): what delete_response_plan counts, read only for a user who holds its rule (the risk read included);
+    /// only the tasks and risks the user may see are counted. Null when any read fails.
+    /// </summary>
+    private static async Task<AgentResponsePlanDependants?> PlanDependantsAsync(AgentReadServices s, AgentToolCall call,
+        DAL.Entities.IncidentResponsePlan plan, System.Threading.CancellationToken ct)
+    {
+        if (!EditTools.AgentWritePermissions.DeleteResponsePlan.IsHeldBy(call.User)) return null;
+        try
+        {
+            var all = await EditTools.ResponsePlanDependants.ReadAsync(s.ResponsePlans, s.Risks, plan.Id,
+                EditTools.AgentResponsePlanDeletionTools.IsApproved(plan));
+            return all.ToResult(
+                await call.Classification.KeepAsync(all.Tasks, t => AgentItemLinks.ForEntity(t.AssignedToId), ct),
+                await call.Classification.KeepAsync(all.Risks, AgentItemLinks.ForRisk, ct));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task<List<DAL.Entities.MitigationTask>?> TasksAsync(AgentReadServices s, int riskId)
+    {
+        if (s.Governance is null) return null;
+        try
+        {
+            return await s.Governance.GetTasksByRiskAsync(riskId);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private static async Task EnsureRiskVisibleAsync(AgentReadServices s, AgentToolCall call, int riskId,
         System.Threading.CancellationToken ct)
     {

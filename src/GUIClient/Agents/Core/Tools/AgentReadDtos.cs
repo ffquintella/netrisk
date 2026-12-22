@@ -32,7 +32,15 @@ public sealed record AgentRiskDetail(int Id, string Subject, string Status, stri
     string? ScenarioVulnerability, string? ScenarioCentralEvent, string? ScenarioConsequences, int? EntityId,
     int? MitigationId, int? IncidentResponsePlanId, bool ReviewRequested, string? ReviewRequestedReason,
     AgentRiskScore? Score, string Version, int? CloseId = null, AgentRiskClosure? Closure = null,
-    int? MitigationPercent = null);
+    int? MitigationPercent = null, int? TotalDependants = null, AgentRiskDependants? Dependants = null);
+
+/// <summary>
+/// T627 (S80 D1, D3): what delete_risk deletes with a risk, by count and id only — for a user who may delete risks, else
+/// null. <see cref="Total"/> is delete_risk's expected_dependant_count; withheld findings are neither counted nor listed.
+/// </summary>
+public sealed record AgentRiskDependants(int Total, int Reviews, IReadOnlyList<int> ReviewIds, int? MitigationId,
+    int MitigationTasks, IReadOnlyList<int> MitigationTaskIds, int Acceptances, IReadOnlyList<int> AcceptanceIds,
+    int Decisions, IReadOnlyList<int> DecisionIds, int DeclaredFlags, int TechniqueLinks, int FindingLinks, int EntityLinks);
 
 /// <summary>
 /// M72: a closed risk's closure — the reason by id and name, the date, and the superseding risk. Not the closure's note,
@@ -81,7 +89,11 @@ public sealed record AgentAttackTechniqueSearch(string? CatalogueVersion, AgentP
 public sealed record AgentRiskMitigation(int Id, int RiskId, DateTime SubmissionDate, DateTime LastUpdate,
     string? PlanningStrategy, string? Effort, string? Cost, int OwnerId, string? OwnerName, string? CurrentSolution,
     string? SecurityRequirements, string? SecurityRecommendations, DateOnly PlanningDate, int PercentComplete,
-    string Version);
+    string Version, IReadOnlyList<AgentMitigationTask>? Tasks = null, int? TotalTasks = null);
+
+/// <summary>T628: one task of a risk's mitigation and the version cancel_mitigation_task takes; null lists: unreadable.</summary>
+public sealed record AgentMitigationTask(int Id, int MitigationId, string Title, string Status, DateTime? DueDate,
+    int? OwnerId, bool HasCompletionEvidence, string Version);
 
 /// <summary>M77: the strategies, efforts and costs plan_risk_mitigation and update_risk_mitigation take ids from.</summary>
 public sealed record AgentRiskMitigationOptions(IReadOnlyList<AgentOption> Strategies, IReadOnlyList<AgentOption> Efforts,
@@ -138,7 +150,15 @@ public sealed record AgentIncidentDetail(int Id, string Code, string Name, strin
     DateTime ReportDate, DateTime? StartDate, DateTime CreationDate, DateTime LastUpdate, TimeSpan? Duration,
     int? AssignedToId, int? EntityId, int? ImpactedEntityId, int? ReportEntityId, string? ReportedBy, string? Description,
     string? Report, string? Impact, string? Cause, string? Solution, string? Recommendations, string? Notes,
-    IReadOnlyList<int> ResponsePlanIds, AgentPage<AgentTimelineEntry> Timeline, string Version);
+    IReadOnlyList<int> ResponsePlanIds, AgentPage<AgentTimelineEntry> Timeline, string Version, int? TotalDependants = null,
+    AgentIncidentDependants? Dependants = null);
+
+/// <summary>
+/// T629 (S80 D1, D3): what delete_incident removes with an incident and what refuses it, by count and id only — for a user
+/// who may delete incidents, else null. <see cref="Total"/> is delete_incident's expected_dependant_count.
+/// </summary>
+public sealed record AgentIncidentDependants(int Total, int ResponsePlanLinks, IReadOnlyList<int> ResponsePlanIds,
+    int Attachments);
 
 public sealed record AgentResponsePlanSummary(int Id, string Name, int Status, DateTime CreationDate, DateTime LastUpdate,
     bool? HasBeenTested, bool? HasBeenApproved, DateTime? LastTestDate, DateTime? ApprovalDate);
@@ -154,7 +174,16 @@ public sealed record AgentResponsePlanDetail(int Id, string Name, int Status, st
     DateTime CreationDate, DateTime LastUpdate, bool? HasBeenTested, bool? HasBeenExercised, bool? HasBeenReviewed,
     bool? HasBeenApproved, DateTime? LastTestDate, DateTime? LastExerciseDate, DateTime? LastReviewDate,
     DateTime? ApprovalDate, AgentPage<AgentResponsePlanTask> Tasks, AgentPage<AgentResponsePlanExecution> Executions,
-    string Version);
+    string Version, int? TotalDependants = null, AgentResponsePlanDependants? Dependants = null);
+
+/// <summary>
+/// T630 (S80 D1, D3): what delete_response_plan deletes with a plan (tasks, executions) and what refuses it (the risks that
+/// point to it, running executions, attachments), by count and id only — for a user who may delete plans, else null.
+/// <see cref="Total"/> is delete_response_plan's expected_dependant_count; withheld tasks and risks are neither counted nor
+/// listed.
+/// </summary>
+public sealed record AgentResponsePlanDependants(int Total, int Tasks, IReadOnlyList<int> TaskIds, int Executions,
+    IReadOnlyList<int> ExecutionIds, IReadOnlyList<int> RunningExecutionIds, IReadOnlyList<int> RiskIds, int Attachments);
 
 public sealed record AgentAssessmentSummary(int Id, string Name, DateTime Created, int? EntityId);
 

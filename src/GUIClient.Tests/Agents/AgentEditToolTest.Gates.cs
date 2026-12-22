@@ -265,9 +265,18 @@ public partial class AgentEditToolTest
             var flagCalls = f.RiskFlags.ReceivedCalls().Select(c => c.GetMethodInfo().Name).ToList();
             Assert.DoesNotContain(flagCalls, n => lowering.Contains(n));
             Assert.Equal(tool == "declare_risk_flag" ? 1 : 0, flagCalls.Count(n => n == nameof(IRiskFlagsService.DeclareAsync)));
-            Assert.All(f.Governance.ReceivedCalls(), c => Assert.Equal(nameof(IRiskGovernanceService.RequestReviewAsync),
-                c.GetMethodInfo().Name));
-            Assert.Equal(tool == "request_risk_review" ? 1 : 0, f.Governance.ReceivedCalls().Count());
+            // Reads are allowed (delete_risk counts tasks, acceptances and decisions; cancel_mitigation_task reads the
+            // task); the only governance writes are the review request and the task cancellation, each by its own tool.
+            var governanceWrites = f.Governance.ReceivedCalls().Select(c => c.GetMethodInfo().Name)
+                .Where(n => !n.StartsWith("Get", StringComparison.Ordinal)).ToList();
+            Assert.All(governanceWrites, n => Assert.Contains(n, new[]
+            {
+                nameof(IRiskGovernanceService.RequestReviewAsync), nameof(IRiskGovernanceService.UpdateTaskAsync)
+            }));
+            Assert.Equal(tool == "request_risk_review" ? 1 : 0,
+                governanceWrites.Count(n => n == nameof(IRiskGovernanceService.RequestReviewAsync)));
+            Assert.Equal(tool == "cancel_mitigation_task" ? 1 : 0,
+                governanceWrites.Count(n => n == nameof(IRiskGovernanceService.UpdateTaskAsync)));
         }
     }
 

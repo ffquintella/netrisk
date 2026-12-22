@@ -850,6 +850,47 @@ public class RisksRestService(
         }
     }
 
+    public async Task DeleteRiskAsync(int riskId)
+    {
+        var route = $"/Risks/{riskId}";
+        const string failure = "Error deleting risk";
+        // A write is sent once: the plain client, reporting error responses so a refusal keeps its status (T627).
+        using (var client = MutatingClient(reportErrorResponses: true))
+        {
+            RestResponse response;
+            try
+            {
+                response = await client.ExecuteAsync(new RestRequest(route, Method.Delete));
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("DELETE {Route} failed: {Error}", route, ex.GetType().Name);
+                throw new RestComunicationException(failure, ex);
+            }
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                Logger.Warning("DELETE {Route} refused: not found", route);
+                throw new DataNotFoundException("risks", route);
+            }
+            ThrowIfRefused(response, route, "DELETE", failure);
+        }
+
+        // The risk is gone: its score row is an orphan now, so a failure here is logged and the deletion still stands.
+        var scoring = route + "/Scoring";
+        try
+        {
+            using var client = MutatingClient(reportErrorResponses: true);
+            var response = await client.ExecuteAsync(new RestRequest(scoring, Method.Delete));
+            if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.NotFound)
+                Logger.Warning("DELETE {Route} after the risk was deleted answered {Status}", scoring, response.StatusCode);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("DELETE {Route} after the risk was deleted failed: {Error}", scoring, ex.GetType().Name);
+        }
+    }
+
     public void DeleteRisk(Risk risk)
     {
         using var client = RestService.GetClient();

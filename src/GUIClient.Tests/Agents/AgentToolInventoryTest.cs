@@ -109,8 +109,9 @@ public class AgentToolInventoryTest
         // T573: plus assign_entity_responsible and unassign_entity_responsible. T575: plus create_person. M89 (T576–T578):
         // plus set_risk_entity, unlink_risk_from_entity and the six run, answer and finding risk-link tools. M91 (T597–T599):
         // plus create_host, update_host and delete_host. T667, T668: plus update_findings_status, update_findings_assignment,
-        // add_findings_note, link_risks_to_findings and unlink_risks_from_findings.
-        Assert.Equal(63, edits.Count);
+        // add_findings_note, link_risks_to_findings and unlink_risks_from_findings. M97 (T627, T628): plus delete_risk and
+        // cancel_mitigation_task. M98 (T629–T631): plus delete_incident, delete_response_plan and delete_response_plan_task.
+        Assert.Equal(68, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -287,7 +288,11 @@ public class AgentToolInventoryTest
         "update_host", "delete_host",
         // T667, T668 (S80): the finding batches and the risk-link batches — one approval per batch, outside the budget.
         "update_findings_status", "update_findings_assignment", "add_findings_note", "link_risks_to_findings",
-        "unlink_risks_from_findings"
+        "unlink_risks_from_findings",
+        // M97 (T627, T628, S80): a risk's deletion and a mitigation task's cancellation — always confirmed, outside the budget.
+        "delete_risk", "cancel_mitigation_task",
+        // M98 (T629–T631, S80): an incident's, a response plan's and a plan task's deletion — always confirmed, outside the budget.
+        "delete_incident", "delete_response_plan", "delete_response_plan_task"
     };
 
     /// <summary>
@@ -533,7 +538,13 @@ public class AgentToolInventoryTest
         // M79 (T508): an entity, with the descendants the user is shown.
         ["delete_entity"] = nameof(IEntitiesService.DeleteAsync),
         // M91 (T599), on the deletion contract since T625: one host.
-        ["delete_host"] = nameof(IHostsService.DeleteHostAsync)
+        ["delete_host"] = nameof(IHostsService.DeleteHostAsync),
+        // M97 (T627), on the deletion contract: one risk, through the awaited call (never the retrying DeleteRisk).
+        ["delete_risk"] = nameof(IRisksService.DeleteRiskAsync),
+        // M98 (T629–T631), on the deletion contract: one incident, one response plan, one task of a plan.
+        ["delete_incident"] = nameof(IIncidentsService.DeleteAsync),
+        ["delete_response_plan"] = nameof(IIncidentResponsePlansService.DeleteAsync),
+        ["delete_response_plan_task"] = nameof(IIncidentResponsePlansService.DeleteTaskAsync)
     };
 
     [Fact]
@@ -569,7 +580,8 @@ public class AgentToolInventoryTest
             var services = new object[]
             {
                 f.Risks, f.Findings, f.TeamsService, f.Incidents, f.Assessments, f.Entities, f.Hosts, f.Mitigations, f.Plans,
-                f.Users, f.RiskFlags, f.Signals, f.Documents // T521: a document is never deleted by an agent
+                f.Users, f.RiskFlags, f.Signals, f.Documents, // T521: a document is never deleted by an agent
+                f.Governance // M97 (T628): a mitigation task is cancelled, never deleted
             };
             removals.AddRange(services.SelectMany(s => s.ReceivedCalls()).Select(c => c.GetMethodInfo().Name)
                 .Where(m => DeletingVerbs.Any(v => m.StartsWith(v, StringComparison.Ordinal)))
@@ -589,6 +601,13 @@ public class AgentToolInventoryTest
             "delete_entity -> " + nameof(IEntitiesService.DeleteAsync),
             // M91 (T599): one host, shown with its finding and service counts and approved with the acknowledgement boxes.
             "delete_host -> " + nameof(IHostsService.DeleteHostAsync),
+            // M98 (T629–T631): one incident, one response plan, one task of a plan, each shown with what goes with it and
+            // approved with the acknowledgement boxes.
+            "delete_incident -> " + nameof(IIncidentsService.DeleteAsync),
+            "delete_response_plan -> " + nameof(IIncidentResponsePlansService.DeleteAsync),
+            "delete_response_plan_task -> " + nameof(IIncidentResponsePlansService.DeleteTaskAsync),
+            // M97 (T627): one risk, shown with everything that goes with it and approved with the acknowledgement boxes.
+            "delete_risk -> " + nameof(IRisksService.DeleteRiskAsync),
             "set_risk_response_plan(clear) -> " + nameof(IRisksService.UnlinkIncidentResponsePlanAsync),
             // M89 (T576–T578): one association each — a risk's entity, a run's, an answer's and a finding's link to a risk.
             "unlink_risk_from_assessment_answer -> " + nameof(IAssessmentsService.UnlinkAnswerRiskAsync),
@@ -917,8 +936,13 @@ public class AgentToolInventoryTest
 
     /// <summary>M79 (T508), M87 (T553): the only tools whose name says delete, in ordinal order.</summary>
     // M91 (T599, S78 D7): delete_host, on the owner's request — a host, never one an import keeps or one with open findings.
+    // M97 (T627, S80 O1 answered 2026-12-22): delete_risk — every record that goes counted, listed and acknowledged.
+    // M98 (T629–T631, S80): delete_incident, delete_response_plan and delete_response_plan_task, on the same contract.
     private static readonly string[] ReviewedDeletions =
-        { "delete_assessment_option", "delete_assessment_question", "delete_entity", "delete_host" };
+    {
+        "delete_assessment_option", "delete_assessment_question", "delete_entity", "delete_host", "delete_incident",
+        "delete_response_plan", "delete_response_plan_task", "delete_risk"
+    };
 
     [Fact]
     public async Task TestEveryListedEditToolSaysItNeedsAReadWriteLeaseAndNoReadToolDoes()

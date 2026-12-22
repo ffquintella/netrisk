@@ -14,12 +14,16 @@ using Model.IncidentResponsePlan;
 
 namespace GUIClient.Agents.EditTools;
 
-/// <summary>One task of a response plan as list_response_plan_tasks answers it: what update_response_plan_task may change.</summary>
+/// <summary>
+/// One task of a response plan as list_response_plan_tasks answers it: what update_response_plan_task may change. T631: for
+/// a user who may delete tasks, also <see cref="TotalDependants"/> — the dependencies delete_response_plan_task removes with
+/// it, either direction, as its expected_dependant_count; else null.
+/// </summary>
 public sealed record AgentResponsePlanTaskDetail(int Id, string Name, string? Description, string? Notes, int Status,
     int ExecutionOrder, int Priority, string? TaskType, bool? IsOptional, bool? IsParallel, bool? IsSequential,
     TimeSpan? EstimatedDuration, int AssignedToId, string? SuccessCriteria, string? FailureCriteria,
     string? CompletionCriteria, string? VerificationCriteria, string? ConditionToProceed, string? ConditionToSkip,
-    IReadOnlyList<int> DependsOn, string Version);
+    IReadOnlyList<int> DependsOn, string Version, int? TotalDependants = null);
 
 /// <summary>A page of a plan's tasks, with the plan's own version (update_response_plan takes it).</summary>
 public sealed record AgentResponsePlanTasks(int PlanId, string PlanVersion, AgentPage<AgentResponsePlanTaskDetail> Tasks);
@@ -97,7 +101,9 @@ public static class AgentResponsePlanTools
         "The tasks of one incident response plan in execution order, ten per page: each with what " +
         "update_response_plan_task may change, its assignee's entity id, the ids of the tasks it waits on and its own " +
         "'version'; and the plan's 'version', which update_response_plan takes. A task whose assignee the " +
-        "data-classification policy withholds is left out and counted.",
+        "data-classification policy withholds is left out and counted. For a user who may delete tasks, each task also " +
+        "carries total_dependants — its dependencies in either direction, which delete_response_plan_task takes as " +
+        "expected_dependant_count.",
         AgentToolPermission.Granted(AgentReadToolCatalog.ResponsePlansPermission),
         AgentSchema.Object(AgentSchema.Id("plan_id", "The response plan id."),
             AgentSchema.Int("page", 1, AgentResultLimits.MaxPage, "Page number, from 1.")),
@@ -109,9 +115,12 @@ public static class AgentResponsePlanTools
             var (tasks, edges) = await TasksAsync(s.ResponsePlans, id);
             var kept = await call.Classification.KeepAsync(tasks, t => AgentItemLinks.ForEntity(t.AssignedToId), ct);
             var keptIds = kept.Select(t => t.Id).ToHashSet();
+            // T631 (S80 D3): delete_response_plan_task's count, for a user who holds its rule; edges to withheld tasks are not counted.
+            var deletes = AgentWritePermissions.DeleteResponsePlanTask.IsHeldBy(call.User);
             return new AgentResponsePlanTasks(id, AgentVersions.ResponsePlan(plan),
                 AgentPage<AgentResponsePlanTaskDetail>.Of(kept.OrderBy(t => t.ExecutionOrder).ThenBy(t => t.Id), page,
-                    TaskPageSize, t => Detail(t, DependsOn(edges, t.Id).Where(keptIds.Contains).ToList(), DependsOn(edges, t.Id))));
+                    TaskPageSize, t => Detail(t, DependsOn(edges, t.Id).Where(keptIds.Contains).ToList(), DependsOn(edges, t.Id))
+                        with { TotalDependants = deletes ? ResponsePlanTaskDependants.CountVisible(edges, t.Id, keptIds) : null }));
         });
 
     private static AgentResponsePlanTaskDetail Detail(IncidentResponsePlanTask t, IReadOnlyList<int> shownDependencies,
@@ -706,7 +715,7 @@ public static class AgentResponsePlanTools
     // ---- shared ----------------------------------------------------------------------------------------------------
 
     /// <summary>GET /IncidentResponsePlans/{id}: a missing plan answers not_found, a refused one refused.</summary>
-    private static async Task<IncidentResponsePlan> PlanAsync(IIncidentResponsePlansService plans, int id) =>
+    internal static async Task<IncidentResponsePlan> PlanAsync(IIncidentResponsePlansService plans, int id) =>
         await plans.GetByIdAsync(id) ?? throw AgentToolErrors.NotFoundError("response plan");
 
     private static async Task<string?> TryPlanVersionAsync(IIncidentResponsePlansService plans, int id)
@@ -722,12 +731,12 @@ public static class AgentResponsePlanTools
     }
 
     /// <summary>The plan's tasks (GET /{id}/Tasks) and the dependency edges between them (GET /{id}/Dependencies).</summary>
-    private static async Task<(List<IncidentResponsePlanTask> Tasks, List<IrpTaskDependency> Edges)> TasksAsync(
+    internal static async Task<(List<IncidentResponsePlanTask> Tasks, List<IrpTaskDependency> Edges)> TasksAsync(
         IIncidentResponsePlansService plans, int planId) =>
         (await plans.GetTasksByPlanIdAsync(planId) ?? throw AgentToolErrors.NoAnswerError(),
          await plans.GetDependenciesAsync(planId) ?? throw AgentToolErrors.NoAnswerError());
 
-    private static IReadOnlyList<int> DependsOn(IEnumerable<IrpTaskDependency> edges, int taskId) =>
+    internal static IReadOnlyList<int> DependsOn(IEnumerable<IrpTaskDependency> edges, int taskId) =>
         edges.Where(e => e.TaskId == taskId).Select(e => e.DependsOnTaskId).Distinct().OrderBy(d => d).ToList();
 
     /// <summary>Each id a task of this plan the user may see (T362: withheld with its assignee), in the order given.</summary>

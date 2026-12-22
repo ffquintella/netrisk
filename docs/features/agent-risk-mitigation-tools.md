@@ -55,6 +55,15 @@ shows or keeps and the record's `LastUpdate`). `get_risk_flags` returns each fla
 date and author id; derived with its basis), whether it is a Gate A condition, whether Gate A holds and on which codes,
 the decision in force (kind and source only, not its text) and `flags_version` (`AgentVersions.RiskFlags`).
 
+**Mitigation tasks (T628, S80).** `get_risk_mitigation` also returns the plan's `tasks` (id, title, status, due date, owner
+id, whether completion evidence exists, and each task's `version`, `AgentVersions.MitigationTask`) and `total_tasks`.
+`cancel_mitigation_task` (`risk_id`, `task_id`, `version`; rule as `plan_risk_mitigation`) marks an Open or In Progress
+task Cancelled through `PUT /MitigationTasks/{id}`, keeping its title, description, owner, due date, criterion and
+evidence. It is the mitigation's deletion cell (S80 D8): no screen deletes a task, so the agent does not either. A
+completed or cancelled task and a closed risk are refused; the version is checked again after the approval. It is an
+ordinary always-confirmed write, outside the deletion contract (`AgentMitigationTaskTools`). No desktop screen reopens a
+cancelled task, which the dialog states.
+
 ## Decisions
 
 **D1 — `plan_risk_mitigation`, not `create_risk_mitigation`.** In the catalogue a `create_*` tool makes a standalone item

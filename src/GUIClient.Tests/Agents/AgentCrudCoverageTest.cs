@@ -65,10 +65,13 @@ public class AgentCrudCoverageTest
         [("risk", R)] = ["search_risks", "get_risk", "get_risk_techniques"],
         [("risk", U)] = ["update_risk", "update_risk_classification", "close_risk", "set_risk_response_plan",
             "add_risk_techniques", "unlink_risk_techniques", "set_risk_entity", "unlink_risk_from_entity"],
+        [("risk", D)] = ["delete_risk"],
 
         [("mitigation", C)] = ["plan_risk_mitigation"],
         [("mitigation", R)] = ["get_risk_mitigation"],
         [("mitigation", U)] = ["update_risk_mitigation"],
+        // T628 (user decision, 2026-12-22): a task is cancelled, never deleted — no screen deletes one (S80 D8).
+        [("mitigation", D)] = ["cancel_mitigation_task"],
 
         [("risk_review", C)] = ["request_risk_review"],
         [("risk_review", R)] = ["list_risk_reviews"],
@@ -76,14 +79,20 @@ public class AgentCrudCoverageTest
         [("incident", C)] = ["create_incident"],
         [("incident", R)] = ["search_incidents", "get_incident"],
         [("incident", U)] = ["update_incident"],
+        // M98 (T629): on the deletion contract; the plan links it removes are counted, the plans stay.
+        [("incident", D)] = ["delete_incident"],
 
         [("response_plan", C)] = ["create_response_plan"],
         [("response_plan", R)] = ["search_response_plans", "get_response_plan"],
         [("response_plan", U)] = ["update_response_plan"],
+        // M98 (T630): refused for a plan a risk points to or a running execution is on (ids only).
+        [("response_plan", D)] = ["delete_response_plan"],
 
         [("response_plan_task", C)] = ["add_response_plan_task"],
         [("response_plan_task", R)] = ["list_response_plan_tasks"],
         [("response_plan_task", U)] = ["update_response_plan_task"],
+        // M98 (T631): reached through its plan (the contract's parent id); its dependencies go with it.
+        [("response_plan_task", D)] = ["delete_response_plan_task"],
 
         [("finding", R)] = ["search_findings", "get_finding", "get_finding_lifecycle"],
         [("finding", U)] = ["update_finding_status", "update_finding_assignment", "update_findings_status",
@@ -116,13 +125,8 @@ public class AgentCrudCoverageTest
 
     private static readonly Dictionary<(string Kind, Crud Verb), string> Exclusions = new()
     {
-        [("risk", D)] = "pending M97 (T627 delete_risk)",
-        [("mitigation", D)] = "pending M97 (T628 delete_mitigation_task)",
         [("risk_review", U)] = "a risk review is an audit record: requested, then answered by the reviewer, never edited (S80 D7)",
         [("risk_review", D)] = "a risk review is an audit record no service deletes; the agent will not be the first caller (S80 D7)",
-        [("incident", D)] = "pending M98 (T629 delete_incident)",
-        [("response_plan", D)] = "pending M98 (T630 delete_response_plan)",
-        [("response_plan_task", D)] = "pending M98 (T631 delete_response_plan_task)",
         [("finding", C)] = FindingsInProgress + " (S80 O2, T636)",
         [("finding", D)] = FindingsInProgress + " (T635)",
         [("person", R)] = "pending M99 (T632 search_people, get_person)",
@@ -341,8 +345,10 @@ public class AgentCrudCoverageTest
             .ToLookup(x => x.Tool, x => x.Verb, StringComparer.Ordinal);
         foreach (var name in Catalog().Select(t => t.Name))
         {
-            if (name.StartsWith("delete_", StringComparison.Ordinal) || name.StartsWith("retire_", StringComparison.Ordinal))
-                Assert.True(cellsOf[name].Contains(D), $"{name} deletes (S80 D8: a retire is the deletion) and fills no delete cell");
+            if (name.StartsWith("delete_", StringComparison.Ordinal) || name.StartsWith("retire_", StringComparison.Ordinal)
+                || name.StartsWith("cancel_", StringComparison.Ordinal))
+                Assert.True(cellsOf[name].Contains(D),
+                    $"{name} deletes (S80 D8: a retire or a cancellation is the deletion) and fills no delete cell");
             if (name.StartsWith("create_", StringComparison.Ordinal))
                 Assert.True(cellsOf[name].Contains(C), $"{name} creates and fills no create cell");
         }
@@ -367,10 +373,11 @@ public class AgentCrudCoverageTest
     [Fact]
     public void TestTheDeleteCellsAreFilledByTheAllowedDeletersAlone()
     {
-        // S80 "Security": the deleters TestOnlyTheUnlinkToolsDeleteAnyRow names are the delete column; a retire (D8) is
-        // counted here by the matrix, and there only if its call deletes a row.
+        // S80 "Security": the deleters TestOnlyTheUnlinkToolsDeleteAnyRow names are the delete column; a retire or a
+        // cancellation (D8; T628) is counted here by the matrix, and there only if its call deletes a row.
         var deleteColumn = Matrix.Where(c => c.Key.Verb == D).SelectMany(c => c.Value)
-            .Where(n => !n.StartsWith("retire_", StringComparison.Ordinal)).Distinct().OrderBy(n => n, StringComparer.Ordinal);
+            .Where(n => !n.StartsWith("retire_", StringComparison.Ordinal) && !n.StartsWith("cancel_", StringComparison.Ordinal))
+            .Distinct().OrderBy(n => n, StringComparer.Ordinal);
 
         Assert.Equal(AgentToolInventoryTest.AllowedDeleters.Keys.OrderBy(n => n, StringComparer.Ordinal), deleteColumn);
     }

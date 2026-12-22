@@ -89,7 +89,15 @@ public interface IRisksService
     public void SaveRisk(Risk risk);
     
     public void DeleteRisk(Risk risk);
-    
+
+    /// <summary>
+    /// T627 (S80): deletes a risk, awaited and sent once (<see cref="DeleteRisk"/> retries and hides why it failed): 404 is
+    /// <see cref="Model.Exceptions.DataNotFoundException"/>, Gate A's 422 <see cref="Model.Exceptions.RuleBrokenException"/>,
+    /// any other refusal keeps its status. Then its score row (no foreign key removes it); a score left behind after the
+    /// risk is gone is logged, not thrown. The Risks screen deletes the score first, which a refusal left scoreless.
+    /// </summary>
+    public Task DeleteRiskAsync(int riskId);
+
     public RiskScoring? CreateRiskScoring(RiskScoring scoring);
     
     public void SaveRiskScoring(RiskScoring scoring);

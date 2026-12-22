@@ -116,8 +116,10 @@ public static class AgentHighlightScreens
             "current_solution", "security_requirements", "security_recommendations", "flag", "declared", "gate_a",
             "review_requested",
             // T576 (S76): the risk's scope entity has no control on the risk screen either; named in the notice.
-            EditTools.AgentRiskEntityTools.ScopeEntityField
-        },
+            EditTools.AgentRiskEntityTools.ScopeEntityField,
+            // T628 (S80): a mitigation task's status lives in the governance window, not the risk screen.
+            EditTools.AgentMitigationTaskTools.StatusField
+        }.Concat(EditTools.AgentRiskDeletionTools.Fields).ToArray(), // T627: what a deletion takes, counted in the notice
         new[] { EditTools.AgentRiskTechniqueTools.AddedFieldPrefix, EditTools.AgentRiskTechniqueTools.RemovedFieldPrefix });
 
     /// <summary>
@@ -128,7 +130,8 @@ public static class AgentHighlightScreens
         ("name", "Name"), ("description", "Description"), ("report", "Report"), ("impact", "Impact"), ("cause", "Cause"),
         ("solution", "Solution"), ("recommendations", "Recommendations"), ("notes", "Notes"), ("status", "Status"),
         ("kind", "Kind"), ("duration", "Duration")),
-        new[] { "category", "reported_by", "timeline_entry", "response_plan", "execution", "notified_assignees" });
+        new[] { "category", "reported_by", "timeline_entry", "response_plan", "execution", "notified_assignees" }
+            .Concat(EditTools.AgentIncidentDeletionTools.Fields).ToArray()); // T629: the code and the links a deletion removes
 
     /// <summary>
     /// M78 (T501): an incident response plan. Its window binds no agent highlights, so every field the plan tools write —
@@ -136,7 +139,8 @@ public static class AgentHighlightScreens
     /// </summary>
     public static AgentHighlightScreen ResponsePlans { get; } = new("response_plans", AgentItemKinds.ResponsePlan,
         new Dictionary<string, string>(StringComparer.Ordinal),
-        new[] { "name", "description", "notes", "status", "approved", "risk", "has_been_updated" },
+        new[] { "name", "description", "notes", "status", "approved", "risk", "has_been_updated" }
+            .Concat(EditTools.AgentResponsePlanDeletionTools.PlanFields).ToArray(), // T630: what a plan's deletion takes
         new[] { EditTools.AgentResponsePlanTools.TaskFieldPrefix });
 
     /// <summary>

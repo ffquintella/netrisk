@@ -380,6 +380,56 @@ internal sealed class AgentEditFixtures
 
     public IRiskGovernanceService Governance { get; } = Substitute.For<IRiskGovernanceService>();
 
+    // ---- M97 (T627, T628, S80): what goes with a deleted risk, and the mitigation tasks an agent may cancel -----------
+
+    /// <summary>
+    /// GET /Risks/{id}/MitigationTasks per risk: risk 2's plan (21) holds an open task, a completed one with its evidence
+    /// and a cancelled one. A risk missing here has none.
+    /// </summary>
+    public Dictionary<int, List<MitigationTask>> RiskTasks { get; } = new()
+    {
+        [2] = new List<MitigationTask>
+        {
+            new() { Id = 31, MitigationId = 21, Title = "Enable MFA on the payroll portal", Status = MitigationTaskStatus.Open,
+                OwnerId = 4, DueDate = new DateTime(2027, 1, 15), Description = "Phase 1", AcceptanceCriterion = "All admins enrolled" },
+            new() { Id = 32, MitigationId = 21, Title = "Write the runbook", Status = MitigationTaskStatus.Completed,
+                CompletedAt = new DateTime(2026, 11, 2), CompletionEvidence = "Runbook v1 approved" },
+            new() { Id = 33, MitigationId = 21, Title = "Buy a token vault", Status = MitigationTaskStatus.Cancelled }
+        }
+    };
+
+    /// <summary>A task of <see cref="RiskTasks"/> by id, as the server holds it now.</summary>
+    public MitigationTask RiskTaskOf(int id) => RiskTasks.Values.SelectMany(t => t).Single(t => t.Id == id);
+
+    /// <summary>What reached PUT /MitigationTasks/{id}, in order.</summary>
+    public List<Model.Governance.MitigationTaskRequest> TaskUpdates { get; } = new();
+
+    /// <summary>GET /Risks/{id}/Acceptances and the risk's decisions (GET /RiskFlags/Risks/{id}/Decisions) per risk.</summary>
+    public Dictionary<int, List<RiskAcceptance>> RiskAcceptances { get; } = new();
+    public Dictionary<int, List<Model.RiskFlags.RiskDecisionDto>> RiskDecisions { get; } = new();
+
+    /// <summary>The risks DELETE /Risks/{id} removed, in order: gone from the register afterwards.</summary>
+    public List<int> DeletedRisks { get; } = new();
+
+    /// <summary>When set, DELETE /Risks/{id} fails with it (Gate A's 422, a 403, a dropped connection).</summary>
+    public Exception? RiskDeleteFailure { get; set; }
+
+    /// <summary>
+    /// What delete_risk counts for a risk now — its reviews (the substitute answers <see cref="Reviews"/> for any risk), its
+    /// plan and tasks, acceptances, decisions, declared flags, technique links, linked findings and its entity — computed
+    /// from the fixtures, as get_risk's total_dependants.
+    /// </summary>
+    public int DependantCount(int riskId) =>
+        Reviews.Count + (MitigationOf(riskId) is null ? 0 : 1) + (RiskTasks.GetValueOrDefault(riskId)?.Count ?? 0)
+        + (RiskAcceptances.GetValueOrDefault(riskId)?.Count ?? 0) + (RiskDecisions.GetValueOrDefault(riskId)?.Count ?? 0)
+        + FlagsState(riskId).Flags.Append(FlagsState(riskId).NoLegitimateAcceptance).Count(f => f.Declared)
+        + (RiskTechniques.GetValueOrDefault(riskId)?.Count ?? 0) + LinkedFindings(riskId).Count
+        + (RiskEntities.ContainsKey(riskId) ? 1 : 0);
+
+    /// <summary>GET /Risks/{id}/Vulnerabilities: the fixture findings linked to the risk.</summary>
+    public List<Vulnerability> LinkedFindings(int riskId) =>
+        new[] { Finding, SecondFinding }.Where(f => f.Risks.Any(r => r.Id == riskId)).ToList();
+
     /// <summary>The risk's flags_version as get_risk_flags hands it out now.</summary>
     public string FlagsVersion(int riskId = 1) => AgentVersions.RiskFlags(riskId, FlagsState(riskId));
 
@@ -434,6 +484,33 @@ internal sealed class AgentEditFixtures
     public List<string> DependencyWrites { get; } = new();
     public List<(int Incident, List<int> Plans)> PlanStarts { get; } = new();
 
+    // ---- M98 (T629–T631, S80): what goes with a deleted incident, plan or task, and what the deletes removed ---------
+
+    /// <summary>GET /Incidents/{id}/Attachments, GET /IncidentResponsePlans/{id}/Attachments and …/Tasks/{taskId}/Attachments
+    /// counts (none unless a test sets one).</summary>
+    public Dictionary<int, int> IncidentAttachments { get; } = new();
+    public Dictionary<int, int> PlanAttachments { get; } = new();
+    public Dictionary<int, int> TaskAttachments { get; } = new();
+
+    /// <summary>Each plan's executions (GET /IncidentResponsePlans/{id}/Executions): none unless a test adds one.</summary>
+    public Dictionary<int, List<IncidentResponsePlanExecution>> PlanExecutions { get; } = new();
+
+    /// <summary>What DELETE /Incidents/{id}, /IncidentResponsePlans/{id} and /{id}/Tasks/{taskId} removed, in order.</summary>
+    public List<int> DeletedIncidents { get; } = new();
+    public List<int> DeletedPlans { get; } = new();
+    public List<(int Plan, int Task)> DeletedPlanTasks { get; } = new();
+
+    /// <summary>When set, the matching DELETE fails with it (a 403, a 500 from a restricting key, a dropped connection).</summary>
+    public Exception? IncidentDeleteFailure { get; set; }
+    public Exception? PlanDeleteFailure { get; set; }
+
+    /// <summary>delete_response_plan's count for a plan now: its tasks and its executions, as get_response_plan answers it.</summary>
+    public int PlanDependantCount(int planId) =>
+        (PlanTasks.GetValueOrDefault(planId)?.Count ?? 0) + (PlanExecutions.GetValueOrDefault(planId)?.Count ?? 0);
+
+    /// <summary>delete_response_plan_task's count for a task now: the dependency edges it is on, either end.</summary>
+    public int TaskDependantCount(int taskId) => Edges.Count(e => e.TaskId == taskId || e.DependsOnTaskId == taskId);
+
     /// <summary>Tasks a dependency on which the server refuses (its cycle rule), or fails to save.</summary>
     public HashSet<int> CycleOnTheServer { get; } = new();
     public HashSet<int> FailingDependencyAdds { get; } = new();
@@ -466,6 +543,9 @@ internal sealed class AgentEditFixtures
     };
 
     public IncidentResponsePlan PlanOf(int id) => PlansList.Single(p => p.Id == id);
+
+    private static List<FileListing> Listing(Dictionary<int, int> counts, int id) =>
+        Enumerable.Range(1, counts.GetValueOrDefault(id)).Select(i => new FileListing { Name = "file-" + i }).ToList();
 
     public IncidentResponsePlanTask TaskOf(int id) => PlanTasks.Values.SelectMany(t => t).Single(t => t.Id == id);
 
@@ -677,8 +757,8 @@ internal sealed class AgentEditFixtures
     public AgentEditFixtures()
     {
         SeedStructure();
-        Risks.GetAllRisksAsync(Arg.Any<bool>()).Returns(_ =>
-            Task.FromResult(new List<Risk> { Risk, OpenRisk, ClosedRisk }.Concat(CreatedRisks).ToList()));
+        Risks.GetAllRisksAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(new List<Risk> { Risk, OpenRisk, ClosedRisk }
+            .Concat(CreatedRisks).Where(r => !DeletedRisks.Contains(r.Id)).ToList()));
         Risks.GetRiskCloseReasons().Returns(_ => CloseReasons.ToList());
         Risks.GetProbabilitiesAsync().Returns(_ => Task.FromResult<List<Likelihood>?>(Likelihoods.ToList()));
         Risks.GetImpactsAsync().Returns(_ => Task.FromResult<List<Impact>?>(Impacts.ToList()));
@@ -750,6 +830,37 @@ internal sealed class AgentEditFixtures
             var risk = new[] { Risk, OpenRisk, ClosedRisk }.Single(r => r.Id == c.ArgAt<int>(0));
             if (!risk.ReviewRequested) (risk.ReviewRequested, risk.ReviewRequestedReason) = (true, c.ArgAt<string>(1));
             return Task.CompletedTask;
+        });
+        // M97 (T627, T628): what goes with a risk, read as the screens read it (fresh copies), and the two writes.
+        Governance.GetTasksByRiskAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            (RiskTasks.GetValueOrDefault(c.Arg<int>()) ?? new List<MitigationTask>()).Select(CopyTask).ToList()));
+        Governance.GetAcceptancesAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            (RiskAcceptances.GetValueOrDefault(c.Arg<int>()) ?? new List<RiskAcceptance>()).ToList()));
+        RiskFlags.GetDecisionsAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            (RiskDecisions.GetValueOrDefault(c.Arg<int>()) ?? new List<Model.RiskFlags.RiskDecisionDto>()).ToList()));
+        Risks.GetVulnerabilitiesAsync(Arg.Any<int>()).Returns(c => Task.FromResult(LinkedFindings(c.Arg<int>())));
+        Risks.DeleteRiskAsync(Arg.Any<int>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IRisksService.DeleteRiskAsync), ClientServices.Http.AgentCallContext.Current));
+            if (RiskDeleteFailure is { } failure) return Task.FromException(failure);
+            DeletedRisks.Add(c.Arg<int>());
+            return Task.CompletedTask;
+        });
+        // PUT /MitigationTasks/{id} as MitigationTasksService.UpdateAsync applies it: null criterion and evidence keep theirs.
+        Governance.UpdateTaskAsync(Arg.Any<Model.Governance.MitigationTaskRequest>()).Returns(c =>
+        {
+            var sent = c.Arg<Model.Governance.MitigationTaskRequest>();
+            WriteScopes.Add((nameof(IRiskGovernanceService.UpdateTaskAsync), ClientServices.Http.AgentCallContext.Current));
+            TaskUpdates.Add(sent);
+            var task = RiskTaskOf(sent.Id);
+            if (!string.IsNullOrWhiteSpace(sent.Title)) task.Title = sent.Title;
+            (task.Description, task.OwnerId, task.DueDate) = (sent.Description, sent.OwnerId, sent.DueDate);
+            if (sent.AcceptanceCriterion is not null) task.AcceptanceCriterion = sent.AcceptanceCriterion;
+            if (sent.CompletionEvidence is not null) task.CompletionEvidence = sent.CompletionEvidence;
+            if (sent.Status is { } status && status != task.Status)
+                (task.Status, task.CompletedAt) = (status, status == MitigationTaskStatus.Completed ? new DateTime(2026, 12, 22) : null);
+            task.UpdatedAt = new DateTime(2026, 12, 22, 10, 0, 0);
+            return Task.FromResult(CopyTask(task));
         });
         Plans.GetByIdAsync(Arg.Any<int>(), Arg.Any<bool>()).Returns(c =>
         {
@@ -831,6 +942,37 @@ internal sealed class AgentEditFixtures
             WriteScopes.Add((nameof(IIncidentResponsePlansService.RemoveDependencyAsync), ClientServices.Http.AgentCallContext.Current));
             DependencyWrites.Add($"REMOVE {taskId}->{dependsOn}");
             Edges.RemoveAll(e => e.TaskId == taskId && e.DependsOnTaskId == dependsOn);
+            return Task.CompletedTask;
+        });
+        // M98 (T629–T631): the attachments and executions the deletions read, and the three deletes.
+        Incidents.GetAttachmentsAsync(Arg.Any<int>()).Returns(c => Task.FromResult(Listing(IncidentAttachments, c.Arg<int>())));
+        Plans.GetAttachmentsAsync(Arg.Any<int>()).Returns(c => Task.FromResult(Listing(PlanAttachments, c.Arg<int>())));
+        Plans.GetTaskAttachmentsAsync(Arg.Any<int>(), Arg.Any<int>())
+            .Returns(c => Task.FromResult(Listing(TaskAttachments, c.ArgAt<int>(1))));
+        Plans.GetExecutionsByPlanIdAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            (PlanExecutions.GetValueOrDefault(c.Arg<int>()) ?? new List<IncidentResponsePlanExecution>())
+            .Select(e => new IncidentResponsePlanExecution { Id = e.Id, PlanId = e.PlanId, Status = e.Status }).ToList()));
+        Incidents.DeleteAsync(Arg.Any<int>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IIncidentsService.DeleteAsync), ClientServices.Http.AgentCallContext.Current));
+            if (IncidentDeleteFailure is { } failure) return Task.FromException(failure);
+            DeletedIncidents.Add(c.Arg<int>());
+            return Task.CompletedTask;
+        });
+        Plans.DeleteAsync(Arg.Any<int>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IIncidentResponsePlansService.DeleteAsync), ClientServices.Http.AgentCallContext.Current));
+            if (PlanDeleteFailure is { } failure) return Task.FromException(failure);
+            DeletedPlans.Add(c.Arg<int>());
+            PlansList.RemoveAll(p => p.Id == c.Arg<int>());
+            return Task.CompletedTask;
+        });
+        Plans.DeleteTaskAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IIncidentResponsePlansService.DeleteTaskAsync), ClientServices.Http.AgentCallContext.Current));
+            DeletedPlanTasks.Add((c.ArgAt<int>(0), c.ArgAt<int>(1)));
+            foreach (var tasks in PlanTasks.Values) tasks.RemoveAll(t => t.Id == c.ArgAt<int>(1));
+            Edges.RemoveAll(e => e.TaskId == c.ArgAt<int>(1) || e.DependsOnTaskId == c.ArgAt<int>(1));
             return Task.CompletedTask;
         });
         Incidents.GetIncidentResponsPlanIdsByIdAsync(Arg.Any<int>()).Returns(c =>
@@ -1207,6 +1349,13 @@ internal sealed class AgentEditFixtures
         return Task.CompletedTask;
     }
 
+    private static MitigationTask CopyTask(MitigationTask t) => new()
+    {
+        Id = t.Id, MitigationId = t.MitigationId, Title = t.Title, Description = t.Description, OwnerId = t.OwnerId,
+        DueDate = t.DueDate, Status = t.Status, CompletedAt = t.CompletedAt, CreatedAt = t.CreatedAt, UpdatedAt = t.UpdatedAt,
+        AcceptanceCriterion = t.AcceptanceCriterion, CompletionEvidence = t.CompletionEvidence
+    };
+
     private static AttackTechniqueDto Copy(AttackTechniqueDto l) =>
         new() { Id = l.Id, TechniqueId = l.TechniqueId, TechniqueName = l.TechniqueName, CreatedAt = l.CreatedAt };
 
@@ -1287,6 +1436,30 @@ internal sealed class AgentEditFixtures
         "delete_host" => new JsonObject
         {
             ["host_id"] = 2, ["version"] = AgentVersions.Host(ManualHost), ["expected_finding_count"] = 0
+        },
+        // M97 (T627, T628): risk 1 deleted with what goes with it now; risk 2's open task cancelled.
+        "delete_risk" => new JsonObject
+        {
+            ["risk_id"] = 1, ["version"] = RiskVersion(Risk), ["expected_dependant_count"] = DependantCount(1)
+        },
+        "cancel_mitigation_task" => new JsonObject
+        {
+            ["risk_id"] = 2, ["task_id"] = 31, ["version"] = AgentVersions.MitigationTask(RiskTaskOf(31))
+        },
+        // M98 (T629–T631): incident 1 (no plan started for it), draft plan 3 (no task, no execution, no risk) and plan 1's
+        // first task, which task 12 waits on.
+        "delete_incident" => new JsonObject
+        {
+            ["incident_id"] = 1, ["version"] = AgentVersions.Incident(Incident),
+            ["expected_dependant_count"] = IncidentPlans.GetValueOrDefault(1)?.Count ?? 0
+        },
+        "delete_response_plan" => new JsonObject
+        {
+            ["plan_id"] = 3, ["version"] = AgentVersions.ResponsePlan(PlanOf(3)), ["expected_dependant_count"] = PlanDependantCount(3)
+        },
+        "delete_response_plan_task" => new JsonObject
+        {
+            ["plan_id"] = 1, ["task_id"] = 11, ["version"] = TaskVersion(11), ["expected_dependant_count"] = TaskDependantCount(11)
         },
         "create_risk" => new JsonObject
         {

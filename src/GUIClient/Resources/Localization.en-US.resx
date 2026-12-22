@@ -10675,6 +10675,60 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentAckDeleteHostFindingsMSG" xml:space="preserve">
         <value>I understand the host's findings, closed ones included, are deleted with it and their history is lost.</value>
     </data>
+    <data name="AgentDeleteRiskSideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. Besides the records counted above, the risk takes with it its comments, its score, its review-campaign items, its committee decisions and their votes, its archive entries, its links to assessment runs and answers, to the catalogue, to legal requirements, to AI models, to KRIs, to incident backtests, to issue-tracker tickets and to other risks (chains and correlations), and its targets, loss components, tail statistics and reassessment triggers. Findings, entities, techniques, assessments and committee resolutions themselves stay; a resolution or another risk's closure that named this risk loses that link.</value>
+    </data>
+    <data name="AgentAckDeleteRiskPermanentMSG" xml:space="preserve">
+        <value>I understand this deletion is permanent and NetRisk cannot restore the risk or anything it removes with it.</value>
+    </data>
+    <data name="AgentAckDeleteRiskMitigationMSG" xml:space="preserve">
+        <value>I understand the risk's mitigation plan and all of its tasks, completed ones and their evidence included, are deleted with it.</value>
+    </data>
+    <data name="AgentAckDeleteRiskApprovalRecordsMSG" xml:space="preserve">
+        <value>I understand the risk's management reviews, acceptances and decisions, and any committee decision on it, are deleted with it: the record of who reviewed, accepted and decided on this risk is lost.</value>
+    </data>
+    <data name="AgentDeleteIncidentSideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. Besides the links counted above, the incident takes with it its whole timeline (every entry, not counted here), its issue-tracker links and its backtest assessments. The response plans, their executions, the risks and the entities themselves stay; a reassessment event that named this incident loses that link.</value>
+    </data>
+    <data name="AgentAckDeleteIncidentPermanentMSG" xml:space="preserve">
+        <value>I understand this deletion is permanent and NetRisk cannot restore the incident or its timeline.</value>
+    </data>
+    <data name="AgentAckDeleteIncidentPlanLinksMSG" xml:space="preserve">
+        <value>I understand the incident's links to its response plans are removed: the plans stay, but no longer show that this incident started them.</value>
+    </data>
+    <data name="AgentDeleteResponsePlanSideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. Besides the tasks and executions counted above, the plan takes with it its tasks' dependencies and assignee links, every task's record in each execution (outcomes, notes and who did it), and its links to the incidents that started it (not counted here). The incidents and the people assigned stay.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanPermanentMSG" xml:space="preserve">
+        <value>I understand this deletion is permanent and NetRisk cannot restore the response plan or anything it removes with it.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanApprovedMSG" xml:space="preserve">
+        <value>I understand this plan was approved by people, and its approval record is deleted with it.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanTasksMSG" xml:space="preserve">
+        <value>I understand every task of the plan is deleted with it.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanExecutionsMSG" xml:space="preserve">
+        <value>I understand every execution of the plan, and the record of how each one went, is deleted with it.</value>
+    </data>
+    <data name="AgentDeleteResponsePlanTaskSideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. Besides the dependencies counted above, the task takes with it its assignee links and its record in every execution of the plan (outcome, notes and who did it). The plan and its other tasks stay; a task that waited on this one no longer waits on anything in its place.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanTaskPermanentMSG" xml:space="preserve">
+        <value>I understand this deletion is permanent and NetRisk cannot restore the task or anything it removes with it.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanTaskDependenciesMSG" xml:space="preserve">
+        <value>I understand the task's dependencies are removed in both directions, which changes the order the plan's other tasks run in.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanTaskExecutionsMSG" xml:space="preserve">
+        <value>I understand this plan has been executed, and this task's record in each of its executions is deleted with it.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanTaskApprovedPlanMSG" xml:space="preserve">
+        <value>I understand this plan was approved by people, and removing one of its tasks changes the plan they approved.</value>
+    </data>
+    <data name="AgentCancelMitigationTaskSideEffectsMSG" xml:space="preserve">
+        <value>The task is not deleted: it stays in the mitigation plan, marked Cancelled, with its title, owner, dates and evidence as they are, and is no longer open work. No desktop screen reopens a cancelled task.</value>
+    </data>
     <data name="PluginCapUiNavigationTitle" xml:space="preserve">
         <value>Add items to the navigation bar</value>
     </data>

@@ -10738,6 +10738,60 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentAckDeleteHostFindingsMSG" xml:space="preserve">
         <value>Entendo que os achados do host, inclusive os fechados, são excluídos com ele e o seu histórico se perde.</value>
     </data>
+    <data name="AgentDeleteRiskSideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. Além dos registros contados acima, o risco leva consigo seus comentários, seu score, seus itens de campanha de revisão, suas decisões de comitê e os votos delas, suas entradas de arquivo, seus vínculos com execuções e respostas de avaliação, com o catálogo, com requisitos legais, com modelos de IA, com KRIs, com backtests de incidentes, com tickets de sistemas de chamados e com outros riscos (cadeias e correlações), e suas metas, componentes de perda, estatísticas de cauda e gatilhos de reavaliação. Os achados, entidades, técnicas, avaliações e resoluções de comitê em si permanecem; uma resolução ou o encerramento de outro risco que citava este risco perde esse vínculo.</value>
+    </data>
+    <data name="AgentAckDeleteRiskPermanentMSG" xml:space="preserve">
+        <value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o risco nem nada do que remove com ele.</value>
+    </data>
+    <data name="AgentAckDeleteRiskMitigationMSG" xml:space="preserve">
+        <value>Entendo que o plano de mitigação do risco e todas as suas tarefas, inclusive as concluídas e suas evidências, são excluídos com ele.</value>
+    </data>
+    <data name="AgentAckDeleteRiskApprovalRecordsMSG" xml:space="preserve">
+        <value>Entendo que as revisões gerenciais, os aceites e as decisões do risco, e qualquer decisão de comitê sobre ele, são excluídos com ele: o registro de quem revisou, aceitou e decidiu sobre este risco se perde.</value>
+    </data>
+    <data name="AgentDeleteIncidentSideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. Além dos vínculos contados acima, o incidente leva consigo toda a sua linha do tempo (cada entrada, não contadas aqui), seus vínculos com sistemas de chamados e suas avaliações de backtest. Os planos de resposta, suas execuções, os riscos e as entidades em si permanecem; um evento de reavaliação que citava este incidente perde esse vínculo.</value>
+    </data>
+    <data name="AgentAckDeleteIncidentPermanentMSG" xml:space="preserve">
+        <value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o incidente nem sua linha do tempo.</value>
+    </data>
+    <data name="AgentAckDeleteIncidentPlanLinksMSG" xml:space="preserve">
+        <value>Entendo que os vínculos do incidente com seus planos de resposta são removidos: os planos permanecem, mas deixam de mostrar que este incidente os iniciou.</value>
+    </data>
+    <data name="AgentDeleteResponsePlanSideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. Além das tarefas e execuções contadas acima, o plano leva consigo as dependências e os responsáveis de suas tarefas, o registro de cada tarefa em cada execução (resultados, notas e quem executou) e seus vínculos com os incidentes que o iniciaram (não contados aqui). Os incidentes e as pessoas designadas permanecem.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanPermanentMSG" xml:space="preserve">
+        <value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o plano de resposta nem nada do que remove com ele.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanApprovedMSG" xml:space="preserve">
+        <value>Entendo que este plano foi aprovado por pessoas e que o registro dessa aprovação é excluído com ele.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanTasksMSG" xml:space="preserve">
+        <value>Entendo que todas as tarefas do plano são excluídas com ele.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanExecutionsMSG" xml:space="preserve">
+        <value>Entendo que todas as execuções do plano, e o registro de como cada uma transcorreu, são excluídas com ele.</value>
+    </data>
+    <data name="AgentDeleteResponsePlanTaskSideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. Além das dependências contadas acima, a tarefa leva consigo seus responsáveis e seu registro em cada execução do plano (resultado, notas e quem executou). O plano e suas demais tarefas permanecem; uma tarefa que aguardava esta deixa de aguardar qualquer outra em seu lugar.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanTaskPermanentMSG" xml:space="preserve">
+        <value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar a tarefa nem nada do que remove com ela.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanTaskDependenciesMSG" xml:space="preserve">
+        <value>Entendo que as dependências da tarefa são removidas nos dois sentidos, o que muda a ordem em que as demais tarefas do plano são executadas.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanTaskExecutionsMSG" xml:space="preserve">
+        <value>Entendo que este plano já foi executado e que o registro desta tarefa em cada uma de suas execuções é excluído com ela.</value>
+    </data>
+    <data name="AgentAckDeleteResponsePlanTaskApprovedPlanMSG" xml:space="preserve">
+        <value>Entendo que este plano foi aprovado por pessoas e que remover uma de suas tarefas altera o plano que aprovaram.</value>
+    </data>
+    <data name="AgentCancelMitigationTaskSideEffectsMSG" xml:space="preserve">
+        <value>A tarefa não é excluída: permanece no plano de mitigação, marcada como Cancelada, com título, responsável, datas e evidências como estão, e deixa de ser trabalho em aberto. Nenhuma tela do desktop reabre uma tarefa cancelada.</value>
+    </data>
     <data name="PluginCapUiNavigationTitle" xml:space="preserve">
         <value>Adicionar itens à barra de navegação</value>
     </data>

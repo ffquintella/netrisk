@@ -129,6 +129,19 @@ public partial class AgentEditToolTest
         f.Findings.DidNotReceive().UnlinkRiskAsync(Arg.Any<int>(), Arg.Any<int>());
         f.Findings.DidNotReceive().AssociateRisksAsync(Arg.Any<int>(), Arg.Any<List<int>>());
         Assert.Empty(f.LinkWrites);
+        // M97 (T627, T628): a risk deletion of either kind, and a mitigation task changed or deleted.
+        f.Risks.DidNotReceive().DeleteRiskAsync(Arg.Any<int>());
+        f.Risks.DidNotReceive().DeleteRisk(Arg.Any<Risk>());
+        f.Risks.DidNotReceive().DeleteRiskScoring(Arg.Any<int>());
+        f.Governance.DidNotReceive().UpdateTaskAsync(Arg.Any<Model.Governance.MitigationTaskRequest>());
+        f.Governance.DidNotReceive().DeleteTaskAsync(Arg.Any<int>());
+        Assert.Empty(f.DeletedRisks);
+        Assert.Empty(f.TaskUpdates);
+        // M98 (T629–T631): an incident, a response plan or a plan's task deleted.
+        f.Incidents.DidNotReceive().DeleteAsync(Arg.Any<int>());
+        Assert.Empty(f.DeletedIncidents);
+        Assert.Empty(f.DeletedPlans);
+        Assert.Empty(f.DeletedPlanTasks);
     }
 
     // ---- T425: listed whatever the lease (the client caches tools/list), run only under a read-write lease ---------
@@ -863,6 +876,13 @@ public partial class AgentEditToolTest
             case "update_findings_assignment" or "add_findings_note" or "link_risks_to_findings" or "unlink_risks_from_findings":
                 f.SecondFinding.AnalystId = 9;
                 break;
+            // M97 (T627, T628): someone saves the risk being deleted, or edits the task being cancelled.
+            case "delete_risk": f.Risk.Status = "Mitigation Planned"; break;
+            case "cancel_mitigation_task": f.RiskTaskOf(31).Description = "Changed by someone else"; break;
+            // M98 (T629–T631): someone saves the incident, the plan or the task being deleted.
+            case "delete_incident": f.Incident.Status = 3; break;
+            case "delete_response_plan": f.PlanOf(3).Notes = "Changed by someone else"; break;
+            case "delete_response_plan_task": f.TaskOf(11).Notes = "Changed by someone else"; break;
             default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
         }
     }

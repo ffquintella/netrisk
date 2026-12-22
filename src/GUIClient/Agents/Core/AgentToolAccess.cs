@@ -372,7 +372,35 @@ public static class AgentToolInventory
         new ReviewedAgentTool("update_host", "permission hosts and permission hosts_create" + NotThirdLine, true, AlwaysConfirms: true),
         // T599: GET /Hosts, /Hosts/{id}/Services and /Hosts/{id}/VulnerabilitySummary (class hosts) and DELETE /Hosts/{id}
         // ([PermissionAuthorize(hosts_delete)]): a reviewed deletion, with acknowledgement boxes (S78 D7).
-        new ReviewedAgentTool("delete_host", "permission hosts and permission hosts_delete" + NotThirdLine, true, AlwaysConfirms: true)
+        new ReviewedAgentTool("delete_host", "permission hosts and permission hosts_delete" + NotThirdLine, true, AlwaysConfirms: true),
+
+        // ---- M97 (S80) a risk deleted, a mitigation task cancelled. T627: GET /Risks, /Scoring, /Entity, /Mitigation,
+        // /MitigationTasks, /Acceptances, /Vulnerabilities and the risk's flags, decisions and techniques
+        // (RequireRiskmanagement), GET /Risks/{id}/MgmtReviews (RequireMgmtReviewAccess, never skipped: every review is
+        // counted) and DELETE /Risks/{id} and /Scoring (RequireDeleteRisk: the Admin role claim or delete_risk).
+        new ReviewedAgentTool("delete_risk",
+            RiskRule + " and permission delete_risk and any of review_insignificant, review_low, review_medium, review_high, " +
+            "review_veryhigh" + NotThirdLine, true, AlwaysConfirms: true),
+        // T628: GET /Risks and /Risks/{id}/MitigationTasks (RequireRiskmanagement) and PUT /MitigationTasks/{id}
+        // (RequirePlanMitigations) — plan_risk_mitigation's rule; a change of status, never a deletion (D8).
+        new ReviewedAgentTool("cancel_mitigation_task",
+            RiskRule + " and role Administrator or permission plan_mitigations" + NotThirdLine, true, AlwaysConfirms: true),
+
+        // ---- M98 (S80) an incident, a response plan and a plan's task deleted, each a reviewed deletion with boxes.
+        // T629: GET /Incidents, /Incidents/{id}/IncidentResponsePlans and /Attachments and DELETE /Incidents/{id}: the
+        // class's incident_management only, the Incidents screen's delete.
+        new ReviewedAgentTool("delete_incident", "permission incident_management" + NotThirdLine, true, AlwaysConfirms: true),
+        // T630: GET /IncidentResponsePlans/{id}, /Tasks, /Executions and the attachments (irp), GET /Risks
+        // (RequireRiskmanagement: the risks pointing to the plan; the Risks screen is the one that deletes a plan) and DELETE
+        // /IncidentResponsePlans/{id} (irp + [PermissionAuthorize(irp-delete)]).
+        new ReviewedAgentTool("delete_response_plan",
+            RiskRule + " and permission " + PlanPermission + " and permission irp-delete" + NotThirdLine, true,
+            AlwaysConfirms: true),
+        // T631: GET /IncidentResponsePlans/{id}, /Tasks, /Dependencies, /Executions and the task's attachments and DELETE
+        // /{id}/Tasks/{taskId}: the class's irp, the plan window's task delete, plus irp-delete — stricter than the route,
+        // which lacks it (T503).
+        new ReviewedAgentTool("delete_response_plan_task",
+            "permission " + PlanPermission + " and permission irp-delete" + NotThirdLine, true, AlwaysConfirms: true)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
     /// <summary>T577 (S72 D9): RequireAssessmentAccess and RequireRiskmanagement, both.</summary>

@@ -170,9 +170,14 @@ public class IncidentResponsePlansRestService(IRestService restService)
             {
                 Logger.Error("Error deleting incident response plan ");
 
-                var opResult = JsonSerializer.Deserialize<OperationError>(response!.Content!);
+                // T630 (S80): the server answers some refusals with an empty body; that used to throw a JsonException
+                // here and lose the status the agent reports the refusal by.
+                var opResult = TryReadOperationError(response);
+                if (opResult is null)
+                    throw new InvalidHttpRequestException("Error deleting incident response plan",
+                        $"/IncidentResponsePlans/{id}", "DELETE") { StatusCode = response.StatusCode };
 
-                throw new ErrorSavingException("Error deleting incident response plan", opResult!);
+                throw new ErrorSavingException("Error deleting incident response plan", opResult);
 
             }
         }
@@ -404,9 +409,13 @@ public class IncidentResponsePlansRestService(IRestService restService)
             {
                 Logger.Error("Error deleting task ");
 
-                var opResult = JsonSerializer.Deserialize<OperationError>(response!.Content!);
+                // T631 (S80): DELETE …/Tasks/{taskId} answers a missing task with a bare 404; keep that status.
+                var opResult = TryReadOperationError(response);
+                if (opResult is null)
+                    throw new InvalidHttpRequestException("Error deleting task",
+                        $"/IncidentResponsePlans/{planId}/Tasks/{taskId}", "DELETE") { StatusCode = response.StatusCode };
 
-                throw new ErrorSavingException("Error deleting task", opResult!);
+                throw new ErrorSavingException("Error deleting task", opResult);
             }
         }
         catch (HttpRequestException ex)

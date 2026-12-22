@@ -48,6 +48,14 @@ public static class AgentVersions
             m.SecurityRequirements, m.SecurityRecommendations, m.SubmittedBy, m.PlanningDate, m.MitigationPercent);
 
     /// <summary>
+    /// T628: a mitigation task's version — every field the task's PUT carries or keeps, its status and its stamps, tagged
+    /// so it never equals a mitigation's or a risk's token. <c>cancel_mitigation_task</c> takes it.
+    /// </summary>
+    public static string MitigationTask(MitigationTask t) =>
+        AgentItemVersion.Of(new AgentItemRef("mitigation_task", t.Id), t.MitigationId, t.Title, t.Description, t.OwnerId,
+            t.DueDate, (int)t.Status, t.CompletedAt, t.UpdatedAt, t.AcceptanceCriterion, t.CompletionEvidence);
+
+    /// <summary>
     /// M77: a risk's <c>flags_version</c> — each flag's declared and derived halves with their stamps, in code order, and
     /// whether Gate A holds. Tagged, so it never equals the risk's own token or its techniques'.
     /// </summary>

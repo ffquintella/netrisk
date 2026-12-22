@@ -136,8 +136,8 @@ stale write fails and the agent must re-read.
 ### Tool inventory (every registered tool)
 
 The reviewed list `AgentToolInventory.Reviewed` (`src/GUIClient/Agents/Core/AgentToolAccess.cs`) is the source of truth, and
-`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **95 business tools: 32 read
-(`whoami` included) and 63 edit, of which 54 always wait for the user** (marked `*` below); the other nine follow the
+`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **100 business tools: 32 read
+(`whoami` included) and 68 edit, of which 59 always wait for the user** (marked `*` below); the other nine follow the
 lease's confirm-each-write option and the 20-write budget (`update_risk`, `update_finding_status`,
 `update_finding_assignment`, `add_finding_note`, `update_incident`, `add_incident_timeline_entry`,
 `comment_assessment_run`, `update_entity_fields`, `update_host_fields`). Three bootstrap tools sit outside the lease gate
@@ -147,14 +147,14 @@ section named in the last column.
 | Area | Read tools | Edit tools (`*` = always confirmed) | Section |
 |---|---|---|---|
 | Session | `whoami` | — | M62 |
-| Risks | `search_risks`, `get_risk`, `list_risk_categories_and_sources`, `list_risk_reviews`, `list_risk_review_options`, `list_risk_assignees` | `update_risk`, `create_risk`* | M62, M63, T354 |
+| Risks | `search_risks`, `get_risk`, `list_risk_categories_and_sources`, `list_risk_reviews`, `list_risk_review_options`, `list_risk_assignees` | `update_risk`, `create_risk`*, `delete_risk`* | M62, M63, T354, S80 M97 |
 | Risk review and techniques | `get_risk_techniques`, `search_attack_techniques` | `update_risk_classification`*, `close_risk`*, `set_risk_response_plan`*, `add_risk_techniques`*, `unlink_risk_techniques`*, `request_risk_review`* | [M72](#risk-review-through-an-agent-m72) |
-| Mitigation and flags | `get_risk_mitigation`, `list_risk_mitigation_options`, `get_risk_flags` | `plan_risk_mitigation`*, `update_risk_mitigation`*, `declare_risk_flag`* | M77 |
+| Mitigation and flags | `get_risk_mitigation`, `list_risk_mitigation_options`, `get_risk_flags` | `plan_risk_mitigation`*, `update_risk_mitigation`*, `declare_risk_flag`*, `cancel_mitigation_task`* | M77, S80 M97 |
 | Risk links | — | `set_risk_entity`*, `unlink_risk_from_entity`*, `link_risk_to_assessment_run`*, `unlink_risk_from_assessment_run`*, `link_risk_to_assessment_answer`*, `unlink_risk_from_assessment_answer`*, `link_risk_to_finding`*, `unlink_risk_from_finding`* | [M89](#risk-links-through-an-agent-m89) |
 | Findings | `search_findings`, `get_finding`, `get_finding_lifecycle` | `update_finding_status`, `update_finding_assignment`, `add_finding_note` | M63 |
 | Finding batches | — | `update_findings_status`*, `update_findings_assignment`*, `add_findings_note`*, `link_risks_to_findings`*, `unlink_risks_from_findings`* | [T667, T668](#finding-batches-through-an-agent-t667-t668) |
-| Incidents | `search_incidents`, `get_incident` | `update_incident`, `create_incident`*, `add_incident_timeline_entry` | M63, T354 |
-| Response plans | `search_response_plans`, `get_response_plan`, `list_response_plan_tasks` | `create_response_plan`*, `update_response_plan`*, `add_response_plan_task`*, `update_response_plan_task`*, `start_response_plan_execution`* | [M78](#incident-response-plans-through-an-agent-m78) |
+| Incidents | `search_incidents`, `get_incident` | `update_incident`, `create_incident`*, `add_incident_timeline_entry`, `delete_incident`* | M63, T354, S80 M98 |
+| Response plans | `search_response_plans`, `get_response_plan`, `list_response_plan_tasks` | `create_response_plan`*, `update_response_plan`*, `add_response_plan_task`*, `update_response_plan_task`*, `start_response_plan_execution`*, `delete_response_plan`*, `delete_response_plan_task`* | [M78](#incident-response-plans-through-an-agent-m78), S80 M98 |
 | Assessments (structure) | `list_assessments`, `get_assessment_structure` | `update_assessment`*, `create_assessment_questions`*, `update_assessment_question`*, `arrange_assessment_questions`*, `delete_assessment_question`*, `add_assessment_options`*, `update_assessment_option`*, `delete_assessment_option`* | [M87](#assessment-structure-through-an-agent-m87) |
 | Assessments (runs) | `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `comment_assessment_run`, `answer_assessment_question`*, `create_assessment_run`*, `answer_assessment_questions`*, `attach_assessment_evidence`* | [M88](#assessment-runs-through-an-agent-m88) |
 | Entities | `search_entities`, `get_entity`, `get_entity_relationships` | `update_entity_fields`, `create_entity`*, `create_entities`*, `move_entity`*, `delete_entity`*, `link_entity_applications`*, `unlink_entity_applications`*, `assign_entity_responsible`*, `unassign_entity_responsible`*, `create_person`*, `attach_entity_document`* | [M79](#entity-structure-through-an-agent-m79) |
@@ -163,7 +163,7 @@ section named in the last column.
 
 A new tool is on this list when `AgentToolInventoryTest` says so; a tool the code registers and this table lacks is a
 documentation defect, not a feature. Planned tools that are **not** registered yet (the delete, retire and register tools
-of S80 M96–M108, `search_people`, `update_person`) are listed in
+of S80 M99–M108, `search_people`, `update_person`) are listed in
 [agent-crud-completion-tools.md](agent-crud-completion-tools.md) and are not counted here.
 
 ## One-click registration on installed agents
@@ -1694,7 +1694,8 @@ Rules that bind every tool:
   `POST /{id}/Executions` picks its own incident, and `GET /{id}` ignores `includeTasks`.
 - **T503** — security: `PUT /IncidentResponsePlans/{id}` copies the whole body with no `irp-approve`, `irp-review`, `irp-test` or
   `irp-exercise` check, so `incident-response-plans` alone can mark a plan approved; `DELETE /{id}/Tasks/{taskId}` and
-  `DELETE /{id}/Executions/{execId}` need no `irp-delete`. The agent tools never send those flags nor reach a delete.
+  `DELETE /{id}/Executions/{execId}` need no `irp-delete`. The agent tools never send those flags; `delete_response_plan_task`
+  (S80, T631) reaches the task delete only for a user who also holds `irp-delete`, and no tool reaches an execution delete.
 - **Residual.** The server e-mails each assignee inside one loop without a transaction: a failure after the pre-checks (the
   mail server, a concurrent edit) leaves some assignees e-mailed. The dialog says so.
 

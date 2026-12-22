@@ -44,6 +44,11 @@ public static class AgentReadMap
         Text(m.CurrentSolution), Text(m.SecurityRequirements), Text(m.SecurityRecommendations), m.PlanningDate,
         m.MitigationPercent, AgentVersions.Mitigation(m));
 
+    /// <summary>T628: a mitigation task by id, its title clipped, never its description, criterion or evidence text.</summary>
+    public static AgentMitigationTask MitigationTask(MitigationTask t) => new(t.Id, t.MitigationId, Required(t.Title),
+        EditTools.AgentMitigationTaskTools.StatusName(t.Status), t.DueDate, t.OwnerId,
+        !string.IsNullOrWhiteSpace(t.CompletionEvidence), AgentVersions.MitigationTask(t));
+
     public static AgentRiskReview Review(MgmtReview r) => new(r.Id, r.SubmissionDate, Title(r.ReviewNavigation?.Name),
         r.Reviewer, Title(r.ReviewerNavigation?.Name), Title(r.NextStepNavigation?.Name), r.NextReview, Text(r.Comments));
 

@@ -3,7 +3,7 @@
 > spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628) and M98 (T629–T631), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -80,11 +80,11 @@ milestone adds it first, with the API action and its permission.
 
 | Milestone | Tool | Server method |
 |---|---|---|
-| M97 | `delete_risk` | `IRisksService.DeleteRisk` (exists) |
-| M97 | `delete_mitigation_task` | `IMitigationTasksService.DeleteAsync` (exists) |
-| M98 | `delete_incident` | `IIncidentsService.DeleteByIdAsync` (exists) |
-| M98 | `delete_response_plan` | `IIncidentResponsePlansService.DeleteAsync` (exists) |
-| M98 | `delete_response_plan_task` | `IIncidentResponsePlansService.DeleteTaskAsync` (exists) |
+| M97 (built) | `delete_risk` | **new** `IRisksService.DeleteRiskAsync`: awaited, sent once, keeps the server's refusal (`DELETE /Risks/{id}`, then its score) |
+| M97 (built) | `cancel_mitigation_task` (was `delete_mitigation_task`) | `IRiskGovernanceService.UpdateTaskAsync` (exists): status Cancelled, D8; no screen deletes a task |
+| M98 (built) | `delete_incident` | `IIncidentsService.DeleteAsync` (exists, awaited; the server's method is `DeleteByIdAsync`); refused for an incident with attachments |
+| M98 (built) | `delete_response_plan` | `IIncidentResponsePlansService.DeleteAsync` (exists); refused while a risk or a running execution points to the plan, or for an attachment |
+| M98 (built) | `delete_response_plan_task` | `IIncidentResponsePlansService.DeleteTaskAsync` (exists), reached through its plan; refused for a task with attachments |
 | M99 | `search_people`, `get_person` | to confirm — read model over the person record |
 | M99 | `update_person`, `delete_person` | `IUsersService.DeleteUser` (exists; refused for a login account) |
 | M99 | `delete_finding` | `IVulnerabilitiesService.Delete` (exists) |
@@ -130,9 +130,12 @@ carries them as they are; the other sections use named policies, which the inven
 
 ## Open questions
 
-- **O1** — Is a risk deletable by an agent at all, or only closable? Closing is reversible by reopening; deleting loses the risk's
-  history, links and reviews. Recommendation: ship `delete_risk` refused for a risk with reviews or an approved mitigation, listing
-  them, and let the product owner relax it.
+- **O1 — answered.** Is a risk deletable by an agent at all, or only closable? The product owner decided on 2026-12-22 that
+  `delete_risk` refuses neither a risk with reviews nor one with a mitigation (there is no "approved mitigation" in the current
+  model), nor one with acceptances, decisions or other records the deletion cascades to. Instead the dialog counts and lists
+  everything that goes, states the cascade it does not count, and asks a box for the permanence, one for the mitigation plan and
+  its tasks and one for the approval and audit records (reviews, acceptances, decisions). Gate A still refuses, as the server does.
+  The same day the mitigation task's "delete" became `cancel_mitigation_task` (D8: no screen deletes a task).
 - **O2** — Does the Findings screen create findings by hand? If it does not, `create_finding` is out: findings come from imports and
   scanners, and an agent that invents one pollutes the scanner's record.
 - **O3 — answered.** "Risk governance" is the 17-section workspace in the table above, shown by the product owner as a screenshot on
@@ -143,7 +146,7 @@ carries them as they are; the other sections use named policies, which the inven
   opening or withdrawing a committee decision, the third-party assessment and bill-of-materials methods, and overriding an AI-model
   reading. Recommendation: they stay out, because each is a decision or overrides a control.
 - **O4** — The agent deletion of risks, incidents and people awaits the security team and DPO, as S78 does for hosts: deleting personal data is a
-  decision about retention and the right to erasure, not only a permission.
+  decision about retention and the right to erasure, not only a permission. `delete_risk` (T627) and `delete_incident` (T629) are built and still await it.
 
 ## Code
 
@@ -157,3 +160,29 @@ owns the arguments, the order of the checks, the dialog and the re-read after th
 `AgentDeletionContractTest` proves the contract over a stand-in kind and pins that `delete_host` kept its schema and its words. The
 matrix of D6 (T626) is `AgentCrudCoverageTest`: its `Exclusions` list is where each later milestone removes its own cells, and
 `AgentToolInventoryTest.AllowedDeleters` is where it names a new deleter.
+
+`delete_risk` (T627) is the contract's second adapter, `Tools/AgentRiskDeletionTools.cs`, with the contract unchanged. Its one count,
+`expected_dependant_count`, is the `total_dependants` `get_risk` returns to a user who may delete: reviews, the mitigation plan and its
+tasks, acceptances, decisions, declared flags and technique, finding and entity links, each by id. `RiskDependants` compares them by
+id, so a record swapped while the dialog is open makes the call stale even at the same count; any read that fails refuses the
+call. Assessment, catalogue, AI-model, indicator, committee and campaign links are named in the dialog's side-effect line but not
+counted: reading them needs other sections' permissions. A withheld finding or entity refuses the call as withheld. Tests:
+`AgentEditToolTest.RiskDeletion.cs` (both tools), `RiskDeleteRestServiceTest` (the client). `cancel_mitigation_task` (T628) is
+`Tools/AgentMitigationTaskTools.cs`, an ordinary always-confirmed write (see [agent-risk-mitigation-tools.md](agent-risk-mitigation-tools.md)).
+
+M98 (T629–T631) adds three adapters. `delete_incident` is `Tools/AgentIncidentDeletionTools.cs`: its count is the incident's
+response-plan links, from `get_incident`. `delete_response_plan` and `delete_response_plan_task` are
+`Tools/AgentResponsePlanDeletionTools.cs`: the plan's count is its tasks and executions (`get_response_plan`), the task's its
+dependencies on and from other tasks (`list_response_plan_tasks`); each is compared by id after the approval and returned only to a
+user holding the delete permission. A task is reached through its plan, so the contract gained one optional piece: a kind may declare
+a parent id (`plan_id`) with `ReadInParentAsync` and `DeleteInParentAsync`, the parent id coming first in the schema and the answer
+naming the parent as the item; a kind that declares only half of either form throws instead of becoming a tool. The refusals are
+the ones the server or the roadmap imposes: attachments, which a restricting foreign key keeps (an execution's attachment is not
+read first, and the server's deletion fails whole); and, for a plan, a risk or a running execution pointing to it, naming ids only. Confirmed 2026-12-22 by the product owner: this refusal stays, although the Risks screen deletes a plan a risk points to.
+The risk refusal is stricter than the server, which only clears the risk's link, and stricter than the O1 policy; it stays as the
+roadmap wrote it until the product owner decides. Timeline entries, plan-to-incident links, finding-issue links, back-tests and task
+executions go with the item and are named in the dialog's side-effect line, not counted: no route lists them for the agent. The
+three client deletes now keep the server's status when it answers with an empty body, so a bare 404 is reported as not found.
+`delete_response_plan_task` also asks for `irp-delete`, which its route lacks (the open defect T503): the agent does not widen it.
+Tests: `AgentEditToolTest.IncidentDeletion.cs` (the three tools), `AgentDeletionContractTest` (the parent form),
+`IncidentAndPlanDeleteRestServiceTest` (the clients).

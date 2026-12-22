@@ -200,6 +200,7 @@ public class AgentDeletionContractTest
     [InlineData("rule", AgentToolErrors.Stale)]
     [InlineData("listed", AgentToolErrors.Stale)]
     [InlineData("gone", AgentToolErrors.NotFound)]
+    [InlineData("imported", AgentToolErrors.RefusedByRule)]
     public async Task TestADeletionReadsEverythingAgainAfterTheApprovalAndRefusesWhatChanged(string change, string status)
     {
         var store = new Store();
@@ -212,6 +213,8 @@ public class AgentDeletionContractTest
                 case "rule": store.Parts = store.Parts with { Open = 1 }; break;
                 case "listed": store.Notes = 4; break;
                 case "gone": store.Widgets.Remove(4); break;
+                // The item's own rule is not part of its version: an import claims the item while the dialog is open.
+                case "imported": store.Widgets[4] = store.Widgets[4] with { Imported = true }; break;
             }
         });
 
@@ -221,7 +224,7 @@ public class AgentDeletionContractTest
         Assert.Single(prompter.WritePrompts);
         Assert.Empty(store.Deleted);
         // The item first: a changed or vanished item stops the write before what goes with it is read again.
-        var again = change is "item" or "gone" ? 0 : 1;
+        var again = change is "item" or "gone" or "imported" ? 0 : 1;
         Assert.Equal(1 + again, store.PartReads);
         Assert.Equal(1 + again, store.NoteReads);
     }
@@ -283,6 +286,133 @@ public class AgentDeletionContractTest
         Assert.Equal(AgentToolErrors.Withheld, answer.Status);
         Assert.Single(prompter.WritePrompts);
         Assert.Empty(store.Deleted);
+    }
+
+    // ---- T631: an item reached through its parent (a response plan's task) -----------------------------------------------
+
+    /// <summary>The stand-in kind with widget 4 reached through board 7 only, every read and the delete recorded.</summary>
+    private static AgentDeletionKind<Widget, Parts> InBoard(Store store, List<string> calls) => new()
+    {
+        ToolName = Tool, Description = "Delete one widget of a board.", Permission = AgentToolPermission.AnyOf(StubTool.StubPermission),
+        ItemKind = "board", Noun = "widget", IdArgument = "widget_id", ReadTool = "list_board_widgets",
+        ParentIdArgument = "board_id", ParentNoun = "board",
+        ReadInParentAsync = (board, id, _) =>
+        {
+            calls.Add($"read {board}/{id}");
+            return Task.FromResult(board == 7 && store.Widgets.TryGetValue(id, out var w)
+                ? w
+                : throw AgentToolErrors.NotFoundError("widget of this board"));
+        },
+        Links = _ => AgentItemLinks.Nothing, Version = Version, Label = w => w.Name,
+        ExpectedCountArgument = "expected_part_count", CountedNoun = "part", CountField = "total_parts",
+        ReadDependantsAsync = (_, _, _) => Task.FromResult(store.Parts),
+        Count = p => p.Total,
+        ItemRows = w => [AgentDeletionContract.Going("name", w.Name)],
+        DependantRows = p => [AgentDeletionContract.Deleted("parts_deleted", p.Total)],
+        PermanentAcknowledgementKey = Permanent,
+        DeleteInParentAsync = (board, id, _) =>
+        {
+            calls.Add($"delete {board}/{id}");
+            store.Deleted.Add(id);
+            return Task.CompletedTask;
+        }
+    };
+
+    [Fact]
+    public async Task TestAnItemReachedThroughItsParentTakesTheParentFirstReadsAndDeletesThroughItAndIsShownAsTheParents()
+    {
+        var store = new Store();
+        var calls = new List<string>();
+        var prompter = Approving();
+        var tool = AgentDeletionContract.Tool(InBoard(store, calls));
+        var rig = AgentReadRig.OverTools(new[] { tool }, AgentClassificationOptions.Off, AgentRig.DefaultUser(), prompter: prompter);
+
+        var schema = Assert.IsAssignableFrom<IAgentEditTool>(tool).InputSchema();
+        var answer = await rig.CallAsync(Tool, new JsonObject
+        {
+            ["board_id"] = 7, ["widget_id"] = 4, ["version"] = store.VersionOf(4), ["expected_part_count"] = 2
+        });
+
+        Assert.Equal(new[] { "board_id", "widget_id", "version", "expected_part_count" },
+            schema["properties"]!.AsObject().Select(p => p.Key));
+        Assert.Equal(new[] { "board_id", "expected_part_count", "version", "widget_id" },
+            schema["required"]!.AsArray().Select(n => (string)n!).OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal("The board the widget belongs to.", (string?)schema["properties"]!["board_id"]!["description"]);
+        Assert.False(answer.IsError, answer.Body);
+        // Read before the dialog and again after it, then deleted once — every call through the parent.
+        Assert.Equal(new[] { "read 7/4", "read 7/4", "delete 7/4" }, calls);
+        Assert.Equal(new AgentItemRef("board", 7), Assert.Single(prompter.WritePrompts).Item);
+        Assert.Equal(7, (int)answer.Data!["item_id"]!); // shown, logged and audited as its parent's, as its other tools are
+    }
+
+    [Fact]
+    public async Task TestAnItemOfAnotherParentIsNotFoundAndNothingIsDeleted()
+    {
+        var store = new Store();
+        var calls = new List<string>();
+        var prompter = Approving();
+        var rig = AgentReadRig.OverTools(new[] { AgentDeletionContract.Tool(InBoard(store, calls)) },
+            AgentClassificationOptions.Off, AgentRig.DefaultUser(), prompter: prompter);
+
+        var other = await rig.CallAsync(Tool, new JsonObject
+        {
+            ["board_id"] = 8, ["widget_id"] = 4, ["version"] = store.VersionOf(4), ["expected_part_count"] = 2
+        });
+        var missing = await rig.CallAsync(Tool, new JsonObject
+        {
+            ["widget_id"] = 4, ["version"] = store.VersionOf(4), ["expected_part_count"] = 2
+        });
+
+        Assert.Equal(AgentToolErrors.NotFound, other.Status);
+        Assert.Equal(AgentToolErrors.Invalid, missing.Status); // the parent id is required
+        Assert.Empty(prompter.WritePrompts);
+        Assert.Empty(store.Deleted);
+        Assert.DoesNotContain(calls, c => c.StartsWith("delete", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("parent without its delete")]
+    [InlineData("parent and an own read")]
+    [InlineData("parent without its noun")]
+    [InlineData("no read at all")]
+    public void TestAHalfDeclaredKindNeverBecomesATool(string flaw)
+    {
+        var store = new Store();
+        var calls = new List<string>();
+        var parented = InBoard(store, calls);
+        var plain = Kind(store);
+        AgentDeletionKind<Widget, Parts> kind = flaw switch
+        {
+            "parent without its delete" => Rebuilt(parented, deleteInParent: null),
+            "parent and an own read" => Rebuilt(parented, read: plain.ReadAsync),
+            "parent without its noun" => Rebuilt(parented, parentNoun: null),
+            _ => Rebuilt(plain, read: null)
+        };
+
+        Assert.Throws<InvalidOperationException>(() => AgentDeletionContract.Tool(kind));
+    }
+
+    /// <summary>A copy of <paramref name="k"/> with its read, its parent's noun or its delete through the parent replaced.</summary>
+    private static AgentDeletionKind<Widget, Parts> Rebuilt(AgentDeletionKind<Widget, Parts> k,
+        Optional<Func<int, System.Threading.CancellationToken, Task<Widget>>?> read = default,
+        Optional<string?> parentNoun = default,
+        Optional<Func<int, int, System.Threading.CancellationToken, Task>?> deleteInParent = default) => new()
+    {
+        ToolName = k.ToolName, Description = k.Description, Permission = k.Permission, ItemKind = k.ItemKind, Noun = k.Noun,
+        IdArgument = k.IdArgument, ReadTool = k.ReadTool, ReadAsync = read.Or(k.ReadAsync),
+        ParentIdArgument = k.ParentIdArgument, ParentNoun = parentNoun.Or(k.ParentNoun), ReadInParentAsync = k.ReadInParentAsync,
+        DeleteInParentAsync = deleteInParent.Or(k.DeleteInParentAsync), Links = k.Links, Version = k.Version, Label = k.Label,
+        ExpectedCountArgument = k.ExpectedCountArgument, CountedNoun = k.CountedNoun, CountField = k.CountField,
+        ReadDependantsAsync = k.ReadDependantsAsync, Count = k.Count, ItemRows = k.ItemRows, DependantRows = k.DependantRows,
+        PermanentAcknowledgementKey = k.PermanentAcknowledgementKey, DeleteAsync = k.DeleteAsync
+    };
+
+    /// <summary>A value given or left as it was (null is a value: it removes the delegate).</summary>
+    private readonly record struct Optional<T>(T Value, bool IsSet)
+    {
+        public static implicit operator Optional<T>(T value) => new(value, true);
+
+        public T Or(T current) => IsSet ? Value : current;
     }
 
     // ---- delete_host on the contract: what it says and asks is what it said and asked before (T625, no behaviour change) ----

@@ -223,7 +223,9 @@ public class IncidentsRestService(IRestService restService) : RestServiceBase(re
             if (response.StatusCode != System.Net.HttpStatusCode.OK)
             {
                 Logger.Error("Error deleting incident");
-                throw new InvalidHttpRequestException("Error deleting incident", $"/Incidents/{incidentId}", "DELETE");
+                // T629 (S80): keep the status, so a bare 404 reads as a missing incident rather than as no answer.
+                throw new InvalidHttpRequestException("Error deleting incident", $"/Incidents/{incidentId}", "DELETE")
+                    { StatusCode = response.StatusCode };
             }
         }
         catch (HttpRequestException ex)

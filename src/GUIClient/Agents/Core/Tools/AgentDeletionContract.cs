@@ -40,8 +40,30 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
     /// <summary>The read tool the agent takes the 'version' and the count from, and is sent back to: "get_host".</summary>
     public required string ReadTool { get; init; }
 
-    /// <summary>The item, read now from the API with the user's session; a missing one is <c>not_found</c>.</summary>
-    public required Func<int, CancellationToken, Task<TItem>> ReadAsync { get; init; }
+    /// <summary>
+    /// The item, read now from the API with the user's session; a missing one is <c>not_found</c>. Exactly one of this and
+    /// <see cref="ReadInParentAsync"/> (T631): this one for an item its own id reaches.
+    /// </summary>
+    public Func<int, CancellationToken, Task<TItem>>? ReadAsync { get; init; }
+
+    // ---- an item reached through its parent (T631) -------------------------------------------------------------------
+
+    /// <summary>
+    /// T631: the argument naming the parent the item's routes go through ("plan_id" for a response plan's task); null when
+    /// the item's own id reaches it. A kind with a parent reads and deletes through <see cref="ReadInParentAsync"/> and
+    /// <see cref="DeleteInParentAsync"/>, and its dialog, activity entry and audit name the parent (<see cref="ItemKind"/>
+    /// is the parent's kind), as the item's other tools do.
+    /// </summary>
+    public string? ParentIdArgument { get; init; }
+
+    /// <summary>The parent in the singular, for the schema: "response plan".</summary>
+    public string? ParentNoun { get; init; }
+
+    /// <summary>With a parent: the item read through it (parent id, item id); an item of another parent is <c>not_found</c>.</summary>
+    public Func<int, int, CancellationToken, Task<TItem>>? ReadInParentAsync { get; init; }
+
+    /// <summary>With a parent: the screen's delete through it (parent id, item id), awaited and sent once.</summary>
+    public Func<int, int, CancellationToken, Task>? DeleteInParentAsync { get; init; }
 
     /// <summary>What the item names that carries a classification (T362): a withheld item is never deleted, nor named.</summary>
     public required Func<TItem, AgentItemLinks> Links { get; init; }
@@ -112,8 +134,33 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
 
     // ---- the write --------------------------------------------------------------------------------------------------
 
-    /// <summary>The screen's delete, awaited and sent once, so a refusal reaches the agent as one.</summary>
-    public required Func<int, CancellationToken, Task> DeleteAsync { get; init; }
+    /// <summary>
+    /// The screen's delete, awaited and sent once, so a refusal reaches the agent as one. Exactly one of this and
+    /// <see cref="DeleteInParentAsync"/> (T631).
+    /// </summary>
+    public Func<int, CancellationToken, Task>? DeleteAsync { get; init; }
+
+    /// <summary>T631: whether the item is reached through a parent, checked whole: a half-declared kind never becomes a tool.</summary>
+    internal bool HasParent
+    {
+        get
+        {
+            var parented = ParentIdArgument is not null;
+            if (parented
+                    ? ParentNoun is null || ReadInParentAsync is null || DeleteInParentAsync is null || ReadAsync is not null
+                      || DeleteAsync is not null
+                    : ReadAsync is null || DeleteAsync is null || ReadInParentAsync is not null || DeleteInParentAsync is not null)
+                throw new InvalidOperationException(
+                    $"{ToolName}: declare ReadAsync and DeleteAsync, or a parent with ReadInParentAsync and DeleteInParentAsync.");
+            return parented;
+        }
+    }
+
+    internal Task<TItem> Read(int? parentId, int id, CancellationToken ct) =>
+        parentId is { } parent ? ReadInParentAsync!(parent, id, ct) : ReadAsync!(id, ct);
+
+    internal Task Delete(int? parentId, int id, CancellationToken ct) =>
+        parentId is { } parent ? DeleteInParentAsync!(parent, id, ct) : DeleteAsync!(id, ct);
 }
 
 /// <summary>
@@ -130,23 +177,31 @@ public static class AgentDeletionContract
 
     /// <summary>The delete tool of <paramref name="kind"/>: always confirmed, never a creation, outside the write budget.</summary>
     public static IAgentTool Tool<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind)
-        where TDependants : IEquatable<TDependants> =>
-        new AgentEditTool(kind.ToolName, kind.Description, kind.Permission, Schema(kind),
-            (call, args, ct) => PrepareAsync(kind, call, args, ct), alwaysConfirms: true);
+        where TDependants : IEquatable<TDependants>
+    {
+        var parented = kind.HasParent; // a half-declared kind fails here, when the catalogue is built
+        return new AgentEditTool(kind.ToolName, kind.Description, kind.Permission, Schema(kind),
+            (call, args, ct) => PrepareAsync(kind, parented, call, args, ct), alwaysConfirms: true);
+    }
 
-    /// <summary>The id, the version and the expected count, all three required, and nothing else.</summary>
+    /// <summary>The id (after its parent's, when it has one), the version and the expected count, all required, and nothing else.</summary>
     public static JsonObject Schema<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind)
-        where TDependants : IEquatable<TDependants> =>
-        AgentSchema.Object(
-            AgentSchema.Id(kind.IdArgument, $"The {kind.Noun} to delete."),
-            (AgentEditArgs.VersionArgument, new JsonObject
-            {
-                ["type"] = "string", ["maxLength"] = AgentEditLimits.VersionLength,
-                ["description"] = $"The {kind.Noun}'s 'version' from {kind.ReadTool}. A stale version is refused: read again."
-            }, true),
-            AgentSchema.Int(kind.ExpectedCountArgument, 0, int.MaxValue, kind.ExpectedCountDescription
-                ?? $"Required: the {kind.Noun}'s {kind.CountField} from {kind.ReadTool}, every one of which is deleted with it.")
-                with { Item3 = true });
+        where TDependants : IEquatable<TDependants>
+    {
+        var properties = new List<(string, JsonObject, bool)>();
+        if (kind.HasParent)
+            properties.Add(AgentSchema.Id(kind.ParentIdArgument!, $"The {kind.ParentNoun} the {kind.Noun} belongs to."));
+        properties.Add(AgentSchema.Id(kind.IdArgument, $"The {kind.Noun} to delete."));
+        properties.Add((AgentEditArgs.VersionArgument, new JsonObject
+        {
+            ["type"] = "string", ["maxLength"] = AgentEditLimits.VersionLength,
+            ["description"] = $"The {kind.Noun}'s 'version' from {kind.ReadTool}. A stale version is refused: read again."
+        }, true));
+        properties.Add(AgentSchema.Int(kind.ExpectedCountArgument, 0, int.MaxValue, kind.ExpectedCountDescription
+            ?? $"Required: the {kind.Noun}'s {kind.CountField} from {kind.ReadTool}, every one of which is deleted with it.")
+            with { Item3 = true });
+        return AgentSchema.Object(properties.ToArray());
+    }
 
     /// <summary>A value of the item that goes: one clean line for the dialog, so it cannot forge a row; null when empty.</summary>
     public static AgentFieldChange Going(string field, string? value) =>
@@ -157,8 +212,9 @@ public static class AgentDeletionContract
         new(field, count.ToString(CultureInfo.InvariantCulture), 0.ToString(CultureInfo.InvariantCulture));
 
     private static async Task<AgentEditPlan> PrepareAsync<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind,
-        AgentToolCall call, AgentEditArgs args, CancellationToken ct) where TDependants : IEquatable<TDependants>
+        bool parented, AgentToolCall call, AgentEditArgs args, CancellationToken ct) where TDependants : IEquatable<TDependants>
     {
+        int? parentId = parented ? args.Id(kind.ParentIdArgument!) : null;
         var id = args.Id(kind.IdArgument);
         var version = args.Version();
         var expected = args.OptionalInt(kind.ExpectedCountArgument, 0, int.MaxValue)
@@ -166,7 +222,7 @@ public static class AgentDeletionContract
                            $"Argument '{kind.ExpectedCountArgument}' is required: pass {kind.ReadTool}'s {kind.CountField}. " +
                            "Nothing was written.");
 
-        var item = await kind.ReadAsync(id, ct);
+        var item = await kind.Read(parentId, id, ct);
         await call.Classification.EnsureVisibleAsync(kind.Links(item), edit: true, ct);
         if (kind.Version(item) != version) throw AgentEditArgs.Stale(kind.ReadTool);
         if (kind.RefuseItem(item) is { } itemRule) throw itemRule;
@@ -189,13 +245,16 @@ public static class AgentDeletionContract
         var acknowledgements = new List<string> { kind.PermanentAcknowledgementKey };
         acknowledgements.AddRange(kind.DependantAcknowledgements(shown));
 
-        return new AgentEditPlan(new AgentItemRef(kind.ItemKind, id), kind.Label(item), changes, Outcome,
+        // T631: an item reached through its parent is shown, logged and audited as its parent's, as its other tools do.
+        return new AgentEditPlan(new AgentItemRef(kind.ItemKind, parentId ?? id), kind.Label(item), changes, Outcome,
             async cancellation =>
             {
                 // Only what the user saw: the same item, unchanged and still visible under a classification view of its
                 // own, with the same dependants, still visible and within the rules, all read now.
-                var fresh = await kind.ReadAsync(id, cancellation);
+                var fresh = await kind.Read(parentId, id, cancellation);
                 if (kind.Version(fresh) != version) throw AgentEditArgs.ChangedSincePrepared(kind.ReadTool);
+                // The item's own rule is not part of its version (a host an import claims while the dialog is open).
+                if (kind.RefuseItem(fresh) is { } itemRule) throw itemRule;
                 var classification = AgentEntityTools.FreshClassification(call);
                 await classification.EnsureVisibleAsync(kind.Links(fresh), edit: true, cancellation);
                 var now = await kind.ReadDependantsAsync(id, fresh, cancellation);
@@ -205,7 +264,7 @@ public static class AgentDeletionContract
                 if (!now.Equals(shown) || kind.RefuseDependants(now) is not null)
                     throw AgentEditArgs.ChangedSincePrepared(kind.ReadTool);
 
-                await kind.DeleteAsync(id, cancellation);
+                await kind.Delete(parentId, id, cancellation);
                 return null;
             }, version)
         {

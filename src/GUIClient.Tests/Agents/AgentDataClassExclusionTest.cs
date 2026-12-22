@@ -990,6 +990,13 @@ internal sealed class ClassifiedWorld
         Id = riskId, RiskId = riskId, CurrentSolution = riskId == 1 ? "Patch" : Marker + " mitigation"
     };
 
+    /// <summary>M97 (T628): the one open task of each risk's plan (the plan's id is the risk's); a withheld risk's carries the marker.</summary>
+    public static MitigationTask TaskFor(int riskId) => new()
+    {
+        Id = 100 + riskId, MitigationId = riskId, Title = riskId == 1 ? "Patch the portal" : Marker + " task",
+        Status = MitigationTaskStatus.Open
+    };
+
     /// <summary>M72: each risk's technique links; a withheld risk's link name carries the marker.</summary>
     public Dictionary<int, List<Model.ExploitationSignals.AttackTechniqueDto>> TechniqueLinks { get; } = new()
     {
@@ -1055,6 +1062,16 @@ internal sealed class ClassifiedWorld
         }));
         Mitigations.GetByRiskIdOrThrowAsync(Arg.Any<int>()).Returns(c => Task.FromResult<Mitigation?>(
             WithoutMitigation.Contains(c.Arg<int>()) ? null : MitigationFor(c.Arg<int>())));
+        // M97 (T627, T628): what goes with a risk — its plan's one task, no acceptance or decision, the findings linked to
+        // it — and the two writes (DELETE /Risks/{id}, PUT /MitigationTasks/{id}), each answering as the server does.
+        Governance.GetTasksByRiskAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new List<MitigationTask> { TaskFor(c.Arg<int>()) }));
+        Governance.GetAcceptancesAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<RiskAcceptance>()));
+        Flags.GetDecisionsAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<RiskDecisionDto>()));
+        RisksService.GetVulnerabilitiesAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            Findings.Where(f => (f.Risks ?? new List<Risk>()).Any(r => r.Id == c.Arg<int>())).ToList()));
+        RisksService.DeleteRiskAsync(Arg.Any<int>()).Returns(Task.CompletedTask);
+        Governance.UpdateTaskAsync(Arg.Any<Model.Governance.MitigationTaskRequest>()).Returns(c => Task.FromResult(
+            TaskFor(c.Arg<Model.Governance.MitigationTaskRequest>().MitigationId)));
         // M77: the lists the mitigation tools take ids from, and the creation.
         Mitigations.GetStrategiesAsync().Returns(_ => Task.FromResult<List<PlanningStrategy>?>(new List<PlanningStrategy> { new() { Value = 1, Name = "Mitigate" } }));
         Mitigations.GetEffortsAsync().Returns(_ => Task.FromResult<List<MitigationEffort>?>(new List<MitigationEffort> { new() { Value = 1, Name = "Minor" } }));
@@ -1076,6 +1093,11 @@ internal sealed class ClassifiedWorld
         IncidentsService.GetAllAsync().Returns(_ => Task.FromResult(Incidents.ToList()));
         IncidentsService.GetIncidentResponsPlanIdsByIdAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<int>()));
         IncidentsService.UpdateAsync(Arg.Any<Incident>()).Returns(c => Task.FromResult(c.Arg<Incident>()));
+        // M98 (T629–T631): no attachment and no execution anywhere, so a visible incident, plan or task can be deleted.
+        IncidentsService.GetAttachmentsAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<Model.DTO.FileListing>()));
+        Plans.GetAttachmentsAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<Model.DTO.FileListing>()));
+        Plans.GetTaskAttachmentsAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(_ => Task.FromResult(new List<Model.DTO.FileListing>()));
+        Plans.GetExecutionsByPlanIdAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<IncidentResponsePlanExecution>()));
 
         // T354: the create tools and the incident timeline.
         RisksService.GetRiskCategoriesAsync().Returns(_ => Task.FromResult(new List<Category> { new() { Value = 1, Name = "Access" } }));
@@ -1326,7 +1348,35 @@ internal sealed class ClassifiedWorld
             {
                 ["host_id"] = host.Id, ["version"] = AgentVersions.Host(host), ["expected_finding_count"] = 0
             },
+            // M97 (T627, T628): risk 1 (visible) or 2 (withheld) deleted — with its review, its plan, its plan's task and its
+            // technique link — or its plan's open task cancelled.
+            "delete_risk" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["version"] = AgentVersions.Risk(risk, null, null), ["expected_dependant_count"] = 4
+            },
+            "cancel_mitigation_task" => new JsonObject
+            {
+                ["risk_id"] = risk.Id, ["task_id"] = TaskFor(risk.Id).Id, ["version"] = AgentVersions.MitigationTask(TaskFor(risk.Id))
+            },
             "add_incident_timeline_entry" => new JsonObject { ["incident_id"] = incident.Id, ["text"] = "Contained" },
+            // M98 (T629–T631): incident 1 or the withheld incident 2; plan 2 (no task) or plan 1, whose second task is
+            // withheld with its assignee (counted: two tasks); plan 1's task assigned to the visible person or to the clinic.
+            "delete_incident" => new JsonObject
+            {
+                ["incident_id"] = incident.Id, ["version"] = AgentVersions.Incident(incident), ["expected_dependant_count"] = 0
+            },
+            "delete_response_plan" => new JsonObject
+            {
+                ["plan_id"] = excluded ? 1 : 2,
+                ["version"] = AgentVersions.ResponsePlan(new IncidentResponsePlan { Id = excluded ? 1 : 2, Name = "Portal playbook" }),
+                ["expected_dependant_count"] = excluded ? 2 : 0
+            },
+            "delete_response_plan_task" => new JsonObject
+            {
+                ["plan_id"] = 1, ["task_id"] = excluded ? 2 : 1,
+                ["version"] = AgentVersions.ResponsePlanTask(PlanOneTasks().Single(t => t.Id == (excluded ? 2 : 1)), Array.Empty<int>()),
+                ["expected_dependant_count"] = 0
+            },
             // A creation names no existing item: what makes one withheld is where the server files it (FileNewItemsUnder).
             "create_risk" => new JsonObject { ["subject"] = "New portal risk", ["category_id"] = 1, ["source_id"] = 1 },
             "create_incident" => new JsonObject { ["description"] = "New portal incident" },
@@ -1598,13 +1648,17 @@ internal sealed class ClassifiedWorld
             or nameof(IRisksService.CreateRisk) or nameof(IRisksService.CreateRiskScoring)
             or nameof(IRisksService.SaveRiskScoring) or nameof(IRisksService.AssociateEntityToRisk)
             or nameof(IRisksService.CloseRisk) or nameof(IRisksService.AssociateRiskToIncidentResponsePlanAsync)
-            or nameof(IRisksService.UnlinkIncidentResponsePlanAsync)) +
+            or nameof(IRisksService.UnlinkIncidentResponsePlanAsync)
+            // M97 (T627): a risk deletion, awaited or not.
+            or nameof(IRisksService.DeleteRiskAsync) or nameof(IRisksService.DeleteRisk)) +
         FindingsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IVulnerabilitiesService.UpdateLifecycleStatusAsync)
             or nameof(IVulnerabilitiesService.UpdateAsync) or nameof(IVulnerabilitiesService.AddActionAsync)
             or nameof(IVulnerabilitiesService.LinkRiskAsync) or nameof(IVulnerabilitiesService.UnlinkRiskAsync)
             or nameof(IVulnerabilitiesService.AssociateRisksAsync)) +
         IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IIncidentsService.UpdateAsync)
-            or nameof(IIncidentsService.CreateAsync) or nameof(IIncidentsService.AddTimelineEntryAsync)) +
+            or nameof(IIncidentsService.CreateAsync) or nameof(IIncidentsService.AddTimelineEntryAsync)
+            // M98 (T629): an incident deletion.
+            or nameof(IIncidentsService.DeleteAsync)) +
         AssessmentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAssessmentsService.CreateRunAnswer)
             or nameof(IAssessmentsService.UpdateAssessmentRun) or nameof(IAssessmentsService.SaveRunAnswerAsync)
             or nameof(IAssessmentsService.SaveDraftAnswerAsync) or nameof(IAssessmentsService.CreateAssessmentRunAsync)
@@ -1625,14 +1679,20 @@ internal sealed class ClassifiedWorld
         Flags.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IRiskFlagsService.DeclareAsync)
             or nameof(IRiskFlagsService.WithdrawAsync) or nameof(IRiskFlagsService.RefreshAsync)
             or nameof(IRiskFlagsService.RecordDecisionAsync)) +
-        Governance.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IRiskGovernanceService.RequestReviewAsync)) +
+        Governance.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IRiskGovernanceService.RequestReviewAsync)
+            // M97 (T628): a mitigation task changed or deleted.
+            or nameof(IRiskGovernanceService.UpdateTaskAsync) or nameof(IRiskGovernanceService.DeleteTaskAsync)) +
         // M78: the plan, task and dependency writes, and the incident's plan link that starts a plan.
         Plans.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IIncidentResponsePlansService.CreateAsync)
             or nameof(IIncidentResponsePlansService.UpdateAsync) or nameof(IIncidentResponsePlansService.CreateTaskAsync)
             or nameof(IIncidentResponsePlansService.UpdateTaskAsync) or nameof(IIncidentResponsePlansService.AddDependencyAsync)
             or nameof(IIncidentResponsePlansService.RemoveDependencyAsync) or nameof(IIncidentResponsePlansService.CreateExecutionAsync)
             or nameof(IIncidentResponsePlansService.UpdateExecutionAsync) or nameof(IIncidentResponsePlansService.CreateTaskExecutionAsync)
-            or nameof(IIncidentResponsePlansService.UpdateTaskExecutionAsync)) +
+            or nameof(IIncidentResponsePlansService.UpdateTaskExecutionAsync)
+            // M98 (T630, T631): a plan or a task deleted, and the execution deletes no tool calls.
+            or nameof(IIncidentResponsePlansService.DeleteAsync) or nameof(IIncidentResponsePlansService.DeleteTaskAsync)
+            or nameof(IIncidentResponsePlansService.DeleteExecutionAsync)
+            or nameof(IIncidentResponsePlansService.DeleteTaskExecutionAsync)) +
         IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IIncidentsService.AssociateIncidentResponsPlanIdsByIdAsync)) +
         // M88 (T564, T565): the answers' comments and the evidence uploads.
         Evidence.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAssessmentEvidenceService.SaveCommentAsync)

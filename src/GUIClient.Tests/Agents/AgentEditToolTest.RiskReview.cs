@@ -423,18 +423,24 @@ public partial class AgentEditToolTest
     }
 
     [Fact]
-    public void TestNoToolReopensOrDeletesARisk()
+    public void TestNoToolReopensARiskAndOnlyDeleteRiskDeletesOne()
     {
-        // Reopening (DELETE /Risks/{id}/Closure) and deleting stay human-only: no tool is named for either.
+        // Reopening (DELETE /Risks/{id}/Closure) stays human-only: no tool is named for it.
         var names = AgentAllTools.Catalog().Select(t => t.Name).ToList();
 
         Assert.DoesNotContain(names, n => n.Contains("reopen", StringComparison.Ordinal));
-        // M79 (T508): delete_entity is a tool named for a deletion (an entity, always confirmed); M87 (T553) adds a question
-        // and an option of an assessment, each always confirmed with acknowledgement boxes; M91 (T599) a host, likewise;
-        // none deletes a risk.
-        Assert.Equal(new[] { "delete_assessment_option", "delete_assessment_question", "delete_entity", "delete_host" },
+        // M79 (T508) delete_entity, M87 (T553) a question and an option of an assessment, M91 (T599) a host and M97 (T627,
+        // S80 O1 answered 2026-12-22) a risk, and M98 (T629–T631) an incident, a response plan and a plan's task: each
+        // always confirmed with acknowledgement boxes. delete_risk is the only tool that deletes a risk; the other risk tools
+        // close it.
+        Assert.Equal(new[]
+            {
+                "delete_assessment_option", "delete_assessment_question", "delete_entity", "delete_host", "delete_incident",
+                "delete_response_plan", "delete_response_plan_task", "delete_risk"
+            },
             names.Where(n => n.Contains("delete", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));
-        Assert.DoesNotContain(names, n => n.Contains("delete", StringComparison.Ordinal) && n.Contains("risk", StringComparison.Ordinal));
+        Assert.Equal(new[] { "delete_risk" },
+            names.Where(n => n.Contains("delete", StringComparison.Ordinal) && n.Contains("risk", StringComparison.Ordinal)));
         Assert.Contains("close_risk", names);
     }
 
