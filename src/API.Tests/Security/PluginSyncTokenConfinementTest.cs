@@ -40,7 +40,7 @@ namespace API.Tests.Security;
 /// <c>[RequireApiScope(ApiTokenScopes.PluginsSync)]</c>. As in <see cref="ThirdLineReadOnlyInventoryTest"/>, every action's
 /// real combined policy is evaluated for a sync token that also holds every permission and both administrator roles, so
 /// only the confinement can refuse it; then one request per route goes through routing and the authorization middleware.
-/// Other tokens and people keep today's behaviour (the CI-token gap is a separate finding, S57).
+/// Other tokens are confined by T585 instead (ApiTokenScopeConfinementTest); people keep today's behaviour.
 /// </summary>
 [TestSubject(typeof(PluginsSyncTokenConfinementRequirement))]
 public class PluginSyncTokenConfinementTest
@@ -114,6 +114,16 @@ public class PluginSyncTokenConfinementTest
         claims.AddRange(scopes.Select(s => new Claim(ApiTokenAuthenticationHandler.ScopeClaimType, s)));
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType));
+    }
+
+    /// <summary>What the handler adds to a legacy token under the default <c>api_tokens_scope_confinement=observe</c> (T585).</summary>
+    private static ClaimsPrincipal ObservedLegacy(ClaimsPrincipal token)
+    {
+        var identity = (ClaimsIdentity)token.Identity!;
+        identity.AddClaim(new Claim(ApiTokenAuthenticationHandler.KindClaimType, ApiTokenAuthenticationHandler.LegacyKind));
+        identity.AddClaim(new Claim(ApiTokenAuthenticationHandler.ConfinementClaimType,
+            ApiTokenAuthenticationHandler.ConfinementObserved));
+        return token;
     }
 
     private static ClaimsPrincipal OmnipotentSyncToken() =>
@@ -332,9 +342,9 @@ public class PluginSyncTokenConfinementTest
     }
 
     /// <summary>
-    /// Known limitation, pinned on purpose: every other token keeps today's reach, which is the separate finding S57 records
-    /// and T406 does not fix. That covers a CI token, and a token holding <c>plugins:sync</c> beside another scope, since
-    /// only a sync-only token is confined.
+    /// This confinement refuses no other token: a CI token, or one holding <c>plugins:sync</c> beside another scope. Their
+    /// reach is now T585's (<see cref="ApiTokenScopeConfinementTest"/>), so they are legacy tokens under the default
+    /// <c>observe</c> setting here, which that confinement lets through.
     /// </summary>
     [Theory]
     [InlineData(ApiTokenScopes.VulnerabilitiesImport)]
@@ -343,7 +353,7 @@ public class PluginSyncTokenConfinementTest
     public async Task OtherTokensAreUnaffected(params string[] scopes)
     {
         var (refused, evaluated) =
-            await RefusalsAcrossTheApi(Omnipotent(ApiTokenAuthenticationHandler.SchemeName, scopes));
+            await RefusalsAcrossTheApi(ObservedLegacy(Omnipotent(ApiTokenAuthenticationHandler.SchemeName, scopes)));
 
         Assert.True(refused.Count == 0, "A token that is not sync-only was refused:\n  " + string.Join("\n  ", refused));
         Assert.True(evaluated > 500);
@@ -402,7 +412,8 @@ public class PluginSyncTokenConfinementTest
             {
                 "omnipotent-sync-token" => OmnipotentSyncToken(),
                 "service-sync-token" => ServiceSyncToken(),
-                "ci-token" => Omnipotent(ApiTokenAuthenticationHandler.SchemeName, ApiTokenScopes.VulnerabilitiesImport),
+                "ci-token" => ObservedLegacy(Omnipotent(ApiTokenAuthenticationHandler.SchemeName,
+                    ApiTokenScopes.VulnerabilitiesImport)),
                 _ => Omnipotent("Bearer")
             };
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
@@ -537,7 +548,7 @@ public class PluginSyncTokenConfinementTest
         Assert.Equal(StatusCodes.Status403Forbidden, await Send(pipeline, services, "GET", "/Plugins", "service-sync-token"));
     }
 
-    /// <summary>The control: the same routes pass the middleware for a person and for a CI token, as they do today.</summary>
+    /// <summary>The control: the same routes pass the middleware for a person and for an observed legacy CI token.</summary>
     [Theory]
     [InlineData("GET", "/Plugins", "human")]
     [InlineData("GET", "/ApiTokens/scopes", "human")]

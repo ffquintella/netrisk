@@ -198,6 +198,15 @@ public static class ServicesBootstrapper
         services.AddTransient<IFindingLifecycleService, FindingLifecycleService>();
         services.AddTransient<ISlaService, SlaService>();
         services.AddTransient<IApiTokensService, ApiTokensService>();
+        // S77 (T588, T589): the /Systemic/v1 surface for other systems.
+        services.AddTransient<ServerServices.Systemic.ISystemicEntitiesService, ServerServices.Systemic.SystemicEntitiesService>();
+        services.AddTransient<ServerServices.Systemic.ISystemicHostsService, ServerServices.Systemic.SystemicHostsService>();
+        services.AddTransient<ServerServices.Systemic.ISystemicWhoamiService, ServerServices.Systemic.SystemicWhoamiService>();
+        // S77 (T585, T586): one throttle per process, so a token's last use is written at most once a minute whichever
+        // transient service instance records it; the policy settings are cached for a minute; one limiter per process.
+        services.AddSingleton<ServerServices.Findings.ApiTokenUseThrottle>();
+        services.AddSingleton<ServerServices.Findings.IApiTokenPolicySettings, ServerServices.Findings.ApiTokenPolicySettings>();
+        services.AddSingleton<API.Security.ApiTokenRateLimiter>();
 
         // Track 4 (Integrations). One registration for the whole graph, shared with the job host, the
         // console client and the tests — see IntegrationServiceRegistration for why that matters.

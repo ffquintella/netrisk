@@ -67,12 +67,12 @@ public class AdminViewModel: ViewModelBase
     public EntityAccessViewModel? EntityAccessVM { get; set; }
 
     /// <summary>
-    /// Track 3 (ASPM) administration: deduplication heuristics, SLA policy, risk acceptances and CI
-    /// API tokens.
+    /// Track 3 (ASPM) administration: deduplication heuristics, SLA policy and risk acceptances.
     /// </summary>
     public FindingsAdminViewModel? FindingsAdminVM { get; set; }
 
-    public ApiTokensViewModel? ApiTokensVM { get; set; }
+    /// <summary>Every API token, with the owner and state filters (T592, S77): the list the Account window shares.</summary>
+    public GUIClient.ViewModels.ApiTokens.ApiTokenListViewModel? ApiTokensVM { get; set; }
 
     /// <summary>Track 8 governance administration: appetite, intake triage, reviewers, violations.</summary>
     public GovernanceAdminViewModel? GovernanceVM { get; set; }
@@ -210,7 +210,7 @@ public class AdminViewModel: ViewModelBase
         FindingsAdminVM = new FindingsAdminViewModel();
         _ = FindingsAdminVM.InitializeAsync();
 
-        ApiTokensVM = new ApiTokensViewModel();
+        ApiTokensVM = new GUIClient.ViewModels.ApiTokens.ApiTokenListViewModel(ApiTokenListMode.All);
         _ = ApiTokensVM.InitializeAsync();
 
         GovernanceVM = new GovernanceAdminViewModel();

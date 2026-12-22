@@ -36,12 +36,19 @@ public static class EntityScopeClaims
     /// <c>scope=global</c> when <see cref="GrantsGlobalScope"/> says so. Never the <c>Admin</c> role claim.
     /// </summary>
     public static IEnumerable<Claim> ForUser(bool isAdmin, IReadOnlyCollection<string?> permissionKeys,
-        IEnumerable<int> entityIds)
+        IEnumerable<int> entityIds) =>
+        For(GrantsGlobalScope(isAdmin, permissionKeys), entityIds);
+
+    /// <summary>
+    /// The same claims when whether the principal is global is decided by another rule: a delegated API token, global
+    /// only when <c>global_scope</c> was delegated and its owner grants global scope (S77 D3 rule 4).
+    /// </summary>
+    public static IEnumerable<Claim> For(bool global, IEnumerable<int> entityIds)
     {
         foreach (var entityId in entityIds)
             yield return new Claim(EntityIdClaim, entityId.ToString(CultureInfo.InvariantCulture));
 
-        if (GrantsGlobalScope(isAdmin, permissionKeys))
+        if (global)
             yield return new Claim(BackgroundServiceHttpContextAccessor.ScopeClaimType,
                 BackgroundServiceHttpContextAccessor.GlobalScope);
     }

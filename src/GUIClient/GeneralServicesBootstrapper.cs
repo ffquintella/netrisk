@@ -157,6 +157,9 @@ public class GeneralServicesBootstrapper
         services.AddTransient<IFindingsAdminService>(sp => new FindingsAdminRestService(
             sp.GetRequiredService<IRestService>()));
 
+        // T592 (S77): the API token screens — the Account window's own tokens and the administration's list.
+        services.AddTransient<IApiTokenService>(sp => new ApiTokenRestService(sp.GetRequiredService<IRestService>()));
+
         // Track 8 (Risk governance): acceptance, appetite, the audit trail, treatment tasks,
         // pending-risk triage and quantitative scoring.
         services.AddTransient<IRiskGovernanceService>(sp => new RiskGovernanceRestService(

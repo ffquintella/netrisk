@@ -12,6 +12,53 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.93.0] - 2026-12-22
+
+### Added
+
+- Add the agent CRUD coverage matrix test, which fails when an item kind lacks a create, read, update or delete tool without a recorded reason, and name each tool allowed to delete a record (T626, S80)
+- Add database version 139 with the delegation, entity-bound, rotation, revocation-reason and last-used-address columns on `api_tokens`, the `api_token_permissions` table, the `api_tokens_own` permission and the API-token policy settings (T581, S77)
+- Accept `permissions` when issuing an API token, making it a delegated token that carries only the listed keys its owner still holds, global scope only when `global_scope` was delegated, and no role claim, refused with 403 `permission_not_delegable` when the issuer or the owner does not hold a key (T584, S77)
+- Add the `entities:read`, `entities:write`, `hosts:read` and `hosts:write` API-token scopes and a scope catalogue naming each scope's description and required and optional permissions (T587, S77)
+- Add `/Systemic/v1/Entities` for other systems to list, read, create and update the entities in their token's scope, with ETags, strict request bodies and the desktop's entity property policy applied server-side (T588, S77)
+- Add `/Systemic/v1/Hosts` for other systems to list, read, create and update the hosts in their token's scope and add their services, and `/Systemic/v1/Whoami` for a token to describe itself (T589, S77)
+- Add `/ApiTokens/mine` so a user holding `api_tokens_own` can list, issue, rotate and revoke their own API tokens, at most the policy's active maximum and never under a name already in use, without ever seeing another user's token (T590, S77)
+- Rotate an API token through `POST /ApiTokens/{id}/rotate` or `/ApiTokens/mine/{id}/rotate`, issuing a linked copy whose secret is shown once while the old one keeps working only for the policy's overlap (T590, S77)
+- Add the scope-catalogue and delegable-permission reads, one token's detail with its effective and dormant permissions, and owner and state filters on the API-token list (T590, S77)
+- Tell a token's owner in-app when somebody else issues, rotates or revokes an API token acting as them (T591, S77)
+- Add an API tokens tab to the Account window where a user holding `api_tokens_own` lists, issues, rotates and revokes their own tokens, and return the policy's default and maximum lifetime and rotation overlap with the delegable-permission read (T592, S77)
+- Add an integrator guide to the systemic API, an operator guide to API-token policy, rotation and moving older tokens to enforcement, and a change document listing the S77 norm items still open for the security team (T593, S77)
+
+### Changed
+
+- Build the `delete_host` agent tool on a shared deletion contract that the later agent delete tools reuse, with no change to what it asks, shows or deletes (T625, S80)
+- Record the address of an API token's last use, and write its last use at most once a minute without an audit row (T586, S77)
+- Issue a new API token requested without `permissions` as a delegated token carrying its scopes' required permissions, and refuse a delegated permission no chosen scope uses or a chosen scope whose required permission is left out (T587, S77)
+- Give every API token a person asks for the policy's default lifetime when no expiry is named, and refuse one past the policy's maximum (T590, S77)
+- Record a revocation's reason, `Manual` by default, and refuse a revocation that claims to be a rotation (T590, S77)
+- Rebuild Administration's API tokens section on the shared token list, showing each token's owner, entity, state and delegated permissions, and issue tokens from a dialog with scopes, permissions, entity binding and a preview, shown once in a secret window that clears the clipboard after 60 seconds (T592, S77)
+
+### Fixed
+
+- Answer a host created through `/Systemic/v1/Hosts` with the ETag its next read computes, so the first patch is no longer refused with 412 (T594, S77)
+- Move an entity's `updatedAt` on every `/Systemic/v1/Entities` patch that changes a field, so `updatedSince` finds it, and answer the stored version's ETag (T594, S77)
+- Stop the JWT handler from logging a malformed-token error and answering 401 for every API-token and SCIM-token request (T594, S77)
+- List `global_scope` among a token's effective permissions in `/Systemic/v1/Whoami` while its global scope is in effect, instead of as dormant (T594, S77)
+- Let a token have one successor, so of two rotations racing on it the second is refused with 409 `token_not_rotatable` instead of issuing a second live copy (T590, S77)
+- Refuse a rotation whose token was revoked while it was being rotated (409 `token_not_rotatable`), instead of issuing a live successor of a revoked token or overwriting its revocation reason with `Rotated`, and leave a revocation that lost a race to another one unapplied rather than overwriting who revoked it and why (T590, S77)
+
+### Security
+
+- Register the API-token gaps the systemic API design found as NR-2026-042 to NR-2026-045, each with a test seen failing on the code before its fix (T580, S77)
+- Refuse to issue an API token bound to an entity outside the issuer's or the owner's scope (403 `entity_outside_scope`, the same answer for a missing entity), and refuse at every request a token whose binding lies outside its owner's current scope or whose bound entity was deleted, instead of letting it carry its owner's whole scope (T583, S77)
+- Refuse a delegated API token on every action that does not declare one of its scopes, and confine legacy tokens the same way when `api_tokens_scope_confinement` is `enforce`, logging what they would be refused in the default `observe` (T585, S77)
+- Enforce each API token's own requests-per-minute limit, or 120 by default, with 429 and `Retry-After`, so a token no longer runs unthrottled (T586, S77)
+- Record a write made with an API token in the audit trail as `<login> via api token <keyId>`, whatever agent header the request carries (T591, S77)
+- Answer `/Systemic/v1/Entities?parentId=` naming an entity outside the token's scope with the empty page a missing parent gets, so it no longer confirms that a visible entity hangs under a hidden one (T588, S77)
+- Match `q` and order `sort=name` on `/Systemic/v1/Entities` by the name the answer shows only, treating a name withheld as secret-like as no name, so probing or sorting can no longer recover it (T588, S77)
+- Refuse an API token a person asks for, as themselves or on behalf of another user, naming a scope not offered at issuance (`risks:read`, `plugins:sync`) with 400 `scope_not_issuable`, leaving the plugin-sync provisioner's own path as it was (T587, T590, S77)
+- Refuse to delegate `global_scope` to an API token bound to an entity, with 400 `global_scope_with_binding` (T584, T590, S77)
+
 ## [2.92.0] - 2026-12-21
 
 ### Changed

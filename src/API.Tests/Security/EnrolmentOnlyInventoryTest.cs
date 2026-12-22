@@ -319,8 +319,10 @@ public class EnrolmentOnlyInventoryTest
 
         var options = Substitute.For<IOptionsMonitor<AuthenticationSchemeOptions>>();
         options.Get(Arg.Any<string>()).Returns(new AuthenticationSchemeOptions());
+        var tokenPolicy = Substitute.For<ServerServices.Findings.IApiTokenPolicySettings>();
+        tokenPolicy.GetAsync(Arg.Any<System.Threading.CancellationToken>()).Returns(ApiTokenPolicy.Default);
         var handler = new ApiTokenAuthenticationHandler(options, NullLoggerFactory.Instance, UrlEncoder.Default, tokens,
-            users, new PrincipalResolver(dal, new PrincipalCache(TimeSpan.Zero)), Serilog.Core.Logger.None);
+            users, new PrincipalResolver(dal, new PrincipalCache(TimeSpan.Zero)), dal, tokenPolicy, Serilog.Core.Logger.None);
         var context = new DefaultHttpContext();
         context.Request.Headers.Authorization = "Bearer " + presented;
         await handler.InitializeAsync(

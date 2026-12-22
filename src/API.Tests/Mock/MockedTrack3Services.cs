@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Contracts.Importers;
@@ -279,7 +280,7 @@ public static class MockedApiTokensService
 
         // The controller's path since T583: the on-behalf rule is the real service's, covered by ApiTokensControllerTest.
         service.IssueRequestedAsync(Arg.Any<int>(), Arg.Any<int?>(), Arg.Any<string>(), Arg.Any<string>(),
-                Arg.Any<DateTime?>(), Arg.Any<int?>(), Arg.Any<int?>())
+                Arg.Any<DateTime?>(), Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<IReadOnlyCollection<string>?>())
             .Returns(call => Issue(call.ArgAt<string>(2), call.ArgAt<string>(3)));
 
         service.GetTokensAsync(Arg.Any<bool>()).Returns(call =>
@@ -307,8 +308,45 @@ public static class MockedApiTokensService
             return Task.FromResult(Token(1, revoked: true));
         });
 
+        // T590: the controllers' paths since the reason, the owner restriction and the list filters.
+        service.RevokeAsync(Arg.Any<int>(), Arg.Any<int?>(), Arg.Any<DAL.Enums.ApiTokenRevocationReason>(),
+            Arg.Any<int?>()).Returns(call =>
+        {
+            var id = call.ArgAt<int>(0);
+            if (id != 1)
+                throw new DataNotFoundException("api_tokens", id.ToString(), new Exception("API token not found"));
+
+            var token = Token(1, revoked: true);
+            token.RevocationReason = call.ArgAt<DAL.Enums.ApiTokenRevocationReason>(2);
+            return Task.FromResult(token);
+        });
+
+        service.ListAsync(Arg.Any<ServerServices.Findings.ApiTokenListFilter>()).Returns(call =>
+        {
+            var filter = call.ArgAt<ServerServices.Findings.ApiTokenListFilter>(0);
+            var tokens = filter.IncludeRevoked
+                ? new List<ApiToken> { Token(1, revoked: false), Token(2, revoked: true) }
+                : new List<ApiToken> { Token(1, revoked: false) };
+            return Task.FromResult(tokens.Select(Record).ToList());
+        });
+
+        service.GetRecordAsync(Arg.Any<int>(), Arg.Any<int?>()).Returns(call =>
+        {
+            var id = call.ArgAt<int>(0);
+            if (id != 1)
+                throw new DataNotFoundException("api_tokens", id.ToString(), new Exception("API token not found"));
+
+            return Task.FromResult(Record(Token(1, revoked: false)));
+        });
+
         return service;
     }
+
+    private static ServerServices.Findings.ApiTokenRecord Record(ApiToken token) => new()
+    {
+        Token = token,
+        State = token.RevokedAt != null ? ApiTokenState.Revoked : ApiTokenState.Active
+    };
 
     private static Task<IssuedApiToken> Issue(string name, string scopes)
     {

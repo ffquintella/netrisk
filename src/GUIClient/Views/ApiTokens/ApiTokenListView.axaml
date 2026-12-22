@@ -1,0 +1,145 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:vm="clr-namespace:GUIClient.ViewModels.ApiTokens"
+             xmlns:tok="clr-namespace:GUIClient.Tools.ApiTokens"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="600"
+             x:DataType="vm:ApiTokenListViewModel"
+             x:Class="GUIClient.Views.ApiTokens.ApiTokenListView">
+
+    <!-- T592 (S77 "List"): one list for the Account window's own tokens and the administration's. Archetype B. -->
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="10">
+
+        <!-- Toolbar (ui-standard §4.5): Issue · Rotate · Revoke, the filters, then Reload. A disabled button says why. -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="6" Margin="0 0 0 8">
+            <Button Grid.Column="0" Name="BtIssueToken" Classes="operation" TabIndex="1"
+                    IsEnabled="{Binding CanManage}" Command="{Binding BtIssueClicked}"
+                    ToolTip.Tip="{Binding IssueTip}" ToolTip.ShowOnDisabled="True"
+                    AutomationProperties.Name="{Binding StrIssueToken}">
+                <material:MaterialIcon Kind="KeyPlus"/>
+            </Button>
+            <Button Grid.Column="1" Name="BtRotateToken" Classes="operation" TabIndex="2"
+                    IsEnabled="{Binding IsRotateEnabled}" Command="{Binding BtRotateClicked}"
+                    ToolTip.Tip="{Binding RotateTip}" ToolTip.ShowOnDisabled="True"
+                    AutomationProperties.Name="{Binding StrRotate}">
+                <material:MaterialIcon Kind="Autorenew"/>
+            </Button>
+            <Button Grid.Column="2" Name="BtRevokeToken" Classes="operation" TabIndex="3"
+                    IsEnabled="{Binding IsRevokeEnabled}" Command="{Binding BtRevokeClicked}"
+                    ToolTip.Tip="{Binding RevokeTip}" ToolTip.ShowOnDisabled="True"
+                    AutomationProperties.Name="{Binding StrRevoke}">
+                <material:MaterialIcon Kind="KeyRemove"/>
+            </Button>
+
+            <ComboBox Grid.Column="3" Name="CbOwnerFilter" MinWidth="200" TabIndex="4" Margin="12 0 0 0"
+                      IsVisible="{Binding IsAllMode}" IsEnabled="{Binding CanManage}"
+                      ItemsSource="{Binding OwnerFilters}" SelectedItem="{Binding SelectedOwnerFilter}"
+                      ToolTip.Tip="{Binding StrOwner}" AutomationProperties.Name="{Binding StrOwner}"/>
+            <ComboBox Grid.Column="4" Name="CbStateFilter" MinWidth="160" TabIndex="5"
+                      IsEnabled="{Binding CanManage}"
+                      ItemsSource="{Binding StateFilters}" SelectedItem="{Binding SelectedStateFilter}"
+                      ToolTip.Tip="{Binding StrState}" AutomationProperties.Name="{Binding StrState}"/>
+            <CheckBox Grid.Column="5" Name="ChkShowRevoked" TabIndex="6" IsEnabled="{Binding CanManage}"
+                      IsChecked="{Binding ShowRevoked}">
+                <TextBlock Text="{Binding StrShowRevoked}"/>
+            </CheckBox>
+
+            <Button Grid.Column="7" Name="BtReloadTokens" Classes="operation" TabIndex="7"
+                    IsEnabled="{Binding CanManage}" Command="{Binding BtReloadClicked}"
+                    ToolTip.Tip="{Binding StrReload}" AutomationProperties.Name="{Binding StrReload}">
+                <material:MaterialIcon Kind="Reload"/>
+            </Button>
+        </Grid>
+
+        <Panel Grid.Row="1">
+            <DataGrid Name="DgApiTokens" TabIndex="8" IsReadOnly="True" CanUserSortColumns="True"
+                      ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+                      IsVisible="{Binding !HasNotice}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="{Binding StrName}" Binding="{Binding Name}" Width="2*"/>
+                    <DataGridTextColumn Header="{Binding StrOwner}" Binding="{Binding OwnerText}" Width="*"
+                                        IsVisible="{Binding IsAllMode}"/>
+                    <DataGridTextColumn Header="{Binding StrKeyId}" Binding="{Binding KeyId}" Width="Auto"/>
+                    <DataGridTextColumn Header="{Binding StrScopes}" Binding="{Binding ScopesText}" Width="3*"/>
+                    <DataGridTextColumn Header="{Binding StrEntity}" Binding="{Binding EntityText}" Width="*"/>
+                    <DataGridTextColumn Header="{Binding StrCreated}" Binding="{Binding CreatedText}" Width="Auto"/>
+                    <DataGridTextColumn Header="{Binding StrExpiresAt}" Binding="{Binding ExpiresText}" Width="Auto"/>
+                    <DataGridTemplateColumn Header="{Binding StrState}" Width="Auto" SortMemberPath="StateText">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="tok:ApiTokenRow">
+                                <!-- Icon and word: the state is never told by colour alone (ui-standard §2.6). -->
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="4 0">
+                                    <material:MaterialIcon Kind="{Binding Look.Icon}" Width="16" Height="16"
+                                                           Classes.successIcon="{Binding Look.IsSuccess}"
+                                                           Classes.cautionIcon="{Binding Look.IsCaution}"
+                                                           Classes.errorIcon="{Binding Look.IsError}"/>
+                                    <TextBlock Text="{Binding StateText}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- Empty and error states: a sentence in the list area, never a blank grid. -->
+            <StackPanel IsVisible="{Binding HasNotice}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Spacing="10" MaxWidth="560">
+                <TextBlock Classes="header3" Text="{Binding Notice}" TextWrapping="Wrap" TextAlignment="Center"/>
+                <Button Name="BtRetryTokens" Classes="type2" HorizontalAlignment="Center" TabIndex="9"
+                        IsVisible="{Binding IsRetryVisible}" Command="{Binding BtReloadClicked}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <material:MaterialIcon Kind="Refresh"/>
+                        <TextBlock Text="{Binding StrRetry}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Panel>
+
+        <!-- The read-only detail of the selected token. -->
+        <Border Grid.Row="2" Classes="formCard" Margin="0 8 0 0" IsVisible="{Binding HasDetail}">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="fieldLabel" TextWrapping="Wrap" Text="{Binding Detail.Heading}"/>
+                <Border Classes="formCard caution" IsVisible="{Binding Detail.IsLegacy}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <material:MaterialIcon Kind="AlertOutline" Classes="cautionIcon" Width="18" Height="18"/>
+                        <TextBlock Classes="warning2" TextWrapping="Wrap" Text="{Binding Detail.LegacyNotice}"/>
+                    </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Detail.HasPermissions}">
+                    <TextBlock Classes="hint" VerticalAlignment="Center" Text="{Binding StrPermissions}"/>
+                    <ItemsControl ItemsSource="{Binding Detail.Permissions}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="tok:ApiTokenPermissionState">
+                                <StackPanel Orientation="Horizontal" Spacing="3" Margin="0 0 12 0"
+                                            ToolTip.Tip="{Binding Note}">
+                                    <material:MaterialIcon Kind="CheckCircleOutline" Classes="successIcon" Width="14" Height="14"
+                                                           IsVisible="{Binding InEffect}"/>
+                                    <material:MaterialIcon Kind="CloseCircleOutline" Classes="cautionIcon" Width="14" Height="14"
+                                                           IsVisible="{Binding !InEffect}"/>
+                                    <TextBlock Text="{Binding Key}" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="hint" Text="{Binding Note}" VerticalAlignment="Center"
+                                               IsVisible="{Binding !InEffect}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Detail.Usage}"/>
+                <TextBlock Classes="hint" Text="{Binding Detail.RateLimit}" IsVisible="{Binding Detail.HasRateLimit}"/>
+                <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Detail.SystemNote}"
+                           IsVisible="{Binding Detail.HasSystemNote}"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="3" Classes="statusBar" Margin="0 8 0 0">
+            <TextBlock Classes="statusBar" Text="{Binding Summary}"/>
+        </Grid>
+    </Grid>
+</UserControl>

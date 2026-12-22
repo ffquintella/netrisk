@@ -44,6 +44,10 @@ internal class PermissionPolicyProvider : IAuthorizationPolicyProvider
         // T406 (S57): likewise on every policy, so a plugins:sync-only token reaches the sync actions and nothing else.
         policy.Requirements.Add(PluginsSyncTokenConfinementRequirement.Instance);
 
+        // T585 (S77 D4): likewise on every policy, so an API token reaches only the actions declaring one of its scopes —
+        // always for a delegated token, and for a legacy token when api_tokens_scope_confinement is enforce.
+        policy.Requirements.Add(ApiTokenScopeConfinementRequirement.Instance);
+
         // T438 (S60 D11): likewise on every policy, so an account that must enrol a security key reaches only the actions
         // enrolling needs.
         policy.Requirements.Add(SecurityKeyEnrolmentOnlyRequirement.Instance);

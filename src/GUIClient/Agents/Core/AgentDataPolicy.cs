@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
+using SharedServices.DataPolicy;
 
 namespace GUIClient.Agents;
 
@@ -50,81 +50,31 @@ public sealed class AgentWithholding
 }
 
 /// <summary>
-/// What item data may reach an agent beyond what the result types allow (T352 and the M62 security review). Entity
-/// properties come from a configurable schema, so they are allowlisted by key and their values screened; personal contact
-/// data is withheld everywhere until the S52 data-class exclusion and the DPO review exist.
+/// What item data may reach an agent beyond what the result types allow (T352 and the M62 security review). The entity
+/// property policy itself lives in <c>SharedServices/DataPolicy</c> (T588, S77 D5), so the agent tools and the systemic
+/// API screen with one list; these are views of it, pinned by <c>EntityPropertyPolicyParityTest</c>.
 /// </summary>
 public static class AgentDataPolicy
 {
-    /// <summary>
-    /// THE SWITCH (pending the DPO decision, S55 risk table): while true, e-mail addresses, phone numbers and similar
-    /// personal contact identifiers are withheld from every agent result; names that identify an item are kept.
-    /// </summary>
-    public static bool WithholdPersonalContactData { get; } = true;
+    /// <summary>THE SWITCH (pending the DPO decision, S55 risk table): <see cref="EntityPropertyPolicy.WithholdPersonalContactData"/>.</summary>
+    public static bool WithholdPersonalContactData => EntityPropertyPolicy.WithholdPersonalContactData;
 
-    /// <summary>
-    /// Entity property keys reviewed as safe to return: every property of <c>API/EntitiesConfiguration.yaml</c> (2.7) that
-    /// is neither contact data nor a credential. <c>Definition(…)</c> properties hold entity ids. Anything else is withheld.
-    /// 2.8's person link properties (<c>linkType</c>, <c>linkStatus</c>, <c>leftAt</c>, T497) are deliberately absent: they
-    /// describe a person's employment relationship, personal data that stays withheld until the DPO review (S55).
-    /// </summary>
-    public static readonly IReadOnlySet<string> SafeEntityProperties = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "name", "description", "isActive", "active", "criticality", "securityClassification", "mainOrganization",
-        "technology", "organizationUnit", "applications", "technicalOwner", "strategicObjectives", "sensitive", "processes",
-        "parentOrganizationUnit", "parentApplication", "objective", "numberOfEmployees", "members", "leader",
-        "isMainOrganization", "internetFacing", "horizon", "environment", "data", "responsible"
-    };
+    /// <summary>Entity property keys reviewed as safe to return: <see cref="EntityPropertyPolicy.SafeEntityProperties"/>.</summary>
+    public static readonly IReadOnlySet<string> SafeEntityProperties = EntityPropertyPolicy.SafeEntityProperties;
 
-    /// <summary>
-    /// The properties of <c>API/EntitiesConfiguration.yaml</c> (2.7) typed <c>Definition(…)</c>: their value is the id of
-    /// another entity. T362 withholds one that points at an entity the classification policy withholds.
-    /// </summary>
-    public static readonly IReadOnlySet<string> EntityReferenceProperties = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "applications", "data", "leader", "mainOrganization", "members", "organizationUnit", "parentApplication",
-        "parentOrganizationUnit", "processes", "responsible", "securityClassification", "strategicObjectives",
-        "technicalOwner"
-    };
+    /// <summary>The properties holding another entity's id: <see cref="EntityPropertyPolicy.EntityReferenceProperties"/>.</summary>
+    public static readonly IReadOnlySet<string> EntityReferenceProperties = EntityPropertyPolicy.EntityReferenceProperties;
 
-    // Contact identifiers by name: the schema's own (email, phoneNumber) and the usual others, in English and Portuguese.
-    private static readonly string[] ContactFragments =
-    {
-        "email", "mail", "phone", "mobile", "cellular", "telefone", "celular", "fax", "address", "endereco", "cpf", "rg",
-        "birth", "nascimento", "whatsapp", "contact", "contato"
-    };
+    public static bool LooksLikeSecretValue(string? value) => EntityPropertyPolicy.LooksLikeSecretValue(value);
 
-    // Values that read like a secret whatever the property is called.
-    private static readonly Regex[] SecretValues =
-    {
-        new(@"vault:v[0-9]+:", RegexOptions.CultureInvariant),
-        new(@"-----BEGIN [A-Z0-9 ]*(PRIVATE KEY|CERTIFICATE|ENCRYPTED|OPENSSH)", RegexOptions.CultureInvariant),
-        new(@"\bBearer\s+[A-Za-z0-9\-._~+/]+=*", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase),
-        new(@"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}", RegexOptions.CultureInvariant),
-        new(@"\b(password|passwd|pwd|pass|secret|token|api[_-]?key|senha|chave)\s*[:=]\s*\S+",
-            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase),
-        // A long unbroken run of base64/hex alphabet holding both letters and digits: a key, a token, a hash.
-        new(@"(?<![A-Za-z0-9+/=_-])(?=[A-Za-z0-9+/=_-]*[0-9])(?=[A-Za-z0-9+/=_-]*[A-Za-z])[A-Za-z0-9+/=_-]{32,}(?![A-Za-z0-9+/=_-])",
-            RegexOptions.CultureInvariant)
-    };
-
-    public static bool LooksLikeSecretValue(string? value) =>
-        !string.IsNullOrEmpty(value) && SecretValues.Any(pattern => pattern.IsMatch(value));
-
-    public static bool IsPersonalContactName(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return false;
-        var words = AgentSecretNames.SplitWords(name).ToList();
-        var joined = string.Concat(words);
-        return ContactFragments.Any(f => f.Length <= 3 ? words.Contains(f) : joined.Contains(f, StringComparison.Ordinal));
-    }
+    public static bool IsPersonalContactName(string? name) => EntityPropertyPolicy.IsPersonalContactName(name);
 
     /// <summary>Whether an entity property is returned; null when it is, otherwise why it is withheld.</summary>
-    public static AgentWithheldKind? Screen(string? key, string? value)
+    public static AgentWithheldKind? Screen(string? key, string? value) => EntityPropertyPolicy.Screen(key, value) switch
     {
-        if (AgentSecretNames.IsCredentialLike(key) || LooksLikeSecretValue(value)) return AgentWithheldKind.Secret;
-        if (IsPersonalContactName(key))
-            return WithholdPersonalContactData ? AgentWithheldKind.Personal : null;
-        return key is not null && SafeEntityProperties.Contains(key) ? null : AgentWithheldKind.Undeclared;
-    }
+        null => null,
+        EntityPropertyWithheld.Secret => AgentWithheldKind.Secret,
+        EntityPropertyWithheld.Personal => AgentWithheldKind.Personal,
+        _ => AgentWithheldKind.Undeclared
+    };
 }

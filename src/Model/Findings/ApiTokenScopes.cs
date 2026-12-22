@@ -27,9 +27,26 @@ public static class ApiTokenScopes
     /// </summary>
     public const string PluginsSync = "plugins:sync";
 
+    /// <summary>List, search and read entities and their hierarchy through <c>/Systemic/v1/Entities</c> (T587, S77 D2).</summary>
+    public const string EntitiesRead = "entities:read";
+
+    /// <summary>Create entities and change their descriptive fields through <c>/Systemic/v1/Entities</c>.</summary>
+    public const string EntitiesWrite = "entities:write";
+
+    /// <summary>List, search and read hosts and their services through <c>/Systemic/v1/Hosts</c>.</summary>
+    public const string HostsRead = "hosts:read";
+
+    /// <summary>Create hosts, change their descriptive fields and add services through <c>/Systemic/v1/Hosts</c>.</summary>
+    public const string HostsWrite = "hosts:write";
+
+    /// <summary>
+    /// Every scope a token can hold. What each needs and allows is <see cref="ApiTokenScopeCatalog"/>; an older API reading
+    /// a newer name drops it (<see cref="Parse"/>), which narrows the token rather than widening it.
+    /// </summary>
     public static readonly string[] All =
     [
-        VulnerabilitiesImport, VulnerabilitiesRead, VulnerabilitiesWrite, RisksRead, PluginsSync
+        VulnerabilitiesImport, VulnerabilitiesRead, VulnerabilitiesWrite, RisksRead, PluginsSync,
+        EntitiesRead, EntitiesWrite, HostsRead, HostsWrite
     ];
 
     /// <summary>
@@ -83,5 +100,52 @@ public class IssuedApiToken
 
     public DateTime? ExpiresAt { get; set; }
 
+    /// <summary>
+    /// True when the request named no expiry and the token got the policy's default lifetime (S77 D7, T590): a token a
+    /// person asks for never gets "no expiry", and the response says which lifetime it got.
+    /// </summary>
+    public bool ExpiryDefaulted { get; set; }
+
     public int? EntityId { get; set; }
+
+    /// <summary>For a rotation (T590): the token this one replaces.</summary>
+    public int? ReplacesTokenId { get; set; }
+
+    /// <summary>For a rotation: when the replaced token stops working, the end of its overlap.</summary>
+    public DateTime? ReplacedTokenExpiresAt { get; set; }
+}
+
+/// <summary>
+/// What a caller may delegate to a token acting as <see cref="UserId"/> (S77 D8, T590): the permission keys both the caller
+/// and that user hold that some scope offered at issuance uses (D3 rules 1 and 2), and whether global scope is offerable
+/// (rule 4). <c>global_scope</c> itself is never in <see cref="Permissions"/>; <see cref="GlobalScopeOfferable"/> says it.
+/// </summary>
+public class ApiTokenDelegable
+{
+    public int UserId { get; set; }
+
+    public List<ApiTokenDelegablePermission> Permissions { get; set; } = [];
+
+    public bool GlobalScopeOfferable { get; set; }
+
+    // --- T592: the lifetime policy the issue dialog and the rotate confirmation state; 0 from an API before T592 ---------
+
+    /// <summary>The expiry a request without one gets (<c>api_tokens_default_lifetime_days</c>).</summary>
+    public int DefaultLifetimeDays { get; set; }
+
+    /// <summary>The furthest expiry issuance accepts (<c>api_tokens_max_lifetime_days</c>).</summary>
+    public int MaxLifetimeDays { get; set; }
+
+    /// <summary>How long a rotated-out token keeps working (<c>api_tokens_rotation_overlap_hours</c>).</summary>
+    public int RotationOverlapHours { get; set; }
+}
+
+/// <summary>One delegable permission key, with the name and description the permission catalogue gives it.</summary>
+public class ApiTokenDelegablePermission
+{
+    public string Key { get; set; } = string.Empty;
+
+    public string? Name { get; set; }
+
+    public string? Description { get; set; }
 }

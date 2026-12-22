@@ -286,6 +286,49 @@ public class AuditableContextTest
         Assert.DoesNotContain(nameof(ApiToken.SecretHash), audit.NewValues);
     }
 
+    private static ApiToken NewToken() => new()
+    {
+        Name = "pipeline", KeyId = "8899aabbccddeeff", SecretHash = "h", Scopes = "vulnerabilities:read", UserId = 7,
+        CreatedAt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)
+    };
+
+    /// <summary>
+    /// [R] S77 G7 (per-request part, T586): recording a token's last use and address writes no audit row. It happens on
+    /// authenticated requests, so auditing it wrote one row per minute of use per token, burying the rows that matter.
+    /// </summary>
+    [Fact]
+    public async Task TestATokensLastUseIsNotAudited()
+    {
+        await using var context = CreateContext();
+        var token = NewToken();
+        await context.ApiTokens.AddAsync(token);
+        await context.SaveChangesAsync();
+
+        token.LastUsedAt = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
+        token.LastUsedIp = "192.0.2.10";
+        await context.SaveChangesAsync();
+
+        Assert.Empty(context.Audits.Where(a => a.TableName == nameof(ApiToken) && a.Type == "Update").ToList());
+    }
+
+    /// <summary>Only the last-use columns are neutral: a change that also touches another column is audited whole.</summary>
+    [Fact]
+    public async Task TestAnyOtherChangeToATokenIsStillAudited()
+    {
+        await using var context = CreateContext();
+        var token = NewToken();
+        await context.ApiTokens.AddAsync(token);
+        await context.SaveChangesAsync();
+
+        token.LastUsedAt = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
+        token.RevokedAt = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
+        await context.SaveChangesAsync();
+
+        var audit = Assert.Single(context.Audits.Where(a => a.TableName == nameof(ApiToken) && a.Type == "Update").ToList());
+        Assert.Contains(nameof(ApiToken.RevokedAt), audit.AffectedColumns);
+        Assert.Contains(nameof(ApiToken.LastUsedAt), audit.AffectedColumns);
+    }
+
     /// <summary>The exclusion is that one column: the user's other columns are audited, values and all, as before.</summary>
     [Fact]
     public async Task TestOtherColumnsOfTheUserAreStillAudited()

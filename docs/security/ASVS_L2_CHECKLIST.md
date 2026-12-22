@@ -70,7 +70,7 @@ sequencing to abuse.
 | 2.3.1 | Initial passwords are random and short-lived | ⚠️ | `UsersController` generates a 12-character password from the CSPRNG (**NR-2026-002**) and sets `ChangePassword`; there is no expiry on the temporary value itself. |
 | 2.4.1 | Approved one-way KDF for passwords | ✅ | bcrypt, work factor **15** (`UsersService.ChangePassword`, `BCrypt.Net`). ASVS asks ≥10; 15 is well above. `UsersServiceInMemoryTest` |
 | 2.5.1 | No default credentials | ✅ | First-run creates an administrator with an operator-supplied password (`ConsoleClient` `UserCommand`) |
-| 2.5.4 | No shared or default accounts | ✅ | Every principal is a `user` row; API tokens act *as* a user and deliberately never receive the `Admin` role (`ApiTokenAuthenticationHandler.BuildClaimsAsync`) |
+| 2.5.4 | No shared or default accounts | ✅ | Every principal is a `user` row; API tokens act *as* a user and carry no role claim of any kind (`ApiTokenAuthenticationHandler.BuildClaims`; `ApiTokenAuthenticationHandlerTest.TestATokenOfAUserInTheAdministratorRoleCarriesNoRoleClaim`, NR-2026-040) |
 | 2.5.6 | Secure password-recovery | ⚠️ | Time-limited (30 min), single-type link, key now from the CSPRNG (**NR-2026-002**) and indexed by SHA-256 (**NR-2026-014**). Gap: the link is not single-use — it works until it expires. |
 | 2.6.1 | Look-up secrets used once | ✅ | MFA recovery codes are single-use and SHA-256-hashed (`WebAuthnService`) |
 | 2.7.2 | Out-of-band verifier expires | ✅ | SAML request 10 min, reset link 30 min, WebAuthn ceremony single-use |
@@ -91,7 +91,7 @@ sequencing to abuse.
 | 3.3.2 | Re-authentication after inactivity | ✅ | 60-minute token lifetime with no refresh flow, so inactivity beyond it forces re-authentication (**NR-2026-012**; was 1440 minutes) |
 | 3.3.4 | Users can view and terminate active sessions | ⚠️ | A user can terminate *the session they are on* and verify it took effect (`POST /Sessions/Logout`, `GET /Sessions/Current`, **NR-2026-028**). Enumerating and terminating *other* sessions is still not implemented: it needs a record of issued tokens, and `revoked_tokens` deliberately records only revocations. |
 | 3.4.1–3.4.3 | Cookie `Secure` / `HttpOnly` / `SameSite` | ✅ | SAML cookies: `Secure=Always`, `HttpOnly`, `SameSite=None` (required for the identity-provider POST back) with a compensating anti-forgery token — **NR-2026-016**, fixed |
-| 3.5.2 | Static API secrets are not used | ⚠️ | API tokens *are* static bearer secrets. Compensated: scoped, expiring, revocable, SHA-256 at rest, and never granted the `Admin` role. The alternative (mTLS or OIDC client credentials for CI) is disproportionate for the use case. |
+| 3.5.2 | Static API secrets are not used | ⚠️ | API tokens *are* static bearer secrets. Compensated: scoped, expiring (at most 180 days by default), revocable, rotatable with an overlap, SHA-256 at rest, no role claim, and since S77 delegated (only the permissions given, intersected with the owner's), confined to the actions declaring their scopes (legacy tokens only under `enforce`, NR-2026-038) and rate-limited per token (`ApiTokenScopeConfinementTest`, `ApiTokenRateLimitTest`, `ApiTokensServiceManagementTest.TestANewTokenAlwaysExpiresWithinTheCeiling`). The alternative (mTLS or OIDC client credentials for CI) is disproportionate for the use case. |
 | 3.5.3 | Stateless tokens use a proven signature | ✅ | HMAC-SHA256 with issuer, audience and algorithm all validated — **NR-2026-012**, fixed |
 
 ## V4 — Access Control

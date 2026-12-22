@@ -23,6 +23,8 @@
     <ProjectReference Include="..\Model\Model.csproj" />
     <ProjectReference Include="..\Tools\Tools.csproj" />
     <ProjectReference Include="..\SyncContracts\SyncContracts.csproj" />
+    <!-- T588 (S77 D5): the entity property policy the systemic API screens with, shared with the desktop agent tools. -->
+    <ProjectReference Include="..\SharedServices\SharedServices.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ClosedXML" />

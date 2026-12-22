@@ -64,6 +64,10 @@ public class UserInfoViewModel: ViewModelBase
     #region SECURITY KEYS (S60, T439)
 
     public string StrSecurityKeys => Localizer["SecurityKeys"];
+    public string StrApiTokens => Localizer[GUIClient.Tools.ApiTokens.ApiTokenText.ApiTokens];
+
+    /// <summary>The signed-in user's own API tokens (T592, S77): the list Administration shares, in Own mode.</summary>
+    public GUIClient.ViewModels.ApiTokens.ApiTokenListViewModel ApiTokensVM { get; }
     public string StrRegisterKey => Localizer["SecurityKeyRegister"];
     public string StrRename => Localizer["Rename"];
     public string StrRemove => Localizer["Remove"];
@@ -263,6 +267,9 @@ public class UserInfoViewModel: ViewModelBase
 
         Task.Run(Initialize);
         _ = LoadKeysAsync();
+
+        ApiTokensVM = new GUIClient.ViewModels.ApiTokens.ApiTokenListViewModel(ClientServices.Interfaces.ApiTokenListMode.Own);
+        _ = ApiTokensVM.InitializeAsync();
         
     }
 

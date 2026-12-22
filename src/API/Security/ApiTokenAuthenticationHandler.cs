@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -8,7 +9,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Model.Entities;
 using Model.Findings;
+using ServerServices.Findings;
 using ServerServices.Interfaces;
 using ServerServices.Security;
 using ServerServices.Services;
@@ -26,8 +29,8 @@ namespace API.Security;
 /// </summary>
 public class ApiTokenAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
-    /// <summary>The scheme name; also what <see cref="API.AuthenticationBootstrapper"/> forwards to.</summary>
-    public const string SchemeName = "ApiToken";
+    /// <summary>The scheme name; also what <see cref="API.AuthenticationBootstrapper"/> forwards to, and what the trail reads.</summary>
+    public const string SchemeName = ApiTokenClaims.SchemeName;
 
     /// <summary>Claim type carrying one granted scope. One claim per scope.</summary>
     public const string ScopeClaimType = "api_scope";
@@ -35,9 +38,33 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
     /// <summary>Claim type carrying the authenticating token's id, for auditing and rate limiting.</summary>
     public const string TokenIdClaimType = "api_token_id";
 
+    /// <summary>Claim type saying whether the token is <see cref="DelegatedKind"/> or <see cref="LegacyKind"/> (S77 D3).</summary>
+    public const string KindClaimType = "api_token_kind";
+
+    /// <summary>A token that carries only the permissions it was delegated, intersected with its owner's.</summary>
+    public const string DelegatedKind = "delegated";
+
+    /// <summary>A token issued before delegation existed, or without it: it carries every permission of its owner.</summary>
+    public const string LegacyKind = "legacy";
+
+    /// <summary>
+    /// Claim type carrying how the token is confined to the actions that declare one of its scopes (S77 D4):
+    /// <see cref="ConfinementEnforced"/> or <see cref="ConfinementObserved"/>. Read by
+    /// <see cref="ApiTokenScopeConfinementRequirement"/>, which enforces on anything but the observed value.
+    /// </summary>
+    public const string ConfinementClaimType = "api_token_confinement";
+
+    public const string ConfinementEnforced = "enforce";
+    public const string ConfinementObserved = "observe";
+
+    /// <summary>Claim type carrying the token's requests-per-minute limit, read by <see cref="ApiTokenRateLimitMiddleware"/>.</summary>
+    public const string RateLimitClaimType = "api_token_rate_limit";
+
     private readonly IApiTokensService _tokensService;
     private readonly IUsersService _usersService;
     private readonly IPrincipalResolver _principals;
+    private readonly IDalService _dal;
+    private readonly IApiTokenPolicySettings _policy;
     private readonly ILogger _log;
 
     public ApiTokenAuthenticationHandler(
@@ -47,11 +74,15 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
         IApiTokensService tokensService,
         IUsersService usersService,
         IPrincipalResolver principals,
+        IDalService dal,
+        IApiTokenPolicySettings policy,
         ILogger serilogLogger) : base(options, logger, encoder)
     {
         _tokensService = tokensService;
         _usersService = usersService;
         _principals = principals;
+        _dal = dal;
+        _policy = policy;
         _log = serilogLogger;
     }
 
@@ -98,18 +129,50 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
             return AuthenticateResult.Fail("Invalid API token");
         }
 
-        var claims = await BuildClaimsAsync(token, user);
+        var principal = await _principals.ResolveAsync(user);
+
+        // The binding narrows the owner's scope and never replaces it (T583, S77 G4, G5), checked at every request because
+        // the owner's assignments change: a binding outside them, or to an entity that was deleted, refuses the token.
+        // Legacy tokens included (Q2). Pinned by ApiTokenAuthenticationHandlerTest.TestABindingOutsideTheOwnersScopeIsRefused
+        // and TestABoundTokenWhoseEntityIsGoneIsRefused.
+        if (token.IsEntityBound || token.EntityId != null)
+        {
+            if (token.EntityId is not { } bindingId)
+            {
+                _log.Warning("API token {KeyId} refused: the entity it was bound to was deleted", token.KeyId);
+                return AuthenticateResult.Fail("Invalid API token");
+            }
+
+            if (!OwnerScopeAllows(user, principal, bindingId))
+            {
+                _log.Warning("API token {KeyId} refused: it is bound to entity {Entity}, outside the scope of the user it acts as",
+                    token.KeyId, bindingId);
+                return AuthenticateResult.Fail("Invalid API token");
+            }
+        }
+
+        var policy = await _policy.GetAsync(Context.RequestAborted);
+        var claims = BuildClaims(token, user, principal, policy);
 
         // Not awaited: recording the use is a nicety, and making a valid request wait on an extra
-        // write (or fail with it) would be the wrong trade.
-        _ = _tokensService.TouchAsync(token.Id, System.DateTime.UtcNow);
+        // write (or fail with it) would be the wrong trade. Written at most once a minute (T586).
+        _ = _tokensService.TouchAsync(token.Id, System.DateTime.UtcNow,
+            Request.HttpContext.Connection.RemoteIpAddress?.ToString());
 
         var identity = new ClaimsIdentity(claims, SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
     }
 
-    private async Task<List<Claim>> BuildClaimsAsync(DAL.Entities.ApiToken token, DAL.Entities.User user)
+    /// <summary>Whether the owner's current scope covers <paramref name="entityId"/>: global, or an assignment's subtree.</summary>
+    private bool OwnerScopeAllows(DAL.Entities.User user, PrincipalSnapshot principal, int entityId) =>
+        EntityScopeClaims.GrantsGlobalScope(user.Admin, principal.PermissionKeys) ||
+        _dal.GetEntityTree().ScopeFor(principal.EntityIds).Allows(entityId);
+
+    private List<Claim> BuildClaims(DAL.Entities.ApiToken token, DAL.Entities.User user, PrincipalSnapshot principal,
+        ApiTokenPolicy policy)
     {
+        var delegated = !token.InheritsUserPermissions;
+
         // The name claim is the login, as on the Basic and JWT paths, because that is what every
         // downstream reader resolves it as (ApiBaseController.GetUser via UserHelper.GetUserName,
         // ValidUserRequirementHandler on every policy). It used to be the display name, so a token
@@ -119,21 +182,34 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
         {
             new(ClaimTypes.Name, user.Login),
             new(ClaimTypes.Sid, user.Value.ToString()),
-            new(TokenIdClaimType, token.Id.ToString())
+            new(TokenIdClaimType, token.Id.ToString()),
+            // T591: what the trail records a write under, "<login> via api token <keyId>" (ApiTokenClaims.Actor).
+            new(ApiTokenClaims.KeyIdClaimType, token.KeyId),
+            new(KindClaimType, delegated ? DelegatedKind : LegacyKind),
+            // D4: a delegated token is always confined; a legacy one as the setting says (observe by default, Q1).
+            new(ConfinementClaimType,
+                delegated || policy.ScopeConfinement == ApiTokenScopeConfinementMode.Enforce
+                    ? ConfinementEnforced
+                    : ConfinementObserved),
+            new(RateLimitClaimType, System.Math.Clamp(token.RateLimitPerMinute ?? policy.DefaultRateLimitPerMinute, 1,
+                ApiTokenPolicy.MaxRateLimitPerMinute).ToString(CultureInfo.InvariantCulture))
         };
 
         foreach (var scope in ApiTokenScopes.Parse(token.Scopes))
             claims.Add(new Claim(ScopeClaimType, scope));
 
-        // The token inherits the permissions of the user it acts as, so a token can never do more
-        // than that person could. Its scopes then narrow that down further — the two are an AND,
-        // not an OR. Read for the live row above, through the principal cache.
-        var principal = await _principals.ResolveAsync(user);
-        foreach (var permission in principal.PermissionKeys.Where(p => !string.IsNullOrEmpty(p)))
+        // A legacy token inherits every permission of the user it acts as; a delegated one only the keys it was delegated
+        // that the user holds now (T584, S77 D3), so a demotion narrows it at once and a promotion never widens it. Either
+        // way its scopes then narrow that down further — the two are an AND, not an OR. Read live, through the principal
+        // cache.
+        var ownerKeys = principal.PermissionKeys.Where(p => !string.IsNullOrEmpty(p)).ToList();
+        var delegatedKeys = token.Permissions.Select(p => p.Permission?.Key).OfType<string>()
+            .ToHashSet(System.StringComparer.Ordinal);
+        foreach (var permission in delegated ? ownerKeys.Where(delegatedKeys.Contains) : ownerKeys)
             claims.Add(new Claim("Permission", permission));
 
-        // No role claim of any kind (T582, S77 G2). Role names are policies of their own: the seeded role is named
-        // Administrator, which RequireAdminOnly accepts, so carrying it made a token of that role's members an
+        // No role claim of any kind (T582, S77 G2; D3 rule 5). Role names are policies of their own: the seeded role is
+        // named Administrator, which RequireAdminOnly accepts, so carrying it made a token of that role's members an
         // administrator. Every role-name policy also admits a permission key, which the claims above carry.
         // Pinned through the pipeline by ApiTokenAdminOnlyRefusalTest.
 
@@ -144,17 +220,25 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
             _log.Debug("API token {KeyId} acts as an administrator; the Admin role is not granted to tokens",
                 token.KeyId);
 
-        // Entity binding, if any, overrides the user's own scope: that is what makes a
-        // pipeline-specific token safe to hand to one team (Track 2.3).
+        // A binding, checked above to lie inside the owner's scope, narrows the token to that entity and its subtree.
         if (token.EntityId != null)
         {
-            claims.Add(new Claim("entity_id", token.EntityId.Value.ToString()));
+            claims.Add(new Claim(EntityScopeClaims.EntityIdClaim, token.EntityId.Value.ToString(CultureInfo.InvariantCulture)));
+        }
+        else if (!delegated)
+        {
+            // An unbound legacy token carries its user's scope: scope=global for an administrator or a holder of
+            // global_scope (T410, S58), never for a token bound to an entity above, and never the Admin role.
+            claims.AddRange(EntityScopeClaims.ForUser(user.Admin, ownerKeys, principal.EntityIds));
         }
         else
         {
-            // An unbound token carries its user's scope: scope=global for an administrator or a holder of global_scope
-            // (T410, S58), never for a token bound to an entity above, and never the Admin role.
-            claims.AddRange(EntityScopeClaims.ForUser(user.Admin, principal.PermissionKeys, principal.EntityIds));
+            // An unbound delegated token is unrestricted only when global_scope was delegated and the owner grants global
+            // scope now (D3 rule 4); otherwise it carries the owner's assignments.
+            claims.AddRange(EntityScopeClaims.For(
+                delegatedKeys.Contains(GlobalScopePermission.PermissionKey) &&
+                EntityScopeClaims.GrantsGlobalScope(user.Admin, ownerKeys),
+                principal.EntityIds));
         }
 
         return claims;

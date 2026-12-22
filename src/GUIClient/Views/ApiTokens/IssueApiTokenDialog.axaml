@@ -1,0 +1,156 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        xmlns:vm="clr-namespace:GUIClient.ViewModels.ApiTokens"
+        xmlns:tok="clr-namespace:GUIClient.Tools.ApiTokens"
+        mc:Ignorable="d" d:DesignWidth="760" d:DesignHeight="640"
+        x:DataType="vm:IssueApiTokenDialogViewModel"
+        x:Class="GUIClient.Views.ApiTokens.IssueApiTokenDialog"
+        Width="760" Height="640" MinWidth="640" MinHeight="520" CanResize="True"
+        WindowStartupLocation="CenterOwner"
+        Classes="dark"
+        Title="{Binding StrTitle}">
+
+    <!-- T592 (S77 "Issue dialog"): an editor, not a wizard — the three sections are visible together and resolve live. -->
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16">
+        <TextBlock Grid.Row="0" Classes="header" Text="{Binding StrTitle}"/>
+
+        <ScrollViewer Grid.Row="1" Margin="0 8 0 0">
+            <StackPanel Spacing="10">
+                <Border Classes="formCard">
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="sectionCaption" Text="{Binding StrSectionToken}"/>
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="fieldLabel" VerticalAlignment="Center"
+                                       Text="{Binding StrName}"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Name="TxtTokenName" TabIndex="1" MaxLength="255"
+                                     Text="{Binding Form.Name}" AutomationProperties.Name="{Binding StrName}"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="fieldLabel" VerticalAlignment="Center"
+                                       Text="{Binding StrExpiresAt}"/>
+                            <DatePicker Grid.Row="1" Grid.Column="1" Name="DpTokenExpiry" TabIndex="2"
+                                        SelectedDate="{Binding ExpiryDate, Mode=TwoWay}"
+                                        AutomationProperties.Name="{Binding StrExpiresAt}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Classes="hint" Text="{Binding Form.ExpiryHint}"/>
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Classes="fieldLabel" VerticalAlignment="Center"
+                                       Text="{Binding StrActsAs}"/>
+                            <ComboBox Grid.Row="3" Grid.Column="1" Name="CbTokenOwner" TabIndex="3"
+                                      IsVisible="{Binding IsAllMode}"
+                                      ItemsSource="{Binding Owners}" SelectedItem="{Binding SelectedOwner}"
+                                      AutomationProperties.Name="{Binding StrActsAs}"/>
+                            <TextBlock Grid.Row="3" Grid.Column="1" VerticalAlignment="Center"
+                                       IsVisible="{Binding !IsAllMode}" Text="{Binding OwnerName}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="formCard">
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="sectionCaption" Text="{Binding StrSectionAccess}"/>
+
+                        <TextBlock Classes="fieldLabel" Text="{Binding StrScopes}"/>
+                        <!-- A scope the owner cannot use stays listed, disabled, with the reason as its tooltip. -->
+                        <ItemsControl ItemsSource="{Binding Form.Scopes}" TabIndex="4">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="tok:ApiTokenScopeChoice">
+                                    <Grid ColumnDefinitions="220,*" ColumnSpacing="10" Margin="0 1">
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}"
+                                                  IsEnabled="{Binding IsAvailable}"
+                                                  ToolTip.Tip="{Binding UnavailableReason}" ToolTip.ShowOnDisabled="True"
+                                                  AutomationProperties.Name="{Binding Name}">
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </CheckBox>
+                                        <TextBlock Grid.Column="1" Classes="hint" VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" Text="{Binding Description}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Classes="fieldLabel" Text="{Binding StrPermissions}"/>
+                        <!-- Keys a chosen scope requires are delegated, so they show ticked and locked. -->
+                        <ItemsControl ItemsSource="{Binding Form.Permissions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="tok:ApiTokenPermissionLine">
+                                    <Grid ColumnDefinitions="220,*" ColumnSpacing="10" Margin="0 1">
+                                        <CheckBox Grid.Column="0" IsChecked="True" IsEnabled="False"
+                                                  AutomationProperties.Name="{Binding Key}">
+                                            <TextBlock Text="{Binding Key}"/>
+                                        </CheckBox>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                            <material:MaterialIcon Kind="LockOutline" Width="14" Height="14"/>
+                                            <TextBlock Classes="hint" VerticalAlignment="Center" Text="{Binding NeededBy}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <CheckBox Name="ChkGlobalScope" TabIndex="5" IsVisible="{Binding Form.IsGlobalScopeOffered}"
+                                  IsChecked="{Binding Form.GlobalScope}">
+                            <TextBlock Text="{Binding StrGlobalScope}"/>
+                        </CheckBox>
+
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0 4 0 0">
+                            <TextBlock Grid.Column="0" Classes="fieldLabel" VerticalAlignment="Center"
+                                       Text="{Binding StrBinding}"/>
+                            <ComboBox Grid.Column="1" Name="CbTokenEntity" TabIndex="6"
+                                      IsEnabled="{Binding !Form.NoBinding}"
+                                      ItemsSource="{Binding Entities}" SelectedItem="{Binding Form.SelectedEntity}"
+                                      AutomationProperties.Name="{Binding StrBinding}"/>
+                            <CheckBox Grid.Column="2" Name="ChkNoBinding" TabIndex="7" IsChecked="{Binding Form.NoBinding}">
+                                <TextBlock Text="{Binding StrNoBinding}"/>
+                            </CheckBox>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="formCard">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="sectionCaption" Text="{Binding StrPreviewTitle}"/>
+                        <ItemsControl ItemsSource="{Binding Form.PreviewLines}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                        <material:MaterialIcon Grid.Column="0" Kind="ChevronRight" Width="14" Height="14"
+                                                               VerticalAlignment="Top"/>
+                                        <TextBlock Grid.Column="1" TextWrapping="Wrap" Text="{Binding .}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- What keeps Issue disabled, under the form and in its tooltip; then the server's sentence if it refused. -->
+        <StackPanel Grid.Row="2" Spacing="4" Margin="0 8 0 0">
+            <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding Form.ProblemsText}"
+                       IsVisible="{Binding Form.HasProblems}"/>
+            <TextBlock Classes="validationSummary" TextWrapping="Wrap" Text="{Binding Refusal}"
+                       IsVisible="{Binding HasRefusal}"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0 10 0 0">
+            <Button Name="BtIssueToken" Classes="dialog1" TabIndex="8" IsDefault="True"
+                    Command="{Binding BtIssueClicked}"
+                    ToolTip.Tip="{Binding Form.ProblemsText}" ToolTip.ShowOnDisabled="True"
+                    AutomationProperties.Name="{Binding StrIssue}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <material:MaterialIcon Kind="KeyPlus" Width="20" Height="20"/>
+                    <TextBlock Text="{Binding StrIssue}"/>
+                </StackPanel>
+            </Button>
+            <Button Name="BtCancelIssue" Classes="dialog2" TabIndex="9" IsCancel="True"
+                    Command="{Binding BtCancelClicked}" AutomationProperties.Name="{Binding StrCancel}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <material:MaterialIcon Kind="Cancel" Width="20" Height="20"/>
+                    <TextBlock Text="{Binding StrCancel}"/>
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Grid>
+</Window>

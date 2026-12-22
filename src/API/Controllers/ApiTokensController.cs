@@ -4,11 +4,13 @@ using System.Linq;
 using System.Threading.Tasks;
 using API.Security;
 using DAL.Entities;
+using DAL.Enums;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Model.Exceptions;
 using Model.Findings;
 using Model.Plugins;
+using ServerServices.Findings;
 using ServerServices.Interfaces;
 using ILogger = Serilog.ILogger;
 
@@ -40,14 +42,17 @@ public class ApiTokensController(
     [HttpGet]
     [Route("")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<ApiTokenView>))]
-    public async Task<ActionResult<List<ApiTokenView>>> GetAll([FromQuery] bool includeRevoked = false)
+    public async Task<ActionResult<List<ApiTokenView>>> GetAll([FromQuery] bool includeRevoked = false,
+        [FromQuery] int? userId = null, [FromQuery] ApiTokenState? state = null)
     {
         var user = GetUser();
 
         try
         {
-            var tokens = await tokensService.GetTokensAsync(includeRevoked);
-            Logger.Information("User:{User} listed API tokens", user.Value);
+            // T590 (S77 D8): the owner and state filters; a state, given, decides alone whether revoked tokens are in.
+            var tokens = await tokensService.ListAsync(new ApiTokenListFilter
+                { OwnerId = userId, State = state, IncludeRevoked = includeRevoked });
+            Logger.Information("User:{User} listed API tokens (owner {Owner}, state {State})", user.Value, userId, state);
             return Ok(tokens.Select(ApiTokenView.From).ToList());
         }
         catch (Exception ex)
@@ -91,7 +96,7 @@ public class ApiTokensController(
 
             var issued = await tokensService.IssueRequestedAsync(user.Value, request.ActsAsUserId,
                 request.Name ?? string.Empty, request.Scopes ?? string.Empty, request.ExpiresAt, request.EntityId,
-                request.RateLimitPerMinute);
+                request.RateLimitPerMinute, request.Permissions);
 
             Logger.Information("User:{User} issued API token {KeyId} acting as user {ActsAs}",
                 user.Value, issued.KeyId, actsAs);
@@ -100,11 +105,11 @@ public class ApiTokensController(
         }
         catch (ApiTokenIssuanceRefusedException ex)
         {
-            return StatusCode(ex.StatusCode, new { error = ex.Error, message = ex.Message });
+            return ApiTokenResults.Refused(this, ex);
         }
         catch (InvalidParameterException ex)
         {
-            return BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
+            return ApiTokenResults.Invalid(this, ex);
         }
         catch (Exception ex)
         {
@@ -113,18 +118,120 @@ public class ApiTokensController(
         }
     }
 
-    /// <summary>Revokes a token, immediately and irreversibly.</summary>
-    [HttpPost]
-    [Route("{id}/revoke")]
+    /// <summary>One token, with the permissions it carries now and those dormant (T590, S77 D8).</summary>
+    [HttpGet]
+    [Route("{id:int}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiTokenView))]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<ApiTokenView>> Revoke(int id)
+    public async Task<ActionResult<ApiTokenView>> GetOne(int id)
+    {
+        GetUser();
+
+        try
+        {
+            return Ok(ApiTokenView.From(await tokensService.GetRecordAsync(id)));
+        }
+        catch (DataNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Unknown error reading API token {Id}", id);
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    /// <summary>The scope catalogue (S77 D2, D8) without the system-provisioned sync scope.</summary>
+    [HttpGet]
+    [Route("scope-catalog")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<ApiTokenScopeDefinition>))]
+    public ActionResult<List<ApiTokenScopeDefinition>> GetScopeCatalog()
+    {
+        GetUser();
+        return Ok(ApiTokenResults.ScopeCatalog());
+    }
+
+    /// <summary>What the caller may delegate to a token acting as <paramref name="userId"/>, themselves when omitted (T590).</summary>
+    [HttpGet]
+    [Route("delegable")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiTokenDelegable))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<ApiTokenDelegable>> GetDelegable([FromQuery] int? userId = null)
     {
         var user = GetUser();
 
         try
         {
-            var revoked = await tokensService.RevokeAsync(id, user.Value);
+            return Ok(await tokensService.GetDelegableAsync(user.Value, userId));
+        }
+        catch (ApiTokenIssuanceRefusedException ex)
+        {
+            return ApiTokenResults.Refused(this, ex);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Unknown error reading what may be delegated to user {Owner}", userId);
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    /// <summary>
+    /// Rotates any token (T590, S77 D7): the answer carries the new secret, once, and when the old one stops working.
+    /// Issuance's rules apply with the caller as issuer, so a token of a more privileged owner is refused as issuing is.
+    /// </summary>
+    [HttpPost]
+    [Route("{id:int}/rotate")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IssuedApiToken))]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<IssuedApiToken>> Rotate(int id)
+    {
+        var user = GetUser();
+
+        try
+        {
+            var rotated = await tokensService.RotateAsync(id, user.Value);
+            Logger.Information("User:{User} rotated API token {Id} into {KeyId}", user.Value, id, rotated.KeyId);
+            return Ok(rotated);
+        }
+        catch (DataNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (ApiTokenIssuanceRefusedException ex)
+        {
+            return ApiTokenResults.Refused(this, ex);
+        }
+        catch (InvalidParameterException ex)
+        {
+            return ApiTokenResults.Invalid(this, ex);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Unknown error rotating API token {Id}", id);
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    /// <summary>Revokes a token, immediately and irreversibly.</summary>
+    [HttpPost]
+    [Route("{id:int}/revoke")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiTokenView))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ApiTokenView>> Revoke(int id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+        ApiTokenRevokeRequest? request = null)
+    {
+        var user = GetUser();
+
+        try
+        {
+            var revoked = await tokensService.RevokeAsync(id, user.Value,
+                request?.Reason ?? ApiTokenRevocationReason.Manual);
             Logger.Information("User:{User} revoked API token {KeyId}", user.Value, revoked.KeyId);
 
             var view = ApiTokenView.From(revoked);
@@ -140,6 +247,10 @@ public class ApiTokensController(
         catch (DataNotFoundException)
         {
             return NotFound();
+        }
+        catch (InvalidParameterException ex)
+        {
+            return ApiTokenResults.Invalid(this, ex);
         }
         catch (Exception ex)
         {
@@ -164,6 +275,21 @@ public class ApiTokensController(
     }
 }
 
+/// <summary>The answers both token controllers give, so a refusal reads the same from either (T590).</summary>
+internal static class ApiTokenResults
+{
+    /// <summary>A rule's refusal: its status and <c>{ error, message }</c>; which key or entity refused is only logged.</summary>
+    public static ObjectResult Refused(ControllerBase controller, ApiTokenIssuanceRefusedException ex) =>
+        controller.StatusCode(ex.StatusCode, new { error = ex.Error, message = ex.Message });
+
+    public static BadRequestObjectResult Invalid(ControllerBase controller, InvalidParameterException ex) =>
+        controller.BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
+
+    /// <summary>The D2 table a person chooses from: every scope but the system-provisioned sync one.</summary>
+    public static List<ApiTokenScopeDefinition> ScopeCatalog() =>
+        ApiTokenScopeCatalog.Entries.Where(e => e.Name != ApiTokenScopes.PluginsSync).ToList();
+}
+
 /// <summary>What the caller asks for when issuing a token.</summary>
 public class ApiTokenIssueRequest
 {
@@ -181,6 +307,23 @@ public class ApiTokenIssueRequest
     public int? EntityId { get; set; }
 
     public int? RateLimitPerMinute { get; set; }
+
+    /// <summary>
+    /// The permission keys the token may use (T584, S77 D3): it then carries, on every request, those of them its owner
+    /// still holds, and is confined to the actions declaring one of its scopes. Each must be held by both the caller and
+    /// the owner, used by a chosen scope, and every key a chosen scope requires must be listed (T587). Omitted (an older
+    /// desktop), the token is delegated its scopes' required keys, never every permission of its owner.
+    /// </summary>
+    public string[]? Permissions { get; set; }
+}
+
+/// <summary>
+/// An optional revocation body (S77 D8, T590): why. An older desktop sends none and the reason is
+/// <see cref="ApiTokenRevocationReason.Manual"/>. <see cref="ApiTokenRevocationReason.Rotated"/> is the rotation's own.
+/// </summary>
+public class ApiTokenRevokeRequest
+{
+    public ApiTokenRevocationReason? Reason { get; set; }
 }
 
 /// <summary>
@@ -218,6 +361,40 @@ public class ApiTokenView
     /// <summary>Set when the token is the auto-provisioned plugin-sync token, which the API replaces (S57 Q1).</summary>
     public string? Note { get; set; }
 
+    // --- S77 D8 (T590): additive, so an older desktop ignores them ------------------------------------------------------
+
+    public string? UserLogin { get; set; }
+
+    public int? CreatedById { get; set; }
+
+    public string? CreatedByLogin { get; set; }
+
+    /// <summary>True for a legacy token, which carries every permission of its owner.</summary>
+    public bool InheritsUserPermissions { get; set; }
+
+    public string[] DelegatedPermissions { get; set; } = [];
+
+    /// <summary>The keys the token carries now; null when the view was built without its owner's live keys.</summary>
+    public string[]? EffectivePermissions { get; set; }
+
+    /// <summary>Delegated keys the owner no longer holds; null when the view was built without its owner's live keys.</summary>
+    public string[]? DormantPermissions { get; set; }
+
+    public string? EntityName { get; set; }
+
+    public bool IsEntityBound { get; set; }
+
+    /// <summary>Null when the view was built from the row alone (a revocation's answer); every list sets it.</summary>
+    public ApiTokenState? State { get; set; }
+
+    public int? ReplacesTokenId { get; set; }
+
+    public int? ReplacedByTokenId { get; set; }
+
+    public ApiTokenRevocationReason? RevocationReason { get; set; }
+
+    public string? LastUsedIp { get; set; }
+
     public static ApiTokenView From(ApiToken token) => new()
     {
         Id = token.Id,
@@ -231,7 +408,31 @@ public class ApiTokenView
         EntityId = token.EntityId,
         UserId = token.UserId,
         UserName = token.User?.Name,
+        UserLogin = token.User?.Login,
+        CreatedById = token.CreatedById,
+        CreatedByLogin = token.CreatedBy?.Login,
         RateLimitPerMinute = token.RateLimitPerMinute,
-        IsUsable = token.IsUsable(DateTime.UtcNow)
+        IsUsable = token.IsUsable(DateTime.UtcNow),
+        InheritsUserPermissions = token.InheritsUserPermissions,
+        DelegatedPermissions = token.InheritsUserPermissions
+            ? []
+            : token.Permissions.Select(p => p.Permission?.Key).OfType<string>().Order(StringComparer.Ordinal).ToArray(),
+        IsEntityBound = token.IsEntityBound,
+        ReplacesTokenId = token.ReplacesTokenId,
+        RevocationReason = token.RevocationReason,
+        LastUsedIp = token.LastUsedIp
     };
+
+    /// <summary>A list's or a detail's view: the row's fields, with the state and what the token carries now.</summary>
+    public static ApiTokenView From(ServerServices.Findings.ApiTokenRecord record)
+    {
+        var view = From(record.Token);
+        view.State = record.State;
+        view.DelegatedPermissions = record.DelegatedPermissions.ToArray();
+        view.EffectivePermissions = record.EffectivePermissions.ToArray();
+        view.DormantPermissions = record.DormantPermissions.ToArray();
+        view.ReplacedByTokenId = record.ReplacedByTokenId;
+        view.EntityName = record.EntityName;
+        return view;
+    }
 }

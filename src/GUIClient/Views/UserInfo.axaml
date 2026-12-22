@@ -4,6 +4,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:GUIClient.ViewModels"
         xmlns:webauthn="using:Model.Authentication.WebAuthn"
+        xmlns:apiTokens="using:GUIClient.Views.ApiTokens"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         xmlns:dvm="clr-namespace:GUIClient.ViewModels" x:DataType="dvm:UserInfoViewModel" x:Class="GUIClient.Views.UserInfo"
         Title="{Binding StrTitle}"
@@ -11,7 +12,7 @@
         ExtendClientAreaToDecorationsHint="True"
         WindowDecorations="Full"
         Name="UserInfoWindow"
-        Width="640" Height="480">
+        Width="900" Height="600">
 
         <Design.DataContext>
                 <vm:UserInfoViewModel/>
@@ -124,6 +125,9 @@
                             <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding KeyStatus}" />
                         </StackPanel>
                     </ScrollViewer>
+                </TabItem>
+                <TabItem VerticalContentAlignment="Stretch" Header="{Binding StrApiTokens}" Margin="10">
+                    <apiTokens:ApiTokenListView DataContext="{Binding ApiTokensVM}"/>
                 </TabItem>
                 <TabItem VerticalContentAlignment="Center" Header="{Binding StrServer}" Margin="10" >
                     <StackPanel Spacing="2">

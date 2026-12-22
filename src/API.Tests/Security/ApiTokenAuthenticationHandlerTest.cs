@@ -18,6 +18,7 @@ using Microsoft.EntityFrameworkCore;
 using Model.Entities;
 using Model.Findings;
 using NSubstitute;
+using ServerServices.Findings;
 using ServerServices.Interfaces;
 using ServerServices.Security;
 using ServerServices.Services;
@@ -43,6 +44,9 @@ public class ApiTokenAuthenticationHandlerTest
     private const string PresentedToken = ApiToken.SecretPrefix + "k1_secret";
 
     private const int OwnerId = 10;
+
+    /// <summary>The address the request comes from (TEST-NET-1, RFC 5737).</summary>
+    private const string CallerAddress = "192.0.2.10";
     private const int OtherUserId = 20;
 
     private readonly InMemoryDalService _dal = new(Guid.NewGuid().ToString());
@@ -54,12 +58,16 @@ public class ApiTokenAuthenticationHandlerTest
 
     private readonly PrincipalCache _principalCache = new(TimeSpan.FromSeconds(30));
 
+    /// <summary>The token policy the handler reads; the defaults unless a test sets another.</summary>
+    private readonly IApiTokenPolicySettings _policy = Substitute.For<IApiTokenPolicySettings>();
+
     public ApiTokenAuthenticationHandlerTest()
     {
         var permissions = Substitute.For<IPermissionsService>();
         permissions.GetUserPermissionsAsync(Arg.Any<User>()).Returns(new List<string> { "riskmanagement" });
 
         _usersService = new UsersService(_dal, NullLoggerFactory.Instance, Substitute.For<IRolesService>(), permissions);
+        _policy.GetAsync(Arg.Any<System.Threading.CancellationToken>()).Returns(ApiTokenPolicy.Default);
 
         using var db = _dal.GetContext();
         db.Permissions.Add(new Permission
@@ -94,10 +102,12 @@ public class ApiTokenAuthenticationHandlerTest
         options.Get(Arg.Any<string>()).Returns(new AuthenticationSchemeOptions());
 
         var handler = new ApiTokenAuthenticationHandler(options, NullLoggerFactory.Instance, UrlEncoder.Default,
-            _tokensService, _usersService, new PrincipalResolver(_dal, _principalCache), Serilog.Core.Logger.None);
+            _tokensService, _usersService, new PrincipalResolver(_dal, _principalCache), _dal, _policy,
+            Serilog.Core.Logger.None);
 
         var context = new DefaultHttpContext();
         context.Request.Headers.Authorization = "Bearer " + PresentedToken;
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(CallerAddress);
 
         await handler.InitializeAsync(
             new AuthenticationScheme(ApiTokenAuthenticationHandler.SchemeName, null, typeof(ApiTokenAuthenticationHandler)),
@@ -336,6 +346,270 @@ public class ApiTokenAuthenticationHandlerTest
         Assert.False(principal.HasClaim(BackgroundServiceHttpContextAccessor.ScopeClaimType,
             BackgroundServiceHttpContextAccessor.GlobalScope));
         Assert.Equal(new[] { "7" }, principal.FindAll("entity_id").Select(c => c.Value));
+    }
+
+    // --- the binding at every request (G4, G5 — T583) ---------------------------------------------------------------
+
+    /// <summary>Entities 7 (child 8) and 9, another root; the owner is assigned to 7.</summary>
+    private void SeedOwnerAssignedTo7()
+    {
+        Seed(NewUser(OwnerId, "analyst", "An Analyst"));
+
+        using var db = _dal.GetContext();
+        db.Entities.AddRange(TestEntity(7, null), TestEntity(8, 7), TestEntity(9, null));
+        db.UserEntityRoles.Add(new UserEntityRole
+            { Id = 1, UserId = OwnerId, EntityId = 7, RoleId = 1, CreatedAt = DateTime.UtcNow });
+        db.SaveChanges();
+    }
+
+    private static Entity TestEntity(int id, int? parent) => new()
+    {
+        Id = id, DefinitionName = "unit", DefinitionVersion = "1", Status = "active", Parent = parent,
+        Created = DateTime.UtcNow, Updated = DateTime.UtcNow
+    };
+
+    private void TokenIs(ApiToken token) => _tokensService.AuthenticateAsync(PresentedToken).Returns(token);
+
+    private static ApiToken Token(int? entityId = null, bool bound = false, bool delegated = false,
+        params string[] delegatedKeys)
+    {
+        var token = new ApiToken
+        {
+            Id = 5, KeyId = "k1", Name = "ci", SecretHash = "h", UserId = OwnerId, EntityId = entityId,
+            IsEntityBound = bound, InheritsUserPermissions = !delegated, Scopes = ApiTokenScopes.VulnerabilitiesRead
+        };
+        foreach (var key in delegatedKeys)
+            token.Permissions.Add(new ApiTokenPermission { Permission = new Permission { Key = key, Name = key } });
+        return token;
+    }
+
+    /// <summary>
+    /// [R] G4: the binding narrows the owner's scope, never replaces it. A token bound to an entity outside its owner's
+    /// current scope is refused at the request, whether it was issued before or after version 139 marked bound tokens
+    /// (Q2: the fix applies to legacy tokens too), and its use is not recorded.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TestABindingOutsideTheOwnersScopeIsRefused(bool markedBound)
+    {
+        SeedOwnerAssignedTo7();
+        TokenIs(Token(entityId: 9, bound: markedBound));
+
+        var result = await AuthenticateResultAsync();
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("Invalid API token", result.Failure?.Message);
+        await _tokensService.DidNotReceiveWithAnyArgs().TouchAsync(default, default);
+    }
+
+    /// <summary>A binding inside the owner's scope (a descendant of an assignment) is accepted and carried alone.</summary>
+    [Fact]
+    public async Task TestABindingInsideTheOwnersScopeIsAccepted()
+    {
+        SeedOwnerAssignedTo7();
+        TokenIs(Token(entityId: 8, bound: true));
+
+        var principal = await AuthenticateAsync();
+
+        Assert.Equal(new[] { "8" }, principal.FindAll("entity_id").Select(c => c.Value));
+    }
+
+    /// <summary>
+    /// [R] G5: a token issued bound whose entity was deleted (the foreign key nulled its id) is refused, never treated as
+    /// unbound with its owner's whole scope.
+    /// </summary>
+    [Fact]
+    public async Task TestABoundTokenWhoseEntityIsGoneIsRefused()
+    {
+        SeedOwnerAssignedTo7();
+        TokenIs(Token(entityId: null, bound: true));
+
+        var result = await AuthenticateResultAsync();
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("Invalid API token", result.Failure?.Message);
+    }
+
+    // --- delegated permissions (D3 — T584) --------------------------------------------------------------------------
+
+    /// <summary>Adds a permission the owner holds directly.</summary>
+    private void GrantToOwner(int id, string key)
+    {
+        using var db = _dal.GetContext();
+        var permission = new Permission { Id = id, Key = key, Name = key, Description = key, Order = id };
+        db.Permissions.Add(permission);
+        db.Users.Include(u => u.Permissions).Single(u => u.Value == OwnerId).Permissions.Add(permission);
+        db.SaveChanges();
+    }
+
+    /// <summary>
+    /// [R] D3: a delegated token carries the keys it was delegated that its owner holds now, not every key of its owner.
+    /// The owner holds <c>riskmanagement</c> and <c>configuration</c>; the token was delegated <c>riskmanagement</c> and
+    /// <c>delete_risk</c>, which the owner does not hold.
+    /// </summary>
+    [Fact]
+    public async Task TestADelegatedTokenCarriesOnlyTheIntersection()
+    {
+        Seed(NewUser(OwnerId, "analyst", "An Analyst"));
+        GrantToOwner(3, "configuration");
+        TokenIs(Token(delegated: true, delegatedKeys: ["riskmanagement", "delete_risk"]));
+
+        var principal = await AuthenticateAsync();
+
+        Assert.Equal(new[] { "riskmanagement" }, principal.FindAll("Permission").Select(c => c.Value));
+    }
+
+    /// <summary>
+    /// D3: the intersection is live. A key the owner no longer holds is not carried, though it stays delegated, and a
+    /// legacy token of the same owner carries the owner's keys as before.
+    /// </summary>
+    [Fact]
+    public async Task TestAPermissionTheOwnerLostIsNotCarried()
+    {
+        Seed(NewUser(OwnerId, "analyst", "An Analyst"));
+        TokenIs(Token(delegated: true, delegatedKeys: ["riskmanagement", "configuration"]));
+
+        var principal = await AuthenticateAsync();
+
+        Assert.Equal(new[] { "riskmanagement" }, principal.FindAll("Permission").Select(c => c.Value));
+    }
+
+    /// <summary>
+    /// [R] D3 rule 4: a delegated token of a global-scope holder is unrestricted only when <c>global_scope</c> was
+    /// delegated; otherwise it carries its owner's assignments, like a token of an owner without global scope.
+    /// </summary>
+    [Fact]
+    public async Task TestADelegatedTokenIsGlobalOnlyWhenGlobalScopeIsDelegated()
+    {
+        SeedOwnerAssignedTo7();
+        GrantGlobalScopeToOwner();
+
+        TokenIs(Token(delegated: true, delegatedKeys: ["riskmanagement"]));
+        var narrow = await AuthenticateAsync();
+        Assert.False(narrow.HasClaim(BackgroundServiceHttpContextAccessor.ScopeClaimType,
+            BackgroundServiceHttpContextAccessor.GlobalScope));
+        Assert.Equal(new[] { "7" }, narrow.FindAll("entity_id").Select(c => c.Value));
+
+        TokenIs(Token(delegated: true, delegatedKeys: ["riskmanagement", GlobalScopePermission.PermissionKey]));
+        var global = await AuthenticateAsync();
+        Assert.True(global.HasClaim(BackgroundServiceHttpContextAccessor.ScopeClaimType,
+            BackgroundServiceHttpContextAccessor.GlobalScope));
+        Assert.False(global.IsInRole("Admin"));
+    }
+
+    /// <summary>
+    /// D3 rule 4, an administrator owner: global scope comes from the flag, so delegating <c>global_scope</c> is what
+    /// makes the token unrestricted although the administrator does not hold the key; the Admin role never comes.
+    /// </summary>
+    [Fact]
+    public async Task TestADelegatedTokenOfAnAdministratorIsGlobalOnlyWhenDelegated()
+    {
+        var owner = NewUser(OwnerId, "root", "The Administrator");
+        owner.Admin = true;
+        Seed(owner);
+
+        TokenIs(Token(delegated: true, delegatedKeys: ["riskmanagement"]));
+        Assert.False((await AuthenticateAsync()).HasClaim(BackgroundServiceHttpContextAccessor.ScopeClaimType,
+            BackgroundServiceHttpContextAccessor.GlobalScope));
+
+        TokenIs(Token(delegated: true, delegatedKeys: [GlobalScopePermission.PermissionKey]));
+        var global = await AuthenticateAsync();
+        Assert.True(global.HasClaim(BackgroundServiceHttpContextAccessor.ScopeClaimType,
+            BackgroundServiceHttpContextAccessor.GlobalScope));
+        Assert.False(global.IsInRole("Admin"));
+        Assert.Empty(global.FindAll("Permission"));
+    }
+
+    /// <summary>D3 rule 5: a delegated token of a member of the seeded <c>Administrator</c> role carries no role claim.</summary>
+    [Fact]
+    public async Task TestADelegatedTokenCarriesNoRoleClaim()
+    {
+        await using (var db = _dal.GetContext())
+        {
+            db.Roles.Add(new Role { Value = 1, Name = "Administrator", Admin = true });
+            await db.SaveChangesAsync();
+        }
+
+        var owner = NewUser(OwnerId, "roleadmin", "A Role Administrator");
+        owner.RoleId = 1;
+        Seed(owner);
+        TokenIs(Token(delegated: true, delegatedKeys: ["riskmanagement"]));
+
+        var principal = await AuthenticateAsync();
+
+        Assert.Empty(principal.FindAll(ClaimTypes.Role));
+        Assert.False(AdminClaims.IsAdministrator(principal));
+    }
+
+    // --- what the confinement and the rate limit read (T585, T586) --------------------------------------------------
+
+    private static string? ClaimOf(ClaimsPrincipal principal, string type) => principal.FindFirst(type)?.Value;
+
+    /// <summary>
+    /// [R] The token says what it is: a delegated token is always confined (D4), a legacy one as the
+    /// <c>api_tokens_scope_confinement</c> setting says, observed by default; and its rate limit is its own value or the
+    /// policy's default.
+    /// </summary>
+    [Fact]
+    public async Task TestTheTokenStatesItsKindConfinementAndRateLimit()
+    {
+        Seed(NewUser(OwnerId, "analyst", "An Analyst"));
+
+        var legacy = await AuthenticateAsync();
+        Assert.Equal(ApiTokenAuthenticationHandler.LegacyKind, ClaimOf(legacy, ApiTokenAuthenticationHandler.KindClaimType));
+        Assert.Equal(ApiTokenAuthenticationHandler.ConfinementObserved,
+            ClaimOf(legacy, ApiTokenAuthenticationHandler.ConfinementClaimType));
+        Assert.Equal(ApiTokenPolicy.Default.DefaultRateLimitPerMinute.ToString(),
+            ClaimOf(legacy, ApiTokenAuthenticationHandler.RateLimitClaimType));
+
+        _policy.GetAsync(Arg.Any<System.Threading.CancellationToken>())
+            .Returns(ApiTokenPolicy.Default with { ScopeConfinement = ApiTokenScopeConfinementMode.Enforce });
+        Assert.Equal(ApiTokenAuthenticationHandler.ConfinementEnforced,
+            ClaimOf(await AuthenticateAsync(), ApiTokenAuthenticationHandler.ConfinementClaimType));
+
+        _policy.GetAsync(Arg.Any<System.Threading.CancellationToken>()).Returns(ApiTokenPolicy.Default);
+        var limited = Token(delegated: true, delegatedKeys: ["riskmanagement"]);
+        limited.RateLimitPerMinute = 30;
+        TokenIs(limited);
+        var delegated = await AuthenticateAsync();
+        Assert.Equal(ApiTokenAuthenticationHandler.DelegatedKind,
+            ClaimOf(delegated, ApiTokenAuthenticationHandler.KindClaimType));
+        Assert.Equal(ApiTokenAuthenticationHandler.ConfinementEnforced,
+            ClaimOf(delegated, ApiTokenAuthenticationHandler.ConfinementClaimType));
+        Assert.Equal("30", ClaimOf(delegated, ApiTokenAuthenticationHandler.RateLimitClaimType));
+    }
+
+    /// <summary>
+    /// [R] T591: the token identity carries its public key id, so a write it makes is recorded in the trail as its owner
+    /// via that key id — an agent header on the request changes nothing — and never carries the secret.
+    /// </summary>
+    [Fact]
+    public async Task TestATokensWritesAreRecordedAsItsOwnerViaItsKeyId()
+    {
+        Seed(NewUser(OwnerId, "analyst", "An Analyst"));
+        var token = Token();
+        token.KeyId = "0123456789abcdef";
+        TokenIs(token);
+
+        var principal = await AuthenticateAsync();
+
+        Assert.Equal("0123456789abcdef", ClaimOf(principal, ApiTokenClaims.KeyIdClaimType));
+        Assert.DoesNotContain(principal.Claims, c => c.Value.Contains("secret", StringComparison.Ordinal));
+        var http = new DefaultHttpContext { User = principal };
+        http.Request.Headers[Model.Agents.AgentContextHeader.Name] = "Qm9vdHN0cmFwSWQxMjM0NQ";
+        Assert.Equal("analyst via api token 0123456789abcdef", ServerServices.Security.AgentAttribution.AuditActor(http));
+    }
+
+    /// <summary>[R] G7: the use is recorded with the address it came from, which the token screen shows.</summary>
+    [Fact]
+    public async Task TestTheUseIsRecordedWithTheCallersAddress()
+    {
+        Seed(NewUser(OwnerId, "analyst", "An Analyst"));
+
+        await AuthenticateAsync();
+
+        await _tokensService.Received(1).TouchAsync(5, Arg.Any<DateTime>(), CallerAddress);
     }
 
     /// <summary>Exposes the protected resolution every API controller uses, without picking any one controller.</summary>

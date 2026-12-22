@@ -264,6 +264,15 @@
         <Setter Property="Margin" Value="0 2 0 8"/>
     </Style>
 
+    <!-- T592 (S77): the one-time API token secret — the monospace face of agentFingerprint at body size, wrapping,
+         so a long token reads character by character and can be selected by keyboard. -->
+    <Style Selector="SelectableTextBlock.tokenSecret">
+        <Setter Property="Foreground" Value="{DynamicResource NrTextPrimary}"/>
+        <Setter Property="FontFamily" Value="Menlo, Consolas, DejaVu Sans Mono, monospace"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0 4 0 4"/>
+    </Style>
+
     <!-- Groups a run of related fields so a long settings column reads as three blocks
          rather than eleven rows. Same surface as `card`; different margin, because a form
          card stacks vertically and a dashboard card sits in a grid. -->

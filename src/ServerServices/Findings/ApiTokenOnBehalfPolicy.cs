@@ -54,7 +54,7 @@ public static class ApiTokenOnBehalfPolicy
             : ApiTokenOnBehalfDecision.OwnerScopeWiderThanIssuer;
     }
 
-    private sealed record Party(User User, Role? Role, IReadOnlyList<string> PermissionKeys, IReadOnlyList<int> EntityIds)
+    internal sealed record Party(User User, Role? Role, IReadOnlyList<string> PermissionKeys, IReadOnlyList<int> EntityIds)
     {
         private bool HasAdministratorRoleName =>
             Role is not null && AdministratorRoleNames.Contains(Role.Name, StringComparer.Ordinal);
@@ -72,7 +72,7 @@ public static class ApiTokenOnBehalfPolicy
     }
 
     /// <summary>The user, the role, the keys (as <see cref="PrincipalResolver"/> merges them) and the active assignments.</summary>
-    private static async Task<Party?> LoadAsync(AuditableContext db, int userId, CancellationToken cancellationToken)
+    internal static async Task<Party?> LoadAsync(AuditableContext db, int userId, CancellationToken cancellationToken)
     {
         var user = await db.Users.AsNoTracking().Include(u => u.Permissions)
             .FirstOrDefaultAsync(u => u.Value == userId, cancellationToken);

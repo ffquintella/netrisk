@@ -66,6 +66,7 @@ public interface IFindingsAdminService
     Task<RiskAcceptance> RevokeAcceptanceAsync(int acceptanceId, string reason);
 
     // --- 3.5.1 API tokens -------------------------------------------------------------------
+    // T592 (S77): the token screens use IApiTokenService. These four delegate to it for one release, then go.
 
     Task<List<ApiTokenSummary>> GetApiTokensAsync(bool includeRevoked = false);
 
@@ -126,32 +127,6 @@ public class SlaBenchmarkView
     public int RemediationDays { get; set; }
 
     public string Source { get; set; } = string.Empty;
-}
-
-/// <summary>A token as listed. Carries no secret, because none is stored.</summary>
-public class ApiTokenSummary
-{
-    public int Id { get; set; }
-
-    public string Name { get; set; } = string.Empty;
-
-    public string KeyId { get; set; } = string.Empty;
-
-    public string[] Scopes { get; set; } = [];
-
-    public DateTime CreatedAt { get; set; }
-
-    public DateTime? ExpiresAt { get; set; }
-
-    public DateTime? LastUsedAt { get; set; }
-
-    public DateTime? RevokedAt { get; set; }
-
-    public int? EntityId { get; set; }
-
-    public string? UserName { get; set; }
-
-    public bool IsUsable { get; set; }
 }
 
 /// <summary>

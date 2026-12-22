@@ -2329,7 +2329,7 @@
         <value>Emitir token</value>
     </data>
     <data name="NoApiTokensMSG" xml:space="preserve">
-        <value>Nenhum token de API foi emitido ainda.</value>
+        <value>Nenhum token de API ainda. Emita um para cada sistema que chama a API do NetRisk.</value>
     </data>
     <data name="TokenNeedsANameMSG" xml:space="preserve">
         <value>Dê um nome ao token antes de emiti-lo.</value>
@@ -2341,7 +2341,7 @@
         <value>Selecione um token na lista para revogá-lo.</value>
     </data>
     <data name="TokenShownOnceMSG" xml:space="preserve">
-        <value>Copie este token agora. Ele é armazenado com hash e não pode ser exibido novamente.</value>
+        <value>Token de API "{0}" emitido. O segredo foi exibido uma única vez e não é guardado.</value>
     </data>
     <data name="LastUsed" xml:space="preserve">
         <value>Último uso</value>
@@ -3064,7 +3064,7 @@
     <value>Modelos de plano de resposta a incidentes</value>
   </data>
   <data name="AdminApiTokensHintMSG" xml:space="preserve">
-    <value>Tokens de API para CI: emitir, revisar e revogar credenciais de pipeline com escopo</value>
+    <value>Tokens de API: emitir, revisar, rotacionar e revogar as credenciais que outros sistemas usam para chamar o NetRisk</value>
   </data>
   <data name="AdminFindingsHintMSG" xml:space="preserve">
     <value>Constatações: deduplicação, política de SLA e aceitações de risco</value>
@@ -11668,4 +11668,79 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="FindingDetailsXref" xml:space="preserve">
         <value>Referências cruzadas</value>
     </data>
+  <data name="Retry" xml:space="preserve"><value>Tentar novamente</value></data>
+  <data name="ApiTokenKeyId" xml:space="preserve"><value>Id da chave</value></data>
+  <data name="ApiTokenCreated" xml:space="preserve"><value>Criado em</value></data>
+  <data name="ApiTokenState" xml:space="preserve"><value>Situação</value></data>
+  <data name="ApiTokenStateActive" xml:space="preserve"><value>Ativo</value></data>
+  <data name="ApiTokenStateExpiringSoon" xml:space="preserve"><value>Expira em breve</value></data>
+  <data name="ApiTokenStateExpired" xml:space="preserve"><value>Expirado</value></data>
+  <data name="ApiTokenStateRevoked" xml:space="preserve"><value>Revogado</value></data>
+  <data name="ApiTokenStateOwnerDisabled" xml:space="preserve"><value>Titular desativado</value></data>
+  <data name="ApiTokenStateEntityDeleted" xml:space="preserve"><value>Entidade vinculada excluída</value></data>
+  <data name="ApiTokenStateLegacy" xml:space="preserve"><value>Legado</value></data>
+  <data name="ApiTokenStateSystem" xml:space="preserve"><value>Sistema (sincronização de plugins)</value></data>
+  <data name="ApiTokenRotate" xml:space="preserve"><value>Rotacionar</value></data>
+  <data name="ApiTokenIssueTitle" xml:space="preserve"><value>Emitir um token de API</value></data>
+  <data name="ApiTokenSectionToken" xml:space="preserve"><value>Token</value></data>
+  <data name="ApiTokenSectionAccess" xml:space="preserve"><value>Acesso</value></data>
+  <data name="ApiTokenActsAs" xml:space="preserve"><value>Atua como</value></data>
+  <data name="ApiTokenBinding" xml:space="preserve"><value>Limitar à entidade</value></data>
+  <data name="ApiTokenNoBinding" xml:space="preserve"><value>Sem limite</value></data>
+  <data name="ApiTokenGlobalScope" xml:space="preserve"><value>Alcançar todas as entidades (escopo global)</value></data>
+  <data name="ApiTokenNeededByScopeMSG" xml:space="preserve"><value>Exigida por {0}</value></data>
+  <data name="ApiTokenScopeUnavailableMSG" xml:space="preserve"><value>{0} exige a permissão {1}, que o titular não possui</value></data>
+  <data name="ApiTokenDormantMSG" xml:space="preserve"><value>Delegada, mas o titular não a possui mais: sem efeito</value></data>
+  <data name="ApiTokenLegacyMSG" xml:space="preserve"><value>Token legado: carrega todas as permissões do titular. Rotacione-o para escolher as permissões.</value></data>
+  <data name="ApiTokenPreviewTitle" xml:space="preserve"><value>Este token poderá</value></data>
+  <data name="ApiTokenPreviewNothingElseMSG" xml:space="preserve"><value>Nada além disso; expira em {0}</value></data>
+  <data name="ApiTokenPreviewBoundMSG" xml:space="preserve"><value>Somente em {0} e nas entidades abaixo dela</value></data>
+  <data name="ApiTokenPreviewGlobalMSG" xml:space="preserve"><value>Em todas as entidades (escopo global)</value></data>
+  <data name="ApiTokenPreviewOwnerScopeMSG" xml:space="preserve"><value>Somente nas entidades que {0} alcança</value></data>
+  <data name="ApiTokenExpiryRequiredMSG" xml:space="preserve"><value>Escolha uma data de expiração</value></data>
+  <data name="ApiTokenExpiryTooFarMSG" xml:space="preserve"><value>A expiração deve ocorrer em até {0} dias</value></data>
+  <data name="ApiTokenExpiryInPastMSG" xml:space="preserve"><value>A expiração deve ser posterior a hoje</value></data>
+  <data name="ApiTokenBindingRequiredMSG" xml:space="preserve"><value>Escolha a entidade à qual limitar o token, ou marque Sem limite</value></data>
+  <data name="ApiTokenOwnerRequiredMSG" xml:space="preserve"><value>Escolha o usuário em nome do qual o token atua</value></data>
+  <data name="ApiTokenNameTooLongMSG" xml:space="preserve"><value>O nome deve ter no máximo {0} caracteres</value></data>
+  <data name="ApiTokenSecretTitle" xml:space="preserve"><value>Copie seu token agora</value></data>
+  <data name="ApiTokenSecretLabel" xml:space="preserve"><value>Segredo do token de API</value></data>
+  <data name="ApiTokenSecretWarningMSG" xml:space="preserve"><value>Esta é a única vez que o NetRisk mostra este token. Ele é armazenado como hash e não pode ser exibido novamente. Se perdê-lo, rotacione-o.</value></data>
+  <data name="ApiTokenCopy" xml:space="preserve"><value>Copiar</value></data>
+  <data name="ApiTokenCopiedMSG" xml:space="preserve"><value>Copiado. A área de transferência será limpa em 60 segundos.</value></data>
+  <data name="ApiTokenCopyFailedMSG" xml:space="preserve"><value>Não foi possível acessar a área de transferência. Selecione o token e copie-o manualmente.</value></data>
+  <data name="ApiTokenStoredAck" xml:space="preserve"><value>Guardei este token em local seguro</value></data>
+  <data name="ApiTokenDone" xml:space="preserve"><value>Concluir</value></data>
+  <data name="ApiTokenCloseWithoutAckMSG" xml:space="preserve"><value>Você não confirmou que guardou o token. Fechar mesmo assim? Ele continua funcionando, mas não poderá ser exibido novamente.</value></data>
+  <data name="ApiTokenRevokeConfirmMSG" xml:space="preserve"><value>Revogar "{0}"? Todo sistema que o usa é recusado imediatamente. Não é possível desfazer.</value></data>
+  <data name="ApiTokenRotateConfirmMSG" xml:space="preserve"><value>Rotacionar "{0}"? Um novo token com o mesmo acesso é emitido. O atual continua funcionando até {1} e depois é recusado.</value></data>
+  <data name="ApiTokenRevokedMSG" xml:space="preserve"><value>Token de API "{0}" revogado.</value></data>
+  <data name="ApiTokenNoPermissionMSG" xml:space="preserve"><value>Seu perfil não permite emitir tokens de API. Peça a um administrador a permissão "Emitir meus próprios tokens de API".</value></data>
+  <data name="ApiTokenNoMatchMSG" xml:space="preserve"><value>Nenhum token corresponde a estes filtros.</value></data>
+  <data name="ApiTokenShowRevoked" xml:space="preserve"><value>Mostrar revogados</value></data>
+  <data name="ApiTokenAllOwners" xml:space="preserve"><value>Todos os titulares</value></data>
+  <data name="ApiTokenAllStates" xml:space="preserve"><value>Todas as situações</value></data>
+  <data name="ApiTokenIssuedBy" xml:space="preserve"><value>Emitido por</value></data>
+  <data name="ApiTokenReplaces" xml:space="preserve"><value>Substitui</value></data>
+  <data name="ApiTokenRateLimit" xml:space="preserve"><value>Requisições por minuto</value></data>
+  <data name="ApiTokenLastUsedFrom" xml:space="preserve"><value>Último uso a partir de</value></data>
+  <data name="ApiTokenNeverUsed" xml:space="preserve"><value>Nunca usado</value></data>
+  <data name="ApiTokenNoExpiry" xml:space="preserve"><value>Nunca</value></data>
+  <data name="ApiTokenSummaryMSG" xml:space="preserve"><value>{0} tokens · {1} expirando em até 14 dias</value></data>
+  <data name="ApiTokenSystemTokenMSG" xml:space="preserve"><value>A própria API rotaciona este token</value></data>
+  <data name="ApiTokenSystemRevokedMSG" xml:space="preserve"><value>Este é o token do serviço de sincronização de plugins: se for revogado, a API emite um substituto na próxima verificação. Para interromper a sincronização, desative o provisionamento automático na API.</value></data>
+  <data name="ApiTokenSelectATokenToRotateMSG" xml:space="preserve"><value>Selecione um token para rotacionar.</value></data>
+  <data name="ApiTokenRevokedCannotRotateMSG" xml:space="preserve"><value>Um token revogado não pode ser rotacionado. Emita um novo.</value></data>
+  <data name="ApiTokenBindingLostCannotRotateMSG" xml:space="preserve"><value>A entidade à qual este token estava vinculado foi excluída. Emita um novo.</value></data>
+  <data name="ApiTokenAlreadyRotatedMSG" xml:space="preserve"><value>Este token já foi rotacionado. Rotacione o token que o substituiu.</value></data>
+  <data name="ApiTokenAlreadyRevokedMSG" xml:space="preserve"><value>Este token já está revogado.</value></data>
+  <data name="ApiTokenScopeEntitiesReadDesc" xml:space="preserve"><value>Listar, pesquisar e ler entidades e sua hierarquia.</value></data>
+  <data name="ApiTokenScopeEntitiesWriteDesc" xml:space="preserve"><value>Criar entidades e alterar seus campos descritivos.</value></data>
+  <data name="ApiTokenScopeHostsReadDesc" xml:space="preserve"><value>Listar, pesquisar e ler hosts e seus serviços.</value></data>
+  <data name="ApiTokenScopeHostsWriteDesc" xml:space="preserve"><value>Criar hosts, alterar seus campos descritivos e adicionar serviços.</value></data>
+  <data name="ApiTokenScopeVulnerabilitiesReadDesc" xml:space="preserve"><value>Ler achados, inclusive os resultados de uma importação.</value></data>
+  <data name="ApiTokenScopeVulnerabilitiesImportDesc" xml:space="preserve"><value>Enviar relatórios de varredura e ler seus resultados.</value></data>
+  <data name="ApiTokenScopeVulnerabilitiesWriteDesc" xml:space="preserve"><value>Alterar a situação de triagem de um achado.</value></data>
+  <data name="ApiTokenScopeRisksReadDesc" xml:space="preserve"><value>Ler o registro de riscos. Nenhuma ação declara este escopo ainda, então um token que só o possui não alcança nada.</value></data>
+  <data name="ApiTokenScopePluginsSyncDesc" xml:space="preserve"><value>Baixar os plugins que a API carregou, para outro servidor NetRisk. Provisionado pela própria API.</value></data>
 </root>

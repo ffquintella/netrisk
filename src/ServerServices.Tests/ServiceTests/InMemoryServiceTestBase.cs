@@ -136,6 +136,8 @@ public abstract class InMemoryServiceTestBase
         services.AddTransient<IFindingIngestionService, FindingIngestionService>();
         services.AddTransient<IStaleFindingCleanupService, StaleFindingCleanupService>();
         services.AddTransient<IApiTokensService, ApiTokensService>();
+        // One throttle per test container, as the API has one per process (T586).
+        services.AddSingleton<ApiTokenUseThrottle>();
 
         // Track 4 (Integrations). The full graph is registered so the services under test resolve, with
         // one deliberate substitution: the outbound HTTP client is a fake, so no test can reach a real

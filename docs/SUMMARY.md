@@ -9,6 +9,8 @@
 * [💻 Usage](product-guides/usage/README.md)
   * [🔦 Filters](product-guides/usage/filters.md)
 * [🤖 Agent co-work](product-guides/agent-co-work.md)
+* [🔗 Systemic API for entities and hosts](product-guides/systemic-api.md)
+* [🔑 API tokens: policy and operation](product-guides/api-tokens.md)
 
 ## Fundamentals
 
@@ -65,6 +67,7 @@
   * [Data protection](security/DATA_PROTECTION.md)
   * [Triage SLA](security/TRIAGE_SLA.md)
   * [Remediation burn-down](security/BURN_DOWN.md)
+  * [Documento de mudança — API sistêmica e tokens delegados (S77)](security/changes/S77-api-sistemica-e-tokens-documento-de-mudanca.md)
 
 ## UI & Standards
 

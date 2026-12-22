@@ -106,20 +106,26 @@ public class FindingsAdminRestService(IRestService restService) : RestServiceBas
         SendAsync<RiskAcceptance>($"/RiskAcceptances/{acceptanceId}/revoke", Method.Post, new { reason });
 
     // --- 3.5.1 API tokens -------------------------------------------------------------------
+    // T592 (S77): delegated to the token service for one release, then removed.
+
+    private ApiTokenRestService Tokens => new(RestService);
 
     public Task<List<ApiTokenSummary>> GetApiTokensAsync(bool includeRevoked = false) =>
-        GetAsync<List<ApiTokenSummary>>("/ApiTokens", [],
-            ("includeRevoked", includeRevoked.ToString().ToLowerInvariant()));
+        Tokens.ListAsync(ApiTokenListMode.All, new ApiTokenListQuery { IncludeRevoked = includeRevoked });
 
-    public Task<List<string>> GetApiTokenScopesAsync() =>
-        GetAsync<List<string>>("/ApiTokens/scopes", []);
+    public Task<List<string>> GetApiTokenScopesAsync() => Tokens.GetScopesAsync();
 
     public Task<IssuedApiToken> IssueApiTokenAsync(string name, string scopes, DateTime? expiresAt, int? entityId) =>
-        SendAsync<IssuedApiToken>("/ApiTokens", Method.Post,
-            new { name, scopes, expiresAt, entityId });
+        Tokens.IssueAsync(ApiTokenListMode.All, new ApiTokenIssueRequest
+        {
+            Name = name,
+            Scopes = (scopes ?? string.Empty).Split(',',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            ExpiresAt = expiresAt,
+            EntityId = entityId
+        });
 
-    public Task<ApiTokenSummary> RevokeApiTokenAsync(int id) =>
-        SendAsync<ApiTokenSummary>($"/ApiTokens/{id}/revoke", Method.Post, body: null);
+    public Task<ApiTokenSummary> RevokeApiTokenAsync(int id) => Tokens.RevokeAsync(ApiTokenListMode.All, id);
 
     // --- plumbing ---------------------------------------------------------------------------
 

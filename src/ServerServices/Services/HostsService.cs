@@ -242,7 +242,7 @@ public class HostsService: ServiceBase, IHostsService
     /// guard's rule, applied here first so <see cref="StampEntitySource"/> records the filing as manual (T282, D-20). Left
     /// to the guard, the host landed there with no writer, and a <c>FollowMapping</c> sync could later move it.
     /// </summary>
-    private static void FileUnderSoleClaim(DAL.Context.NRDbContext db, Host incoming)
+    internal static void FileUnderSoleClaim(DAL.Context.NRDbContext db, Host incoming)
     {
         var scope = db.EntityScope;
         if (incoming.EntityId is null && !scope.IsUnrestricted && scope.ClaimedEntityIds.Count == 1)

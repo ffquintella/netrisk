@@ -1,3 +1,5 @@
+using DAL.Enums;
+
 namespace DAL.Entities;
 
 /// <summary>
@@ -72,6 +74,33 @@ public class ApiToken
     /// </summary>
     public int? RateLimitPerMinute { get; set; }
 
+    /// <summary>
+    /// True for a <i>legacy</i> token, which carries every permission key of its owner, as every token did before
+    /// database version 139; false for a <i>delegated</i> token, which carries only the keys in <see cref="Permissions"/>
+    /// its owner still holds (S77 D3). The column defaults to 1 so the rows that exist become legacy; the service
+    /// writes the value explicitly for every new token.
+    /// </summary>
+    public bool InheritsUserPermissions { get; set; } = true;
+
+    /// <summary>
+    /// Whether the token was issued bound to an entity (S77 G5). The foreign key on <see cref="EntityId"/> is
+    /// <c>ON DELETE SET NULL</c>, so deleting the entity nulls the id; this flag is what makes that token stop working
+    /// instead of silently carrying its owner's whole scope (<see cref="IsBindingLost"/>).
+    /// </summary>
+    public bool IsEntityBound { get; set; }
+
+    /// <summary>The token a rotation replaced with this one (S77 D7), or null.</summary>
+    public int? ReplacesTokenId { get; set; }
+
+    /// <summary>Why the token was revoked; null while it is not, and on tokens revoked before version 139.</summary>
+    public ApiTokenRevocationReason? RevocationReason { get; set; }
+
+    /// <summary>
+    /// The source address of the last use, written with <see cref="LastUsedAt"/> at most once a minute (S77 D7, T586).
+    /// Up to 45 characters, the longest textual IPv6 form.
+    /// </summary>
+    public string? LastUsedIp { get; set; }
+
     public virtual User? User { get; set; }
 
     public virtual User? CreatedBy { get; set; }
@@ -80,7 +109,18 @@ public class ApiToken
 
     public virtual Entity? Entity { get; set; }
 
-    /// <summary>True when the token is neither revoked nor past its expiry.</summary>
+    public virtual ApiToken? ReplacesToken { get; set; }
+
+    /// <summary>The permission keys a delegated token may use. Empty, and ignored, for a legacy token.</summary>
+    public virtual ICollection<ApiTokenPermission> Permissions { get; set; } = new List<ApiTokenPermission>();
+
+    /// <summary>
+    /// True when the token was issued bound to an entity that is gone: the foreign key nulled <see cref="EntityId"/> on
+    /// the entity's deletion, and the token must stop working rather than carry its owner's whole scope (S77 G5).
+    /// </summary>
+    public bool IsBindingLost => IsEntityBound && EntityId == null;
+
+    /// <summary>True when the token is neither revoked, nor past its expiry, nor bound to an entity that is gone.</summary>
     public bool IsUsable(DateTime nowUtc) =>
-        RevokedAt == null && (ExpiresAt == null || ExpiresAt > nowUtc);
+        RevokedAt == null && (ExpiresAt == null || ExpiresAt > nowUtc) && !IsBindingLost;
 }

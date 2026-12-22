@@ -120,7 +120,8 @@ rechecks, the `hosts_delete` rule and the client's 404 mapping.
 
 ## Code
 
-`GUIClient/Agents/Core/Tools/AgentHostTools.cs`; `AgentEditToolCatalog` (rules, `update_host_fields` description),
+`GUIClient/Agents/Core/Tools/AgentHostTools.cs` (`delete_host` is an adapter of S80's deletion contract,
+`AgentDeletionContract.cs`, since T625); `AgentEditToolCatalog` (rules, `update_host_fields` description),
 `AgentToolAccess` (inventory), `AgentHighlights` (notice), `AgentReadToolCatalog` (`search_hosts` `ip`/`fqdn`);
 `ClientServices` `IHostsService.DeleteHostAsync`, `HostsRestService`. Tests: `AgentEditToolTest.Hosts.cs` and the shared
 agent tests (GUIClient.Tests), `HostDeleteRestServiceTest` (ClientServices.Tests). No schema or server change.

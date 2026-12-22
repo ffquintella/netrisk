@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using GUIClient.Agents.ReadTools;
+
+namespace GUIClient.Agents.EditTools;
+
+/// <summary>
+/// T625 (S80 D1, D3; extracted from S78's <c>delete_host</c>): what one kind of item supplies to the deletion contract —
+/// how to read it and what goes with it, the rules that leave it to the user, the dialog rows and the one call that
+/// deletes it. <see cref="AgentDeletionContract"/> does the rest, the same way for every delete tool.
+/// </summary>
+/// <typeparam name="TItem">The item, as its read tool reads it.</typeparam>
+/// <typeparam name="TDependants">What goes with the item, as a value (a record) compared whole after the approval.</typeparam>
+public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IEquatable<TDependants>
+{
+    // ---- the tool ---------------------------------------------------------------------------------------------------
+
+    public required string ToolName { get; init; }
+    public required string Description { get; init; }
+
+    /// <summary>The permission the screen's delete route needs (S80 D4), never the agent's own.</summary>
+    public required AgentToolPermission Permission { get; init; }
+
+    // ---- the item ---------------------------------------------------------------------------------------------------
+
+    /// <summary>The kind presence, the activity panel and the write dialog show (<see cref="AgentItemKinds"/>).</summary>
+    public required string ItemKind { get; init; }
+
+    /// <summary>The item as the schema and the refusals name it, in the singular: "host".</summary>
+    public required string Noun { get; init; }
+
+    /// <summary>The id argument: "host_id".</summary>
+    public required string IdArgument { get; init; }
+
+    /// <summary>The read tool the agent takes the 'version' and the count from, and is sent back to: "get_host".</summary>
+    public required string ReadTool { get; init; }
+
+    /// <summary>The item, read now from the API with the user's session; a missing one is <c>not_found</c>.</summary>
+    public required Func<int, CancellationToken, Task<TItem>> ReadAsync { get; init; }
+
+    /// <summary>What the item names that carries a classification (T362): a withheld item is never deleted, nor named.</summary>
+    public required Func<TItem, AgentItemLinks> Links { get; init; }
+
+    public required Func<TItem, string> Version { get; init; }
+
+    /// <summary>The item's title for the dialog only (D3): never in an answer to the agent.</summary>
+    public required Func<TItem, string> Label { get; init; }
+
+    /// <summary>A rule on the item itself that leaves its deletion to the user (a host an import keeps); null when none.</summary>
+    public Func<TItem, AgentToolException?> RefuseItem { get; init; } = _ => null;
+
+    // ---- what goes with it ------------------------------------------------------------------------------------------
+
+    /// <summary>The required count argument: "expected_finding_count".</summary>
+    public required string ExpectedCountArgument { get; init; }
+
+    /// <summary>What the count counts, in the singular: "finding".</summary>
+    public required string CountedNoun { get; init; }
+
+    /// <summary>The field of <see cref="ReadTool"/>'s answer the count is taken from: "total_findings".</summary>
+    public required string CountField { get; init; }
+
+    /// <summary>The count argument's description; null for "every one of which is deleted with it".</summary>
+    public string? ExpectedCountDescription { get; init; }
+
+    /// <summary>What the agent's count is checked against and the rules read; read once the item passed its own checks.</summary>
+    public required Func<int, TItem, CancellationToken, Task<TDependants>> ReadDependantsAsync { get; init; }
+
+    /// <summary>
+    /// What the dependants name that carries a classification, checked before the count is compared, so a withheld
+    /// dependant is neither counted nor named — before the dialog, and again after it.
+    /// </summary>
+    public Func<TDependants, IEnumerable<AgentItemLinks>> DependantLinks { get; init; } = _ => [];
+
+    /// <summary>The number <see cref="ExpectedCountArgument"/> must equal; any other is <c>stale</c>.</summary>
+    public required Func<TDependants, int> Count { get; init; }
+
+    /// <summary>A rule on what goes with the item that leaves the deletion to the user (open findings); null when none.</summary>
+    public Func<TDependants, AgentToolException?> RefuseDependants { get; init; } = _ => null;
+
+    /// <summary>
+    /// What the dialog lists beyond what the agent counted (a host's services), added to the dependants. Read only once the
+    /// count and every rule passed, so a refused call reads no more than it must. By default nothing more.
+    /// </summary>
+    public Func<int, TItem, TDependants, CancellationToken, Task<TDependants>> ListAsync { get; init; } =
+        (_, _, dependants, _) => Task.FromResult(dependants);
+
+    // ---- the dialog -------------------------------------------------------------------------------------------------
+
+    /// <summary>The item's own rows, value before and nothing after (<see cref="AgentDeletionContract.Going"/>).</summary>
+    public required Func<TItem, IEnumerable<AgentFieldChange>> ItemRows { get; init; }
+
+    /// <summary>
+    /// What goes with the item, one row each (<see cref="AgentDeletionContract.Deleted"/>). At least one: a deletion that
+    /// cannot name its dependants is never shown (S80 D1).
+    /// </summary>
+    public required Func<TDependants, IEnumerable<AgentFieldChange>> DependantRows { get; init; }
+
+    /// <summary>The box saying the deletion is permanent: always asked, always first.</summary>
+    public required string PermanentAcknowledgementKey { get; init; }
+
+    /// <summary>The boxes what goes with the item asks for, after the permanence box (the findings box when any).</summary>
+    public Func<TDependants, IEnumerable<string>> DependantAcknowledgements { get; init; } = _ => [];
+
+    /// <summary>The dialog line for what NetRisk does by itself when the deletion lands (S80 D2: physical, as the screen).</summary>
+    public string? SideEffectsKey { get; init; }
+
+    // ---- the write --------------------------------------------------------------------------------------------------
+
+    /// <summary>The screen's delete, awaited and sent once, so a refusal reaches the agent as one.</summary>
+    public required Func<int, CancellationToken, Task> DeleteAsync { get; init; }
+}
+
+/// <summary>
+/// T625 (S80 D1, D3): the deletion contract every agent delete tool is built on, extracted from <c>delete_host</c> (S78 D7).
+/// The id, the <c>version</c> and the expected count of what goes with the item are required; the tool always confirms
+/// and spends no write budget; the dialog lists the item and every dependant, the permanence box first; after the approval
+/// everything is read again under a fresh classification view, and anything other than what the user saw is <c>stale</c>.
+/// The agent gets ids and field names, the user the names (D3).
+/// </summary>
+public static class AgentDeletionContract
+{
+    /// <summary>What a landed deletion reports.</summary>
+    public const string Outcome = "deleted";
+
+    /// <summary>The delete tool of <paramref name="kind"/>: always confirmed, never a creation, outside the write budget.</summary>
+    public static IAgentTool Tool<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind)
+        where TDependants : IEquatable<TDependants> =>
+        new AgentEditTool(kind.ToolName, kind.Description, kind.Permission, Schema(kind),
+            (call, args, ct) => PrepareAsync(kind, call, args, ct), alwaysConfirms: true);
+
+    /// <summary>The id, the version and the expected count, all three required, and nothing else.</summary>
+    public static JsonObject Schema<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind)
+        where TDependants : IEquatable<TDependants> =>
+        AgentSchema.Object(
+            AgentSchema.Id(kind.IdArgument, $"The {kind.Noun} to delete."),
+            (AgentEditArgs.VersionArgument, new JsonObject
+            {
+                ["type"] = "string", ["maxLength"] = AgentEditLimits.VersionLength,
+                ["description"] = $"The {kind.Noun}'s 'version' from {kind.ReadTool}. A stale version is refused: read again."
+            }, true),
+            AgentSchema.Int(kind.ExpectedCountArgument, 0, int.MaxValue, kind.ExpectedCountDescription
+                ?? $"Required: the {kind.Noun}'s {kind.CountField} from {kind.ReadTool}, every one of which is deleted with it.")
+                with { Item3 = true });
+
+    /// <summary>A value of the item that goes: one clean line for the dialog, so it cannot forge a row; null when empty.</summary>
+    public static AgentFieldChange Going(string field, string? value) =>
+        new(field, string.IsNullOrEmpty(value) ? null : AgentWriteDisplay.Line(value), null);
+
+    /// <summary>A count of what is deleted with the item: N before, 0 after.</summary>
+    public static AgentFieldChange Deleted(string field, int count) =>
+        new(field, count.ToString(CultureInfo.InvariantCulture), 0.ToString(CultureInfo.InvariantCulture));
+
+    private static async Task<AgentEditPlan> PrepareAsync<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind,
+        AgentToolCall call, AgentEditArgs args, CancellationToken ct) where TDependants : IEquatable<TDependants>
+    {
+        var id = args.Id(kind.IdArgument);
+        var version = args.Version();
+        var expected = args.OptionalInt(kind.ExpectedCountArgument, 0, int.MaxValue)
+                       ?? throw new AgentToolException(AgentToolErrors.Invalid,
+                           $"Argument '{kind.ExpectedCountArgument}' is required: pass {kind.ReadTool}'s {kind.CountField}. " +
+                           "Nothing was written.");
+
+        var item = await kind.ReadAsync(id, ct);
+        await call.Classification.EnsureVisibleAsync(kind.Links(item), edit: true, ct);
+        if (kind.Version(item) != version) throw AgentEditArgs.Stale(kind.ReadTool);
+        if (kind.RefuseItem(item) is { } itemRule) throw itemRule;
+
+        var counted = await kind.ReadDependantsAsync(id, item, ct);
+        foreach (var links in kind.DependantLinks(counted))
+            await call.Classification.EnsureVisibleAsync(links, edit: true, ct);
+        if (kind.Count(counted) != expected)
+            throw new AgentToolException(AgentToolErrors.Stale,
+                $"The {kind.Noun}'s {kind.CountedNoun} count is not {kind.ExpectedCountArgument}. Nothing was written. Read " +
+                $"it again with {kind.ReadTool} ({kind.CountField}) and retry only if the deletion still applies.");
+        if (kind.RefuseDependants(counted) is { } dependantRule) throw dependantRule;
+        var shown = await kind.ListAsync(id, item, counted, ct);
+
+        var dependantRows = kind.DependantRows(shown).ToList();
+        if (dependantRows.Count == 0)
+            throw new AgentToolException(AgentToolErrors.ToolFailed,
+                "This tool could not list what goes with the item, so the user cannot be asked. Nothing was written.");
+        var changes = kind.ItemRows(item).Concat(dependantRows).ToList();
+        var acknowledgements = new List<string> { kind.PermanentAcknowledgementKey };
+        acknowledgements.AddRange(kind.DependantAcknowledgements(shown));
+
+        return new AgentEditPlan(new AgentItemRef(kind.ItemKind, id), kind.Label(item), changes, Outcome,
+            async cancellation =>
+            {
+                // Only what the user saw: the same item, unchanged and still visible under a classification view of its
+                // own, with the same dependants, still visible and within the rules, all read now.
+                var fresh = await kind.ReadAsync(id, cancellation);
+                if (kind.Version(fresh) != version) throw AgentEditArgs.ChangedSincePrepared(kind.ReadTool);
+                var classification = AgentEntityTools.FreshClassification(call);
+                await classification.EnsureVisibleAsync(kind.Links(fresh), edit: true, cancellation);
+                var now = await kind.ReadDependantsAsync(id, fresh, cancellation);
+                foreach (var links in kind.DependantLinks(now))
+                    await classification.EnsureVisibleAsync(links, edit: true, cancellation);
+                now = await kind.ListAsync(id, fresh, now, cancellation);
+                if (!now.Equals(shown) || kind.RefuseDependants(now) is not null)
+                    throw AgentEditArgs.ChangedSincePrepared(kind.ReadTool);
+
+                await kind.DeleteAsync(id, cancellation);
+                return null;
+            }, version)
+        {
+            Deletes = true, SideEffectsKey = kind.SideEffectsKey, AcknowledgementKeys = acknowledgements
+        };
+    }
+}

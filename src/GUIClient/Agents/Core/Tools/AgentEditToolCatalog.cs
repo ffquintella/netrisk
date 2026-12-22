@@ -247,20 +247,16 @@ public static class AgentWritePermissions
 public static class AgentEditToolCatalog
 {
     /// <summary>The entity properties an agent may write: plain descriptive text, never risk context, links or flags.</summary>
+    /// <remarks>The shared list (T588, S77 D5): the systemic API's <c>PATCH /Systemic/v1/Entities</c> writes the same set.</remarks>
     public static readonly IReadOnlyDictionary<string, int> EditableEntityProperties =
-        new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["name"] = AgentEditLimits.TitleLength,
-            ["description"] = AgentEditLimits.TextLength,
-            ["objective"] = AgentEditLimits.TextLength,
-            ["technology"] = AgentEditLimits.TitleLength
-        };
+        SharedServices.DataPolicy.EntityPropertyPolicy.EditableEntityProperties;
 
     /// <summary>
     /// Entity definitions no generic entity tool creates, edits, moves, deletes or links from: a person's record is personal
     /// data (LGPD). T575: <c>create_person</c> is the one tool that creates one — its name only, approved on screen.
     /// </summary>
-    public static readonly IReadOnlySet<string> ProtectedDefinitions = new HashSet<string>(StringComparer.Ordinal) { "person" };
+    public static readonly IReadOnlySet<string> ProtectedDefinitions =
+        SharedServices.DataPolicy.EntityPropertyPolicy.ProtectedDefinitions;
 
     public static IReadOnlyList<IAgentTool> Create(IServiceProvider services) =>
         Create(new AgentEditServices(

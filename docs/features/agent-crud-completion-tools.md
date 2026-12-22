@@ -3,7 +3,7 @@
 > spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — only the five finding batch tools of T667 and T668 are implemented (see "Tools"); the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -150,3 +150,10 @@ carries them as they are; the other sections use named policies, which the inven
 Reviewed surface and gates: `src/GUIClient/Agents/Core/AgentToolAccess.cs`, `AgentEditing.cs`, `McpDispatcher.cs`. Tool declarations:
 `src/GUIClient/Agents/Core/Tools/*`. Tests: `src/GUIClient.Tests/Agents/AgentToolInventoryTest.cs` and the `AgentEditToolTest*` set.
 UI tests are not run for this work (S54 §3).
+
+The deletion contract of D1 (T625) is `Tools/AgentDeletionContract.cs`: a delete tool is an `AgentDeletionKind` — how to read the
+item and what goes with it, its rules, its dialog rows and boxes, and the delete call — handed to `AgentDeletionContract.Tool`, which
+owns the arguments, the order of the checks, the dialog and the re-read after the approval. `delete_host` is its first adapter;
+`AgentDeletionContractTest` proves the contract over a stand-in kind and pins that `delete_host` kept its schema and its words. The
+matrix of D6 (T626) is `AgentCrudCoverageTest`: its `Exclusions` list is where each later milestone removes its own cells, and
+`AgentToolInventoryTest.AllowedDeleters` is where it names a new deleter.

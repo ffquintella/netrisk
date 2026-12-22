@@ -115,6 +115,10 @@ public class ApiTokenAdminOnlyRefusalTest
         services.AddSingleton<IUsersService>(new UsersService(dal, NullLoggerFactory.Instance,
             Substitute.For<IRolesService>(), Substitute.For<IPermissionsService>()));
         services.AddSingleton<IPrincipalResolver>(new PrincipalResolver(dal, new PrincipalCache(TimeSpan.Zero)));
+        services.AddSingleton<ServerServices.Services.IDalService>(dal);
+        var policy = Substitute.For<ServerServices.Findings.IApiTokenPolicySettings>();
+        policy.GetAsync(Arg.Any<System.Threading.CancellationToken>()).Returns(Model.Findings.ApiTokenPolicy.Default);
+        services.AddSingleton(policy);
         services.AddSingleton<Serilog.ILogger>(Serilog.Core.Logger.None);
 
         services.AddAuthentication("headerSelector")

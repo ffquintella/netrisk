@@ -23,7 +23,10 @@ and never in the repository.
 
 A token acts as the user it was issued for and can never do more than that person could; its scopes
 narrow that down further. **Administrator privileges are deliberately not granted through a token**,
-even when the user holds them.
+even when the user holds them. A token issued since database version 139 carries only the
+permissions it is given (by default, the ones its scopes need) and reaches only the routes that declare one of its scopes; every route
+below does. Lifetimes, rotation and rate limits: [API tokens](../product-guides/api-tokens.md). Reading
+and updating entities and hosts from another system: [Systemic API](../product-guides/systemic-api.md).
 
 ## 2. Upload
 

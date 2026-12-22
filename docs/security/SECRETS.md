@@ -43,7 +43,7 @@ https__certificate__password=...
 | **Integration credentials** — Slack/Teams webhooks, Jira & Azure DevOps tokens, Trend Micro & SecurityScorecard API keys | Database, AES-256-GCM, in `encrypted_*` columns | Administrator through the UI | The Track 4 services via `ISecretProtector` | §3.4 |
 | **Webhook shared secrets** (inbound, unsigned providers) | Same | Generated per connection | `IssueTrackerService.ApplyWebhookAsync` | §3.4 |
 | **Plugin-sync token** (`nrk_…`, auto-provisioned) | Database: SHA-256 in `api_tokens`; `ISecretProtector` ciphertext in `settings.plugins_sync_token` | The API itself (`PluginSyncCredentialService`) | The background-job host, decrypting it on every sync pass | §3.8 — automatic, no operator action |
-| **CI API tokens** (`nrk_…`) | Database as SHA-256; the plaintext exists once, at issue | User through `POST /ApiTokens` | `ApiTokenAuthenticationHandler` | §3.5 |
+| **API tokens** (`nrk_…`: CI, systemic integrations) | Database as SHA-256; the plaintext exists once, at issue or rotation | A user through `POST /ApiTokens/mine` (`api_tokens_own`), an administrator through `POST /ApiTokens` | `ApiTokenAuthenticationHandler` | §3.5 — rotation with overlap |
 | **SCIM provisioning tokens** (`scim_…`) | Same | Administrator through `POST /ScimTokens` | `ScimAuthenticationHandler` | §3.5 |
 | **Website sync keys** (Ed25519) | `<AppData>/NRServer/` private, enrolled public on the website | Generated | `SyncKeyService`, `SyncSignatureVerifier` | §3.6 — has a built-in rotation flow |
 | **MFA recovery codes** | Database as SHA-256, single-use | Generated per batch | `WebAuthnService` | Regenerate a batch; the old batch is invalidated |
@@ -116,21 +116,33 @@ that reason.
 3. Use "test connection" to confirm.
 
 Values still in the superseded `enc:v1:` format are upgraded to `enc:v2:` (AES-256-GCM) automatically
-on save — see NR-2026-011. A value that does not decrypt with this installation's key is left
-byte-identical rather than overwritten, so a credential encrypted on another host stays recoverable
-there.
+on save — see NR-2026-011. A value that does not decrypt with this insta### 3.5 API or SCIM token
 
-### 3.5 API or SCIM token
+Tokens are stored as SHA-256 of a 256-bit secret, so a lost token cannot be recovered, only replaced.
 
-Tokens are stored as SHA-256 of a 256-bit secret, so a lost token cannot be recovered — only revoked
-and reissued.
+**API token, planned rotation (no suspicion of compromise).** Rotate it: `POST /ApiTokens/mine/{id}/rotate`
+(own token) or `POST /ApiTokens/{id}/rotate` (administrator), or *Rotate* in the token screen. The new
+secret is shown once; the old token keeps working until the end of `api_tokens_rotation_overlap_hours`
+(default 24) and then stops. Update the consumer inside that window. Rotation keeps the name, scopes,
+binding and rate limit and re-checks every issuance rule (`ApiTokensServiceManagementTest.TestRotationIssuesALinkedCopyAndShortensTheOldOne`,
+`TestRotationChecksTheDelegationAgainAndWritesNothingWhenRefused`). A legacy token comes out delegated
+and confined, so check its routes first ([API tokens guide](../product-guides/api-tokens.md) §4–§5).
 
-1. `POST /ApiTokens/{id}/revoke` (or `/ScimTokens/{id}/revoke`). Effective on the next request.
+**API or SCIM token, suspected compromise.** Do not rotate: an overlap would keep the leaked secret
+valid. Revoke, then issue a replacement.
+
+1. `POST /ApiTokens/{id}/revoke` (or `/ApiTokens/mine/{id}/revoke`, `/ScimTokens/{id}/revoke`).
+   Effective on the next request.
 2. Issue a new token with the *same scopes and no more*, and update the consumer.
-3. Check `GET /ScimTokens/log` or the application log to confirm the old token is no longer used.
+3. Check the token's last use (`last_used_at`, `last_used_ip`, written at most once a minute) or
+   `GET /ScimTokens/log` to confirm the old token is no longer used.
 
-Tokens carry an expiry; prefer a short one and reissue over a long-lived token nobody remembers.
-Note that a token never receives the `Admin` role even when the user it acts as is an administrator —
+Every token a person asks for expires within `api_tokens_max_lifetime_days` (default 180, the six-month
+rotation of the corporate security norm). No API token carries a role claim of any kind, whoever its
+owner is (NR-2026-040): a CI runner holding a credential that passes administrator-only checks is the
+outcome scoped tokens exist to prevent.
+
+nistrator —
 a CI runner holding a credential that bypasses every permission check is the outcome scoped tokens
 exist to prevent.
 

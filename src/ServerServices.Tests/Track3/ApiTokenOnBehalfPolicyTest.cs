@@ -51,7 +51,10 @@ public class ApiTokenOnBehalfPolicyTest : InMemoryServiceTestBase
             var riskManagement = Permission(2, "riskmanagement");
             var deleteRisk = Permission(3, "delete_risk");
             var globalScope = Permission(4, GlobalScopePermission.PermissionKey);
-            db.Permissions.AddRange(configuration, riskManagement, deleteRisk, globalScope);
+            // Held by everyone, so the subset relations below are unchanged: vulnerabilities:read requires it, and since
+            // T587 a request naming no permissions is delegated its scopes' required keys.
+            var vulnerabilities = Permission(5, "vulnerabilities");
+            db.Permissions.AddRange(configuration, riskManagement, deleteRisk, globalScope, vulnerabilities);
 
             db.Roles.Add(new Role { Value = 1, Name = "Administrator", Admin = true });
             db.Roles.Add(new Role { Value = 2, Name = "Superusers", Admin = true });
@@ -60,22 +63,22 @@ public class ApiTokenOnBehalfPolicyTest : InMemoryServiceTestBase
             db.Roles.Add(deleters);
 
             db.Users.AddRange(
-                NewUser(Issuer, configuration, riskManagement),
-                NewUser(AdminIssuer, configuration).With(u => u.Admin = true),
-                NewUser(RoleAdminIssuer, configuration).With(u => u.RoleId = 1),
-                NewUser(FlaggedRoleIssuer, configuration, riskManagement).With(u => u.RoleId = 2),
-                NewUser(GlobalIssuer, configuration, riskManagement, globalScope),
-                NewUser(Analyst, riskManagement),
-                NewUser(AdminOwner).With(u => u.Admin = true),
-                NewUser(RoleAdminOwner).With(u => u.RoleId = 1),
-                NewUser(FlaggedRoleOwner).With(u => u.RoleId = 2),
-                NewUser(Deleter, riskManagement, deleteRisk),
-                NewUser(RoleDeleter, riskManagement).With(u => u.RoleId = 3),
-                NewUser(GlobalOwner, globalScope),
-                NewUser(Outsider, riskManagement),
-                NewUser(RevokedOutsider, riskManagement),
-                NewUser(Disabled, riskManagement).With(u => u.Enabled = false),
-                NewUser(Unassigned, riskManagement));
+                NewUser(Issuer, vulnerabilities, configuration, riskManagement),
+                NewUser(AdminIssuer, vulnerabilities, configuration).With(u => u.Admin = true),
+                NewUser(RoleAdminIssuer, vulnerabilities, configuration).With(u => u.RoleId = 1),
+                NewUser(FlaggedRoleIssuer, vulnerabilities, configuration, riskManagement).With(u => u.RoleId = 2),
+                NewUser(GlobalIssuer, vulnerabilities, configuration, riskManagement, globalScope),
+                NewUser(Analyst, vulnerabilities, riskManagement),
+                NewUser(AdminOwner, vulnerabilities).With(u => u.Admin = true),
+                NewUser(RoleAdminOwner, vulnerabilities).With(u => u.RoleId = 1),
+                NewUser(FlaggedRoleOwner, vulnerabilities).With(u => u.RoleId = 2),
+                NewUser(Deleter, vulnerabilities, riskManagement, deleteRisk),
+                NewUser(RoleDeleter, vulnerabilities, riskManagement).With(u => u.RoleId = 3),
+                NewUser(GlobalOwner, vulnerabilities, globalScope),
+                NewUser(Outsider, vulnerabilities, riskManagement),
+                NewUser(RevokedOutsider, vulnerabilities, riskManagement),
+                NewUser(Disabled, vulnerabilities, riskManagement).With(u => u.Enabled = false),
+                NewUser(Unassigned, vulnerabilities, riskManagement));
 
             db.Entities.AddRange(Entity(100, null), Entity(101, 100), Entity(200, null));
             db.UserEntityRoles.AddRange(

@@ -529,6 +529,14 @@ namespace DAL.Migrations
                         .HasColumnType("datetime")
                         .HasColumnName("expires_at");
 
+                    b.Property<bool>("InheritsUserPermissions")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("inherits_user_permissions");
+
+                    b.Property<bool>("IsEntityBound")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("is_entity_bound");
+
                     b.Property<string>("KeyId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -538,6 +546,11 @@ namespace DAL.Migrations
                     b.Property<DateTime?>("LastUsedAt")
                         .HasColumnType("datetime")
                         .HasColumnName("last_used_at");
+
+                    b.Property<string>("LastUsedIp")
+                        .HasMaxLength(45)
+                        .HasColumnType("varchar(45)")
+                        .HasColumnName("last_used_ip");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -549,7 +562,16 @@ namespace DAL.Migrations
                         .HasColumnType("int(11)")
                         .HasColumnName("rate_limit_per_minute");
 
+                    b.Property<int?>("ReplacesTokenId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("replaces_token_id");
+
+                    b.Property<int?>("RevocationReason")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("revocation_reason");
+
                     b.Property<DateTime?>("RevokedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime")
                         .HasColumnName("revoked_at");
 
@@ -587,7 +609,45 @@ namespace DAL.Migrations
                     b.HasIndex(new[] { "KeyId" }, "uq_api_tokens_key_id")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "ReplacesTokenId" }, "uq_api_tokens_replaces_token_id")
+                        .IsUnique();
+
                     b.ToTable("api_tokens", (string)null);
+
+                    MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                    MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+                });
+
+            modelBuilder.Entity("DAL.Entities.ApiTokenPermission", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ApiTokenId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("api_token_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("PermissionId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("permission_id");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "PermissionId" }, "idx_api_token_permissions_permission_id");
+
+                    b.HasIndex(new[] { "ApiTokenId", "PermissionId" }, "uq_api_token_permissions_api_token_id_permission_id")
+                        .IsUnique();
+
+                    b.ToTable("api_token_permissions", (string)null);
 
                     MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
                     MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
@@ -14943,6 +15003,12 @@ namespace DAL.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_api_tokens_entity_id");
 
+                    b.HasOne("DAL.Entities.ApiToken", "ReplacesToken")
+                        .WithMany()
+                        .HasForeignKey("ReplacesTokenId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_api_tokens_replaces_token_id");
+
                     b.HasOne("DAL.Entities.User", "RevokedBy")
                         .WithMany()
                         .HasForeignKey("RevokedById")
@@ -14960,9 +15026,32 @@ namespace DAL.Migrations
 
                     b.Navigation("Entity");
 
+                    b.Navigation("ReplacesToken");
+
                     b.Navigation("RevokedBy");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DAL.Entities.ApiTokenPermission", b =>
+                {
+                    b.HasOne("DAL.Entities.ApiToken", "ApiToken")
+                        .WithMany("Permissions")
+                        .HasForeignKey("ApiTokenId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_api_token_permissions_api_token_id");
+
+                    b.HasOne("DAL.Entities.Permission", "Permission")
+                        .WithMany()
+                        .HasForeignKey("PermissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_api_token_permissions_permission_id");
+
+                    b.Navigation("ApiToken");
+
+                    b.Navigation("Permission");
                 });
 
             modelBuilder.Entity("DAL.Entities.Assessment", b =>
@@ -18707,6 +18796,11 @@ namespace DAL.Migrations
             modelBuilder.Entity("DAL.Entities.AiModel", b =>
                 {
                     b.Navigation("DataLinks");
+                });
+
+            modelBuilder.Entity("DAL.Entities.ApiToken", b =>
+                {
+                    b.Navigation("Permissions");
                 });
 
             modelBuilder.Entity("DAL.Entities.Assessment", b =>

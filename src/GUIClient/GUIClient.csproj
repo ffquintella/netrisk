@@ -151,6 +151,8 @@
     <ProjectReference Include="..\ClientServices\ClientServices.csproj" />
     <ProjectReference Include="..\DAL\DAL.csproj" />
     <ProjectReference Include="..\Model\Model.csproj" />
+    <!-- T588 (S77 D5): the entity property policy the agent tools share with the systemic API. -->
+    <ProjectReference Include="..\SharedServices\SharedServices.csproj" />
     <ProjectReference Include="..\Tools\Tools.csproj" />
   </ItemGroup>
   <ItemGroup>

@@ -283,79 +283,62 @@ public static class AgentHostTools
             };
         }, alwaysConfirms: true);
 
-    // ---- delete_host (T599) ----------------------------------------------------------------------------------------
+    // ---- delete_host (T599), on the deletion contract (T625) ------------------------------------------------------
 
-    private static IAgentTool Delete(AgentEditServices s) => new AgentEditTool(DeleteToolName,
-        "Delete one host. NetRisk deletes it physically — it cannot be restored — with its network services and its " +
-        "findings, as the Hosts screen's delete does; assessment runs of the host stay, without a host. Takes the host's " +
-        "'version' and its total_findings (expected_finding_count) from get_host: any other count is stale. A host with " +
-        "open findings, or one recorded by an import (which would register it again), is refused and stays with the " +
-        "user. The user approves every deletion on screen, every time, and ticks that it is permanent.",
-        AgentWritePermissions.DeleteHost,
-        AgentSchema.Object(AgentSchema.Id("host_id", "The host to delete."), VersionArgument,
-            AgentSchema.Int("expected_finding_count", 0, int.MaxValue,
-                "Required: the host's total_findings from get_host, every one of which is deleted with it.") with { Item3 = true }),
-        async (call, args, ct) =>
+    /// <summary>What goes with a host (S78 D7): its findings, how many are open, and the network services the dialog lists.</summary>
+    private sealed record HostDependants(int Findings, int OpenFindings, int Services = 0);
+
+    private static IAgentTool Delete(AgentEditServices s) => AgentDeletionContract.Tool(new AgentDeletionKind<Host, HostDependants>
+    {
+        ToolName = DeleteToolName,
+        Description =
+            "Delete one host. NetRisk deletes it physically — it cannot be restored — with its network services and its " +
+            "findings, as the Hosts screen's delete does; assessment runs of the host stay, without a host. Takes the host's " +
+            "'version' and its total_findings (expected_finding_count) from get_host: any other count is stale. A host with " +
+            "open findings, or one recorded by an import (which would register it again), is refused and stays with the " +
+            "user. The user approves every deletion on screen, every time, and ticks that it is permanent.",
+        Permission = AgentWritePermissions.DeleteHost,
+        ItemKind = AgentItemKinds.Host, Noun = "host", IdArgument = "host_id", ReadTool = "get_host",
+        ReadAsync = (id, _) => AgentEditToolCatalog.FreshHost(s, id),
+        Links = AgentItemLinks.ForHost, Version = AgentVersions.Host, Label = HostLabel,
+        RefuseItem = host => ImportOwned(host)
+            ? new AgentToolException(AgentToolErrors.RefusedByRule,
+                "This host was recorded by an import, which would register it again at its next run. Nothing was " +
+                "written. The user can delete it on the Hosts screen.")
+            : null,
+        ExpectedCountArgument = "expected_finding_count", CountedNoun = "finding", CountField = "total_findings",
+        ReadDependantsAsync = async (id, _, _) =>
         {
-            var id = args.Id("host_id");
-            var version = args.Version();
-            var expected = args.OptionalInt("expected_finding_count", 0, int.MaxValue)
-                           ?? throw new AgentToolException(AgentToolErrors.Invalid,
-                               "Argument 'expected_finding_count' is required: pass get_host's total_findings. Nothing was written.");
-
-            var host = await AgentEditToolCatalog.FreshHost(s, id);
-            await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForHost(host), edit: true, ct);
-            if (AgentVersions.Host(host) != version) throw AgentEditArgs.Stale("get_host");
-            if (ImportOwned(host))
-                throw new AgentToolException(AgentToolErrors.RefusedByRule,
-                    "This host was recorded by an import, which would register it again at its next run. Nothing was " +
-                    "written. The user can delete it on the Hosts screen.");
-
             var summary = await s.Hosts.GetVulnerabilitySummaryAsync(id) ?? throw AgentToolErrors.NoAnswerError();
-            if (summary.Total != expected)
-                throw new AgentToolException(AgentToolErrors.Stale,
-                    "The host's finding count is not expected_finding_count. Nothing was written. Read it again with " +
-                    "get_host (total_findings) and retry only if the deletion still applies.");
-            if (summary.Open.Total > 0)
-                throw new AgentToolException(AgentToolErrors.RefusedByRule,
-                    $"This host has {summary.Open.Total.ToString(CultureInfo.InvariantCulture)} open finding(s), which " +
-                    "NetRisk would delete with it. Nothing was written. Open findings stay with the user: they close them, " +
-                    "or delete the host on the Hosts screen.");
-            var services = await s.Hosts.GetAllHostServiceAsync(id) ?? throw AgentToolErrors.NoAnswerError();
-            var serviceCount = services.Count;
-
-            var changes = new List<AgentFieldChange>
-            {
-                new(HostNameField, Shown(host.HostName), null), new(IpField, Shown(host.Ip), null)
-            };
-            if (!string.IsNullOrEmpty(host.Fqdn)) changes.Add(new AgentFieldChange(FqdnField, Shown(host.Fqdn), null));
-            changes.Add(new AgentFieldChange(FindingsDeletedField, Count(summary.Total), Count(0)));
-            changes.Add(new AgentFieldChange(ServicesDeletedField, Count(serviceCount), Count(0)));
-
-            var acknowledgements = new List<string> { AckDeletePermanentKey };
-            if (summary.Total > 0) acknowledgements.Add(AckDeleteFindingsKey);
-            return new AgentEditPlan(new AgentItemRef(AgentItemKinds.Host, id), HostLabel(host), changes, "deleted",
-                async cancellation =>
-                {
-                    // Only what the user saw: the same host, unchanged and still visible, with the same findings (none open)
-                    // and services, read now.
-                    var fresh = await AgentEditToolCatalog.FreshHost(s, id);
-                    if (AgentVersions.Host(fresh) != version) throw AgentEditArgs.ChangedSincePrepared("get_host");
-                    var classification = AgentEntityTools.FreshClassification(call);
-                    await classification.EnsureVisibleAsync(AgentItemLinks.ForHost(fresh), edit: true, cancellation);
-                    var now = await s.Hosts.GetVulnerabilitySummaryAsync(id) ?? throw AgentToolErrors.NoAnswerError();
-                    var nowServices = await s.Hosts.GetAllHostServiceAsync(id) ?? throw AgentToolErrors.NoAnswerError();
-                    if (now.Total != summary.Total || now.Open.Total > 0 || nowServices.Count != serviceCount)
-                        throw AgentEditArgs.ChangedSincePrepared("get_host");
-
-                    // Awaited, sent once: IHostsService.Delete is async void and would hide a refusal.
-                    await s.Hosts.DeleteHostAsync(id);
-                    return null;
-                }, version)
-            {
-                Deletes = true, SideEffectsKey = DeleteSideEffectsKey, AcknowledgementKeys = acknowledgements
-            };
-        }, alwaysConfirms: true);
+            return new HostDependants(summary.Total, summary.Open.Total);
+        },
+        Count = d => d.Findings,
+        RefuseDependants = d => d.OpenFindings > 0
+            ? new AgentToolException(AgentToolErrors.RefusedByRule,
+                $"This host has {d.OpenFindings.ToString(CultureInfo.InvariantCulture)} open finding(s), which " +
+                "NetRisk would delete with it. Nothing was written. Open findings stay with the user: they close them, " +
+                "or delete the host on the Hosts screen.")
+            : null,
+        ListAsync = async (id, _, d, _) =>
+            d with { Services = (await s.Hosts.GetAllHostServiceAsync(id) ?? throw AgentToolErrors.NoAnswerError()).Count },
+        ItemRows = host => string.IsNullOrEmpty(host.Fqdn)
+            ? [AgentDeletionContract.Going(HostNameField, host.HostName), AgentDeletionContract.Going(IpField, host.Ip)]
+            :
+            [
+                AgentDeletionContract.Going(HostNameField, host.HostName), AgentDeletionContract.Going(IpField, host.Ip),
+                AgentDeletionContract.Going(FqdnField, host.Fqdn)
+            ],
+        DependantRows = d =>
+        [
+            AgentDeletionContract.Deleted(FindingsDeletedField, d.Findings),
+            AgentDeletionContract.Deleted(ServicesDeletedField, d.Services)
+        ],
+        PermanentAcknowledgementKey = AckDeletePermanentKey,
+        DependantAcknowledgements = d => d.Findings > 0 ? [AckDeleteFindingsKey] : [],
+        SideEffectsKey = DeleteSideEffectsKey,
+        // Awaited, sent once: IHostsService.Delete is async void and would hide a refusal.
+        DeleteAsync = (id, _) => s.Hosts.DeleteHostAsync(id)
+    });
 
     // ---- checks -----------------------------------------------------------------------------------------------------
 
@@ -529,8 +512,6 @@ public static class AgentHostTools
 
     /// <summary>A stored name or address, one clean line for the dialog: it cannot forge a row (AgentWriteDisplay).</summary>
     private static string? Shown(string? value) => string.IsNullOrEmpty(value) ? null : AgentWriteDisplay.Line(value);
-
-    private static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
 
     private static string Label(string? value) => AgentResultLimits.Clip(value, AgentResultLimits.TitleLength) ?? "";
 }

@@ -79,6 +79,13 @@ public class JwtAuthenticationHandler: AuthenticationHandler<JwtBearerOptions>
                 }
                 
                 var token = authHeader.Substring("Bearer ".Length).Trim();
+
+                // An API or SCIM token is a bearer too, but not a JWT, and its own handler answers for it. Every policy
+                // also lists this scheme, so each such request used to log a JWT parse error and set a 401 here (T594).
+                if (token.StartsWith(DAL.Entities.ApiToken.SecretPrefix, StringComparison.Ordinal) ||
+                    token.StartsWith(DAL.Entities.ScimToken.SecretPrefix, StringComparison.Ordinal))
+                    return AuthenticateResult.NoResult();
+
                 var (valid, username, userObj) = await ValidateTokenAsync(token);
 
                 if (valid)

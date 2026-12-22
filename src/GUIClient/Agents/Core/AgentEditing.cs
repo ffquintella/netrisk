@@ -291,9 +291,10 @@ public interface IAgentEditTool : IAgentTool
 /// <summary>The bounds on what an agent may write (NRM §5.3.5 a maximum size on every input).</summary>
 public static class AgentEditLimits
 {
-    public const int TitleLength = 300;
-    public const int TextLength = 4000;
-    public const int NoteLength = 2000;
+    // The shared limits (T588): the systemic API's entity writes are held to the same lengths.
+    public const int TitleLength = SharedServices.DataPolicy.EntityEditLimits.TitleLength;
+    public const int TextLength = SharedServices.DataPolicy.EntityEditLimits.TextLength;
+    public const int NoteLength = SharedServices.DataPolicy.EntityEditLimits.NoteLength;
     public const int VersionLength = 32;
 
     /// <summary>A finding note or an incident timeline entry: <c>nr_actions.Message</c> is <c>varchar(255)</c> (T354).</summary>

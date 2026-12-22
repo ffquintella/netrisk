@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SharedServices.DataPolicy;
 
 namespace GUIClient.Agents;
 
@@ -15,50 +16,11 @@ namespace GUIClient.Agents;
 /// </summary>
 public static class AgentSecretNames
 {
-    // Matched anywhere in the joined, lower-cased name.
-    private static readonly string[] Fragments =
-    {
-        "password", "passwd", "passphrase", "passcode", "secret", "token", "credential", "apikey", "privkey", "privatekey",
-        "sshkey", "keyfile", "keystore", "keypair", "accesskey", "secretkey", "signingkey", "masterkey", "authkey", "enckey",
-        "licensekey", "vault", "encrypted", "connectionstring", "connstr", "community",
-        "senha", "segredo", "chave", "credencial", "palavrapasse", "contrasena"
-    };
-
-    // Ambiguous as fragments ("monkey", "hashtag", "spin"), so matched as whole words.
-    private static readonly string[] Words =
-        { "key", "keys", "hash", "salt", "pwd", "pw", "pass", "pin", "otp", "totp", "hotp", "mfa", "jwt", "bearer", "cookie", "dsn" };
-
-    public static bool IsCredentialLike(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return false;
-        var joined = new string(name.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
-        if (Fragments.Any(f => joined.Contains(f, StringComparison.Ordinal))) return true;
-        return SplitWords(name).Any(w => Words.Contains(w, StringComparer.Ordinal));
-    }
+    /// <summary><see cref="CredentialNames.IsCredentialLike"/>: one rule for the agent tools and the systemic API (T588).</summary>
+    public static bool IsCredentialLike(string? name) => CredentialNames.IsCredentialLike(name);
 
     /// <summary>Splits PascalCase, camelCase, snake_case and kebab-case into lower-case words.</summary>
-    public static IEnumerable<string> SplitWords(string name)
-    {
-        var word = new StringBuilder();
-        for (var i = 0; i < name.Length; i++)
-        {
-            var ch = name[i];
-            if (!char.IsLetterOrDigit(ch))
-            {
-                if (word.Length > 0) yield return word.ToString().ToLowerInvariant();
-                word.Clear();
-                continue;
-            }
-            if (char.IsUpper(ch) && word.Length > 0 &&
-                (!char.IsUpper(name[i - 1]) || (i + 1 < name.Length && char.IsLower(name[i + 1]))))
-            {
-                yield return word.ToString().ToLowerInvariant();
-                word.Clear();
-            }
-            word.Append(ch);
-        }
-        if (word.Length > 0) yield return word.ToString().ToLowerInvariant();
-    }
+    public static IEnumerable<string> SplitWords(string name) => CredentialNames.SplitWords(name);
 }
 
 /// <summary>

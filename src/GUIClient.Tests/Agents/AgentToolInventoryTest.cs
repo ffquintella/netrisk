@@ -520,6 +520,22 @@ public class AgentToolInventoryTest
     /// <summary>Client calls that remove a row, by the ClientServices method's name.</summary>
     private static readonly string[] DeletingVerbs = { "Delete", "Remove", "Unlink", "Reopen", "Clean", "Purge", "Drop" };
 
+    /// <summary>
+    /// T626 (S80 D1, D6): the tools allowed to delete a record, each with the one deleting call it makes. A plan declared a
+    /// deletion comes from these alone; each milestone that adds a delete tool names it here, on purpose. The CRUD matrix
+    /// (<see cref="AgentCrudCoverageTest"/>) requires its delete column to be exactly these.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> AllowedDeleters = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        // M87 (T553): a question and an option of an assessment.
+        ["delete_assessment_option"] = nameof(IAssessmentsService.DeleteOptionAsync),
+        ["delete_assessment_question"] = nameof(IAssessmentsService.DeleteQuestionAsync),
+        // M79 (T508): an entity, with the descendants the user is shown.
+        ["delete_entity"] = nameof(IEntitiesService.DeleteAsync),
+        // M91 (T599), on the deletion contract since T625: one host.
+        ["delete_host"] = nameof(IHostsService.DeleteHostAsync)
+    };
+
     [Fact]
     public async Task TestOnlyTheUnlinkToolsDeleteAnyRow()
     {
@@ -531,6 +547,7 @@ public class AgentToolInventoryTest
         // Entities screen's PUT (SaveEntityAsync, every other row sent back as stored), never a deleting call, so they are
         // not on the list; what each sends is pinned by its own suite.
         var removals = new List<string>();
+        var declaredDeletions = new List<string>();
         var runs = new AgentEditFixtures().Catalog().Select(t => (t.Name, Variant: ""))
             .Append(("set_risk_response_plan", Variant: "clear")).Append(("update_response_plan_task", Variant: "unlink")).ToList();
         foreach (var (tool, variant) in runs)
@@ -557,6 +574,9 @@ public class AgentToolInventoryTest
             removals.AddRange(services.SelectMany(s => s.ReceivedCalls()).Select(c => c.GetMethodInfo().Name)
                 .Where(m => DeletingVerbs.Any(v => m.StartsWith(v, StringComparison.Ordinal)))
                 .Select(m => (variant.Length > 0 ? tool + "(" + variant + ")" : tool) + " -> " + m));
+            // T626: whether the landing was a declared deletion (AgentEditPlan.Deletes, audited as ToolDeleted).
+            if (rig.Rig.Audit.Events.Any(e => e.Kind == AgentAuditKind.ToolDeleted))
+                declaredDeletions.Add(variant.Length > 0 ? tool + "(" + variant + ")" : tool);
         }
 
         Assert.Equal(new[]
@@ -581,6 +601,15 @@ public class AgentToolInventoryTest
             "unlink_risks_from_findings -> " + nameof(IVulnerabilitiesService.UnlinkRiskAsync),
             "update_response_plan_task(unlink) -> " + nameof(IIncidentResponsePlansService.RemoveDependencyAsync)
         }, removals.OrderBy(r => r, StringComparer.Ordinal));
+
+        // T626 (S80 D1): a record is deleted only by an allowed deleter, named with its one deleting call, and only through a
+        // plan declared a deletion (always confirmed, audited as one). Every other removal above is an association.
+        Assert.Equal(AllowedDeleters.Keys.OrderBy(n => n, StringComparer.Ordinal),
+            declaredDeletions.OrderBy(n => n, StringComparer.Ordinal));
+        foreach (var (deleter, call) in AllowedDeleters)
+            Assert.Equal(new[] { deleter + " -> " + call }, removals.Where(r => r.StartsWith(deleter + " -> ", StringComparison.Ordinal)));
+        Assert.All(removals.Where(r => !AllowedDeleters.ContainsKey(r[..r.IndexOf(" -> ", StringComparison.Ordinal)])),
+            r => Assert.False(r.StartsWith("delete_", StringComparison.Ordinal) || r.StartsWith("retire_", StringComparison.Ordinal), r));
     }
 
     [Fact]

@@ -1,0 +1,377 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using GUIClient.Agents;
+using JetBrains.Annotations;
+using Xunit;
+
+namespace GUIClient.Tests.Agents;
+
+/// <summary>
+/// T626 (S80 D6): "full CRUD on every item" is a test, not a table in a document. Every item kind is checked against
+/// create, read, update and delete in the tool catalogue; a cell with no tool fails unless it is on <see cref="Exclusions"/>
+/// with a reason, and an exclusion whose cell a tool now fills fails too, so each milestone removes its own cells. Every
+/// catalogue tool is placed — in a cell or outside the matrix with a reason — so a new tool cannot dodge its cell.
+/// </summary>
+[TestSubject(typeof(AgentToolInventory))]
+public class AgentCrudCoverageTest
+{
+    public enum Crud { Create, Read, Update, Delete }
+
+    private const Crud C = Crud.Create, R = Crud.Read, U = Crud.Update, D = Crud.Delete;
+
+    /// <summary>The finding cells the findings work already under way owns (S80 M99, M108 notes): reconciled with it.</summary>
+    private const string FindingsInProgress = "findings work in progress, reconcile";
+
+    /// <summary>A computed section of the Risk Governance workspace: read is the whole of its CRUD (T640 note).</summary>
+    private const string ComputedView = "a computed view with no stored record: read-only by nature (S80, T640)";
+
+    private const string HeldForProductOwner = "held for the product owner (S80 O5): a decision or the override of a control";
+
+    // ---- the item kinds: S80's table, its 17 Risk Governance sections, and the records D5 and O5 keep out -------------
+
+    private static readonly string[] Kinds =
+    {
+        "entity", "host", "risk", "mitigation", "risk_review", "incident", "response_plan", "response_plan_task",
+        "finding", "person", "assessment", "assessment_question", "assessment_option", "assessment_run",
+        // The six computed sections.
+        "governance_top_risks", "governance_flagged_risks", "governance_treatment_portfolio",
+        "governance_portfolio_exposure", "governance_methodology_metrics", "governance_supplier_concentration",
+        // The eleven editable sections.
+        "risk_correlation", "risk_indicator", "reassessment_event", "risk_archive", "incident_backtest", "risk_committee",
+        "third_party", "data_catalogue_record", "legal_requirement", "impact_report", "ai_model",
+        // Authority (D5) and the records held for the product owner (O5).
+        "login_account", "role", "committee_vote", "impact_report_approval", "archive_review",
+        "committee_decision", "third_party_assessment", "third_party_bill_of_materials", "ai_model_reading_override"
+    };
+
+    // ---- the cells a tool fills ---------------------------------------------------------------------------------------
+
+    private static readonly Dictionary<(string Kind, Crud Verb), string[]> Matrix = new()
+    {
+        [("entity", C)] = ["create_entity", "create_entities"],
+        [("entity", R)] = ["search_entities", "get_entity", "get_entity_relationships"],
+        [("entity", U)] = ["update_entity_fields", "move_entity", "link_entity_applications", "unlink_entity_applications",
+            "assign_entity_responsible", "unassign_entity_responsible"],
+        [("entity", D)] = ["delete_entity"],
+
+        [("host", C)] = ["create_host"],
+        [("host", R)] = ["search_hosts", "get_host"],
+        [("host", U)] = ["update_host", "update_host_fields"],
+        [("host", D)] = ["delete_host"],
+
+        [("risk", C)] = ["create_risk"],
+        [("risk", R)] = ["search_risks", "get_risk", "get_risk_techniques"],
+        [("risk", U)] = ["update_risk", "update_risk_classification", "close_risk", "set_risk_response_plan",
+            "add_risk_techniques", "unlink_risk_techniques", "set_risk_entity", "unlink_risk_from_entity"],
+
+        [("mitigation", C)] = ["plan_risk_mitigation"],
+        [("mitigation", R)] = ["get_risk_mitigation"],
+        [("mitigation", U)] = ["update_risk_mitigation"],
+
+        [("risk_review", C)] = ["request_risk_review"],
+        [("risk_review", R)] = ["list_risk_reviews"],
+
+        [("incident", C)] = ["create_incident"],
+        [("incident", R)] = ["search_incidents", "get_incident"],
+        [("incident", U)] = ["update_incident"],
+
+        [("response_plan", C)] = ["create_response_plan"],
+        [("response_plan", R)] = ["search_response_plans", "get_response_plan"],
+        [("response_plan", U)] = ["update_response_plan"],
+
+        [("response_plan_task", C)] = ["add_response_plan_task"],
+        [("response_plan_task", R)] = ["list_response_plan_tasks"],
+        [("response_plan_task", U)] = ["update_response_plan_task"],
+
+        [("finding", R)] = ["search_findings", "get_finding", "get_finding_lifecycle"],
+        [("finding", U)] = ["update_finding_status", "update_finding_assignment", "update_findings_status",
+            "update_findings_assignment", "link_risk_to_finding", "unlink_risk_from_finding", "link_risks_to_findings",
+            "unlink_risks_from_findings"],
+
+        [("person", C)] = ["create_person"],
+
+        [("assessment", R)] = ["list_assessments", "get_assessment_structure"],
+        [("assessment", U)] = ["update_assessment"],
+
+        [("assessment_question", C)] = ["create_assessment_questions"],
+        [("assessment_question", R)] = ["get_assessment_structure"],
+        [("assessment_question", U)] = ["update_assessment_question", "arrange_assessment_questions"],
+        [("assessment_question", D)] = ["delete_assessment_question"],
+
+        [("assessment_option", C)] = ["add_assessment_options"],
+        [("assessment_option", R)] = ["get_assessment_structure"],
+        [("assessment_option", U)] = ["update_assessment_option"],
+        [("assessment_option", D)] = ["delete_assessment_option"],
+
+        [("assessment_run", C)] = ["create_assessment_run"],
+        [("assessment_run", R)] = ["list_assessment_runs", "get_assessment_run_answers"],
+        [("assessment_run", U)] = ["comment_assessment_run", "answer_assessment_question", "answer_assessment_questions",
+            "link_risk_to_assessment_run", "unlink_risk_from_assessment_run", "link_risk_to_assessment_answer",
+            "unlink_risk_from_assessment_answer"]
+    };
+
+    // ---- the recorded exclusions: a cell no tool fills, and why. A milestone that fills one removes it. ----------------
+
+    private static readonly Dictionary<(string Kind, Crud Verb), string> Exclusions = new()
+    {
+        [("risk", D)] = "pending M97 (T627 delete_risk)",
+        [("mitigation", D)] = "pending M97 (T628 delete_mitigation_task)",
+        [("risk_review", U)] = "a risk review is an audit record: requested, then answered by the reviewer, never edited (S80 D7)",
+        [("risk_review", D)] = "a risk review is an audit record no service deletes; the agent will not be the first caller (S80 D7)",
+        [("incident", D)] = "pending M98 (T629 delete_incident)",
+        [("response_plan", D)] = "pending M98 (T630 delete_response_plan)",
+        [("response_plan_task", D)] = "pending M98 (T631 delete_response_plan_task)",
+        [("finding", C)] = FindingsInProgress + " (S80 O2, T636)",
+        [("finding", D)] = FindingsInProgress + " (T635)",
+        [("person", R)] = "pending M99 (T632 search_people, get_person)",
+        [("person", U)] = "pending M99 (T633 update_person)",
+        [("person", D)] = "pending M99 (T634 delete_person)",
+        [("assessment", C)] = "pending M100 (T637 create_assessment)",
+        [("assessment", D)] = "pending M100 (T638 delete_assessment)",
+        [("assessment_run", D)] = "pending M100 (T639 delete_assessment_run)",
+
+        // The six computed sections: one read tool each (T640), nothing else by nature.
+        [("governance_top_risks", R)] = "pending M101 (T640)",
+        [("governance_flagged_risks", R)] = "pending M101 (T640)",
+        [("governance_treatment_portfolio", R)] = "pending M101 (T640)",
+        [("governance_portfolio_exposure", R)] = "pending M101 (T640)",
+        [("governance_methodology_metrics", R)] = "pending M101 (T640)",
+        [("governance_supplier_concentration", R)] = "pending M101 (T640)",
+        [("governance_top_risks", C)] = ComputedView, [("governance_top_risks", U)] = ComputedView,
+        [("governance_top_risks", D)] = ComputedView,
+        [("governance_flagged_risks", C)] = ComputedView, [("governance_flagged_risks", U)] = ComputedView,
+        [("governance_flagged_risks", D)] = ComputedView,
+        [("governance_treatment_portfolio", C)] = ComputedView, [("governance_treatment_portfolio", U)] = ComputedView,
+        [("governance_treatment_portfolio", D)] = ComputedView,
+        [("governance_portfolio_exposure", C)] = ComputedView, [("governance_portfolio_exposure", U)] = ComputedView,
+        [("governance_portfolio_exposure", D)] = ComputedView,
+        [("governance_methodology_metrics", C)] = ComputedView, [("governance_methodology_metrics", U)] = ComputedView,
+        [("governance_methodology_metrics", D)] = ComputedView,
+        [("governance_supplier_concentration", C)] = ComputedView, [("governance_supplier_concentration", U)] = ComputedView,
+        [("governance_supplier_concentration", D)] = ComputedView,
+
+        // The eleven editable sections: read by T641, written by M102–M106; a retire is the deletion (D8).
+        [("risk_correlation", C)] = "pending M102 (T642 save_risk_correlation)",
+        [("risk_correlation", R)] = "pending M101 (T641)",
+        [("risk_correlation", U)] = "pending M102 (T642 save_risk_correlation)",
+        [("risk_correlation", D)] = "pending M102 (T642 delete_risk_correlation)",
+        [("risk_indicator", C)] = "pending M102 (T643 create_kri)",
+        [("risk_indicator", R)] = "pending M101 (T641)",
+        [("risk_indicator", U)] = "pending M102 (T643 update_kri)",
+        [("risk_indicator", D)] = "pending M102 (T643 retire_kri, S80 D8)",
+        [("reassessment_event", C)] = "pending M102 (T645 declare_reassessment_event)",
+        [("reassessment_event", R)] = "pending M101 (T641)",
+        [("reassessment_event", U)] = "the section offers no change of an event, only adding risks to it (S80, T645 note)",
+        [("reassessment_event", D)] = "the section offers no deletion of an event (S80, T645 note)",
+        [("risk_archive", C)] = "pending M102 (T659 archive_risk)",
+        [("risk_archive", R)] = "pending M101 (T641)",
+        [("risk_archive", U)] = "an archive entry changes only by its review, a sign-off that is never a tool (S80 D5, D9)",
+        [("risk_archive", D)] = "pending M102 (T659 reopen_risk_archive, which ends the archive entry; S80 D9)",
+        [("incident_backtest", C)] = "the section assesses an existing incident and creates no record (S80: update only)",
+        [("incident_backtest", R)] = "pending M101 (T641)",
+        [("incident_backtest", U)] = "pending M102 (T646 assess_incident_backtest)",
+        [("incident_backtest", D)] = "the section offers no deletion of an assessment (S80: update only)",
+        [("risk_committee", C)] = "pending M103 (T647 create_committee)",
+        [("risk_committee", R)] = "pending M101 (T641)",
+        [("risk_committee", U)] = "pending M103 (T647 update_committee)",
+        [("risk_committee", D)] = "pending M103 (T647 retire_committee, S80 D8)",
+        [("third_party", C)] = "pending M104 (T649 create_third_party)",
+        [("third_party", R)] = "pending M101 (T641)",
+        [("third_party", U)] = "pending M104 (T649 update_third_party)",
+        [("third_party", D)] = "pending M104 (T649 delete_third_party)",
+        [("data_catalogue_record", C)] = "pending M105 (T652 save_data_catalogue_record)",
+        [("data_catalogue_record", R)] = "pending M101 (T641)",
+        [("data_catalogue_record", U)] = "pending M105 (T652 save_data_catalogue_record)",
+        [("data_catalogue_record", D)] = "the section saves a record (an upsert) and offers no deletion (S80, T652)",
+        [("legal_requirement", C)] = "pending M105 (T653 create_legal_requirement)",
+        [("legal_requirement", R)] = "pending M101 (T641)",
+        [("legal_requirement", U)] = "pending M105 (T653 update_legal_requirement)",
+        [("legal_requirement", D)] = "pending M105 (T653 delete_legal_requirement)",
+        [("impact_report", C)] = "pending M105 (T654 create_dpia)",
+        [("impact_report", R)] = "pending M101 (T641)",
+        [("impact_report", U)] = "pending M105 (T654 update_dpia)",
+        [("impact_report", D)] = "pending M105 (T654 retire_dpia, S80 D8)",
+        [("ai_model", C)] = "pending M106 (T655 create_ai_model)",
+        [("ai_model", R)] = "pending M101 (T641)",
+        [("ai_model", U)] = "pending M106 (T655 update_ai_model)",
+        [("ai_model", D)] = "pending M106 (T655 retire_ai_model, S80 D8)",
+
+        // D5: authority stays out — no tool creates, lists, changes or removes any of these.
+        [("login_account", C)] = LoginAccounts, [("login_account", R)] = LoginAccounts,
+        [("login_account", U)] = LoginAccounts, [("login_account", D)] = LoginAccounts,
+        [("role", C)] = Roles, [("role", R)] = Roles, [("role", U)] = Roles, [("role", D)] = Roles,
+        [("committee_vote", C)] = Votes, [("committee_vote", R)] = Votes, [("committee_vote", U)] = Votes,
+        [("committee_vote", D)] = Votes,
+        [("impact_report_approval", C)] = ImpactApprovals, [("impact_report_approval", R)] = ImpactApprovals,
+        [("impact_report_approval", U)] = ImpactApprovals, [("impact_report_approval", D)] = ImpactApprovals,
+        [("archive_review", C)] = ArchiveReviews, [("archive_review", R)] = ArchiveReviews,
+        [("archive_review", U)] = ArchiveReviews, [("archive_review", D)] = ArchiveReviews,
+
+        // O5: held for the product owner until it decides; on the list meanwhile (S80 "Not covered").
+        [("committee_decision", C)] = HeldForProductOwner + " — opening a decision",
+        [("committee_decision", R)] = "pending M101 (T641: committees with members and decisions)",
+        [("committee_decision", U)] = HeldForProductOwner,
+        [("committee_decision", D)] = HeldForProductOwner + " — withdrawing a decision",
+        [("third_party_assessment", C)] = HeldForProductOwner + " (T651)",
+        [("third_party_assessment", R)] = HeldForProductOwner + " (T651)",
+        [("third_party_assessment", U)] = HeldForProductOwner + " (T651)",
+        [("third_party_assessment", D)] = HeldForProductOwner + " (T651)",
+        [("third_party_bill_of_materials", C)] = HeldForProductOwner + " (T651)",
+        [("third_party_bill_of_materials", R)] = HeldForProductOwner + " (T651)",
+        [("third_party_bill_of_materials", U)] = HeldForProductOwner + " (T651)",
+        [("third_party_bill_of_materials", D)] = HeldForProductOwner + " (T651)",
+        [("ai_model_reading_override", C)] = HeldForProductOwner + " (T656 note)",
+        [("ai_model_reading_override", R)] = HeldForProductOwner + " (T656 note)",
+        [("ai_model_reading_override", U)] = HeldForProductOwner + " (T656 note)",
+        [("ai_model_reading_override", D)] = HeldForProductOwner + " (T656 note)"
+    };
+
+    private const string LoginAccounts =
+        "login accounts are never tools (S80 D5); 'person' is the record create_person makes, not a login";
+
+    private const string Roles = "role and permission administration is never a tool (S80 D5)";
+    private const string Votes = "a committee vote is an approval, never a tool (S80 D5)";
+    private const string ImpactApprovals = "approving an impact report is a sign-off, never a tool (S80 D5)";
+    private const string ArchiveReviews = "reviewing an archive entry is a sign-off, never a tool (S80 D5, D9)";
+
+    // ---- the tools that are not a cell of any kind, and why ------------------------------------------------------------
+
+    private const string SubRecord = "a sub-record of an item: its row in this matrix is T664 (M108)";
+
+    private static readonly Dictionary<string, string> OutsideTheMatrix = new(StringComparer.Ordinal)
+    {
+        ["whoami"] = "the signed-in user, not an item",
+        ["list_risk_categories_and_sources"] = "a lookup the risk tools take their values from",
+        ["list_risk_review_options"] = "a lookup the review tools take their values from",
+        ["list_risk_assignees"] = "a lookup of the people a risk may be assigned to",
+        ["list_risk_mitigation_options"] = "a lookup the mitigation tools take their values from",
+        ["search_attack_techniques"] = "the ATT&CK catalogue the technique tools take their ids from",
+        ["get_risk_overview"] = "the Risk Index overview, computed over risks with no record of its own (outside S80, O3)",
+        ["list_risk_overview_children"] = "the Risk Index overview, computed over risks with no record of its own (outside S80, O3)",
+        ["start_response_plan_execution"] = "starts a run of a response plan, an execution S80 does not list as an item kind",
+        ["get_risk_flags"] = SubRecord + " (risk flags, T663)",
+        ["declare_risk_flag"] = SubRecord + " (risk flags, T663)",
+        ["add_incident_timeline_entry"] = SubRecord + " (incident timeline entries, T662)",
+        ["attach_entity_document"] = SubRecord + " (entity documents, T660)",
+        ["attach_assessment_evidence"] = SubRecord + " (assessment evidence, T661)",
+        ["list_assessment_evidence"] = SubRecord + " (assessment evidence, T661)",
+        ["add_finding_note"] = FindingsInProgress + " (finding notes, S80 M108)",
+        ["add_findings_note"] = FindingsInProgress + " (finding notes, S80 M108)"
+    };
+
+    private static IReadOnlyList<IAgentTool> Catalog() => AgentAllTools.Catalog();
+
+    private static IEnumerable<(string Kind, Crud Verb)> Cells() =>
+        Kinds.SelectMany(kind => Enum.GetValues<Crud>().Select(verb => (kind, verb)));
+
+    private static string Name((string Kind, Crud Verb) cell) => cell.Kind + "." + cell.Verb.ToString().ToLowerInvariant();
+
+    [Fact]
+    public void TestEveryItemKindHasACreateReadUpdateAndDeleteToolOrARecordedReason()
+    {
+        var missing = Cells().Where(c => !Matrix.ContainsKey(c) && !Exclusions.ContainsKey(c)).Select(Name).ToList();
+        Assert.True(missing.Count == 0,
+            "No tool and no recorded reason for: " + string.Join(", ", missing) +
+            ". Add the tool, or put the cell on Exclusions with the reason it stays empty.");
+    }
+
+    [Fact]
+    public void TestNoExclusionOutlivesTheToolThatFillsItsCell()
+    {
+        var stale = Exclusions.Keys.Where(Matrix.ContainsKey).Select(Name).ToList();
+        Assert.True(stale.Count == 0,
+            "A tool fills these cells, so their exclusion must go: " + string.Join(", ", stale) + ".");
+    }
+
+    [Fact]
+    public void TestTheMatrixAndTheExclusionsNameOnlyKnownKinds()
+    {
+        Assert.Equal(Kinds.Length, Kinds.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(Matrix.Keys.Concat(Exclusions.Keys), cell => Assert.Contains(cell.Kind, Kinds));
+        Assert.All(Matrix, cell => Assert.NotEmpty(cell.Value));
+    }
+
+    [Fact]
+    public void TestEveryCatalogueToolIsPlacedInACellOrOutsideTheMatrixWithAReason()
+    {
+        var catalogue = Catalog().Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var inCells = Matrix.Values.SelectMany(t => t).ToHashSet(StringComparer.Ordinal);
+
+        Assert.Equal(AgentToolInventory.Reviewed.Keys.OrderBy(n => n, StringComparer.Ordinal),
+            catalogue.OrderBy(n => n, StringComparer.Ordinal));
+        var unplaced = catalogue.Where(n => !inCells.Contains(n) && !OutsideTheMatrix.ContainsKey(n)).OrderBy(n => n).ToList();
+        Assert.True(unplaced.Count == 0,
+            "Place these tools in the cell they fill (removing its exclusion) or outside the matrix with a reason: " +
+            string.Join(", ", unplaced));
+        Assert.Empty(inCells.Where(n => !catalogue.Contains(n)));
+        Assert.Empty(OutsideTheMatrix.Keys.Where(n => !catalogue.Contains(n)));
+        Assert.Empty(OutsideTheMatrix.Keys.Where(inCells.Contains));
+    }
+
+    [Fact]
+    public void TestEveryToolDoesWhatItsCellSays()
+    {
+        var byName = Catalog().ToDictionary(t => t.Name, StringComparer.Ordinal);
+        foreach (var ((kind, verb), tools) in Matrix)
+        foreach (var name in tools)
+        {
+            var tool = byName[name];
+            if (verb == R)
+            {
+                Assert.False(tool.RequiresEdit, $"{name} reads {kind} but is an edit tool");
+                continue;
+            }
+            var edit = Assert.IsAssignableFrom<IAgentEditTool>(tool);
+            Assert.True(edit.RequiresEdit, name);
+            if (verb != D) continue;
+            // S80 D1 and "Security": every deletion is shown every time and spends no budget, whatever the lease.
+            Assert.True(edit.AlwaysConfirms && AgentToolInventory.Reviewed[name].AlwaysConfirms, $"{name} must always confirm");
+            Assert.False(edit.CreatesItems, name);
+            Assert.False(edit.CountsTowardsWriteBudget, $"{name} must be outside the write budget");
+        }
+    }
+
+    [Fact]
+    public void TestAToolNamedForAVerbFillsACellOfThatVerb()
+    {
+        // A tool cannot be parked outside the matrix (or in another column) to leave a cell looking excluded.
+        var cellsOf = Matrix.SelectMany(cell => cell.Value.Select(tool => (Tool: tool, cell.Key.Verb)))
+            .ToLookup(x => x.Tool, x => x.Verb, StringComparer.Ordinal);
+        foreach (var name in Catalog().Select(t => t.Name))
+        {
+            if (name.StartsWith("delete_", StringComparison.Ordinal) || name.StartsWith("retire_", StringComparison.Ordinal))
+                Assert.True(cellsOf[name].Contains(D), $"{name} deletes (S80 D8: a retire is the deletion) and fills no delete cell");
+            if (name.StartsWith("create_", StringComparison.Ordinal))
+                Assert.True(cellsOf[name].Contains(C), $"{name} creates and fills no create cell");
+        }
+    }
+
+    [Fact]
+    public void TestEveryExclusionGivesAReasonAndEveryPendingOneNamesTheMilestoneThatFillsIt()
+    {
+        // A pending cell names a milestone of S80 (M97–M108) and a task, so it can be found and closed.
+        var pending = new Regex(@"^pending M(9[7-9]|10[0-8]) \(T\d+", RegexOptions.CultureInvariant);
+        foreach (var (cell, reason) in Exclusions)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(reason), Name(cell));
+            if (reason.StartsWith("pending", StringComparison.Ordinal))
+                Assert.True(pending.IsMatch(reason), $"{Name(cell)}: '{reason}' names no milestone M97–M108 and task");
+        }
+        Assert.All(OutsideTheMatrix.Values, reason => Assert.False(string.IsNullOrWhiteSpace(reason)));
+        // The findings cells stay with the work already under way until it is reconciled.
+        Assert.All(Exclusions.Where(e => e.Key.Kind == "finding"), e => Assert.StartsWith(FindingsInProgress, e.Value));
+    }
+
+    [Fact]
+    public void TestTheDeleteCellsAreFilledByTheAllowedDeletersAlone()
+    {
+        // S80 "Security": the deleters TestOnlyTheUnlinkToolsDeleteAnyRow names are the delete column; a retire (D8) is
+        // counted here by the matrix, and there only if its call deletes a row.
+        var deleteColumn = Matrix.Where(c => c.Key.Verb == D).SelectMany(c => c.Value)
+            .Where(n => !n.StartsWith("retire_", StringComparison.Ordinal)).Distinct().OrderBy(n => n, StringComparer.Ordinal);
+
+        Assert.Equal(AgentToolInventoryTest.AllowedDeleters.Keys.OrderBy(n => n, StringComparer.Ordinal), deleteColumn);
+    }
+}

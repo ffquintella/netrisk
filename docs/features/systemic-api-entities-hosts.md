@@ -1,10 +1,14 @@
 # Systemic API for entities and hosts, delegated token permissions and the token screens
 
-- Status: **planned — design only, nothing built.** Spec S77, milestone M90 (Track 4). No decision
-  below has been taken by the product owner; each one is marked with the recommendation and the
-  alternative rejected. The token gaps G2–G7 found while writing it (*What the design stands on*) are
-  **not fixed and not yet in the findings register**; T580 registers them and T582–T586 close them
-  before any new scope ships (NRM §5.3.7: an open grave flaw blocks new functionality).
+- Status: **built, pending the security team's and the DPO's gates.** Spec S77, milestone M90 (Track
+  4). T580–T594 are done: the token gaps G2–G7 are registered (NR-2026-040 to NR-2026-045) and fixed,
+  the scope catalogue and default delegation are in, `/Systemic/v1` Entities, Hosts and Whoami answer,
+  `/ApiTokens/mine`, rotation and the desktop screens are in, token writes are attributed via the key
+  id, the integrator and operator guides and the change document are written (T593), and the API was
+  observed running on 2026-12-22 (T594, four defects fixed). The desktop screens were not observed
+  running (T671). Where the delivery departs from this text, the roadmap note of the task says how.
+  No decision below has been taken by the product owner; each one is marked with the recommendation
+  and the alternative rejected.
 - Scope: `Model` (scopes, scope catalogue, systemic DTOs), `DAL` (`api_tokens` columns,
   `api_token_permissions`), `ConsoleClient` (numbered SQL 139), `SharedServices` (the entity property
   policy moved out of the desktop), `ServerServices` (token service, systemic services), `API`
@@ -49,9 +53,10 @@ plugin sync routes and nothing else. This spec does three things:
 
 ### Gaps in the current token code
 
-None of these is fixed by writing this spec. G1 is registered (NR-2026-038); **G4–G7 are not**, and
-each is **established by reading only** until the named test exists and has been seen failing on
-the current code. **G2 and G3 are fixed** (NR-2026-040, NR-2026-041): G2 by T582
+None of these is fixed by writing this spec. G1 is registered (NR-2026-038) and, since T585, enforced
+for delegated tokens and observed for legacy ones. **G4–G7 are registered and fixed** (T580: NR-2026-042
+to NR-2026-045; T583, T586), each with tests seen failing first — G5's MariaDB test is Docker-only and
+was not run. **G2 and G3 are fixed** (NR-2026-040, NR-2026-041): G2 by T582
 (`ApiTokenAdminOnlyRefusalTest`, `ApiTokenAuthenticationHandlerTest.TestATokenOfAUserInTheAdministratorRoleCarriesNoRoleClaim`,
 both seen failing first), G3 by T583's on-behalf part (`ApiTokensControllerTest`, seen failing first;
 `ApiTokenOnBehalfPolicyTest`, written with the fix). G7's issuance half, the hash in the trail, is
@@ -204,6 +209,11 @@ Rules, all enforced by the server at issue and rotation:
    delegable even though administrators do not hold the key.
 5. A delegated token carries **no role claim** at all, so no role-name policy (`RequireAdminOnly`,
    `RequireRiskmanagement`'s `Administrator` branch, …) can admit it.
+6. A person's request (own or on behalf) names only scopes offered at issuance — `risks:read` and
+   `plugins:sync` are 400 `scope_not_issuable` — and `global_scope` beside an entity binding is 400
+   `global_scope_with_binding` (the T590 review; the plugin-sync provisioner's path is not a person's). A
+   rotation carries the old token's scopes forward rather than choosing any, so the first half applies at
+   issue only; the second applies at rotation too.
 
 **When the owner changes.** Losing a delegated permission removes it from the token at once (the
 intersection); regaining it restores it. The screen marks such a key *dormant* rather than hiding
@@ -285,7 +295,7 @@ Common rules:
 
 | # | Route | Verb | Scope | Permission | Entity scope | Paging / filters | Response / body |
 |---|---|---|---|---|---|---|---|
-| 1 | `/Systemic/v1/Entities` | GET | `entities:read` | `asset` | filtered as above | `type`, `parentId`, `q` (name contains), `status`, `updatedSince` (UTC), `sort` = `name`\|`id`\|`updatedAt` | `Page<SystemicEntitySummary>` {id, type, name, status, parentId, createdAt, updatedAt, etag} |
+| 1 | `/Systemic/v1/Entities` | GET | `entities:read` | `asset` | filtered as above; a `parentId` outside the scope is an empty page, as a missing one | `type`, `parentId`, `q` (the shown name contains; a withheld name matches nothing and sorts as none), `status`, `updatedSince` (UTC), `sort` = `name`\|`id`\|`updatedAt` | `Page<SystemicEntitySummary>` {id, type, name, status, parentId, createdAt, updatedAt, etag} |
 | 2 | `/Systemic/v1/Entities/{id:int}` | GET | `entities:read` | `asset` | 404 outside | — | `SystemicEntityDetail` {summary, properties[{key, value}] after `EntityPropertyPolicy`, withheld {personal, secret, undeclared, outOfScopeReference}, etag}; a reference property pointing outside scope is withheld and counted |
 | 3 | `/Systemic/v1/Entities/{id:int}/Children` | GET | `entities:read` | `asset` | children in scope only | `page`, `pageSize` | `Page<SystemicEntitySummary>` |
 | 4 | `/Systemic/v1/Entities/Types` | GET | `entities:read` | `asset` | n/a | — | entity type names and, per type, the property keys the policy exposes and the ones a token may write |
@@ -347,7 +357,9 @@ Two-step ritual: EF migration `ApiTokenDelegation` (model + snapshot), its SQL g
   - `inherits_user_permissions tinyint(1) NOT NULL DEFAULT 1` — existing rows become legacy; the
     service always writes 0 for new tokens;
   - `is_entity_bound tinyint(1) NOT NULL DEFAULT 0`;
-  - `replaces_token_id int(11) NULL` + `idx_api_tokens_replaces_token_id` +
+  - `replaces_token_id int(11) NULL` + **unique** `uq_api_tokens_replaces_token_id` (one successor per token,
+    so of two racing rotations the second is 409 `token_not_rotatable`; `revoked_at` is an EF concurrency
+    token, so ending the old token never overwrites a revocation that saved first) +
     `fk_api_tokens_replaces_token_id` → `api_tokens(id)` `ON DELETE SET NULL`
     (`ADD CONSTRAINT … FOREIGN KEY IF NOT EXISTS`);
   - `revocation_reason int(11) NULL` (C# enum `ApiTokenRevocationReason`, explicit `HasConversion`);
@@ -623,21 +635,21 @@ New, in `Styles/WindowStyles.axaml`: `SelectableTextBlock.tokenSecret` — the m
 
 | Threat | Mitigation | Established by | Status |
 |---|---|---|---|
-| Token theft (CI logs, a CMDB's config) | 256-bit secret, SHA-256 at rest, fixed-time compare, shown once; `nrk_` prefix for secret scanners; expiry required ≤ 180 days; rotation with overlap; immediate revocation; last use and address visible | `ApiTokensService`; `ApiTokensAndGateTest` (secret never stored, wrong secret = unknown, revoked stops at once, expired stops) | partly established; expiry rules **to be proven** by `ApiTokensServiceDelegationTest.TestANewTokenAlwaysExpiresWithinTheCeiling` |
-| Privilege escalation through delegation | D3 rules 1–5; live intersection; no role claim | — | **to be proven** by `TestDelegatedMustBeASubsetOfIssuerAndOwner`, `TestADelegatedTokenCarriesOnlyTheIntersection`, `TestAPermissionTheOwnerLostIsNotCarried`, `TestADelegatedTokenCarriesNoRoleClaim` |
+| Token theft (CI logs, a CMDB's config) | 256-bit secret, SHA-256 at rest, fixed-time compare, shown once; `nrk_` prefix for secret scanners; expiry required ≤ 180 days; rotation with overlap; immediate revocation; last use and address visible | `ApiTokensService`; `ApiTokensAndGateTest` (secret never stored, wrong secret = unknown, revoked stops at once, expired stops) | partly established; expiry default and ceiling **established** for every token a person asks for, admin, own and rotated (T590): `ApiTokensServiceManagementTest.TestANewTokenAlwaysExpiresWithinTheCeiling`, `TestRotationNeverExtendsTheOldTokensExpiry`; the fresh-proof step (Q5) is not built |
+| Privilege escalation through delegation | D3 rules 1, 4, 5 (T584); rules 2–3 against the scope catalogue (T587); live intersection; no role claim | `ApiTokenIssuanceRules`, `ApiTokenAuthenticationHandler.BuildClaims`; `ApiTokensServiceDelegationTest.TestDelegatedMustBeASubsetOfIssuerAndOwner`, `TestGlobalScopeIsDelegableOnlyWhenTheOwnerGrantsIt`; `ApiTokenAuthenticationHandlerTest.TestADelegatedTokenCarriesOnlyTheIntersection`, `TestAPermissionTheOwnerLostIsNotCarried`, `TestADelegatedTokenIsGlobalOnlyWhenGlobalScopeIsDelegated`, `TestADelegatedTokenCarriesNoRoleClaim`; `ApiTokensServiceDelegationTest.TestAPermissionNoChosenScopeUsesIsRefused`, `TestAChosenScopeWhoseRequiredPermissionIsNotDelegatedIsRefused` | rules 1–5 **established** |
 | Escalation through a role name (G2) | T582 | `TestATokenOfAUserInTheAdministratorRoleCarriesNoRoleClaim`, `ApiTokenAdminOnlyRefusalTest` | **fixed** (NR-2026-040) |
 | Escalation through on-behalf issuance (G3) | D7 *Issue on behalf* | `ApiTokensControllerTest.TestOnBehalfOfAnAdministratorIsRefusedToANonAdministrator`, `ApiTokenOnBehalfPolicyTest` | **fixed** (NR-2026-041) |
-| Confused deputy through entity binding (G4, G5) | binding ⊆ issuer ∩ owner at issue, ⊆ owner at each request; `is_entity_bound` fails closed | — | **open**; `TestABindingOutsideTheOwnersScopeIsRefused`, `ApiTokenEntityDeletionTests` |
-| Scope-less endpoints (G1) | D4 confinement | `PluginSyncTokenConfinementTest` for the sync token only | **open** for other tokens; `ApiTokenScopeConfinementTest`, `ApiTokenScopeInventoryTest` |
-| A token minting tokens | bare `[RequireApiScope]` on both token controllers | `RequireApiScopeAttribute` (`Scopes.Count == 0`) | established by code; **to be proven** for `MyApiTokensController` by the inventory test |
-| Mass enumeration | page ≤ 200; per-token rate limit; out-of-scope = 404; `updatedSince` for incremental sync instead of full pulls | — | **to be proven** by `SystemicHostsControllerTest.TestPageSizeIsClamped`, `TestAnOutOfScopeIdIsIndistinguishableFromAMissingOne`, `ApiTokenRateLimitTest` |
-| Probing which entity ids exist | scope checked before existence on create | `HostsService.EnsureEntityAssignable` (T282) for hosts | **to be proven** for entity creates |
-| PII in host and entity data | allowlisted properties; `person` properties withheld; host `properties` never projected; MAC, IP and host names returned (device identifiers) — listed for the DPO (Q10, Q13) | `AgentDataPolicy` (desktop) today | **to be proven** server-side by `SystemicEntityProjectionTest`, `SystemicHostsControllerTest.TestPropertiesAreNeverOnTheWire` |
-| Mass assignment | strict DTOs, unknown field = 400 | — | **to be proven** by `TestAnUnknownFieldIs400` |
-| Lost update between two systems | `If-Match`, 428/412 | — | **to be proven** |
-| Denial of service, budget sharing (G6) | per-token limiter | — | **open**; `ApiTokenRateLimitTest` |
-| Audit flood, hash in trail (G7) | throttled `last_used_at`, `SecretHash` excluded | `AuditableContext.ValueExcludedProperties` covers only the password today | **open** |
-| Repudiation | writes recorded as `<login> via api token <keyId>`; issue, rotate, revoke and delegation rows audited with the issuer; owner notified of on-behalf acts | `AgentAttribution.AuditActor` pattern | **to be proven** by `AgentAttributionTest.TestATokenRequestIsRecordedViaItsKeyId` (an `X-NetRisk-Agent` header on a token request is ignored) |
+| Confused deputy through entity binding (G4, G5) | binding ⊆ issuer ∩ owner at issue, ⊆ owner at each request; `is_entity_bound` fails closed | `ApiTokensServiceDelegationTest` (binding tests, `TestDeletingTheBoundEntityDisablesTheToken`), `ApiTokenAuthenticationHandlerTest.TestABindingOutsideTheOwnersScopeIsRefused`, `TestABoundTokenWhoseEntityIsGoneIsRefused`; `ApiTokenEntityDeletionTests` (MariaDB, run and passing 2026-12-22) | **fixed** (NR-2026-042, NR-2026-043); observed (T594): a binding outside the owner's scope and a missing id both 403 `entity_outside_scope`; deleting the bound entity made the token 401, state *Entity deleted* |
+| Scope-less endpoints (G1) | D4 confinement | `ApiTokenScopeConfinementRequirement`; `ApiTokenScopeConfinementTest`, `ApiTokenScopeInventoryTest` | **enforced** for delegated tokens; legacy tokens **open** until `api_tokens_scope_confinement=enforce` (NR-2026-038, Q1); observed (T594): a delegated token 403 on `/Hosts` and `/Entities`, a legacy one allowed with the Warning under `observe` and 403 within a minute of `enforce` |
+| A token minting tokens | bare `[RequireApiScope]` on both token controllers | `RequireApiScopeAttribute` (`Scopes.Count == 0`) | **established** for `MyApiTokensController` (T590) by `ApiTokenScopeInventoryTest.TestTheSelfServiceTokenManagementIsClosedToTokens`, seen failing with the attribute removed |
+| Mass enumeration | page ≤ 200; per-token rate limit; out-of-scope = 404; `updatedSince` for incremental sync instead of full pulls | `SystemicHostsControllerTest.TestTheListIsScopedFilteredAndPaged`, `TestAHostOutsideTheScopeIsNotFoundLikeAMissingOne`; `SystemicEntitiesControllerTest.TestTheListIsScopedPagedAndClamped`, `TestAnEntityOutsideTheScopeIsNotFoundLikeAMissingOne`; `ApiTokenRateLimitTest` | **established** in tests (T588, T589); observed against a running API (T594): out-of-scope and missing ids both 404, `pageSize=500` answered with `pageSize` 200, a `q` over 100 characters 400, the fourth request of a 3-a-minute token 429 |
+| Probing which entity ids exist | scope checked before existence on create | `HostsService.EnsureEntityAssignable` (T282); `SystemicEntitiesControllerTest.TestCreateChecksTheParentsScopeBeforeItsExistence`, `SystemicHostsControllerTest.TestCreateChecksTheEntitysScopeBeforeItsExistence` | **established** |
+| PII in host and entity data | allowlisted properties; `person` properties withheld; host `properties` never projected; MAC, IP and host names returned (device identifiers) — listed for the DPO (Q10, Q13) | `SharedServices.DataPolicy.EntityPropertyPolicy` (shared with the desktop, `EntityPropertyPolicyParityTest`); `SystemicEntitiesControllerTest.TestTheDetailScreensPropertiesAndCountsWhatItWithholds`, `TestEveryPropertyOfAPersonIsWithheld`; `SystemicHostsControllerTest.TestPropertiesAreNeverOnTheWire` | **established** server-side; the DPO listing (Q10, Q13) still open |
+| Mass assignment | strict DTOs, unknown field = 400 | `SystemicBody`; `SystemicEntitiesControllerTest.TestAnUnknownOrRiskContextFieldIsRefusedAndNothingIsWritten`, `SystemicHostsControllerTest.TestACreateBodyIsReadStrictly` | **established** |
+| Lost update between two systems | `If-Match`, 428/412 | `SystemicEtag`; `SystemicEntitiesControllerTest.TestAPatchNeedsTheCurrentEtag`, `SystemicHostsControllerTest.TestAPatchNeedsTheCurrentEtagAndStampsAnEntityChange`, `TestAddingAServiceNeedsTheHostsEtagAndRefusesADuplicate` | **established** for sequential writes; two writes racing between the check and the save are not serialised (no row version); T594 found the first write after a host create and a repeated entity patch refused by their own answer's ETag, fixed (`SystemicWriteRoundTripMariaDbTests`) |
+| Denial of service, budget sharing (G6) | per-token limiter | `ApiTokenRateLimitMiddleware`; `ApiTokenRateLimitTest` | **fixed** (NR-2026-044) |
+| Audit flood, hash in trail (G7) | throttled `last_used_at`, `SecretHash` excluded | `ApiTokenUseThrottle`, `AuditableContext` audit-neutral last use; `AuditableContextTest.TestATokensLastUseIsNotAudited`, `TestTheTokenHashNeverReachesTheTrail`; `ApiTokensServiceDelegationTest.TestTouchWritesAtMostOncePerMinute` | **fixed** (NR-2026-045) |
+| Repudiation | writes recorded as `<login> via api token <keyId>`; issue, rotate, revoke and delegation rows audited with the issuer; owner notified of on-behalf acts | `AgentAttribution.AuditActor`, `ApiTokenClaims`; `ApiTokensService.NotifyOwnerAsync` | **established** in tests (T591): `AgentAttributionTest.TestATokenRequestIsRecordedViaItsKeyId` (an `X-NetRisk-Agent` header on a token request is ignored), `ApiTokenAuthenticationHandlerTest.TestATokensWritesAreRecordedAsItsOwnerViaItsKeyId`, `ApiTokensServiceManagementTest.TestAnOwnerIsToldWhenSomebodyElseActsOnTheirToken`; the trail is in the production database, not a separate insert-only instance |
 | Decision routes under a person's name | out of scope; confinement makes them unreachable to delegated tokens since none declares a scope | THREAT_MODEL §4 (S53 §11) | remains open for legacy tokens until enforcement |
 
 ---
@@ -733,13 +745,18 @@ The plugin-sync token stays confined by T406; its provisioner issues a delegated
 
 ## Documentation updates
 
-- `docs/ci/README.md` → split: CI recipes stay; a new `docs/integrations/systemic-api.md` documents
-  `/Systemic/v1`, scopes, paging, ETags, errors and rate limits for integrators (T593).
-- `docs/security/FINDINGS.md` — G2–G7 as NR entries (T580); NR-2026-038 updated as confinement lands.
-- `docs/security/THREAT_MODEL.md` — the API-token rows; `docs/security/SECRETS.md` — token rotation.
-- `docs/features/README.md` — index entry (added with this spec as *Planned*).
-- `docs/product-guides/usage` — the two screens.
-- A change document under `docs/security/changes/` carrying the norm items below for the security team.
+Delivered by T593 (paths differ from the plan where noted):
+
+- `docs/ci/README.md` keeps the CI recipes and points to the new guides. The integrator guide is
+  [`docs/product-guides/systemic-api.md`](../product-guides/systemic-api.md), not
+  `docs/integrations/` (no such directory exists); the operator guide is
+  [`docs/product-guides/api-tokens.md`](../product-guides/api-tokens.md).
+- `docs/security/FINDINGS.md` — G2–G7 as NR entries (T580), with T594's observations.
+- `docs/security/THREAT_MODEL.md` — the API-token rows in §4; `docs/security/SECRETS.md` — token
+  rotation with overlap.
+- `docs/features/README.md` — index entry.
+- The two screens are described in the operator guide, not in `docs/product-guides/usage`.
+- The change document: [`docs/security/changes/S77-api-sistemica-e-tokens-documento-de-mudanca.md`](../security/changes/S77-api-sistemica-e-tokens-documento-de-mudanca.md).
 
 ## Changelog entries (to add under `[Unreleased]` as each task ships)
 

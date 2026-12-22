@@ -34,6 +34,9 @@ public partial class NRDbContext
 
     public virtual DbSet<ApiToken> ApiTokens { get; set; } = null!;
 
+    /// <summary>The permission keys each delegated API token may use (S77 D3, database version 139).</summary>
+    public virtual DbSet<ApiTokenPermission> ApiTokenPermissions { get; set; } = null!;
+
     private static void ConfigureAspm(ModelBuilder modelBuilder)
     {
         ConfigureVulnerabilityAspmColumns(modelBuilder);
@@ -479,15 +482,30 @@ public partial class NRDbContext
             entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("datetime");
             entity.Property(e => e.CreatedById).HasColumnName("created_by_id").HasColumnType("int(11)");
             entity.Property(e => e.LastUsedAt).HasColumnName("last_used_at").HasColumnType("datetime");
-            entity.Property(e => e.RevokedAt).HasColumnName("revoked_at").HasColumnType("datetime");
+            // A concurrency token: every update of a row is conditional on revoked_at being what the writer read, so a
+            // rotation or a revocation that lost a race to a revocation fails instead of overwriting it (T590 review).
+            entity.Property(e => e.RevokedAt).HasColumnName("revoked_at").HasColumnType("datetime").IsConcurrencyToken();
             entity.Property(e => e.RevokedById).HasColumnName("revoked_by_id").HasColumnType("int(11)");
             entity.Property(e => e.RateLimitPerMinute).HasColumnName("rate_limit_per_minute")
                 .HasColumnType("int(11)");
+
+            // S77, database version 139. No EF default on either flag: the service writes both for every new token, and
+            // an EF default of true on a bool would make EF omit an explicit false and let the column default win. The
+            // column defaults (1 and 0) exist for the rows that predate the columns, in the migration and Structure/139.sql.
+            entity.Property(e => e.InheritsUserPermissions).HasColumnName("inherits_user_permissions")
+                .HasColumnType("tinyint(1)");
+            entity.Property(e => e.IsEntityBound).HasColumnName("is_entity_bound").HasColumnType("tinyint(1)");
+            entity.Property(e => e.ReplacesTokenId).HasColumnName("replaces_token_id").HasColumnType("int(11)");
+            entity.Property(e => e.RevocationReason).HasColumnName("revocation_reason").HasColumnType("int(11)")
+                .HasConversion<int?>();
+            entity.Property(e => e.LastUsedIp).HasColumnName("last_used_ip").HasMaxLength(45);
 
             // Authentication is one indexed lookup on the presented key id.
             entity.HasIndex(e => e.KeyId, "uq_api_tokens_key_id").IsUnique();
             entity.HasIndex(e => e.UserId, "idx_api_tokens_user_id");
             entity.HasIndex(e => e.EntityId, "idx_api_tokens_entity_id");
+            // Unique: a token has at most one successor, so of two rotations racing on it the second insert fails (409).
+            entity.HasIndex(e => e.ReplacesTokenId, "uq_api_tokens_replaces_token_id").IsUnique();
 
             // Deleting the user a token acts as must take the token with it: a credential that
             // outlives its identity is a credential nobody owns.
@@ -509,11 +527,50 @@ public partial class NRDbContext
                 .HasConstraintName("fk_api_tokens_revoked_by_id")
                 .OnDelete(DeleteBehavior.SetNull);
 
+            // SET NULL stays: is_entity_bound is what fails closed when the entity goes (S77 G5).
             entity.HasOne(e => e.Entity)
                 .WithMany()
                 .HasForeignKey(e => e.EntityId)
                 .HasConstraintName("fk_api_tokens_entity_id")
                 .OnDelete(DeleteBehavior.SetNull);
+
+            // A rotation's link to the token it replaced; deleting the old row only forgets the link.
+            entity.HasOne(e => e.ReplacesToken)
+                .WithMany()
+                .HasForeignKey(e => e.ReplacesTokenId)
+                .HasConstraintName("fk_api_tokens_replaces_token_id")
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ApiTokenPermission>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PRIMARY");
+
+            entity.ToTable("api_token_permissions")
+                .HasCharSet("utf8mb4")
+                .UseCollation("utf8mb4_unicode_ci");
+
+            entity.Property(e => e.Id).HasColumnName("id").HasColumnType("int(11)");
+            entity.Property(e => e.ApiTokenId).HasColumnName("api_token_id").HasColumnType("int(11)");
+            entity.Property(e => e.PermissionId).HasColumnName("permission_id").HasColumnType("int(11)");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("datetime");
+
+            entity.HasIndex(e => new { e.ApiTokenId, e.PermissionId },
+                "uq_api_token_permissions_api_token_id_permission_id").IsUnique();
+            entity.HasIndex(e => e.PermissionId, "idx_api_token_permissions_permission_id");
+
+            entity.HasOne(e => e.ApiToken)
+                .WithMany(t => t.Permissions)
+                .HasForeignKey(e => e.ApiTokenId)
+                .HasConstraintName("fk_api_token_permissions_api_token_id")
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // CASCADE: deleting a permission narrows every token that was delegated it, never widens one.
+            entity.HasOne(e => e.Permission)
+                .WithMany()
+                .HasForeignKey(e => e.PermissionId)
+                .HasConstraintName("fk_api_token_permissions_permission_id")
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

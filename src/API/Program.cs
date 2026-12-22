@@ -179,6 +179,11 @@ app.UseMiddleware<API.Middleware.SecurityHeadersMiddleware>(securityHeaderPolicy
 app.UseRateLimiter();
 
 app.UseAuthentication();
+
+// T586 (S77 G6): after authentication, which is what tells an API token request from a person's, and before
+// authorization, so a token over its own budget is answered 429 without spending a policy evaluation.
+app.UseMiddleware<API.Security.ApiTokenRateLimitMiddleware>();
+
 app.UseAuthorization();
 
 // After authentication, so the log line can attribute the refusal, and around the controllers,

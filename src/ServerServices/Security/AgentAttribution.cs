@@ -1,6 +1,7 @@
 using DAL.Context;
 using Microsoft.AspNetCore.Http;
 using Model.Agents;
+using Model.Findings;
 using Tools.User;
 
 namespace ServerServices.Security;
@@ -33,8 +34,9 @@ public static class AgentAttribution
     }
 
     /// <summary>
-    /// The <c>audit_logs.actor</c> of a save: the authenticated login, plus <c>" via agent &lt;id&gt;"</c> when the
-    /// request came through an agent tool; the system actor without an authenticated principal (the header is ignored).
+    /// The <c>audit_logs.actor</c> of a save: the authenticated login, plus <c>" via api token &lt;keyId&gt;"</c> for a
+    /// token request (T591, S77) or <c>" via agent &lt;id&gt;"</c> when a person's request came through an agent tool;
+    /// the system actor without an authenticated principal. A token request's agent header is ignored for the actor.
     /// </summary>
     public static string AuditActor(HttpContext? http)
     {
@@ -42,6 +44,17 @@ public static class AgentAttribution
         if (identity is not { IsAuthenticated: true }) return AuditableContext.SystemActor;
         var name = UserHelper.GetUserName(identity);
         if (string.IsNullOrWhiteSpace(name)) return AuditableContext.SystemActor;
+        if (ApiTokenKeyIdOf(http) is { } keyId) return ApiTokenClaims.Actor(name, keyId);
         return AgentContextHeader.Actor(name, AgentOf(http));
+    }
+
+    /// <summary>
+    /// The public key id of the token that authenticated <paramref name="http"/>, or null: read only from an identity of
+    /// the token scheme, so no other scheme's claims can name one; a malformed value is null too.
+    /// </summary>
+    public static string? ApiTokenKeyIdOf(HttpContext? http)
+    {
+        if (http?.User.Identity is not { IsAuthenticated: true, AuthenticationType: ApiTokenClaims.SchemeName }) return null;
+        return ApiTokenClaims.ParseKeyId(http.User.FindFirst(ApiTokenClaims.KeyIdClaimType)?.Value);
     }
 }
