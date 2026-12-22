@@ -1737,13 +1737,13 @@ grants, shortens or refuses it. Design, trust model and threat table:
 > spec: S55, S67
 > depends-on: M72, M63
 
-- [ ] T498 Add the mitigation-plan agent tools — `list_risk_mitigation_options`, `plan_risk_mitigation` and `update_risk_mitigation` — with a mitigation `version` on `get_risk_mitigation`, always confirmed, never on a closed risk, never raising a plan's progress and never setting a person field (S67)
-  - note: implemented and tested on 2026-12-11, awaiting review and release (not committed); tick it when it ships
+- [x] T498 Add the mitigation-plan agent tools — `list_risk_mitigation_options`, `plan_risk_mitigation` and `update_risk_mitigation` — with a mitigation `version` on `get_risk_mitigation`, always confirmed, never on a closed risk, never raising a plan's progress and never setting a person field (S67)
+  - note: implemented and tested on 2026-12-11, shipped in v2.67.0 (commit 09a3bde1); ticked 2026-12-22, the security-team review of the write surface and a run on a desktop are still open
   - note: `AgentRiskMitigationTools`; named `plan_risk_mitigation`, not `create_risk_mitigation`, because the write moves the risk (status, link) and is confirmed as a change of the risk (S67 D1); the dialog shows the `Mitigation Planned` status the server sets; a plan starts at 0% and an update may only keep or lower progress, because progress lowers the residual score the risk appetite's ceiling and dual-approval threshold read (D4, after an independent review found the 0–99 rule left that path open); the update mirrors `RequireMitigation`, so `accept_mitigation` alone suffices, as on the server (D8)
   - note: server defect found and NOT fixed here: `POST /Mitigations` reopens a closed risk and accepts a second mitigation per risk (S67 Residuals); the tools refuse both, the human route does not — recorded as T500
   - note: not observed running; `GUIClient.UiTests` were not run (UI tests not run, S54 §3)
-- [ ] T499 Add the gate agent tools — `get_risk_flags` (read and explain the flags, Gate A and the decision in force, with a `flags_version`), `declare_risk_flag` (raise one flag with a written reason) and `request_risk_review` — and leave every route that lowers or settles a gate (withdraw, re-derive, decisions, clearing a review request) to the user (S67)
-  - note: implemented and tested on 2026-12-11, awaiting review and release (not committed); tick it when it ships
+- [x] T499 Add the gate agent tools — `get_risk_flags` (read and explain the flags, Gate A and the decision in force, with a `flags_version`), `declare_risk_flag` (raise one flag with a written reason) and `request_risk_review` — and leave every route that lowers or settles a gate (withdraw, re-derive, decisions, clearing a review request) to the user (S67)
+  - note: implemented and tested on 2026-12-11, shipped in v2.67.0 (commit 09a3bde1); ticked 2026-12-22, the security-team review of the write surface and a run on a desktop are still open
   - note: `AgentRiskFlagTools`; a Gate A declaration's dialog shows the onset NetRisk records (`gate_a`, `review_requested`) and a side-effect line in the three `Localization*.resx`; the S66 guarantee is unchanged (`TestNoToolSchemaOffersAGovernanceOverride`, `TestNoAgentSourceReferencesTheGovernanceOverride`)
   - note: not observed running; security-team review of the new write surface still open
 
@@ -1754,8 +1754,8 @@ grants, shortens or refuses it. Design, trust model and threat table:
 > spec: S55
 > depends-on: M72, M63
 
-- [ ] T501 Add the response-plan agent tools — `list_response_plan_tasks` (tasks with dependencies and a per-task `version`), `create_response_plan`, `update_response_plan`, `add_response_plan_task`, `update_response_plan_task` and `start_response_plan_execution` — with a plan `version` on `get_response_plan`, every write always confirmed, the server's dependency-cycle rule checked before the user is asked, and no approval, task-status, task-execution or delete route reachable (S55)
-  - note: implemented and tested on 2026-12-11, awaiting review and release (not committed); tick it when it ships
+- [x] T501 Add the response-plan agent tools — `list_response_plan_tasks` (tasks with dependencies and a per-task `version`), `create_response_plan`, `update_response_plan`, `add_response_plan_task`, `update_response_plan_task` and `start_response_plan_execution` — with a plan `version` on `get_response_plan`, every write always confirmed, the server's dependency-cycle rule checked before the user is asked, and no approval, task-status, task-execution or delete route reachable (S55)
+  - note: implemented and tested on 2026-12-11, shipped in v2.67.0 (commit 09a3bde1); ticked 2026-12-22, the security-team review of the write surface and a run on a desktop are still open
   - note: reverses the M72 "never exposed" entry "creating or editing response plans" and lets an agent set an IRP task's assignee (who a started plan e-mails), a second amendment of the M63/T354 rule that people fields stay human-set — both on the coordinator's brief, still to be confirmed by the product owner and, for the assignee, the DPO (S55 "Incident response plans through an agent (M78)")
   - note: `update_response_plan_task_execution` was NOT built: the API has no working read of a task execution and refuses its `PUT` unless the plan execution is `Active`, which nothing sets (T502); `start_response_plan_execution` links the plan to the incident as the incident screen does instead of `POST /IncidentResponsePlans/{id}/Executions`, which names the plan's newest activating incident, not the one asked for, and whose client expects `201` where the server answers `200`
   - note: not observed running; `GUIClient.UiTests` were not run (UI tests not run, S54 §3)
