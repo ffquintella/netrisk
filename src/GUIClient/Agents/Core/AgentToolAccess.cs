@@ -412,7 +412,19 @@ public static class AgentToolInventory
         // tasks and executions (irp), which establish the refusals: stricter than the route, on purpose.
         new ReviewedAgentTool("delete_person",
             "permission entities_manage and permission incident_management and permission " + PlanPermission + NotThirdLine,
-            true, AlwaysConfirms: true)
+            true, AlwaysConfirms: true),
+
+        // ---- M100 (S80) an assessment created, and an assessment or a run deleted. Every route is on AssessmentsController
+        // or the run's risk-link and evidence controllers, whose class policy is RequireAssessmentAccess (the claim, no role).
+        // T637: GET and POST /Assessments, the Assessments screen's create — a creation, so it also spends the write budget.
+        new ReviewedAgentTool("create_assessment", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        // T638: GET /Assessments, /{id}/questions, /{id}/structure/usage and /{id}/runs and DELETE /Assessments/{id}, the
+        // screen's delete (one transaction server side): a reviewed deletion with boxes. get_assessment_structure reads what
+        // it counts only for a user who holds this rule.
+        new ReviewedAgentTool("delete_assessment", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        // T639: the run's reads and DELETE /Assessments/{id}/runs/{runId}, the runs list's delete; get_assessment_run_answers
+        // reads what it counts only for a user who holds this rule.
+        new ReviewedAgentTool("delete_assessment_run", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true)
     }.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
     /// <summary>T577 (S72 D9): RequireAssessmentAccess and RequireRiskmanagement, both.</summary>

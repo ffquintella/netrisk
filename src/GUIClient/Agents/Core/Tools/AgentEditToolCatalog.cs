@@ -281,6 +281,17 @@ public static class AgentWritePermissions
         .And(AgentToolPermission.Granted("incident_management"))
         .And(AgentToolPermission.Granted(ReadTools.AgentReadToolCatalog.ResponsePlansPermission))
         .And(AgentToolPermission.NotThirdLine);
+
+    // T637 (S80 D4): GET and POST /Assessments (RequireAssessmentAccess): the Assessments screen's create.
+    public static AgentToolPermission CreateAssessment { get; } = Assessment;
+
+    // T638 (S80 D4): GET /Assessments, /{id}/questions, /{id}/structure/usage and /{id}/runs and DELETE
+    // /Assessments/{id}: RequireAssessmentAccess only — the Assessments screen's delete, now one transaction server side.
+    public static AgentToolPermission DeleteAssessment { get; } = Assessment;
+
+    // T639 (S80 D4): GET /Assessments/{id}/runs, the run's answers, /runs/{runId}/risk-links and /runs/{runId}/evidence
+    // (RequireAssessmentAccess) and DELETE /Assessments/{id}/runs/{runId}: the runs list's delete, same policy.
+    public static AgentToolPermission DeleteAssessmentRun { get; } = Assessment;
 }
 
 /// <summary>
@@ -343,6 +354,8 @@ public static class AgentEditToolCatalog
             .Concat(AgentIncidentDeletionTools.Edits(s)).Concat(AgentResponsePlanDeletionTools.Edits(s))
             // T633, T634 (S80): a person's record changed and deleted — never a login account.
             .Concat(AgentPersonTools.Edits(s))
+            // T637–T639 (S80): an assessment created, and an assessment or a run deleted on the deletion contract.
+            .Concat(AgentAssessmentLifecycleTools.Edits(s))
             .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =

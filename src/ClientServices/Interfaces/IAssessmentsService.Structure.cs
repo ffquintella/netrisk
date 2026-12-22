@@ -40,4 +40,16 @@ public partial interface IAssessmentsService
 
     /// <summary>Deletes one option of a question.</summary>
     Task DeleteOptionAsync(int assessmentId, int questionId, int optionId);
+
+    /// <summary>
+    /// M100 (T637): <c>POST /Assessments</c> with the name and entity only, as the Assessments screen creates one, sent once.
+    /// Answers the stored assessment; a 409 is <see cref="AssessmentStructureRules.ConflictRule"/>.
+    /// </summary>
+    Task<Assessment> CreateAssessmentAsync(Assessment assessment);
+
+    /// <summary>
+    /// M100 (T638): <c>DELETE /Assessments/{id}</c>, the Assessments screen's delete, sent once: the assessment with its
+    /// questions, options and runs, in one transaction on the server.
+    /// </summary>
+    Task DeleteAssessmentAsync(int assessmentId);
 }

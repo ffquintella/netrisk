@@ -142,9 +142,12 @@ public class EntitiesRestServiceTest : BaseServiceTest
     // ---------------------------------------------------------------- ClearCache
 
     [Fact]
-    public async Task TestGetAllFromServerAsksTheServerEvenWithAWarmCacheAndLeavesTheCacheAlone()
+    public async Task TestGetAllFromServerAsksTheServerEvenWithAWarmCacheAndDropsTheCacheItContradicts()
     {
+        // S55 as amended: agents read the cache and an edit reads the server; a stale cache found by that read is dropped,
+        // never overwritten, so the next GetAllAsync fills from the server instead of handing the stale copy back.
         _cache.Set<List<Entity>>("All", [NamedEntity(1, "Cached from an earlier session")]);
+        _cache.Set<List<Entity>>("Server", [NamedEntity(1, "Cached from an earlier session")]);
         _backend.OnGet("/Entities", new List<Entity> { NamedEntity(2, "Beta"), NamedEntity(1, "Alpha") });
 
         var entities = await _service.GetAllFromServerAsync();
@@ -154,8 +157,65 @@ public class EntitiesRestServiceTest : BaseServiceTest
         Assert.Equal("GET", _backend.LastRequest.Method);
         Assert.Equal("/Entities", _backend.LastRequest.Path);
         Assert.Contains("propertyLoad", _backend.LastRequest.Query);
-        Assert.Equal("Cached from an earlier session",
-            _cache.Get<List<Entity>>("All")!.Single().EntitiesProperties.Single().Value);
+        Assert.False(_cache.HasCache<List<Entity>>("All"));
+        Assert.False(_cache.HasCache<List<Entity>>("Server"));
+        Assert.Contains("List`1:*", _cache.Removals);
+    }
+
+    [Fact]
+    public async Task TestGetAllFromServerLeavesACacheThatAgreesAlone()
+    {
+        // The same entities, in another order and with their properties in another order: nothing to drop.
+        var cached = NamedEntity(1, "Alpha");
+        cached.EntitiesProperties.Add(new EntitiesProperty { Id = 11, Type = "notes", Value = "n", Name = "notes-1", Entity = 1 });
+        var served = NamedEntity(1, "Alpha");
+        served.EntitiesProperties = served.EntitiesProperties
+            .Prepend(new EntitiesProperty { Id = 11, Type = "notes", Value = "n", Name = "notes-1", Entity = 1 }).ToList();
+        _cache.Set<List<Entity>>("All", [cached, NamedEntity(2, "Beta")]);
+        _backend.OnGet("/Entities", new List<Entity> { NamedEntity(2, "Beta"), served });
+
+        await _service.GetAllFromServerAsync();
+
+        Assert.Same(cached, _cache.Get<List<Entity>>("All")!.First(e => e.Id == 1));
+        Assert.Empty(_cache.Removals);
+    }
+
+    [Theory]
+    [InlineData("status")]
+    [InlineData("parent")]
+    [InlineData("updated")]
+    [InlineData("property")]
+    [InlineData("missing")]
+    public async Task TestGetAllFromServerDropsTheCacheOnAnyDifferenceAReaderSees(string difference)
+    {
+        _cache.Set<List<Entity>>("All", [NamedEntity(1, "Alpha"), NamedEntity(2, "Beta")]);
+        var served = NamedEntity(1, "Alpha");
+        switch (difference)
+        {
+            case "status": served.Status = "inactive"; break;
+            case "parent": served.Parent = 2; break;
+            case "updated": served.Updated = new DateTime(2026, 12, 1); break;
+            case "property": served.EntitiesProperties.Single().Value = "Alpha renamed"; break;
+        }
+        var list = difference == "missing" ? new List<Entity> { served } : new List<Entity> { served, NamedEntity(2, "Beta") };
+        _backend.OnGet("/Entities", list);
+
+        await _service.GetAllFromServerAsync();
+
+        Assert.False(_cache.HasCache<List<Entity>>("All"));
+    }
+
+    [Fact]
+    public async Task TestGetAllFromServerWithoutPropertiesLeavesTheCacheAlone()
+    {
+        // A list without properties cannot contradict the cached one, which holds them: it is never compared.
+        _cache.Set<List<Entity>>("All", [NamedEntity(1, "Alpha")]);
+        _backend.OnGet("/Entities", new List<Entity> { new() { Id = 1, DefinitionName = "Server", Status = "active" } });
+
+        await _service.GetAllFromServerAsync(loadProperties: false);
+
+        Assert.True(_cache.HasCache<List<Entity>>("All"));
+        Assert.Empty(_cache.Removals);
     }
 
     [Fact]
@@ -492,83 +552,6 @@ public class EntitiesRestServiceTest : BaseServiceTest
         var thrown = await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetByIdFromServerAsync(7));
 
         Assert.Null((thrown.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
-    }
-
-    // ---------------------------------------------------------------- GetByDefinitionFromServerAsync (T572)
-
-    [Fact]
-    public async Task TestGetByDefinitionFromServerAsksForThatDefinitionAndLeavesTheCacheAlone()
-    {
-        _cache.Set<List<Entity>>("Server", [NamedEntity(5, "Cached from an earlier session")]);
-        _backend.OnGet("/Entities", new List<Entity> { NamedEntity(5, "Epsilon") });
-
-        var entities = await _service.GetByDefinitionFromServerAsync("Server");
-
-        Assert.Equal("Epsilon", Assert.Single(entities!).EntitiesProperties.Single(p => p.Type == "name").Value);
-        var sent = Assert.Single(_backend.Requests); // one request, never the whole map
-        Assert.Equal("/Entities", sent.Path);
-        Assert.Contains("entityDefinition=Server", sent.Query);
-        Assert.Contains("propertyLoad", sent.Query);
-        Assert.Equal("Cached from an earlier session",
-            Assert.Single(_cache.Get<List<Entity>>("Server")!).EntitiesProperties.Single().Value);
-        Assert.False(_cache.HasCache<List<Entity>>("All"));
-        Assert.Empty(_cache.Removals);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)] // the production client raises every non-2xx; the 404 must still read as "no such definition"
-    public async Task TestGetByDefinitionFromServerAnswersNullForAnUnknownDefinition(bool throwsOnErrorResponses)
-    {
-        var backend = new StubRestBackend { ThrowsOnErrorResponses = throwsOnErrorResponses };
-        backend.OnStatus(Method.Get, "/Entities", HttpStatusCode.NotFound);
-
-        Assert.Null(await ProductionLikeService(backend, new FakeMemoryCache()).GetByDefinitionFromServerAsync("server"));
-    }
-
-    [Theory]
-    [InlineData(HttpStatusCode.Forbidden)]
-    [InlineData(HttpStatusCode.InternalServerError)]
-    public async Task TestGetByDefinitionFromServerThrowsWithTheStatusWhenRefused(HttpStatusCode status)
-    {
-        var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
-        backend.OnStatus(Method.Get, "/Entities", status);
-
-        var thrown = await Assert.ThrowsAsync<RestComunicationException>(
-            () => ProductionLikeService(backend, new FakeMemoryCache()).GetByDefinitionFromServerAsync("Server"));
-
-        Assert.Equal(status, (thrown.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
-        _authentication.DidNotReceive().DiscardAuthenticationToken();
-    }
-
-    [Fact]
-    public async Task TestGetByDefinitionFromServerDiscardsTheTokenOn401()
-    {
-        var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
-        backend.OnStatus(Method.Get, "/Entities", HttpStatusCode.Unauthorized);
-
-        await Assert.ThrowsAsync<RestComunicationException>(
-            () => ProductionLikeService(backend, new FakeMemoryCache()).GetByDefinitionFromServerAsync("Server"));
-
-        _authentication.Received(1).DiscardAuthenticationToken();
-    }
-
-    [Fact]
-    public async Task TestGetByDefinitionFromServerWrapsATransportFailure()
-    {
-        _backend.OnTransportFailure(Method.Get, "/Entities");
-
-        var thrown = await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetByDefinitionFromServerAsync("Server"));
-
-        Assert.Null((thrown.InnerException as System.Net.Http.HttpRequestException)?.StatusCode);
-    }
-
-    [Fact]
-    public async Task TestGetByDefinitionFromServerThrowsOnAnUnreadableBody()
-    {
-        _backend.OnContent(Method.Get, "/Entities", "<html>sign in</html>", "text/html");
-
-        await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetByDefinitionFromServerAsync("Server"));
     }
 
     // ---------------------------------------------------------------- shared list requests (T572)

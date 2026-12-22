@@ -100,7 +100,7 @@ public static class AgentPersonTools
             var query = args.Text("query", AgentResultLimits.MaxQueryLength);
             var parentId = args.OptionalId("parent_id");
             var (page, pageSize) = args.Paging();
-            // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache.
+            // The client's entity cache (S55 as amended); the call's classification takes the same list.
             var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
             // Withheld people are counted before the filter, so the count says nothing about who matches.
             var people = (await call.Classification.KeepAsync(all.Where(IsPerson), e => AgentItemLinks.ForEntity(e.Id), ct))
@@ -407,10 +407,13 @@ public static class AgentPersonTools
 /// </summary>
 public sealed record AgentPersonRecord(Entity Person, IReadOnlyList<Entity> All, EntitiesConfiguration Configuration)
 {
-    /// <summary>The record from the API with this session; missing and not a person get one answer (<c>not_found</c>).</summary>
+    /// <summary>
+    /// The record from the API with this session — delete_person's read before the dialog and again after the approval
+    /// (<see cref="AgentFreshRead.Edit"/>); missing and not a person get one answer (<c>not_found</c>).
+    /// </summary>
     public static async Task<AgentPersonRecord> ReadAsync(IEntitiesService entities, int id)
     {
-        var all = await entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError();
+        var all = await AgentFreshRead.EntityMapAsync(entities, AgentFreshRead.Edit) ?? throw AgentToolErrors.NoAnswerError();
         var person = all.FirstOrDefault(e => e.Id == id && AgentPersonTools.IsPerson(e))
                      ?? throw AgentToolErrors.NotFoundError("person");
         var configuration = await entities.GetEntitiesConfigurationAsync() ?? throw AgentToolErrors.NoAnswerError();

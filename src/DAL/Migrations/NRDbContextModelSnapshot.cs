@@ -2328,6 +2328,22 @@ namespace DAL.Migrations
                         .HasMaxLength(15)
                         .HasColumnType("varchar(15)");
 
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("external_id")
+                        .UseCollation("utf8mb4_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("ExternalId"), "utf8mb4");
+
+                    b.Property<string>("ExternalProvider")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("external_provider")
+                        .UseCollation("utf8mb4_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("ExternalProvider"), "utf8mb4");
+
                     b.Property<int?>("Parent")
                         .HasColumnType("int(11)");
 
@@ -2366,6 +2382,9 @@ namespace DAL.Migrations
                     b.HasIndex(new[] { "Parent" }, "fk_parent");
 
                     b.HasIndex(new[] { "DefinitionName" }, "idx_definition_name");
+
+                    b.HasIndex(new[] { "ExternalProvider", "ExternalId" }, "uq_entities_external_provider_external_id")
+                        .IsUnique();
 
                     b.ToTable("entities", (string)null);
                 });

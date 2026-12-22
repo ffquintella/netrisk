@@ -116,6 +116,26 @@ public partial class AssessmentsRestService
         await SendStructureAsync(new RestRequest(route, Method.Delete), route, "Error deleting the question option");
     }
 
+    public async Task<Assessment> CreateAssessmentAsync(Assessment assessment)
+    {
+        ArgumentNullException.ThrowIfNull(assessment);
+        if (string.IsNullOrWhiteSpace(assessment.Name)) throw new ArgumentException("A name is required.", nameof(assessment));
+
+        const string failure = "Error creating the assessment";
+        const string route = "/Assessments";
+        var request = new RestRequest(route, Method.Post);
+        // What the Assessments screen sends: the name, and the entity when there is one. The id and date are the server's.
+        request.AddJsonBody(new Assessment { Name = assessment.Name, EntityId = assessment.EntityId });
+        var response = await SendStructureAsync(request, route, failure);
+        return ReadStructure<Assessment>(response, route, failure);
+    }
+
+    public async Task DeleteAssessmentAsync(int assessmentId)
+    {
+        var route = $"/Assessments/{assessmentId}";
+        await SendStructureAsync(new RestRequest(route, Method.Delete), route, "Error deleting the assessment");
+    }
+
     /// <summary>A question's authored fields (S71 D15) and nothing else: its options would be created with it on a POST.</summary>
     private static AssessmentQuestionDto AuthoredQuestion(int assessmentId, AssessmentQuestion question, int id) => new()
     {

@@ -157,7 +157,7 @@ public static partial class AgentAssessmentRunTools
             {
                 // S74 "Version and stale check": the run, its classification and its answers again, the structure the batch
                 // was validated against, and each entity still not withheld — before the first request, never between.
-                var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
+                var classification = call.ClassificationAfterApproval();
                 var fresh = FreshRun(s, assessmentId, runId);
                 await classification.EnsureVisibleAsync(AgentItemLinks.ForRun(fresh), edit: true, cancellation);
                 EnsureOpen(fresh);

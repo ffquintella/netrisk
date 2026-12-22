@@ -7,7 +7,9 @@ namespace API.Controllers.Systemic;
 
 /// <summary>
 /// The common answer of the <c>/Systemic/v1</c> controllers (S77 D6): a <see cref="SystemicRequestException"/> becomes
-/// <c>{ error, message }</c> with its status (and the current <c>ETag</c> on a 412), and a read carries its <c>ETag</c>.
+/// <c>{ error, message }</c> with its status (and the current <c>ETag</c>, in the header and the body's <c>etag</c>, on a
+/// 412 and on an upsert's 428; the found item's <c>id</c> on a 409 <c>already_exists</c>, S82 D1.5, and on a 409
+/// <c>host_exists</c> with <c>matchedBy</c>, D1.6), and a read carries its <c>ETag</c>.
 /// Anything else propagates to the API's own error handling, so no stack trace reaches the caller from here.
 /// </summary>
 [ApiController]
@@ -22,7 +24,9 @@ public abstract class SystemicControllerBase : ControllerBase
         catch (SystemicRequestException refused)
         {
             if (refused.CurrentEtag is { } etag) Response.Headers.ETag = etag;
-            return new ObjectResult(new SystemicError(refused.Error, refused.Message)) { StatusCode = refused.Status };
+            return new ObjectResult(new SystemicError(refused.Error, refused.Message, refused.Id, refused.CurrentEtag,
+                    refused.MatchedBy))
+                { StatusCode = refused.Status };
         }
     }
 
@@ -43,4 +47,7 @@ public abstract class SystemicControllerBase : ControllerBase
         int.TryParse(User.FindFirst(ClaimTypes.Sid)?.Value, out var id) ? id : 0;
 
     protected string? IfMatch() => Request.Headers.IfMatch.Count == 0 ? null : Request.Headers.IfMatch.ToString();
+
+    protected string? IfNoneMatch() =>
+        Request.Headers.IfNoneMatch.Count == 0 ? null : Request.Headers.IfNoneMatch.ToString();
 }

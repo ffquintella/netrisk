@@ -12,16 +12,27 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.95.0] - 2026-12-22
+
 ### Added
 
+- Add the `create_assessment` agent tool, which creates one assessment by its name only, as the Assessments screen does, after the user approves it as a new item, and reports an assessment the agent can see with the same name as already existing instead of creating it again (T637, S80)
+- Add the `delete_assessment` agent tool, which deletes one assessment with its questions, options and runs after the user approves a dialog that counts them and the answers, evidence files and answer risk links that go with them, refused when one of its runs or a question's entity filter is withheld from agents, and return the count it takes from `get_assessment_structure` (T638, S80)
+- Add the `delete_assessment_run` agent tool, which deletes one run of an assessment after the user approves a dialog that counts its answers, evidence files and risk links and asks a box for a submitted run, and return the count it takes from `get_assessment_run_answers` (T639, S80)
 - Add the `search_people` and `get_person` agent read tools, which find a person's record by name or unit and return its name, status, unit and version only, every contact and employment field withheld and counted, and to a user who may delete people what refuses the deletion by id (T632, S80)
 - Add the `update_person` agent tool, which changes a person's name, e-mail or phone number through the Entities screen's save after the user approves it, never clears a field and never returns a contact value (T633, S80)
+- Add an external identity to entities on the systemic API — `externalProvider` and `externalId` on every read, accepted on `POST` and never changed afterwards, the `GET /Systemic/v1/Entities?externalProvider=&externalId=` filter and the idempotent upsert `PUT /Systemic/v1/Entities/by-external/{provider}/{id}` (201 when created, 200 with the same ETag and no audit row when nothing changed, 428 carrying the current ETag, create-only with `If-None-Match: *`), with the providers NetRisk's own importers write refused as `provider_reserved` and database version 140 holding one entity per pair (T681, S82)
 - Add the `delete_person` agent tool, which deletes one person's record — never a login account — after the user approves a dialog that lists it and acknowledges the personal data erased, refused while the person is named on an entity, assigned a response plan task, or named on an incident or a response plan (T634, S80)
+
+### Changed
+
+- Answer the agent tools `search_entities`, `get_entity` and `get_entity_relationships`, and the data classification that filters them, from the desktop client's entity cache within a session, reading the server only where a step is marked fresh — an edit's prepare and every check after the user's approval — so an entity reclassified elsewhere can keep its old class for the agent until the cache is renewed (S55)
 
 ### Fixed
 
+- Delete an assessment with its questions, their options and its runs in one transaction on `DELETE /Assessments/{id}`, so a failure part-way no longer leaves the questions deleted and the assessment in place (T638, S80)
+- Answer 404 on `DELETE /Assessments/{id}/runs/{runId}` for a run of another assessment than the one in the route, instead of deleting it, and record who deleted a run or an assessment in the server log (T638, T639, S80)
 - Read entities without change tracking in `GetEntities` and `GetEntity`, so the response no longer carries the whole parent/child tree under every entity and grows linearly with the number of entities instead of quadratically (T572)
-- Read one entity by id in the agent tool `get_entity`, and ask the server for one type in `search_entities`, when the agent data-classification policy excludes nothing, instead of downloading the whole entity map on every call (T572)
 
 ## [2.94.0] - 2026-12-22
 

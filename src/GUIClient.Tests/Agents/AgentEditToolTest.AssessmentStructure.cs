@@ -227,7 +227,8 @@ public partial class AgentEditToolTest
         Assert.Null((int?)filter["root_entity_id"]);
         Assert.True((bool)filter["root_withheld"]!);
         Assert.True((bool)filter["include_root"]!);
-        Assert.Equal(1, (int)answer.Structured["withheld_classified_items"]!);
+        // The root, and (M100, T638: counted for who may delete the assessment) the clinic application's run 2.
+        Assert.Equal(2, (int)answer.Structured["withheld_classified_items"]!);
         Assert.Equal(world.Structure.Version(1, new HashSet<int> { 20 }), (string?)answer.Data!["version"]);
         Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("\"root_entity_id\":20", answer.Body, StringComparison.Ordinal);

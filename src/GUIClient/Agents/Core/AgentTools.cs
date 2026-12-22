@@ -73,7 +73,18 @@ public sealed record AgentToolCall(AgentRegistration Agent, AgentLease Lease, Au
     /// </summary>
     public Func<bool>? TrySpendWrite { get; init; }
 
+    /// <summary>
+    /// How this call's own scope reads the entity map (S55 as amended): null, the client's cache — a read tool; the
+    /// dispatcher sets <see cref="AgentFreshRead.Edit"/> on every edit call.
+    /// </summary>
+    public AgentFreshRead? EntityReads { get; init; }
+
     /// <summary>This call's classification view: loaded lazily, once, and counting into <see cref="Withheld"/>.</summary>
     public AgentClassificationScope Classification =>
-        LazyInitializer.EnsureInitialized(ref _classification, () => new AgentClassificationScope(ClassificationOptions, Withheld));
+        LazyInitializer.EnsureInitialized(ref _classification,
+            () => new AgentClassificationScope(ClassificationOptions, Withheld, EntityReads));
+
+    /// <summary>A view of its own for the step after the user's approval, never this call's loaded one: a new read.</summary>
+    public AgentClassificationScope ClassificationAfterApproval() =>
+        new(ClassificationOptions, Withheld, AgentFreshRead.AfterApproval);
 }

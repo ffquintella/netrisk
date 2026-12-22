@@ -6,10 +6,17 @@ using Model.Systemic;
 
 namespace ServerServices.Systemic;
 
-/// <summary>The filters of <c>GET /Systemic/v1/Entities</c> (S77 D6 row 1), named parameters only.</summary>
+/// <summary>
+/// The filters of <c>GET /Systemic/v1/Entities</c> (S77 D6 row 1), named parameters only. <see cref="ExternalProvider"/>
+/// and <see cref="ExternalId"/> (S82 D1.4) are given together, and match exactly.
+/// </summary>
 public sealed record SystemicEntityQuery(
     string? Type = null, int? ParentId = null, string? Q = null, string? Status = null, DateTime? UpdatedSince = null,
-    string? Sort = null, int? Page = null, int? PageSize = null);
+    string? Sort = null, int? Page = null, int? PageSize = null, string? ExternalProvider = null,
+    string? ExternalId = null);
+
+/// <summary>What an upsert by external identity did: the entity as stored, and whether it was created (201) or not (200).</summary>
+public sealed record SystemicUpsertResult(SystemicEntityDetail Detail, bool Created);
 
 /// <summary>
 /// T588 (S77 D5, D6): entities for other systems, scoped to the caller's effective entity scope and projected through
@@ -28,4 +35,13 @@ public interface ISystemicEntitiesService
     Task<SystemicEntityDetail> CreateAsync(int actorUserId, JsonElement body);
 
     Task<SystemicEntityDetail> UpdateAsync(int actorUserId, int id, string? ifMatch, JsonElement body);
+
+    /// <summary>
+    /// S82 D1.5: creates the entity <paramref name="provider"/>/<paramref name="externalId"/> names with the <c>POST</c> body
+    /// when none has that identity, or updates it with the <c>PATCH</c> rules (<paramref name="ifMatch"/> required) when one
+    /// in the caller's scope has it. One outside the scope is 404; <paramref name="ifNoneMatch"/> <c>*</c> makes it
+    /// create-only.
+    /// </summary>
+    Task<SystemicUpsertResult> UpsertByExternalAsync(int actorUserId, string? provider, string? externalId,
+        string? ifMatch, string? ifNoneMatch, JsonElement body);
 }

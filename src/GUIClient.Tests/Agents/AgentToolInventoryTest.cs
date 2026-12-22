@@ -111,8 +111,9 @@ public class AgentToolInventoryTest
         // plus create_host, update_host and delete_host. T667, T668: plus update_findings_status, update_findings_assignment,
         // add_findings_note, link_risks_to_findings and unlink_risks_from_findings. M97 (T627, T628): plus delete_risk and
         // cancel_mitigation_task. M98 (T629–T631): plus delete_incident, delete_response_plan and delete_response_plan_task.
-        // M99 (T633, T634): plus update_person and delete_person.
-        Assert.Equal(70, edits.Count);
+        // M99 (T633, T634): plus update_person and delete_person. M100 (T637–T639): plus create_assessment,
+        // delete_assessment and delete_assessment_run.
+        Assert.Equal(73, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -133,9 +134,10 @@ public class AgentToolInventoryTest
         // M88 (T565, S74 D9): attach_assessment_evidence adds a file — always confirmed, one write per attempt that reads one.
         // T575 (S75 amendment): create_person registers a person's record by name — always confirmed, and it spends the budget.
         // M91 (T597, S78 D2): create_host registers a host — always confirmed, and it spends the budget.
+        // M100 (T637): create_assessment creates an assessment by name — always confirmed, and it spends the budget.
         Assert.Equal(new[] { "add_assessment_options", "attach_assessment_evidence", "attach_entity_document",
-            "create_assessment_questions", "create_assessment_run", "create_entities", "create_entity", "create_host",
-            "create_incident", "create_person", "create_response_plan", "create_risk" }, creating);
+            "create_assessment", "create_assessment_questions", "create_assessment_run", "create_entities", "create_entity",
+            "create_host", "create_incident", "create_person", "create_response_plan", "create_risk" }, creating);
         Assert.All(Catalog().Where(t => t.Name.StartsWith("create_", StringComparison.Ordinal)),
             t => Assert.True(((IAgentEditTool)t).CreatesItems, t.Name));
     }
@@ -295,7 +297,9 @@ public class AgentToolInventoryTest
         // M98 (T629–T631, S80): an incident's, a response plan's and a plan task's deletion — always confirmed, outside the budget.
         "delete_incident", "delete_response_plan", "delete_response_plan_task",
         // M99 (T633, T634, S80): a person's record changed or deleted — always confirmed, outside the budget.
-        "update_person", "delete_person"
+        "update_person", "delete_person",
+        // M100 (T638, T639, S80): an assessment's and a run's deletion — always confirmed, outside the budget.
+        "delete_assessment", "delete_assessment_run"
     };
 
     /// <summary>
@@ -549,7 +553,10 @@ public class AgentToolInventoryTest
         ["delete_response_plan"] = nameof(IIncidentResponsePlansService.DeleteAsync),
         ["delete_response_plan_task"] = nameof(IIncidentResponsePlansService.DeleteTaskAsync),
         // M99 (T634), on the deletion contract: one person's record, through the Entities screen's delete — never IUsersService.
-        ["delete_person"] = nameof(IEntitiesService.DeleteAsync)
+        ["delete_person"] = nameof(IEntitiesService.DeleteAsync),
+        // M100 (T638, T639), on the deletion contract: one assessment (one transaction server side) and one run of one.
+        ["delete_assessment"] = nameof(IAssessmentsService.DeleteAssessmentAsync),
+        ["delete_assessment_run"] = nameof(IAssessmentsService.DeleteRunAsync)
     };
 
     [Fact]
@@ -598,10 +605,14 @@ public class AgentToolInventoryTest
 
         Assert.Equal(new[]
         {
+            // M100 (T638): one assessment, shown with its questions, options, runs and answers and approved with the boxes.
+            "delete_assessment -> " + nameof(IAssessmentsService.DeleteAssessmentAsync),
             // M87 (T553): a question and an option of an assessment, each shown with every count it removes and approved
             // with the acknowledgement boxes.
             "delete_assessment_option -> " + nameof(IAssessmentsService.DeleteOptionAsync),
             "delete_assessment_question -> " + nameof(IAssessmentsService.DeleteQuestionAsync),
+            // M100 (T639): one run, shown with its answers, evidence files and risk links and approved with the boxes.
+            "delete_assessment_run -> " + nameof(IAssessmentsService.DeleteRunAsync),
             // M79 (T508): the one tool that deletes a record, every call shown with each entity it removes and approved.
             "delete_entity -> " + nameof(IEntitiesService.DeleteAsync),
             // M91 (T599): one host, shown with its finding and service counts and approved with the acknowledgement boxes.
@@ -746,9 +757,10 @@ public class AgentToolInventoryTest
             Assert.Equal(creates, tool.CreatesItems);
             Assert.Equal(creates, tool.CountsTowardsWriteBudget);
         }
-        // No structure tool creates, copies, imports or deletes a whole assessment, or moves it to another entity (D4).
-        Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys, n => n is "create_assessment" or "delete_assessment" or "copy_assessment"
-            or "import_assessment" or "move_assessment");
+        // No structure tool copies or imports a whole assessment, or moves it to another entity (D4); creating and deleting
+        // one are M100's create_assessment and delete_assessment (T637, T638), pinned in AgentEditToolTest.AssessmentLifecycle.
+        Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys, n => n is "copy_assessment" or "import_assessment"
+            or "move_assessment");
         Assert.All(writes, n => Assert.DoesNotContain("entity_id", Properties(n)));
     }
 
@@ -791,9 +803,10 @@ public class AgentToolInventoryTest
             Assert.Equal(creates, tool.CreatesItems);
             Assert.Equal(creates, tool.CountsTowardsWriteBudget);
         }
-        // Submitting is the owner's (O1): no tool submits, cancels, reopens or deletes a run.
+        // Submitting is the owner's (O1): no tool submits, cancels or reopens a run. Deleting one is M100's
+        // delete_assessment_run (T639), on the deletion contract and pinned in AgentEditToolTest.AssessmentLifecycle.
         Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys, n => n is "submit_assessment_run" or "cancel_assessment_run"
-            or "reopen_assessment_run" or "delete_assessment_run");
+            or "reopen_assessment_run");
         Assert.All(catalog.Where(t => t.Name.Contains("assessment_run", StringComparison.Ordinal)),
             t => Assert.DoesNotContain(t.InputSchema()["properties"]!.AsObject(), p => p.Key is "analyst_id" or "status" or "run_date"));
     }
@@ -946,10 +959,12 @@ public class AgentToolInventoryTest
     // M97 (T627, S80 O1 answered 2026-12-22): delete_risk — every record that goes counted, listed and acknowledged.
     // M98 (T629–T631, S80): delete_incident, delete_response_plan and delete_response_plan_task, on the same contract.
     // M99 (T634, S80 D5): delete_person — a person's record, never a login account, refused while it holds records.
+    // M100 (T638, T639, S80): delete_assessment and delete_assessment_run — what goes counted, listed and acknowledged.
     private static readonly string[] ReviewedDeletions =
     {
-        "delete_assessment_option", "delete_assessment_question", "delete_entity", "delete_host", "delete_incident",
-        "delete_person", "delete_response_plan", "delete_response_plan_task", "delete_risk"
+        "delete_assessment", "delete_assessment_option", "delete_assessment_question", "delete_assessment_run",
+        "delete_entity", "delete_host", "delete_incident", "delete_person", "delete_response_plan", "delete_response_plan_task",
+        "delete_risk"
     };
 
     [Fact]

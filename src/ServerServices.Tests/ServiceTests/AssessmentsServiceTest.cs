@@ -132,8 +132,9 @@ public class AssessmentsServiceTest: BaseServiceTest
         upd.Name = "A3-upd";
         _svc.Update(upd);
 
-        var delResult = _svc.Delete(upd);
-        Assert.Equal(0, delResult);
+        // M100 (T638): the transactional delete answers nothing and raises what went wrong.
+        _svc.DeleteAssessment(1);
+        Assert.Throws<DataNotFoundException>(() => _svc.DeleteAssessment(999));
     }
 
     [Fact]

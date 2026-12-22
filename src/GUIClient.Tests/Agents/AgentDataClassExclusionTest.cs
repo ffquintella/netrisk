@@ -631,7 +631,7 @@ public class AgentDataClassExclusionTest
         Assert.Equal(AgentDataClasses.All, AgentExclusionPolicy.Parse("personal_data,").Excluded);
         Assert.Equal(AgentDataClasses.All, new AgentClassificationScope(
             new AgentClassificationOptions(UnavailableClassificationSource.Instance, () => throw new FormatException()),
-            new AgentWithholding()).Policy.Excluded);
+            new AgentWithholding(), entityReads: null).Policy.Excluded);
         var roundTrip = AgentExclusionPolicy.Parse(AgentExclusionPolicy.Default.Serialize());
         Assert.Equal(AgentExclusionPolicy.Default.Excluded, roundTrip.Excluded);
         Assert.Equal(new[] { AgentDataClass.SensitivePersonalData, AgentDataClass.ChildrenData, AgentDataClass.SensitiveClassification },
@@ -1130,7 +1130,10 @@ internal sealed class ClassifiedWorld
         IncidentsService.AddTimelineEntryAsync(Arg.Any<int>(), Arg.Any<string>())
             .Returns(c => Task.FromResult(new IncidentTimelineEntryDto { Id = 1, IncidentId = c.ArgAt<int>(0) }));
 
-        AssessmentsService.GetAssessmentsAsync().Returns(_ => Task.FromResult<List<Assessment>?>(Assessments.ToList()));
+        // M100 (T637): and every assessment create_assessment made through the structure fake, as the server lists it.
+        AssessmentsService.GetAssessmentsAsync().Returns(_ => Task.FromResult<List<Assessment>?>(Assessments
+            .Concat(Structure.Assessments.Values.Where(a => Assessments.All(x => x.Id != a.Id)).Select(AgentStructureFake.Copy))
+            .ToList()));
         AssessmentsService.GetAssessmentRuns(Arg.Any<int>()).Returns(c => Runs.Where(r => r.AssessmentId == c.Arg<int>()).ToList());
         AssessmentsService.GetAssessmentRunAnsers(Arg.Any<int>(), Arg.Any<int>()).Returns(c => c.ArgAt<int>(1) == 1
             ? new List<AssessmentRunsAnswer>()
@@ -1185,12 +1188,10 @@ internal sealed class ClassifiedWorld
         FilesService.GetAllowedTypesAsync().Returns(_ => Task.FromResult(new List<FileType> { new() { Value = 19, Name = "application/pdf" } }));
 
         EntitiesService.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Entities.ToList()));
+        // S55 as amended: the cached list a read tool takes; this world's "cache" always holds the world as it is now.
+        EntitiesService.GetAllAsync(Arg.Any<string?>(), Arg.Any<bool>()).Returns(c => Task.FromResult(Entities
+            .Where(e => c.ArgAt<string?>(0) is not { } type || e.DefinitionName == type).ToList()));
         EntitiesService.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => Entities.FirstOrDefault(e => e.Id == c.Arg<int>()));
-        // T572: GET /Entities?entityDefinition= — the server knows a definition only by its configured name, exactly (404: null).
-        EntitiesService.GetByDefinitionFromServerAsync(Arg.Any<string>()).Returns(c =>
-            EntityConfiguration().Definitions.ContainsKey(c.Arg<string>())
-                ? Entities.Where(e => e.DefinitionName == c.Arg<string>()).ToList()
-                : null);
         EntitiesService.SaveEntityAsync(Arg.Any<EntityDto>()).Returns(c => Task.FromResult<Entity?>(Entities.First(e => e.Id == c.Arg<EntityDto>().Id)));
         // M79: the types this world's entities have, the creation (filed where it was asked) and the deletion.
         EntitiesService.GetEntitiesConfigurationAsync().Returns(_ => Task.FromResult(EntityConfiguration()));
@@ -1497,6 +1498,15 @@ internal sealed class ClassifiedWorld
                 ["person_id"] = excluded ? 51 : 52, ["version"] = AgentVersions.Entity(PersonOf(excluded ? 51 : 52)),
                 ["expected_dependant_count"] = 0
             },
+            // M100 (T637–T639): a new assessment by name; the portal review or the withheld assessment 2 deleted; the
+            // portal's run 1 or the clinic application's run 2 (withheld) deleted.
+            "create_assessment" => new JsonObject { ["name"] = "Portal review 2027" },
+            "delete_assessment" => AssessmentDeletionArguments(excluded),
+            "delete_assessment_run" => new JsonObject
+            {
+                ["assessment_id"] = 1, ["run_id"] = run.Id, ["version"] = RunAnswersVersion(run),
+                ["expected_dependant_count"] = RunDependantCount(run)
+            },
             // M89 (T576): visible risk 1 filed under the withheld clinic application (20) or the public catalogue (31); the
             // withheld risk 2's association removed, or visible risk 1's (the portal, 22).
             "set_risk_entity" => new JsonObject
@@ -1701,7 +1711,10 @@ internal sealed class ClassifiedWorld
             or nameof(IAssessmentsService.SaveDraftAnswerAsync) or nameof(IAssessmentsService.CreateAssessmentRunAsync)
             or nameof(IAssessmentsService.CreateAssessmentRun) or nameof(IAssessmentsService.LinkRunRiskAsync)
             or nameof(IAssessmentsService.UnlinkRunRiskAsync) or nameof(IAssessmentsService.LinkAnswerRiskAsync)
-            or nameof(IAssessmentsService.UnlinkAnswerRiskAsync)) +
+            or nameof(IAssessmentsService.UnlinkAnswerRiskAsync)
+            // M100 (T639): a run deleted, awaited or not; an assessment created or deleted is a structure write (below).
+            or nameof(IAssessmentsService.DeleteRunAsync) or nameof(IAssessmentsService.DeleteRun)
+            or nameof(IAssessmentsService.Delete) or nameof(IAssessmentsService.CreateAsync)) +
         EntitiesService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IEntitiesService.SaveEntityAsync)
             or nameof(IEntitiesService.CreateEntityAsync) or nameof(IEntitiesService.DeleteAsync)) +
         DocumentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IAgentEntityDocumentStore.UploadAsync)) +
@@ -1739,6 +1752,30 @@ internal sealed class ClassifiedWorld
 
     public void AssertNothingWritten() => Assert.Equal(0, Writes());
 
+    /// <summary>
+    /// T638: assessment 1 or the withheld assessment 2, at the version and count get_assessment_structure hands out. The
+    /// clinic application's run 2 (withheld) is moved off the portal review first for the visible case: a withheld run
+    /// refuses the deletion (T362), which <c>TestDeleteAssessmentWithAWithheldRunIsRefusedAsWithheld</c> pins.
+    /// </summary>
+    public JsonObject AssessmentDeletionArguments(bool excluded)
+    {
+        var id = excluded ? 2 : 1;
+        if (!excluded) Runs.First(r => r.Id == 2).AssessmentId = 2;
+        var questions = Structure.QuestionsOf(id).ToList();
+        return new JsonObject
+        {
+            ["assessment_id"] = id, ["version"] = Structure.Version(id),
+            ["expected_dependant_count"] = questions.Count + questions.Sum(q => q.AssessmentAnswers.Count) +
+                                           Runs.Count(r => r.AssessmentId == id)
+        };
+    }
+
+    /// <summary>T639: a run's count as get_assessment_run_answers hands it out: answer rows, legacy rows, evidence, links.</summary>
+    public int RunDependantCount(AssessmentRun run) =>
+        DraftRows.Count(a => a.AssessmentRunId == run.Id) +
+        (AssessmentsService.GetAssessmentRunAnsers(run.AssessmentId, run.Id) ?? new List<AssessmentRunsAnswer>()).Count +
+        1 + RunRiskLinks.Count(l => l.Run == run.Id); // GET …/evidence answers one file for every run
+
     /// <summary>M88 (T564): a run's answers version as get_assessment_run_answers hands it out in this world.</summary>
     private string RunAnswersVersion(AssessmentRun run) => AgentVersions.AssessmentRunAnswers(run, new List<AssessmentRunAnswer>(),
         AssessmentsService.GetAssessmentRunAnsers(run.AssessmentId, run.Id) ?? new List<AssessmentRunsAnswer>(),
@@ -1752,8 +1789,8 @@ internal sealed class ClassifiedWorld
         public Task<AgentRiskChainTargets> RiskChainAsync(int riskId, CancellationToken cancellationToken) =>
             _production.RiskChainAsync(riskId, cancellationToken);
 
-        public Task<IReadOnlyList<Entity>> EntitiesAsync(CancellationToken cancellationToken) =>
-            world.FailEntities ? throw new HttpRequestException("unreachable") : _production.EntitiesAsync(cancellationToken);
+        public Task<IReadOnlyList<Entity>> EntitiesAsync(AgentFreshRead? fresh, CancellationToken cancellationToken) =>
+            world.FailEntities ? throw new HttpRequestException("unreachable") : _production.EntitiesAsync(fresh, cancellationToken);
 
         public Task<IReadOnlyList<DataRecordSummaryDto>> DataRecordsAsync(CancellationToken cancellationToken) =>
             _production.DataRecordsAsync(cancellationToken);

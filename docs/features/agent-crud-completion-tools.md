@@ -3,7 +3,7 @@
 > spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631) and M99's people tools (T632–T634), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and M100 (T637–T639), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -91,9 +91,9 @@ milestone adds it first, with the API action and its permission.
 | M99 | `delete_finding` | `IVulnerabilitiesService.Delete` (exists); not started in M99 — the findings work in progress, reconciled with it |
 | M99 (built) | `update_findings_status`, `update_findings_assignment`, `add_findings_note` (T667); `link_risks_to_findings`, `unlink_risks_from_findings` (T668) | the single-item finding tools' calls, up to 50 items per approval, all always confirmed (see [agent-mcp-server.md](agent-mcp-server.md#finding-batches-through-an-agent-t667-t668)) |
 | M99 | `create_finding`, `update_finding_fields` | only if the Findings screen creates findings by hand (O2) |
-| M100 | `create_assessment` | to confirm |
-| M100 | `delete_assessment` | **new**: no assessment-level delete exists (`DeleteRun`, `DeleteQuestion`, `DeleteAnswer` only) |
-| M100 | `delete_assessment_run` | `IAssessmentsService.DeleteRun` (exists) |
+| M100 (built) | `create_assessment` | **new** `IAssessmentsService.CreateAssessmentAsync`: the Assessments screen's `POST /Assessments`, awaited, sent once, a name only |
+| M100 (built) | `delete_assessment` | **new** `IAssessmentsService.DeleteAssessmentAsync` over the screen's existing `DELETE /Assessments/{id}`, whose server delete is now one transaction |
+| M100 (built) | `delete_assessment_run` | **new** `IAssessmentsService.DeleteRunAsync` over the runs list's `DELETE /Assessments/{id}/runs/{runId}` (exists), which now answers 404 for a run of another assessment |
 | M101 | one read tool per computed section (six) and list/get over the records of the eleven editable ones | the section's `ClientServices` read methods |
 | M102 | `save_risk_correlation`, `delete_risk_correlation`; `create_kri`, `update_kri`, `retire_kri`, `record_kri_reading`, `void_kri_reading`, `link_kri_risk`, `unlink_kri_risk`; `declare_reassessment_event`, `add_reassessment_event_risks`; `assess_incident_backtest`; `archive_risk`, `reopen_risk_archive` | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
 | M103 | `create_committee`, `update_committee`, `retire_committee`, `add_committee_member`, `remove_committee_member` | `IDecisionCycleService` (exist) |
@@ -102,7 +102,9 @@ milestone adds it first, with the API action and its permission.
 | M106 | `create_ai_model`, `update_ai_model`, `retire_ai_model`, `set_ai_model_data`, `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk`, `unlink_ai_model_risk` | `IAiGovernanceService` (exist) |
 | M108 | `list_entity_documents`, `delete_entity_document`; `delete_assessment_evidence`; `update_`, `delete_incident_timeline_entry`; `retract_risk_flag` | `IEntityDocumentsService`, `IAssessmentEvidenceService` (exist); the timeline entry methods are **new**; finding notes are left to the findings work already in progress |
 
-Every server method above exists; the only new server work in this spec is `DeleteAssessment` (M100). The three register permissions
+Every server method above exists. M100 found the assessment delete already on the server and the screen, so it added no route and no
+permission: it replaced the service's delete, which removed the questions one by one before the assessment, with one transaction,
+and made the run delete check the run belongs to the assessment in the route. The three register permissions
 (`third_party_manage`, `data_catalogue_manage`, `ai_governance_manage`) are `[PermissionAuthorize]` on the writes, so the tool inventory
 carries them as they are; the other sections use named policies, which the inventory records the same way (D4).
 
@@ -148,7 +150,8 @@ carries them as they are; the other sections use named policies, which the inven
   opening or withdrawing a committee decision, the third-party assessment and bill-of-materials methods, and overriding an AI-model
   reading. Recommendation: they stay out, because each is a decision or overrides a control.
 - **O4** — The agent deletion of risks, incidents and people awaits the security team and DPO, as S78 does for hosts: deleting personal data is a
-  decision about retention and the right to erasure, not only a permission. `delete_risk` (T627), `delete_incident` (T629) and `delete_person` (T634) are built and still await it. `get_person` withholds every
+  decision about retention and the right to erasure, not only a permission. `delete_risk` (T627), `delete_incident` (T629), `delete_person` (T634), `delete_assessment` (T638) and
+  `delete_assessment_run` (T639) — answers can hold personal data — are built and still await it. `get_person` withholds every
   contact field while `EntityPropertyPolicy.WithholdPersonalContactData` is on; `update_person` writes contact data it never returns.
 
 ## Code
@@ -205,3 +208,16 @@ database clears or cascades without a refusal — risks, hosts, findings, incide
 assessment runs on it, access granted on it and the entity binding of API tokens — is named in the dialog's side-effect line, not
 counted. Rule: `entities_manage` with `incident_management` and `incident-response-plans` for the reads that establish the refusals,
 not third line. Tests: `AgentEditToolTest.People.cs`, plus the shared inventory, matrix, escalation, exclusion and screen-guard tests.
+
+M100 (T637–T639) is `Tools/AgentAssessmentLifecycleTools.cs`. `create_assessment` is the Assessments screen's create: a name and
+nothing else, always confirmed as a new item; a name an assessment the agent can see already has answers `already_exists` with its
+structure version and no dialog, and a name only a withheld assessment has is refused without naming it. The list is read again
+after the approval, and a time-out is resolved by looking for the new name (created) or reported as `write_unconfirmed`.
+`delete_assessment` and `delete_assessment_run` are the contract's seventh and eighth adapters. The assessment's count is its
+questions, their options and its runs (`get_assessment_structure`); the answers, evidence files and answer risk links the structure
+usage sums are shown in the dialog and compared after the approval, not counted. A run is reached through its assessment (the parent
+form), and its count is its answer rows, evidence files and risk links (`get_assessment_run_answers`); a submitted run asks its own
+box. A withheld run or entity-filter root, or an answer naming a withheld entity, refuses the call as withheld. Rule: the
+`assessments` claim, not third line — the screen's route (D4); the counts reach only a user holding it. Tests:
+`AgentEditToolTest.AssessmentLifecycle.cs`, `AssessmentsRestServiceTest.Lifecycle.cs` (the clients),
+`AssessmentsControllerExtendedTest`, `AssessmentDeletionInMemoryTest` and `AssessmentDeletionIntegrationTests` (the server).

@@ -54,9 +54,9 @@ public static partial class AgentAssessmentStructureTools
     // ---- update_assessment ------------------------------------------------------------------------------------------
 
     private static IAgentTool UpdateAssessment(AgentEditServices s) => new AgentEditTool("update_assessment",
-        "Rename one assessment (questionnaire): its name only. Its entity, questions and runs are not changed, and creating, " +
-        "copying or deleting a whole assessment stays with the user. The user approves every rename on screen, with the " +
-        "runs the assessment has.",
+        "Rename one assessment (questionnaire): its name only. Its entity, questions and runs are not changed; " +
+        "create_assessment and delete_assessment create and delete a whole one, and copying or importing one stays with " +
+        "the user. The user approves every rename on screen, with the runs the assessment has.",
         WritePermission,
         AgentSchema.Object(AssessmentArgument(), VersionArgument(),
             StoredText("name", AssessmentNameLength, "The new name, one line; no other assessment you can see may have it.", required: true)),

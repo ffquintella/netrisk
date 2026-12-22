@@ -224,19 +224,23 @@ public class AssessmentsController : ApiBaseController
     [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(string))]
     public ActionResult DeleteAssessmentRun(int assessmentId, int runId)
     {
-
+        var user = GetUser();
         try
         {
             Logger.Debug("Deleting assessment run with id {id}", runId);
-            
+
             var assessmentRuns = _assessmentsService.GetRun(runId);
-            if (assessmentRuns == null)
+            // M100 (T639): the run must be the route's assessment's. A run of another assessment was deleted here before,
+            // whatever the route named — the agent's delete_assessment_run classifies the run through that assessment.
+            if (assessmentRuns == null || assessmentRuns.AssessmentId != assessmentId)
             {
-                Logger.Error("Assessment run with id {id} not found", assessmentId);
+                Logger.Error("Assessment run {RunId} of assessment {AssessmentId} not found", runId, assessmentId);
                 return NotFound("Assessment not found");
             }
 
             _assessmentsService.DeleteRun(runId);
+            Logger.Information("User:{UserValue} deleted run {RunId} of assessment {AssessmentId}", user.Value, runId,
+                assessmentId);
 
             return Ok("Deleted ok");
 
@@ -381,36 +385,25 @@ public class AssessmentsController : ApiBaseController
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public ActionResult DeleteAssessment(int assessmentId)
     {
-
+        var user = GetUser();
         try
         {
-            Logger.Debug("Searching assessment with id {id}", assessmentId);
-            var assessment = _assessmentsService.Get(assessmentId);
-            if (assessment == null)
-            {
-                Logger.Error("Assessment with id {id} not found", assessmentId);
-                return NotFound("Assessment not found");
-            }
-            
-            var result = _assessmentsService.Delete(assessment);
-            
-            if(result == 0)
-            {
-                Logger.Information("Assessment with id {id} deleted", assessmentId);
-                return Ok();
-            }
-            else
-            {
-                Logger.Error("Error deleting assessment with id {id}", assessmentId);
-                return StatusCode(500, "Error deleting assessment");
-            }
-
-        }catch(Exception ex)
-        {
-            Logger.Error(ex, "Error finding assessment");
-            return StatusCode(500, "Error finding assessment");
+            // M100 (T638, S80): the assessment, its questions, their options and its runs in one transaction, or nothing.
+            _assessmentsService.DeleteAssessment(assessmentId);
+            Logger.Information("User:{UserValue} deleted assessment {AssessmentId}", user.Value, assessmentId);
+            return Ok();
         }
-
+        catch (DataNotFoundException)
+        {
+            Logger.Warning("User:{UserValue} asked to delete assessment {AssessmentId}, which was not found", user.Value,
+                assessmentId);
+            return NotFound("Assessment not found");
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Error deleting assessment {AssessmentId}", assessmentId);
+            return StatusCode(500, "Error deleting assessment");
+        }
     }
     
     /// <summary>

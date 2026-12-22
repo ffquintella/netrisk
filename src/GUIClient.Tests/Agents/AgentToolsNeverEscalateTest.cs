@@ -303,7 +303,12 @@ public class AgentToolsNeverEscalateTest
         // M99 (T633, T634): PUT and DELETE /Entities/{id} ([PermissionAuthorize(entities_manage)], ThirdLineReadOnlyRequirement);
         // delete_person also reads the incidents and the plans, so it asks incident_management and irp (StricterThanTheServer).
         ["update_person"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
-        ["delete_person"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u)
+        ["delete_person"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        // M100 (T637–T639): GET and POST /Assessments, the structure, usage, run, answer, evidence and risk-link reads, and
+        // DELETE /Assessments/{id} and /{id}/runs/{runId} — every one RequireAssessmentAccess (ThirdLineReadOnlyRequirement).
+        ["create_assessment"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        ["delete_assessment"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        ["delete_assessment_run"] = u => Holds(u, "assessments") && !ThirdLine(u)
     };
 
     private static bool ThirdLine(AuthenticatedUserInfo u) => Holds(u, Model.DecisionCycle.ThirdLineAssurance.PermissionKey);
@@ -553,7 +558,9 @@ public class AgentToolsNeverEscalateTest
     private static readonly HashSet<string> AssessmentStructureTools = new(StringComparer.Ordinal)
     {
         "update_assessment", "create_assessment_questions", "update_assessment_question", "arrange_assessment_questions",
-        "delete_assessment_question", "add_assessment_options", "update_assessment_option", "delete_assessment_option"
+        "delete_assessment_question", "add_assessment_options", "update_assessment_option", "delete_assessment_option",
+        // M100 (T638): delete_assessment reads the structure first, through the same awaited call.
+        "delete_assessment"
     };
 
     private static IAgentTool EditToolNamed(string name) => new AgentEditFixtures().Catalog().Single(t => t.Name == name);
@@ -775,7 +782,11 @@ public class AgentToolsNeverEscalateTest
         // M99 (T633, T634): each piece of both person rules.
         { "update_person", "entities_manage" }, { "update_person", "third-line" },
         { "delete_person", "entities_manage" }, { "delete_person", "incident_management" },
-        { "delete_person", "incident-response-plans" }, { "delete_person", "third-line" }
+        { "delete_person", "incident-response-plans" }, { "delete_person", "third-line" },
+        // M100 (T637–T639): each piece of the assessment rule the three tools take.
+        { "create_assessment", "assessments" }, { "create_assessment", "third-line" },
+        { "delete_assessment", "assessments" }, { "delete_assessment", "third-line" },
+        { "delete_assessment_run", "assessments" }, { "delete_assessment_run", "third-line" }
     };
 
     [Fact]

@@ -229,8 +229,10 @@ public class AgentScreenGuardTest
         // And what landed is what the screen will highlight (T356 reads presence).
         if (prompt.Item.Kind == AgentItemKinds.Assessment)
         {
-            // M87: every structure write — a batch included — lands on the assessment itself, each row it wrote named there.
-            Assert.Equal(prompt.Changes.Select(c => c.Field), rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            // M87: every structure write — a batch included — lands on the assessment itself, each row it wrote named there;
+            // M100 (T637): a new assessment lands on the id the server gave it.
+            var assessment = prompt.Item.Id == 0 ? prompt.Item with { Id = (int)answer.Data!["item_id"]! } : prompt.Item;
+            Assert.Equal(prompt.Changes.Select(c => c.Field), rig.Rig.Presence.Unacknowledged(assessment)!.Fields);
             return;
         }
         if (tool == "answer_assessment_questions")

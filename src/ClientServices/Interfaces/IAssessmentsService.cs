@@ -262,6 +262,13 @@ public partial interface IAssessmentsService
         int? assessmentAnswerId = null, int? entityId = null);
 
     /// <summary>
+    /// M100 (T639): the run list's delete (<c>DELETE /Assessments/{id}/runs/{runId}</c>), awaited and sent once, raising
+    /// what the server said where <see cref="DeleteRun"/> answers nothing: a 404 — no such run in that assessment — is a
+    /// <see cref="Model.Exceptions.DataNotFoundException"/>, any other refusal keeps its status.
+    /// </summary>
+    Task DeleteRunAsync(int assessmentId, int runId);
+
+    /// <summary>
     /// M85 (T535, S71): the entities an entity question of a run offers the signed-in user — inside their scope and the
     /// question's filter — whose name contains <paramref name="search"/> or whose id it is. Empty on any failure.
     /// </summary>

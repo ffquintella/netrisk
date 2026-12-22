@@ -431,12 +431,13 @@ public partial class AgentEditToolTest
         Assert.DoesNotContain(names, n => n.Contains("reopen", StringComparison.Ordinal));
         // M79 (T508) delete_entity, M87 (T553) a question and an option of an assessment, M91 (T599) a host and M97 (T627,
         // S80 O1 answered 2026-12-22) a risk, M98 (T629–T631) an incident, a response plan and a plan's task, and M99 (T634)
-        // a person's record: each always confirmed with acknowledgement boxes. delete_risk is the only tool that deletes a
-        // risk; the other risk tools close it.
+        // a person's record, M100 (T638, T639) an assessment and a run: each always confirmed with acknowledgement boxes.
+        // delete_risk is the only tool that deletes a risk; the other risk tools close it.
         Assert.Equal(new[]
             {
-                "delete_assessment_option", "delete_assessment_question", "delete_entity", "delete_host", "delete_incident",
-                "delete_person", "delete_response_plan", "delete_response_plan_task", "delete_risk"
+                "delete_assessment", "delete_assessment_option", "delete_assessment_question", "delete_assessment_run",
+                "delete_entity", "delete_host", "delete_incident", "delete_person", "delete_response_plan",
+                "delete_response_plan_task", "delete_risk"
             },
             names.Where(n => n.Contains("delete", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(new[] { "delete_risk" },

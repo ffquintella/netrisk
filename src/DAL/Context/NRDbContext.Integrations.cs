@@ -66,6 +66,25 @@ public partial class NRDbContext
         ConfigureIntegrationSyncLogs(modelBuilder);
         ConfigureHostIntegrationColumns(modelBuilder);
         ConfigureEntityPostureColumns(modelBuilder);
+        ConfigureEntityExternalIdentity(modelBuilder);
+    }
+
+    /// <summary>
+    /// M110, T681 (S82 D1): an entity's external identity. <c>utf8mb4_bin</c>, so the unique index and the lookups compare
+    /// byte for byte, as the service does: under the table's case-insensitive collation <c>APP-1</c> and <c>app-1</c> would
+    /// be one key to the database and two to the code. varchar, never char(n) (CLAUDE.md).
+    /// </summary>
+    private static void ConfigureEntityExternalIdentity(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Entity>(entity =>
+        {
+            entity.Property(e => e.ExternalProvider).HasColumnName("external_provider").HasColumnType("varchar(32)")
+                .HasMaxLength(32).HasCharSet("utf8mb4").UseCollation("utf8mb4_bin");
+            entity.Property(e => e.ExternalId).HasColumnName("external_id").HasColumnType("varchar(128)")
+                .HasMaxLength(128).HasCharSet("utf8mb4").UseCollation("utf8mb4_bin");
+            entity.HasIndex(e => new { e.ExternalProvider, e.ExternalId }, "uq_entities_external_provider_external_id")
+                .IsUnique();
+        });
     }
 
     private static void ConfigureNotificationChannels(ModelBuilder modelBuilder)

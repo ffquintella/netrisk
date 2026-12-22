@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Model.DTO;
+using Model.Exceptions;
 using NSubstitute;
 using ServerServices.Interfaces;
 using Xunit;
@@ -123,8 +124,12 @@ public class AssessmentsControllerExtendedTest : BaseControllerTest
         _assessmentsService.When(x => x.Update(Arg.Is<Assessment>(a => a.Name == "boom")))
             .Do(_ => throw new Exception("boom"));
 
-        _assessmentsService.Delete(Arg.Any<Assessment>()).Returns(0);
-        _assessmentsService.Delete(Arg.Is<Assessment>(a => a.Id == DeleteFailsId)).Returns(-1);
+        // M100 (T638): the transactional delete raises — not found, a failed save, anything else.
+        _assessmentsService.When(x => x.DeleteAssessment(NotFoundId))
+            .Do(_ => throw new DataNotFoundException("assessment", NotFoundId.ToString()));
+        _assessmentsService.When(x => x.DeleteAssessment(DeleteFailsId))
+            .Do(_ => throw new Microsoft.EntityFrameworkCore.DbUpdateException("a restricting key"));
+        _assessmentsService.When(x => x.DeleteAssessment(ErrorId)).Do(_ => throw new Exception("boom"));
 
         // Draft answers and paged questions
         _assessmentsService.SaveDraftAnswerAsync(OkId, Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>())
@@ -269,6 +274,23 @@ public class AssessmentsControllerExtendedTest : BaseControllerTest
         AssertServerError(_controller.DeleteAssessmentRun(OkId, ErrorId));
     }
 
+    [Fact]
+    public void TestDeleteAssessmentRunOfAnotherAssessmentIsNotFoundAndNotDeleted()
+    {
+        // M100 (T639): run 1 is assessment 1's; the route naming assessment 2 deleted it before.
+        Assert.IsType<NotFoundObjectResult>(_controller.DeleteAssessmentRun(NoQuestionsId, OkId));
+
+        _assessmentsService.DidNotReceive().DeleteRun(Arg.Any<int>());
+    }
+
+    [Fact]
+    public void TestDeleteAssessmentRunDeletesTheRunOfTheRouteAssessmentOnce()
+    {
+        Assert.IsType<OkObjectResult>(_controller.DeleteAssessmentRun(OkId, OkId));
+
+        _assessmentsService.Received(1).DeleteRun(OkId);
+    }
+
     // ---------------- GetAssessmentRunsQuestions ----------------
 
     [Fact]
@@ -315,6 +337,17 @@ public class AssessmentsControllerExtendedTest : BaseControllerTest
     public void TestDeleteAssessmentNotFound()
     {
         Assert.IsType<NotFoundObjectResult>(_controller.DeleteAssessment(NotFoundId));
+    }
+
+    [Fact]
+    public void TestDeleteAssessmentGoesThroughTheTransactionalDeleteOnce()
+    {
+        Assert.IsType<OkResult>(_controller.DeleteAssessment(OkId));
+
+        // M100 (T638): one call that deletes everything or nothing; never the old question-by-question path.
+        _assessmentsService.Received(1).DeleteAssessment(OkId);
+        _assessmentsService.DidNotReceive().DeleteQuestion(Arg.Any<AssessmentQuestion>());
+        _assessmentsService.DidNotReceive().DeleteAnswer(Arg.Any<AssessmentAnswer>());
     }
 
     [Fact]

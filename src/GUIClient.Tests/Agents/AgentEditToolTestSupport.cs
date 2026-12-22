@@ -511,6 +511,22 @@ internal sealed class AgentEditFixtures
     /// <summary>delete_response_plan_task's count for a task now: the dependency edges it is on, either end.</summary>
     public int TaskDependantCount(int taskId) => Edges.Count(e => e.TaskId == taskId || e.DependsOnTaskId == taskId);
 
+    // ---- M100 (T637–T639): an assessment created, an assessment or a run deleted -------------------------------------
+
+    /// <summary>What DELETE /Assessments/{id}/runs/{runId} removed, in order (the assessment deletions are Structure.Writes).</summary>
+    public List<(int Assessment, int Run)> DeletedRuns { get; } = new();
+
+    /// <summary>When set, the run DELETE fails with it (a 403, a 404 for a run another assessment holds, a dropped connection).</summary>
+    public Exception? RunDeleteFailure { get; set; }
+
+    /// <summary>delete_assessment's count for assessment 1 now: its questions, their options and its runs.</summary>
+    public int AssessmentDependantCount() =>
+        Structure.QuestionsOf(1).Count() + Structure.QuestionsOf(1).Sum(q => q.AssessmentAnswers.Count) + 1 + CreatedRuns.Count;
+
+    /// <summary>delete_assessment_run's count for run 1 now: its answer rows, legacy rows, evidence files and risk links.</summary>
+    public int RunDependantCount() =>
+        DraftAnswers.Count(a => a.AssessmentRunId == 1) + RunAnswers.Count + RunEvidence.Count + RiskLinks.Count(l => l.Run == 1);
+
     /// <summary>Tasks a dependency on which the server refuses (its cycle rule), or fails to save.</summary>
     public HashSet<int> CycleOnTheServer { get; } = new();
     public HashSet<int> FailingDependencyAdds { get; } = new();
@@ -986,6 +1002,14 @@ internal sealed class AgentEditFixtures
             Edges.RemoveAll(e => e.TaskId == c.ArgAt<int>(1) || e.DependsOnTaskId == c.ArgAt<int>(1));
             return Task.CompletedTask;
         });
+        // T639: DELETE /Assessments/{id}/runs/{runId} as the awaited client meets it (a 404 for a run of another assessment).
+        Assessments.DeleteRunAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IAssessmentsService.DeleteRunAsync), ClientServices.Http.AgentCallContext.Current));
+            if (RunDeleteFailure is { } failure) return Task.FromException(failure);
+            DeletedRuns.Add((c.ArgAt<int>(0), c.ArgAt<int>(1)));
+            return Task.CompletedTask;
+        });
         Incidents.GetIncidentResponsPlanIdsByIdAsync(Arg.Any<int>()).Returns(c =>
             Task.FromResult((IncidentPlans.GetValueOrDefault(c.Arg<int>()) ?? new List<int>()).ToList()));
         Incidents.AssociateIncidentResponsPlanIdsByIdAsync(Arg.Any<int>(), Arg.Any<List<int>>()).Returns(c =>
@@ -1221,6 +1245,9 @@ internal sealed class AgentEditFixtures
             return Task.FromResult(document);
         });
         Entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(EntityMap.ToList()));
+        // S55 as amended: the cached list a read tool takes (an edit reads the server's, above).
+        Entities.GetAllAsync(Arg.Any<string?>(), Arg.Any<bool>()).Returns(c => Task.FromResult(EntityMap
+            .Where(e => c.ArgAt<string?>(0) is not { } type || e.DefinitionName == type).ToList()));
         // T572: GET /Entities/{id} answers from the same map, null (404) for an id it does not hold.
         Entities.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => EntityMap.FirstOrDefault(e => e.Id == c.Arg<int>()));
         Entities.GetEntitiesConfigurationAsync().Returns(_ => Task.FromResult(Configuration));
@@ -1581,6 +1608,17 @@ internal sealed class AgentEditFixtures
         "delete_person" => new JsonObject
         {
             ["person_id"] = SparePersonId, ["version"] = AgentVersions.Entity(SparePerson()), ["expected_dependant_count"] = 0
+        },
+        // M100 (T637–T639): a new assessment; assessment 1 deleted with its four questions, two options and run 1; and run 1
+        // deleted with its legacy answer and its two risk links (the run's own and its answer's).
+        "create_assessment" => new JsonObject { ["name"] = "Supplier review - 2027" },
+        "delete_assessment" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["version"] = Structure.Version(1), ["expected_dependant_count"] = AssessmentDependantCount()
+        },
+        "delete_assessment_run" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["run_id"] = 1, ["version"] = RunAnswersVersion(), ["expected_dependant_count"] = RunDependantCount()
         },
         // M87: assessment 1's structure, each tool at the version get_assessment_structure hands out now — renamed; two
         // questions added to page 2, the second shown by the first; question 11 reworded; page 2 reordered; question 12

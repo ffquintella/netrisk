@@ -732,13 +732,13 @@ public static partial class AgentEntityTools
         public IReadOnlyDictionary<int, Entity> ById { get; }
 
         /// <param name="classification">The scope of this same step, which classifies by this read instead of downloading
-        /// the tree again (<see cref="AgentClassificationScope.ReadEntitiesAsync"/>); null when the step classifies nothing.</param>
+        /// the tree again (<see cref="AgentClassificationScope.ReadEntitiesAsync"/>) and says how it is read; null for the
+        /// re-reads after the approval that classify nothing (still absent, the read-back), which the server answers.</param>
         public static async Task<World> ReadAsync(AgentEditServices s, AgentClassificationScope? classification = null,
             CancellationToken ct = default)
         {
-            // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache.
             var all = classification is null
-                ? await s.Entities.GetAllFromServerAsync() ?? throw AgentToolErrors.NoAnswerError()
+                ? await AgentFreshRead.EntityMapAsync(s.Entities, AgentFreshRead.AfterApproval) ?? throw AgentToolErrors.NoAnswerError()
                 : await classification.ReadEntitiesAsync(s.Entities, ct);
             var configuration = await s.Entities.GetEntitiesConfigurationAsync() ?? throw AgentToolErrors.NoAnswerError();
             return new World(all, configuration);
@@ -772,9 +772,8 @@ public static partial class AgentEntityTools
         }
     }
 
-    /// <summary>A classification view of its own for a step after the user's approval, never the call's cached one.</summary>
-    internal static AgentClassificationScope FreshClassification(AgentToolCall call) =>
-        new(call.ClassificationOptions, call.Withheld);
+    /// <summary>A classification view of its own for a step after the user's approval, never the call's loaded one.</summary>
+    internal static AgentClassificationScope FreshClassification(AgentToolCall call) => call.ClassificationAfterApproval();
 
     /// <summary>
     /// Refuses, with nothing written, when any of <paramref name="ids"/> is withheld under <paramref name="classification"/>:

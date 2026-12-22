@@ -197,11 +197,14 @@ public interface IAssessmentsService
     public void Update(Assessment assessment);
 
     /// <summary>
-    /// Deletes the assessment specified by id
+    /// M100 (T638, S80): deletes one assessment the caller can see, with its questions (nested ones included), their
+    /// options and its runs, in one save — one transaction on a relational provider, audited as every tracked deletion is.
+    /// What hangs off those rows goes with them through the database's cascading keys: the runs' answers, their evidence
+    /// files and risk links. A finding a run raised keeps, without its run. Nothing is deleted when any part fails.
     /// </summary>
-    /// <param name="assessment">assessment</param>
-    /// <returns>-1 if error, 0 if ok</returns>
-    int Delete(Assessment assessment);
+    /// <param name="assessmentId">The assessment to delete.</param>
+    /// <exception cref="Model.Exceptions.DataNotFoundException">No such assessment, or it is outside the caller's scope.</exception>
+    void DeleteAssessment(int assessmentId);
 
     /// <summary>
     /// Saves or updates a draft answer for an assessment run. M58, T280 (S39 D-16): the answer is linked to the option

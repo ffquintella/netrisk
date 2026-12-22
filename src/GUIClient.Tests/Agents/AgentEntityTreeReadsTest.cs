@@ -17,10 +17,10 @@ using Xunit;
 namespace GUIClient.Tests.Agents;
 
 /// <summary>
-/// One step of one agent call downloads the whole entity tree once: the tool and the call's classification share it
-/// (<see cref="AgentClassificationScope.ReadEntitiesAsync"/>). What must not move: after the user approves, the tree is read
-/// again from the server, a change made meanwhile refuses, and the classification is taken afresh; a source that does not
-/// read the tool's own service, or a scope that could not classify, keeps failing closed exactly as before.
+/// One step of one agent call reads the entity tree once, shared by the tool and the call's classification. S55 as amended:
+/// a read tool takes the client's cached list; an edit, and the step after the user's approval, read the server's
+/// (<see cref="AgentFreshRead"/>), so a change made while the dialog was open still refuses. A source that does not read the
+/// tool's own service, or a scope that could not classify, keeps failing closed exactly as before.
 /// </summary>
 [TestSubject(typeof(AgentClassificationScope))]
 public class AgentEntityTreeReadsTest
@@ -32,8 +32,13 @@ public class AgentEntityTreeReadsTest
                 world.Flags, world.HostsService, world.AssessmentsService, world.Chains), () => world.Policy),
             AgentReadRig.Everything(), prompter: prompter);
 
+    /// <summary>Reads of the whole map from the server (<see cref="IEntitiesService.GetAllFromServerAsync"/>).</summary>
     private static int TreeReads(IEntitiesService entities) =>
         entities.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.GetAllFromServerAsync));
+
+    /// <summary>Reads of the client's cached list (<see cref="IEntitiesService.GetAllAsync"/>).</summary>
+    private static int CachedReads(IEntitiesService entities) =>
+        entities.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.GetAllAsync));
 
     private static int SingleReads(IEntitiesService entities) =>
         entities.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.GetByIdFromServerAsync));
@@ -78,6 +83,7 @@ public class AgentEntityTreeReadsTest
         Assert.True(world.Writes() > 0, answer.Body);
         Assert.Equal(beforeDialog, atDialog);
         Assert.Equal(total, TreeReads(world.EntitiesService));
+        Assert.Equal(0, CachedReads(world.EntitiesService)); // marked fresh (AgentFreshRead.Edit, .AfterApproval): never the cache
     }
 
     /// <summary>
@@ -121,7 +127,7 @@ public class AgentEntityTreeReadsTest
     [InlineData("search_entities", "{}")]
     [InlineData("search_people", "{}")]                     // M99 (T632)
     [InlineData("get_person", "{\"person_id\":50}")]        // M99 (T632): what delete_person counts reads the same download
-    public async Task TestAnEntityReadToolDownloadsTheTreeOnce(string tool, string arguments)
+    public async Task TestAnEntityReadToolReadsTheCachedTreeOnceAndNeverTheServer(string tool, string arguments)
     {
         var world = new ClassifiedWorld();
 
@@ -129,18 +135,17 @@ public class AgentEntityTreeReadsTest
 
         Assert.Equal("ok", answer.Status);
         Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
-        Assert.Equal(1, TreeReads(world.EntitiesService));
+        Assert.Equal(1, CachedReads(world.EntitiesService)); // the tool and its classification share one list
+        Assert.Equal(0, TreeReads(world.EntitiesService));   // before the S55 amendment: one server download per call
+        Assert.Equal(0, SingleReads(world.EntitiesService));
     }
 
-    // ---- T572: with nothing excluded, a read tool asks the server for what it returns ---------------------------------
-
-    private static int DefinitionReads(IEntitiesService entities) =>
-        entities.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.GetByDefinitionFromServerAsync));
+    // ---- S55 as amended: a read tool answers from the cached list, policy active or not ---------------------------------
 
     private static ClassifiedWorld NothingExcluded() => new() { Policy = AgentExclusionPolicy.None };
 
     [Fact]
-    public async Task TestWithNothingExcludedGetEntityReadsThatEntityById()
+    public async Task TestWithNothingExcludedGetEntityReadsTheCachedList()
     {
         var world = NothingExcluded();
 
@@ -148,8 +153,8 @@ public class AgentEntityTreeReadsTest
 
         Assert.Equal("ok", answer.Status);
         Assert.Contains("Portal", answer.Body, StringComparison.Ordinal);
-        Assert.Equal(0, TreeReads(world.EntitiesService)); // before: the whole map, to pick one entity out of it
-        await world.EntitiesService.Received(1).GetByIdFromServerAsync(22);
+        Assert.Equal(1, CachedReads(world.EntitiesService));
+        Assert.Equal(0, TreeReads(world.EntitiesService) + SingleReads(world.EntitiesService)); // T572's by-id read is gone
         await world.Catalogue.DidNotReceive().GetRecordsAsync(Arg.Any<bool>());
     }
 
@@ -161,49 +166,25 @@ public class AgentEntityTreeReadsTest
         var answer = await SharingRig(world).CallAsync("get_entity", new JsonObject { ["entity_id"] = 999 });
 
         Assert.Equal(AgentToolErrors.NotFound, answer.Status);
-        Assert.Equal(0, TreeReads(world.EntitiesService));
-        Assert.Equal(1, SingleReads(world.EntitiesService));
+        Assert.Equal(1, CachedReads(world.EntitiesService));
+        Assert.Equal(0, TreeReads(world.EntitiesService) + SingleReads(world.EntitiesService));
     }
 
-    [Fact]
-    public async Task TestWithNothingExcludedSearchByTypeAsksTheServerForThatType()
+    [Theory]
+    [InlineData("application")]
+    [InlineData("Application")] // the tool has always ignored case
+    public async Task TestWithNothingExcludedSearchByTypeFiltersTheCachedList(string type)
     {
         var world = NothingExcluded();
 
-        var answer = await SharingRig(world).CallAsync("search_entities", new JsonObject { ["type"] = "application" });
+        var answer = await SharingRig(world).CallAsync("search_entities", new JsonObject { ["type"] = type });
 
         Assert.Equal("ok", answer.Status);
         Assert.Contains("Portal", answer.Body, StringComparison.Ordinal);
         Assert.Contains(ClassifiedWorld.Marker + " clinic", answer.Body, StringComparison.Ordinal); // nothing is excluded
         Assert.DoesNotContain(ClassifiedWorld.Marker + " module", answer.Body, StringComparison.Ordinal); // another type
+        Assert.Equal(1, CachedReads(world.EntitiesService));
         Assert.Equal(0, TreeReads(world.EntitiesService));
-        await world.EntitiesService.Received(1).GetByDefinitionFromServerAsync("application");
-    }
-
-    [Fact]
-    public async Task TestWithNothingExcludedATypeTheServerDoesNotKnowAsWrittenFallsBackToTheWholeMap()
-    {
-        // The server matches a definition exactly (404 otherwise); this tool has always ignored case, and still does.
-        var world = NothingExcluded();
-
-        var answer = await SharingRig(world).CallAsync("search_entities", new JsonObject { ["type"] = "Application" });
-
-        Assert.Equal("ok", answer.Status);
-        Assert.Contains("Portal", answer.Body, StringComparison.Ordinal);
-        Assert.Equal(1, DefinitionReads(world.EntitiesService));
-        Assert.Equal(1, TreeReads(world.EntitiesService));
-    }
-
-    [Fact]
-    public async Task TestWithNothingExcludedASearchWithoutATypeStillReadsTheWholeMap()
-    {
-        var world = NothingExcluded();
-
-        var answer = await SharingRig(world).CallAsync("search_entities", new JsonObject { ["query"] = "Portal" });
-
-        Assert.Equal("ok", answer.Status);
-        Assert.Equal(1, TreeReads(world.EntitiesService)); // the API has no search by name
-        Assert.Equal(0, DefinitionReads(world.EntitiesService));
     }
 
     [Fact]
@@ -215,8 +196,8 @@ public class AgentEntityTreeReadsTest
 
         Assert.Equal(AgentToolErrors.Withheld, answer.Status);
         Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
-        Assert.Equal(1, TreeReads(world.EntitiesService));
-        Assert.Equal(0, SingleReads(world.EntitiesService));
+        Assert.Equal(1, CachedReads(world.EntitiesService));
+        Assert.Equal(0, TreeReads(world.EntitiesService) + SingleReads(world.EntitiesService));
     }
 
     [Fact]
@@ -229,8 +210,8 @@ public class AgentEntityTreeReadsTest
         Assert.Equal("ok", answer.Status);
         Assert.Contains("Portal", answer.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
-        Assert.Equal(1, TreeReads(world.EntitiesService));
-        Assert.Equal(0, DefinitionReads(world.EntitiesService));
+        Assert.Equal(1, CachedReads(world.EntitiesService));
+        Assert.Equal(0, TreeReads(world.EntitiesService));
     }
 
     // ---- the post-approval read stays fresh ----------------------------------------------------------------------------
@@ -322,15 +303,23 @@ public class AgentEntityTreeReadsTest
 
     /// <summary>A scope over the production source of <paramref name="entities"/>, with no data records to catalogue.</summary>
     private static (AgentClassificationScope Scope, IDataCatalogueService Catalogue) Scope(IEntitiesService entities,
-        AgentExclusionPolicy? policy = null)
+        AgentExclusionPolicy? policy = null, AgentFreshRead? reads = null)
     {
         var catalogue = Substitute.For<IDataCatalogueService>();
         catalogue.GetRecordsAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(new List<DataRecordSummaryDto>()));
         var source = new ClientServicesClassificationSource(entities, catalogue, Substitute.For<IRiskFlagsService>(),
             Substitute.For<IHostsService>(), Substitute.For<IAssessmentsService>(), Substitute.For<IRiskChainService>());
         return (new AgentClassificationScope(new AgentClassificationOptions(source, () => policy ?? AgentExclusionPolicy.Default),
-            new AgentWithholding()), catalogue);
+            new AgentWithholding(), reads), catalogue);
     }
+
+    /// <summary>The marks a scope may carry: none (the cache), an edit, the step after the approval.</summary>
+    public static TheoryData<string?> Marks() => new() { null, nameof(AgentFreshRead.Edit), nameof(AgentFreshRead.AfterApproval) };
+
+    private static AgentFreshRead? Mark(string? name) => AgentFreshRead.All.SingleOrDefault(r => r.Name == name);
+
+    /// <summary>Reads of the whole map either way: the cache or the server.</summary>
+    private static int MapReads(IEntitiesService entities) => CachedReads(entities) + TreeReads(entities);
 
     /// <summary>A sensitive level (11), an application classified at it (20) and an unclassified one (22).</summary>
     private static List<Entity> Tree() => new()
@@ -341,27 +330,48 @@ public class AgentEntityTreeReadsTest
         AgentDataClassExclusionTest.Entity(22, "application", "Portal", 10)
     };
 
+    /// <summary>The cache and the server answer the same, from one counter: a test sees which was asked, and how often.</summary>
     private static IEntitiesService Serving(Func<int, Task<List<Entity>>> answer)
     {
         var entities = Substitute.For<IEntitiesService>();
         var calls = 0;
         entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => answer(++calls));
+        entities.GetAllAsync(Arg.Any<string?>(), Arg.Any<bool>()).Returns(_ => answer(++calls));
         return entities;
     }
 
-    [Fact]
-    public async Task TestASharedReadIsClassifiedAsItArrivedAndSparesTheScopesOwnDownload()
+    [Theory]
+    [MemberData(nameof(Marks))]
+    public async Task TestASharedReadIsClassifiedAsItArrivedAndSparesTheScopesOwnDownload(string? mark)
     {
         var entities = Serving(_ => Task.FromResult(Tree()));
-        var (scope, _) = Scope(entities);
+        var (scope, _) = Scope(entities, reads: Mark(mark));
 
         var read = await scope.ReadEntitiesAsync(entities);
         // What the caller does with its list afterwards cannot move a class: they were computed from it as it arrived.
         read.Single(e => e.Id == 20).EntitiesProperties.Clear();
 
+        // The same withheld set whether the list came from the cache or from the server.
         Assert.True(await scope.IsEntityExcludedAsync(20));
         Assert.False(await scope.IsEntityExcludedAsync(22));
-        Assert.Equal(1, TreeReads(entities));
+        Assert.Equal(1, MapReads(entities));
+    }
+
+    [Theory]
+    [MemberData(nameof(Marks))]
+    public async Task TestAnUnmarkedScopeReadsOnlyTheCacheAndAMarkedOneOnlyTheServer(string? mark)
+    {
+        // The classification's own read, and the tool's shared one, follow the scope's mark and nothing else.
+        var entities = Serving(_ => Task.FromResult(Tree()));
+        var (scope, _) = Scope(entities, reads: Mark(mark));
+        var (own, _) = Scope(entities, reads: Mark(mark));
+
+        await scope.ReadEntitiesAsync(entities);
+        Assert.True(await own.IsEntityExcludedAsync(20)); // no shared read: the scope loads its own copy
+
+        Assert.Equal(mark is null ? 2 : 0, CachedReads(entities));
+        Assert.Equal(mark is null ? 0 : 2, TreeReads(entities));
+        Assert.Same(Mark(mark), scope.EntityReads);
     }
 
     [Fact]
@@ -377,17 +387,19 @@ public class AgentEntityTreeReadsTest
         await scope.ReadEntitiesAsync(toolService);
 
         Assert.True(await scope.IsEntityExcludedAsync(20)); // classified by the source's own read, not the tool's list
-        Assert.Equal(1, TreeReads(toolService));
-        Assert.Equal(1, TreeReads(sourceService));
+        Assert.Equal(1, MapReads(toolService));
+        Assert.Equal(1, MapReads(sourceService));
     }
 
-    [Fact]
-    public async Task TestAScopeThatCouldNotReadItsListIsNotRescuedByALaterSharedRead()
+    [Theory]
+    [MemberData(nameof(Marks))]
+    public async Task TestAScopeThatCouldNotReadItsListIsNotRescuedByALaterSharedRead(string? mark)
     {
+        // A cache fill that failed is a failed read, as a refused server read is: withheld, never "nothing classified".
         var entities = Serving(n => n == 1
             ? Task.FromException<List<Entity>>(new HttpRequestException("unreachable"))
             : Task.FromResult(Tree()));
-        var (scope, _) = Scope(entities);
+        var (scope, _) = Scope(entities, reads: Mark(mark));
 
         Assert.True(await scope.IsEntityExcludedAsync(22)); // could not classify: withheld
         var read = await scope.ReadEntitiesAsync(entities);
@@ -408,20 +420,21 @@ public class AgentEntityTreeReadsTest
         Assert.Equal(5, read.Count);
         Assert.False(await scope.IsEntityExcludedAsync(20));
         await catalogue.DidNotReceive().GetRecordsAsync(Arg.Any<bool>());
-        Assert.Equal(1, TreeReads(entities));
+        Assert.Equal(1, MapReads(entities));
     }
 
-    [Fact]
-    public async Task TestNoAnswerFailsTheToolAndLeavesTheScopeToReadItsOwn()
+    [Theory]
+    [MemberData(nameof(Marks))]
+    public async Task TestNoAnswerFailsTheToolAndLeavesTheScopeToReadItsOwn(string? mark)
     {
         var entities = Serving(n => Task.FromResult(n == 1 ? null! : Tree()));
-        var (scope, _) = Scope(entities);
+        var (scope, _) = Scope(entities, reads: Mark(mark));
 
         var refused = await Assert.ThrowsAsync<AgentToolException>(() => scope.ReadEntitiesAsync(entities));
 
         Assert.Equal(AgentToolErrors.NoAnswer, refused.Status);
         Assert.True(await scope.IsEntityExcludedAsync(20));
         Assert.False(await scope.IsEntityExcludedAsync(22));
-        Assert.Equal(2, TreeReads(entities));
+        Assert.Equal(2, MapReads(entities));
     }
 }

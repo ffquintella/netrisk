@@ -477,6 +477,8 @@ public static class AgentReadToolCatalog
                 var questions = responses.Count == 0
                     ? new Dictionary<int, DAL.Entities.AssessmentQuestion>()
                     : (s.Assessments.GetAssessmentQuestions(assessmentId) ?? []).ToDictionary(q => q.Id);
+                // T639 (S80 D3): what delete_assessment_run counts, from the reads above, for a user who may delete runs.
+                var dependants = RunDependants(call, run, drafts, answers, evidence, riskLinks);
                 return new AgentAssessmentRunAnswers(assessmentId, runId, AgentPage<AgentAssessmentAnswer>.Of(
                     answers.OrderBy(a => a.QuestionId).ThenBy(a => a.Id), page, ItemsPerPageOf(args),
                     AgentReadMap.RunAnswer),
@@ -484,7 +486,10 @@ public static class AgentReadToolCatalog
                         a => AgentReadMap.Response(a, questions.GetValueOrDefault(a.AssessmentQuestionId),
                             answerLinks.GetValueOrDefault(a.Id), evidence?.GetValueOrDefault(a.AssessmentQuestionId) ?? 0)),
                     riskLinks is null ? null : AgentReadMap.RiskLinks(riskLinks.Run), version,
-                    run is null ? null : AgentReadMap.RunStatus(run.Status));
+                    run is null ? null : AgentReadMap.RunStatus(run.Status))
+                {
+                    TotalDependants = dependants?.Total, Dependants = dependants
+                };
             });
 
         yield return new AgentReadTool<AgentAssessmentEvidenceList>("list_assessment_evidence",
@@ -523,11 +528,8 @@ public static class AgentReadToolCatalog
                 var query = args.Text("query", AgentResultLimits.MaxQueryLength);
                 var type = args.Text("type", 64);
                 var (page, pageSize) = args.Paging();
-                // T572: with nothing excluded no classification needs the tree, so a type is asked of the server. A name the
-                // server does not know as written (it matches exactly; this tool ignores case) falls back to the whole map.
-                var all = !call.Classification.IsActive && type is not null
-                    ? await s.Entities.GetByDefinitionFromServerAsync(type) ?? await call.Classification.ReadEntitiesAsync(s.Entities, ct)
-                    : await call.Classification.ReadEntitiesAsync(s.Entities, ct);
+                // The client's entity cache (S55 as amended), classified whole before the filter; the type ignores case.
+                var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
                 var matching = (await call.Classification.KeepAsync(all, e => AgentItemLinks.ForEntity(e.Id), ct))
                     .Where(e => type is null || string.Equals(e.DefinitionName, type, StringComparison.OrdinalIgnoreCase))
                     .Where(e => query is null || Contains(AgentReadMap.EntityName(e), query))
@@ -542,13 +544,9 @@ public static class AgentReadToolCatalog
             async (call, args, ct) =>
             {
                 var id = args.Id("entity_id");
-                // Always from the API with this session; IEntitiesService.GetEntity reads a process-wide cache. An active
-                // policy classifies through the whole tree (ancestors, levels, catalogue), so the tool shares that download;
-                // with nothing excluded there is nothing to classify and one entity is read by id (T572).
-                var entity = call.Classification.IsActive
-                    ? (await call.Classification.ReadEntitiesAsync(s.Entities, ct)).FirstOrDefault(e => e.Id == id)
-                    : await s.Entities.GetByIdFromServerAsync(id);
-                if (entity is null || entity.Id != id) throw AgentToolErrors.NotFoundError("entity");
+                // The client's entity cache (S55 as amended); the classification walks the same list (ancestors, levels).
+                var entity = (await call.Classification.ReadEntitiesAsync(s.Entities, ct)).FirstOrDefault(e => e.Id == id);
+                if (entity is null) throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(entity.Id), cancellationToken: ct);
                 // A link to a withheld entity (a process's 'data', an application's module…) is withheld as well.
                 var hidden = await WithheldReferencesAsync(call, entity, ct);
@@ -561,7 +559,7 @@ public static class AgentReadToolCatalog
             async (call, args, ct) =>
             {
                 var id = args.Id("entity_id");
-                // The whole map even with nothing excluded: the API has no read of an entity's children (T572).
+                // The client's entity cache (S55 as amended): the API has no read of an entity's children.
                 var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
                 var entity = all.FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(entity.Id), cancellationToken: ct);
@@ -656,6 +654,18 @@ public static class AgentReadToolCatalog
     /// T629 (S80 D3): what delete_incident counts, read only for a user who holds its rule; null when any read fails — the
     /// deletion then cannot be prepared from it.
     /// </summary>
+    /// <summary>
+    /// T639 (S80 D3): what delete_assessment_run counts, only for a user who holds its rule and only when every read it
+    /// needs answered (the run, both answer lists, the evidence counts and the risk links); null otherwise.
+    /// </summary>
+    private static AgentAssessmentRunDependants? RunDependants(AgentToolCall call, DAL.Entities.AssessmentRun? run,
+        IEnumerable<DAL.Entities.AssessmentRunAnswer>? drafts, IEnumerable<DAL.Entities.AssessmentRunsAnswer>? legacy,
+        IReadOnlyDictionary<int, int>? evidence, Model.Assessments.AssessmentRunRiskLinks? links) =>
+        EditTools.AgentWritePermissions.DeleteAssessmentRun.IsHeldBy(call.User) && run is not null && drafts is not null &&
+        legacy is not null && evidence is not null && links is not null
+            ? EditTools.AssessmentRunDependants.Of(run, drafts, legacy, evidence, links).ToResult()
+            : null;
+
     private static async Task<AgentIncidentDependants?> IncidentDependantsAsync(AgentReadServices s, AgentToolCall call, int id)
     {
         if (!EditTools.AgentWritePermissions.DeleteIncident.IsHeldBy(call.User)) return null;

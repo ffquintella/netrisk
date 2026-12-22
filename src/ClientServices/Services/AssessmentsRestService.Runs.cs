@@ -51,6 +51,12 @@ public partial class AssessmentsRestService
         return ReadStructure<AssessmentRunAnswer>(response, route, failure);
     }
 
+    public async Task DeleteRunAsync(int assessmentId, int runId)
+    {
+        var route = $"/Assessments/{assessmentId}/runs/{runId}";
+        await SendRunWriteAsync(new RestRequest(route, Method.Delete), route, "Error deleting the assessment run");
+    }
+
     /// <summary>
     /// One run write, sent once over the error-reporting client: a 400 raises the parameter, a 409 the rule
     /// (<c>run_submitted</c>, <c>entity_outside_scope</c>), a 404 not-found, anything else as <see cref="ThrowIfRefused"/>.

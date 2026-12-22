@@ -183,7 +183,7 @@ public static class AgentEntityDocumentTools
 
                     // The process as the user saw it (name, parent), still visible and still without that document name.
                     // A classification view of its own, not the call's: it takes this post-approval read.
-                    var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
+                    var classification = call.ClassificationAfterApproval();
                     var now = await classification.ReadEntitiesAsync(s.Entities, cancellation);
                     var fresh = now.FirstOrDefault(e => e.Id == id);
                     var freshParent = fresh?.Parent is { } fp ? now.FirstOrDefault(e => e.Id == fp) : null;

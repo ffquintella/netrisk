@@ -107,8 +107,9 @@ public class ApiTokenScopeInventoryTest
         var systemic = SystemicControllers().Where(c => c != typeof(API.Controllers.Systemic.SystemicWhoamiController)).ToList();
         var checkedActions = Actions().Where(a => systemic.Contains(a.Controller)).ToList();
 
-        // D6 rows 1-11: six entity actions and five host actions; an exemption that swallowed them would pass vacuously.
-        Assert.Equal(11, checkedActions.Count);
+        // D6 rows 1-11: six entity actions and five host actions, plus S82 D1.5's upserts by external identity of an
+        // entity (T681) and of a host (T682); an exemption that swallowed them would pass vacuously.
+        Assert.Equal(13, checkedActions.Count);
         foreach (var (controller, action) in checkedActions)
         {
             var scopes = Declared(controller, action).SelectMany(d => d.Scopes).Distinct().ToList();

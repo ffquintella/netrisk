@@ -137,7 +137,7 @@ public static partial class AgentAssessmentRunTools
             {
                 // Review M63 #2 and S74 "Version and stale check": the run, its visibility and its answers again, with a
                 // classification view of its own; nothing answered, submitted or withheld while the dialog was open.
-                var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
+                var classification = call.ClassificationAfterApproval();
                 var fresh = FreshRun(s, assessmentId, runId);
                 await classification.EnsureVisibleAsync(AgentItemLinks.ForRun(fresh), edit: true, cancellation);
                 EnsureOpen(fresh);
@@ -294,7 +294,7 @@ public static partial class AgentAssessmentRunTools
             {
                 // Review M63 #2 for a creation: the assessment and the target still as the user saw them, with a
                 // classification view of its own, and still no open run on that target.
-                var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
+                var classification = call.ClassificationAfterApproval();
                 if ((await s.Assessments.GetAssessmentsAsync() ?? throw AgentToolErrors.NoAnswerError()).All(a => a.Id != assessmentId))
                     throw AgentToolErrors.NotFoundError("assessment");
                 await classification.EnsureVisibleAsync(AgentItemLinks.ForAssessment(assessmentId), edit: true, cancellation);
@@ -407,7 +407,7 @@ public static partial class AgentAssessmentRunTools
     }
 
     /// <summary>A failure that is not the server's answer: no status, a dropped connection, a time-out.</summary>
-    private static bool IsUnconfirmed(Exception ex)
+    internal static bool IsUnconfirmed(Exception ex)
     {
         if (ex is TimeoutException or OperationCanceledException || ex is HttpRequestException { StatusCode: null }) return true;
         if (ex is not RestComunicationException) return false;

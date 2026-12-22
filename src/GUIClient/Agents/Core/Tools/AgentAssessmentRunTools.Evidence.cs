@@ -185,7 +185,7 @@ public static partial class AgentAssessmentRunTools
 
                 // The run as the user saw it: still visible, open, the question still shown, still room and no file of that
                 // name. A classification view of its own, not the call's.
-                var classification = new AgentClassificationScope(call.ClassificationOptions, call.Withheld);
+                var classification = call.ClassificationAfterApproval();
                 var fresh = FreshRun(s, assessmentId, runId);
                 await classification.EnsureVisibleAsync(AgentItemLinks.ForRun(fresh), edit: true, cancellation);
                 EnsureOpen(fresh);

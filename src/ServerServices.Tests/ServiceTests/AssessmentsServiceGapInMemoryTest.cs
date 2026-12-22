@@ -56,7 +56,8 @@ public class AssessmentsServiceGapInMemoryTest : InMemoryServiceTestBase
         Assert.Equal("Renamed", _svc.Get(created.Id)!.Name);
         Assert.Throws<DatabaseException>(() => _svc.Update(NewAssessment(999)));
 
-        Assert.Equal(0, _svc.Delete(_svc.Get(created.Id)!));
+        _svc.DeleteAssessment(created.Id);
+        Assert.Null(_svc.Get(created.Id));
     }
 
     [Fact]

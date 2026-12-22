@@ -24,9 +24,10 @@ public sealed class SystemicHostsController(ISystemicHostsService hosts) : Syste
     public Task<IActionResult> List([FromQuery] string? q = null, [FromQuery] string? ip = null,
         [FromQuery] string? fqdn = null, [FromQuery] int? entityId = null, [FromQuery] bool includeDescendants = false,
         [FromQuery] short? status = null, [FromQuery] string? source = null, [FromQuery] DateTime? verifiedSince = null,
-        [FromQuery] string? sort = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null) =>
+        [FromQuery] string? sort = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null,
+        [FromQuery] string? externalProvider = null, [FromQuery] string? externalId = null) =>
         Answer(async () => Paged(await hosts.ListAsync(new SystemicHostQuery(q, ip, fqdn, entityId, includeDescendants,
-            status, source, verifiedSince, sort, page, pageSize))));
+            status, source, verifiedSince, sort, page, pageSize, externalProvider, externalId))));
 
     [HttpGet("{id:int}")]
     [RequireApiScope(ApiTokenScopes.HostsRead)]
@@ -56,6 +57,25 @@ public sealed class SystemicHostsController(ISystemicHostsService hosts) : Syste
         {
             var detail = await hosts.UpdateAsync(id, IfMatch(), body, MayReadFindings());
             return WithEtag(detail, detail.Etag);
+        });
+
+    /// <summary>
+    /// T682 (S82 D1.5, D1.6): the idempotent upsert of an external register. Creates (201) the host no one has this
+    /// identity for — unless an in-scope host already matches it by MAC, FQDN, unique host name or IP (409
+    /// <c>host_exists</c>) — or updates (200, <c>If-Match</c> required) the one in scope that has it; one outside the scope
+    /// is 404. The id is a catch-all, so an id holding <c>/</c> is sent as is; the service validates both segments first.
+    /// </summary>
+    [HttpPut("by-external/{provider}/{**externalId}")]
+    [PermissionAuthorize(HostsCreate)]
+    [RequireApiScope(ApiTokenScopes.HostsWrite)]
+    public Task<IActionResult> UpsertByExternal(string provider, string externalId, [FromBody] JsonElement body) =>
+        Answer(async () =>
+        {
+            var (detail, created) = await hosts.UpsertByExternalAsync(provider, externalId, IfMatch(), IfNoneMatch(), body,
+                MayReadFindings());
+            if (!created) return WithEtag(detail, detail.Etag);
+            Response.Headers.Location = $"/Systemic/v1/Hosts/{detail.Summary.Id}";
+            return WithEtag(detail, detail.Etag, StatusCodes.Status201Created);
         });
 
     [HttpPost("{id:int}/Services")]

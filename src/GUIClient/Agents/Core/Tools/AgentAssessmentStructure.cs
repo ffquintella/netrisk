@@ -18,8 +18,10 @@ namespace GUIClient.Agents.EditTools;
 // ---- the read tool's result (S73 get_assessment_structure) -----------------------------------------------------------
 
 /// <summary>M87 (T551): how one assessment is built, by page, with the structure version every structure tool takes.</summary>
+/// <remarks>T638 (S80 D3): <c>TotalDependants</c> and <c>Dependants</c> are additive — for a user who may delete it only.</remarks>
 public sealed record AgentStructureResult(AgentStructureAssessment Assessment, string Version, AgentStructureRuns Runs,
-    IReadOnlyList<AgentStructurePage> Pages, bool Truncated);
+    IReadOnlyList<AgentStructurePage> Pages, bool Truncated, int? TotalDependants = null,
+    AgentAssessmentDependants? Dependants = null);
 
 public sealed record AgentStructureAssessment(int Id, string? Name, int? EntityId);
 
@@ -137,6 +139,19 @@ internal sealed class AgentStructureSnapshot
             foreach (var root in questions.Select(q => AgentStructureText.RootOf(q.EntityFilterJson)).OfType<int>().Distinct())
                 if (await classification.IsEntityExcludedAsync(root, ct)) withheld.Add(root);
         return new AgentStructureSnapshot(assessment, questions, withheld);
+    }
+
+    /// <summary>
+    /// T638: the same reads with no classification, for delete_assessment — the deletion contract checks the assessment and
+    /// every filter root itself and refuses a withheld one before comparing versions, so none is withheld here.
+    /// </summary>
+    public static async Task<AgentStructureSnapshot> ReadUnclassifiedAsync(IAssessmentsService s, int assessmentId)
+    {
+        var questions = (await s.GetStructureQuestionsAsync(assessmentId) ?? throw AgentToolErrors.NoAnswerError())
+            .Where(q => q.AssessmentId == assessmentId).ToList();
+        var assessment = (await s.GetAssessmentsAsync() ?? throw AgentToolErrors.NoAnswerError())
+                         .FirstOrDefault(a => a.Id == assessmentId) ?? throw AgentToolErrors.NotFoundError("assessment");
+        return new AgentStructureSnapshot(assessment, questions, new HashSet<int>());
     }
 }
 
@@ -271,8 +286,31 @@ public static partial class AgentAssessmentStructureTools
                 var page = args.OptionalInt("page_number", 1, MaxPageNumber);
                 var structure = await AgentStructureSnapshot.ReadAsync(assessments, id, call.Classification, edit: false, ct);
                 var usage = await AgentStructureUsage.ReadAsync(assessments, id);
-                return MapStructure(call, structure, usage, page);
+                var dependants = await DependantsAsync(assessments, call, structure, ct);
+                return MapStructure(call, structure, usage, page) with
+                {
+                    TotalDependants = dependants?.Total, Dependants = dependants
+                };
             });
+    }
+
+    /// <summary>
+    /// T638 (S80 D3): what delete_assessment counts, read only for a user who holds its rule; only the runs the user may see
+    /// are counted (a withheld one refuses the deletion). Null when any read fails.
+    /// </summary>
+    private static async Task<AgentAssessmentDependants?> DependantsAsync(IAssessmentsService assessments, AgentToolCall call,
+        AgentStructureSnapshot structure, CancellationToken ct)
+    {
+        if (!AgentWritePermissions.DeleteAssessment.IsHeldBy(call.User)) return null;
+        try
+        {
+            var all = await AssessmentDependants.ReadAsync(assessments, structure);
+            return all.ToResult(await call.Classification.KeepAsync(all.Runs, AgentItemLinks.ForRun, ct));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private static AgentStructureResult MapStructure(AgentToolCall call, AgentStructureSnapshot structure,
@@ -373,8 +411,7 @@ public static partial class AgentAssessmentStructureTools
     }
 
     /// <summary>The fresh snapshot of a step after the user's approval: a classification view of its own (S73 withheld).</summary>
-    private static AgentClassificationScope FreshClassification(AgentToolCall call) =>
-        new(call.ClassificationOptions, call.Withheld);
+    private static AgentClassificationScope FreshClassification(AgentToolCall call) => call.ClassificationAfterApproval();
 
     /// <summary>
     /// "#id": how an error names a question. Errors leave through the dispatcher without the untrusted-data envelope or the

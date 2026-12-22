@@ -221,13 +221,13 @@ public sealed record AgentRiskChainTargets(IReadOnlyList<int> Entities, IReadOnl
 /// </summary>
 public interface IAgentClassificationSource
 {
-    Task<IReadOnlyList<Entity>> EntitiesAsync(CancellationToken cancellationToken);
+    /// <summary>The entity map: the client's cache, or the server when <paramref name="fresh"/> names why (S55).</summary>
+    Task<IReadOnlyList<Entity>> EntitiesAsync(AgentFreshRead? fresh, CancellationToken cancellationToken);
 
     /// <summary>
-    /// True only when <see cref="EntitiesAsync"/> is exactly <paramref name="entities"/>'s
-    /// <see cref="IEntitiesService.GetAllFromServerAsync"/> — that very instance, that call — so a list a tool has just read
-    /// through it is what this source would have answered (<see cref="AgentClassificationScope.ReadEntitiesAsync"/>). Any
-    /// other source answers false, and its scope keeps reading its own copy.
+    /// True only when <see cref="EntitiesAsync"/> is exactly <see cref="AgentFreshRead.EntityMapAsync"/> over that very
+    /// <paramref name="entities"/> instance, so a list a tool has just read through it, the same way, is what this source
+    /// would have answered (<see cref="AgentClassificationScope.ReadEntitiesAsync"/>). Any other source answers false.
     /// </summary>
     bool ReadsEntitiesFrom(IEntitiesService entities) => false;
 
@@ -266,10 +266,10 @@ public sealed class ClientServicesClassificationSource : IAgentClassificationSou
         _assessments = assessments;
     }
 
-    public async Task<IReadOnlyList<Entity>> EntitiesAsync(CancellationToken cancellationToken) =>
-        await _entities.GetAllFromServerAsync() ?? throw new InvalidOperationException("no entity list");
+    public async Task<IReadOnlyList<Entity>> EntitiesAsync(AgentFreshRead? fresh, CancellationToken cancellationToken) =>
+        await AgentFreshRead.EntityMapAsync(_entities, fresh) ?? throw new InvalidOperationException("no entity list");
 
-    /// <summary>The same instance only: <see cref="EntitiesAsync"/> is its <c>GetAllFromServerAsync()</c> and nothing else.</summary>
+    /// <summary>The same instance only: <see cref="EntitiesAsync"/> is its <see cref="AgentFreshRead.EntityMapAsync"/>.</summary>
     public bool ReadsEntitiesFrom(IEntitiesService entities) => ReferenceEquals(entities, _entities);
 
     public async Task<IReadOnlyList<DataRecordSummaryDto>> DataRecordsAsync(CancellationToken cancellationToken) =>
@@ -290,7 +290,8 @@ public sealed class ClientServicesClassificationSource : IAgentClassificationSou
     {
         if (ids.Count == 0) return Array.Empty<Host>();
 
-        // The filtered list by id, as the findings screen reads the hosts of its page: always the API, never a cache.
+        // The filtered list by id, as the findings screen reads the hosts of its page: always the API, never a cache. Kept
+        // under the amended S55: an explicit mark, and the host cache is the whole host list (no lookup by id to switch to).
         var hosts = new List<Host>(ids.Count);
         foreach (var batch in ids.Distinct().Chunk(HostLookupBatch))
         {
@@ -316,7 +317,7 @@ public sealed class UnavailableClassificationSource : IAgentClassificationSource
 
     private static Exception Unavailable() => new InvalidOperationException("no classification source");
 
-    public Task<IReadOnlyList<Entity>> EntitiesAsync(CancellationToken cancellationToken) => throw Unavailable();
+    public Task<IReadOnlyList<Entity>> EntitiesAsync(AgentFreshRead? fresh, CancellationToken cancellationToken) => throw Unavailable();
     public Task<IReadOnlyList<DataRecordSummaryDto>> DataRecordsAsync(CancellationToken cancellationToken) => throw Unavailable();
     public Task<IReadOnlyCollection<int>> SensitiveDataRiskIdsAsync(CancellationToken cancellationToken) => throw Unavailable();
     public Task<IReadOnlyList<Host>> HostsAsync(IReadOnlyCollection<int> ids, CancellationToken cancellationToken) => throw Unavailable();
@@ -486,10 +487,13 @@ public sealed class AgentClassificationScope
     /// <summary>How many risk chains one call reads at the same time (a search reads one per risk).</summary>
     public const int ParallelChainReads = 8;
 
-    public AgentClassificationScope(AgentClassificationOptions options, AgentWithholding withheld)
+    /// <param name="entityReads">How this scope reads the entity map: null, the client's cache (a read tool's call);
+    /// otherwise the server, for the reason named (an edit call, or the step after the user's approval).</param>
+    public AgentClassificationScope(AgentClassificationOptions options, AgentWithholding withheld, AgentFreshRead? entityReads)
     {
         _source = options.Source;
         _withheld = withheld;
+        EntityReads = entityReads;
         try
         {
             Policy = options.Policy();
@@ -501,6 +505,9 @@ public sealed class AgentClassificationScope
     }
 
     public AgentExclusionPolicy Policy { get; }
+
+    /// <summary>Null: the entity map comes from the client's cache. Otherwise why it comes from the server.</summary>
+    public AgentFreshRead? EntityReads { get; }
 
     public bool IsActive => Policy.IsActive;
 
@@ -598,15 +605,15 @@ public sealed class AgentClassificationScope
         IsExcludedAsync(AgentItemLinks.ForEntity(id), cancellationToken);
 
     /// <summary>
-    /// Every entity for the caller, always from the API with this session (never a cache), made here so no other list can
-    /// stand for it; this scope classifies by the same download, at once, instead of fetching the tree again — only when
-    /// the policy is active, the source reads that very service (<see cref="IAgentClassificationSource.ReadsEntitiesFrom"/>)
-    /// and nothing was loaded or failed yet. Otherwise the scope reads its own copy, as before. One scope is one step: a
-    /// check after the user's approval takes a new scope and a new read.
+    /// Every entity for the caller, read as <see cref="EntityReads"/> says (the cache, or the server), and classified from
+    /// that same list when the policy is active, the source reads that very service the same way
+    /// (<see cref="IAgentClassificationSource.ReadsEntitiesFrom"/>) and nothing was loaded or failed yet; otherwise the scope
+    /// reads its own copy. One scope is one step: a check after the user's approval takes a new scope and a new read.
     /// </summary>
     public async Task<List<Entity>> ReadEntitiesAsync(IEntitiesService entities, CancellationToken cancellationToken = default)
     {
-        var all = await entities.GetAllFromServerAsync().ConfigureAwait(false) ?? throw AgentToolErrors.NoAnswerError();
+        var all = await AgentFreshRead.EntityMapAsync(entities, EntityReads).ConfigureAwait(false)
+                  ?? throw AgentToolErrors.NoAnswerError();
         if (IsActive && _source.ReadsEntitiesFrom(entities))
             await EntityClassesAsync(cancellationToken, all).ConfigureAwait(false);
         return all;
@@ -625,7 +632,7 @@ public sealed class AgentClassificationScope
             else
                 try
                 {
-                    entities = await _source.EntitiesAsync(cancellationToken).ConfigureAwait(false);
+                    entities = await _source.EntitiesAsync(EntityReads, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {

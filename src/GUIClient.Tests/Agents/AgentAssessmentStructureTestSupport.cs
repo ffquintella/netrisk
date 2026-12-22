@@ -137,7 +137,43 @@ internal sealed class AgentStructureFake
                 return true;
             });
         });
+        // M100 (T637, T638): POST /Assessments as the screen's create lands (the id and date are the server's), and
+        // DELETE /Assessments/{id}, which takes the questions, options and runs with it in one transaction.
+        service.CreateAssessmentAsync(Arg.Any<Assessment>()).Returns(c =>
+        {
+            var sent = c.Arg<Assessment>();
+            return Write("POST assessment " + sent.Name, () =>
+            {
+                SentAssessments.Add(Copy(sent));
+                var stored = new Assessment
+                {
+                    Id = _nextAssessment++, Name = sent.Name, EntityId = CreatedAssessmentEntity ?? sent.EntityId,
+                    Created = new DateTime(2026, 12, 22)
+                };
+                Assessments[stored.Id] = stored;
+                return Copy(stored);
+            });
+        });
+        service.DeleteAssessmentAsync(Arg.Any<int>()).Returns(c =>
+        {
+            var id = c.Arg<int>();
+            return (Task)Write("DELETE assessment " + id, () =>
+            {
+                Assessments.Remove(id);
+                Questions.RemoveAll(q => q.AssessmentId == id);
+                Runs.Remove(id);
+                return true;
+            });
+        });
     }
+
+    private int _nextAssessment = 600;
+
+    /// <summary>T637: what reached <c>POST /Assessments</c>, in order.</summary>
+    public List<Assessment> SentAssessments { get; } = new();
+
+    /// <summary>T637: the entity the server files a new assessment under (Track 2 scope); null keeps the one sent (none).</summary>
+    public int? CreatedAssessmentEntity { get; set; }
 
     public Dictionary<int, Assessment> Assessments { get; } = new();
 

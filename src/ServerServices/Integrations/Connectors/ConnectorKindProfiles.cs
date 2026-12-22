@@ -78,6 +78,9 @@ public static class ConnectorKindProfiles
     private static readonly Dictionary<string, ConnectorKindProfile> ByKind =
         new(StringComparer.Ordinal) { [TenableVm.Kind] = TenableVm };
 
+    /// <summary>Every kind the host knows; their identity providers are reserved (<see cref="ReservedExternalProviders"/>).</summary>
+    public static IEnumerable<ConnectorKindProfile> All => ByKind.Values;
+
     /// <summary>The profile of <paramref name="kind"/> (exact, ordinal), or null when the host does not know it.</summary>
     public static ConnectorKindProfile? Find(string? kind) =>
         kind is not null && ByKind.TryGetValue(kind, out var profile) ? profile : null;

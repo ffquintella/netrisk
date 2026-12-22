@@ -105,8 +105,11 @@ public class AgentCrudCoverageTest
         [("person", U)] = ["update_person"],
         [("person", D)] = ["delete_person"],
 
+        // M100 (T637, T638): created by name, as the Assessments screen does; deleted on the contract with all it holds.
+        [("assessment", C)] = ["create_assessment"],
         [("assessment", R)] = ["list_assessments", "get_assessment_structure"],
         [("assessment", U)] = ["update_assessment"],
+        [("assessment", D)] = ["delete_assessment"],
 
         [("assessment_question", C)] = ["create_assessment_questions"],
         [("assessment_question", R)] = ["get_assessment_structure"],
@@ -122,7 +125,9 @@ public class AgentCrudCoverageTest
         [("assessment_run", R)] = ["list_assessment_runs", "get_assessment_run_answers"],
         [("assessment_run", U)] = ["comment_assessment_run", "answer_assessment_question", "answer_assessment_questions",
             "link_risk_to_assessment_run", "unlink_risk_from_assessment_run", "link_risk_to_assessment_answer",
-            "unlink_risk_from_assessment_answer"]
+            "unlink_risk_from_assessment_answer"],
+        // M100 (T639): deleted on the contract, with its answers, evidence files and risk links.
+        [("assessment_run", D)] = ["delete_assessment_run"]
     };
 
     // ---- the recorded exclusions: a cell no tool fills, and why. A milestone that fills one removes it. ----------------
@@ -133,9 +138,6 @@ public class AgentCrudCoverageTest
         [("risk_review", D)] = "a risk review is an audit record no service deletes; the agent will not be the first caller (S80 D7)",
         [("finding", C)] = FindingsInProgress + " (S80 O2, T636)",
         [("finding", D)] = FindingsInProgress + " (T635)",
-        [("assessment", C)] = "pending M100 (T637 create_assessment)",
-        [("assessment", D)] = "pending M100 (T638 delete_assessment)",
-        [("assessment_run", D)] = "pending M100 (T639 delete_assessment_run)",
 
         // The six computed sections: one read tool each (T640), nothing else by nature.
         [("governance_top_risks", R)] = "pending M101 (T640)",

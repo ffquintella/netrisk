@@ -10804,6 +10804,36 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="AgentCancelMitigationTaskSideEffectsMSG" xml:space="preserve">
         <value>A tarefa não é excluída: permanece no plano de mitigação, marcada como Cancelada, com título, responsável, datas e evidências como estão, e deixa de ser trabalho em aberto. Nenhuma tela do desktop reabre uma tarefa cancelada.</value>
     </data>
+    <data name="AgentDeleteAssessmentSideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. O NetRisk exclui a avaliação de uma só vez, com suas perguntas e as opções delas, suas execuções, cada resposta dada nelas com seu comentário e seus arquivos de evidência, e os vínculos entre essas execuções ou respostas e riscos. Os riscos permanecem, sem esses vínculos, e as vulnerabilidades criadas pelo envio de uma execução permanecem, sem a execução.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentPermanentMSG" xml:space="preserve">
+        <value>Entendo que esta exclusão é permanente e que o NetRisk não pode restaurar a avaliação.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentQuestionsMSG" xml:space="preserve">
+        <value>Entendo que cada pergunta desta avaliação, e cada opção dessas perguntas, é excluída com ela.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentRunsMSG" xml:space="preserve">
+        <value>Entendo que cada execução desta avaliação é excluída com ela, com cada resposta, comentário e arquivo de evidência dado nela.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentSubmittedRunsMSG" xml:space="preserve">
+        <value>Entendo que algumas dessas execuções foram enviadas, e que suas respostas, registro concluído de uma avaliação, também são excluídas.</value>
+    </data>
+    <data name="AgentDeleteAssessmentRunSideEffectsMSG" xml:space="preserve">
+        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. A execução leva consigo cada resposta dada nela, seus comentários e arquivos de evidência, e os vínculos entre a execução ou suas respostas e riscos. A avaliação, suas perguntas e os riscos permanecem, e as vulnerabilidades criadas pelo envio desta execução permanecem, sem ela.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentRunPermanentMSG" xml:space="preserve">
+        <value>Entendo que esta exclusão é permanente e que o NetRisk não pode restaurar a execução.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentRunAnswersMSG" xml:space="preserve">
+        <value>Entendo que cada resposta dada nesta execução, com seu comentário, é excluída com ela.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentRunEvidenceMSG" xml:space="preserve">
+        <value>Entendo que os arquivos de evidência anexados às respostas desta execução são excluídos com ela.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentRunSubmittedMSG" xml:space="preserve">
+        <value>Entendo que esta execução foi enviada, e que suas respostas, registro concluído de uma avaliação, também são excluídas.</value>
+    </data>
     <data name="PluginCapUiNavigationTitle" xml:space="preserve">
         <value>Adicionar itens à barra de navegação</value>
     </data>

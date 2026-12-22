@@ -10741,6 +10741,36 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="AgentCancelMitigationTaskSideEffectsMSG" xml:space="preserve">
         <value>The task is not deleted: it stays in the mitigation plan, marked Cancelled, with its title, owner, dates and evidence as they are, and is no longer open work. No desktop screen reopens a cancelled task.</value>
     </data>
+    <data name="AgentDeleteAssessmentSideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. NetRisk deletes the assessment in one step, with its questions and their options, its runs, every answer given in them with its comment and evidence files, and the links between those runs or answers and risks. The risks stay, without those links, and findings a submitted run created stay, no longer tied to their run.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentPermanentMSG" xml:space="preserve">
+        <value>I understand this deletion is permanent and NetRisk cannot restore the assessment.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentQuestionsMSG" xml:space="preserve">
+        <value>I understand every question of this assessment, and every option of those questions, is deleted with it.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentRunsMSG" xml:space="preserve">
+        <value>I understand every run of this assessment is deleted with it, with every answer, comment and evidence file given in it.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentSubmittedRunsMSG" xml:space="preserve">
+        <value>I understand some of those runs were submitted, and their answers, a finished record of an assessment, are deleted too.</value>
+    </data>
+    <data name="AgentDeleteAssessmentRunSideEffectsMSG" xml:space="preserve">
+        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. The run goes with every answer given in it, their comments and evidence files, and the links between the run or its answers and risks. The assessment, its questions and the risks stay, and findings this run's submission created stay, no longer tied to it.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentRunPermanentMSG" xml:space="preserve">
+        <value>I understand this deletion is permanent and NetRisk cannot restore the run.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentRunAnswersMSG" xml:space="preserve">
+        <value>I understand every answer given in this run, with its comment, is deleted with it.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentRunEvidenceMSG" xml:space="preserve">
+        <value>I understand the evidence files attached to this run's answers are deleted with it.</value>
+    </data>
+    <data name="AgentAckDeleteAssessmentRunSubmittedMSG" xml:space="preserve">
+        <value>I understand this run was submitted, and its answers, a finished record of an assessment, are deleted too.</value>
+    </data>
     <data name="PluginCapUiNavigationTitle" xml:space="preserve">
         <value>Add items to the navigation bar</value>
     </data>

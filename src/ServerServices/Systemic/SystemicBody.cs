@@ -67,6 +67,17 @@ public sealed class SystemicBody
         return text;
     }
 
+    /// <summary>
+    /// A string exactly as sent — not trimmed, not screened — or null when absent or JSON null; anything else is 400
+    /// <c>invalid_field</c>. For identifiers, which their own rule validates (<see cref="SystemicExternalIdentity"/>).
+    /// </summary>
+    public string? Exact(string name)
+    {
+        if (!_fields.TryGetValue(name, out var element) || element.ValueKind == JsonValueKind.Null) return null;
+        if (element.ValueKind != JsonValueKind.String) throw SystemicRequestException.InvalidField(name, "must be a string");
+        return element.GetString();
+    }
+
     /// <summary>A whole number from <paramref name="min"/> to <paramref name="max"/>, null when absent or JSON null.</summary>
     public int? Int(string name, int min, int max)
     {

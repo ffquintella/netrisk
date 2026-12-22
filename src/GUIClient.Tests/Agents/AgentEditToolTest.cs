@@ -117,8 +117,14 @@ public partial class AgentEditToolTest
         f.Incidents.DidNotReceive().AssociateIncidentResponsPlanIdsByIdAsync(Arg.Any<int>(), Arg.Any<List<int>>());
         Assert.Empty(f.DependencyWrites);
         Assert.Empty(f.WriteScopes);
-        // M87: no assessment structure write was even attempted.
+        // M87: no assessment structure write was even attempted (M100: nor an assessment created or deleted).
         Assert.Empty(f.Structure.Writes);
+        // M100 (T639): no run deleted — and never the runs list's or the Assessments screen's own unawaited calls.
+        f.Assessments.DidNotReceive().DeleteRunAsync(Arg.Any<int>(), Arg.Any<int>());
+        f.Assessments.DidNotReceive().DeleteRun(Arg.Any<int>(), Arg.Any<int>());
+        f.Assessments.DidNotReceive().Delete(Arg.Any<int>());
+        f.Assessments.DidNotReceive().CreateAsync(Arg.Any<Assessment>());
+        Assert.Empty(f.DeletedRuns);
         // M89 (T576–T578): a risk's entity association and its run, answer and finding links.
         f.Risks.DidNotReceive().RemoveEntityFromRiskAsync(Arg.Any<int>(), Arg.Any<int>());
         f.Assessments.DidNotReceive().LinkRunRiskAsync(Arg.Any<int>(), Arg.Any<int>());
@@ -886,6 +892,13 @@ public partial class AgentEditToolTest
             // M99 (T633, T634): someone saves the person being changed or deleted (Updated moves on every save).
             case "update_person": f.Person.Updated = new DateTime(2026, 12, 1); break;
             case "delete_person": f.SparePerson().Updated = new DateTime(2026, 12, 1); break;
+            // M100 (T637–T639): someone creates an assessment of the same name, renames the assessment being deleted, or
+            // submits the run being deleted, while the dialog is open.
+            case "create_assessment":
+                f.Structure.Assessments[77] = new Assessment { Id = 77, Name = "Supplier review - 2027", Created = new DateTime(2026, 12, 1) };
+                break;
+            case "delete_assessment": f.Structure.Assessments[1].Name = "Renamed by someone else"; break;
+            case "delete_assessment_run": f.Run.Status = 1; break;
             default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
         }
     }

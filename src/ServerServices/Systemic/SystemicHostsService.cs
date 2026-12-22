@@ -23,8 +23,12 @@ namespace ServerServices.Systemic;
 /// the server-owned stamps (T282) — and check a named entity's scope before its existence. <c>properties</c> is never
 /// read into a DTO.
 /// </summary>
-public sealed class SystemicHostsService(IDalService dal, IHostsService hosts) : ISystemicHostsService
+public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, IExternalIdentityLock? identityLock = null)
+    : ISystemicHostsService
 {
+    public Task<SystemicHostUpsertResult> UpsertByExternalAsync(string? provider, string? externalId, string? ifMatch,
+        string? ifNoneMatch, JsonElement body, bool includeFindings) => throw new NotImplementedException();
+
     private const int NameLength = 255, ProtocolLength = 32;
 
     private static readonly string[] HostFields = ["hostName", "ip", "fqdn", "os", "macAddress", "comment", "status", "entityId"];
@@ -227,7 +231,7 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts) :
         var etag = SystemicEtag.Compute(host.Id, host.HostName, host.Ip, host.Fqdn, host.Os, host.MacAddress, host.Status,
             host.Source, host.EntityId, host.RegistrationDate, host.LastVerificationDate, host.Comment, services);
         var summary = new SystemicHostSummary(host.Id, host.HostName, host.Ip, host.Fqdn, host.Os, host.MacAddress,
-            host.Status, host.Source, host.EntityId, host.RegistrationDate, host.LastVerificationDate, etag);
+            host.Status, host.Source, host.EntityId, null, null, host.RegistrationDate, host.LastVerificationDate, etag);
         return new SystemicHostDetail(summary, host.Comment, services, findings, withheld, etag);
     }
 }

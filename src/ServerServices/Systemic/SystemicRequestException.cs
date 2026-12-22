@@ -4,14 +4,19 @@ namespace ServerServices.Systemic;
 
 /// <summary>
 /// A refusal of a <c>/Systemic/v1</c> request (S77 D6), carrying the status and the stable error code the controller
-/// answers with as <c>{ error, message }</c>. <see cref="CurrentEtag"/> is set on a 412 so the caller can re-read.
+/// answers with as <c>{ error, message }</c>. <see cref="CurrentEtag"/> is set on a 412 so the caller can re-read, and on
+/// the 428 of an upsert that found the item (S82 D1.5); <see cref="Id"/> on a 409 <c>already_exists</c> whose item the
+/// caller may see, and on a 409 <c>host_exists</c> with <see cref="MatchedBy"/>, the field that matched (S82 D1.6).
 /// </summary>
-public sealed class SystemicRequestException(int status, string error, string message, string? currentEtag = null)
+public sealed class SystemicRequestException(int status, string error, string message, string? currentEtag = null,
+    int? id = null, string? matchedBy = null)
     : Exception(message)
 {
     public int Status { get; } = status;
     public string Error { get; } = error;
     public string? CurrentEtag { get; } = currentEtag;
+    public int? Id { get; } = id;
+    public string? MatchedBy { get; } = matchedBy;
 
     public static SystemicRequestException NotFound(string what) =>
         new(404, "not_found", $"No {what} with this id is visible to this caller.");

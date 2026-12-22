@@ -155,8 +155,8 @@ section named in the last column.
 | Finding batches | — | `update_findings_status`*, `update_findings_assignment`*, `add_findings_note`*, `link_risks_to_findings`*, `unlink_risks_from_findings`* | [T667, T668](#finding-batches-through-an-agent-t667-t668) |
 | Incidents | `search_incidents`, `get_incident` | `update_incident`, `create_incident`*, `add_incident_timeline_entry`, `delete_incident`* | M63, T354, S80 M98 |
 | Response plans | `search_response_plans`, `get_response_plan`, `list_response_plan_tasks` | `create_response_plan`*, `update_response_plan`*, `add_response_plan_task`*, `update_response_plan_task`*, `start_response_plan_execution`*, `delete_response_plan`*, `delete_response_plan_task`* | [M78](#incident-response-plans-through-an-agent-m78), S80 M98 |
-| Assessments (structure) | `list_assessments`, `get_assessment_structure` | `update_assessment`*, `create_assessment_questions`*, `update_assessment_question`*, `arrange_assessment_questions`*, `delete_assessment_question`*, `add_assessment_options`*, `update_assessment_option`*, `delete_assessment_option`* | [M87](#assessment-structure-through-an-agent-m87) |
-| Assessments (runs) | `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `comment_assessment_run`, `answer_assessment_question`*, `create_assessment_run`*, `answer_assessment_questions`*, `attach_assessment_evidence`* | [M88](#assessment-runs-through-an-agent-m88) |
+| Assessments (structure) | `list_assessments`, `get_assessment_structure` | `create_assessment`*, `update_assessment`*, `create_assessment_questions`*, `update_assessment_question`*, `arrange_assessment_questions`*, `delete_assessment_question`*, `add_assessment_options`*, `update_assessment_option`*, `delete_assessment_option`*, `delete_assessment`* | [M87](#assessment-structure-through-an-agent-m87), [S80 M100](agent-crud-completion-tools.md) (T637, T638) |
+| Assessments (runs) | `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `comment_assessment_run`, `answer_assessment_question`*, `create_assessment_run`*, `answer_assessment_questions`*, `attach_assessment_evidence`*, `delete_assessment_run`* | [M88](#assessment-runs-through-an-agent-m88), [S80 M100](agent-crud-completion-tools.md) (T639) |
 | Entities | `search_entities`, `get_entity`, `get_entity_relationships` | `update_entity_fields`, `create_entity`*, `create_entities`*, `move_entity`*, `delete_entity`*, `link_entity_applications`*, `unlink_entity_applications`*, `assign_entity_responsible`*, `unassign_entity_responsible`*, `create_person`*, `attach_entity_document`* | [M79](#entity-structure-through-an-agent-m79) |
 | People | `search_people`, `get_person` | `update_person`*, `delete_person`* | [S80 M99](agent-crud-completion-tools.md) (T632–T634) |
 | Hosts | `search_hosts`, `get_host` | `update_host_fields`, `create_host`*, `update_host`*, `delete_host`* | [M91](#host-lifecycle-through-an-agent-m91) |
@@ -387,7 +387,7 @@ is `AgentToolInventory` and the registry refuses any tool not on it or differing
 | `search_incidents`, `get_incident` | `IIncidentsService.GetAllAsync`, `GetIncidentResponsPlanIdsByIdAsync` | `incident_management` or Admin claim |
 | `search_response_plans`, `get_response_plan` | `IIncidentResponsePlansService.GetAllAsync`, `GetByIdAsync`, `GetExecutionsByPlanIdAsync` | `incident-response-plans` or Admin claim |
 | `list_assessments`, `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `IAssessmentsService.GetAssessmentsAsync`, `GetAssessmentRuns`, `GetAssessmentRunAnsers`; `IAssessmentEvidenceService.GetRunEvidenceAsync` | claim `assessments`, no role (`RequireAssessmentAccess`) |
-| `search_entities`, `get_entity`, `get_entity_relationships` | `IEntitiesService.GetAllFromServerAsync` | module Entities (`asset`) — stricter than the server (valid user) |
+| `search_entities`, `get_entity`, `get_entity_relationships` | `IEntitiesService.GetAllAsync` (the client cache, S55 as amended 2026-12-22) | module Entities (`asset`) — stricter than the server (valid user) |
 | `search_hosts`, `get_host` | `IHostsService.GetFilteredAsync` (by id for `get_host`), `GetAllHostServiceAsync`, `GetVulnerabilitySummaryAsync` | `hosts` or Admin claim |
 | `get_risk_overview`, `list_risk_overview_children` | `IRiskIndexService.GetOverviewAsync`, `GetNodesAsync` | `risk_index_view` or Admin claim |
 
@@ -398,10 +398,31 @@ is `AgentToolInventory` and the registry refuses any tool not on it or differing
   is the registration's user → the user holds the tool's permission. The same check runs again when the tool returns;
   a sign-out, another user, a lost permission, or an ended, paused or replaced lease drops the result. `tools/list` shows
   a business tool only to a user holding its permission; with nobody signed in, only the three bootstrap tools.
-- **Fresh reads only.** No tool answers from a process-wide cache: entities come from `GetAllFromServerAsync`, which
-  neither reads nor writes the 60-minute cache, and `get_host` from the filtered list by id rather than `GetOne`'s host
-  cache. `SessionCacheReset` also clears the memory cache and the host cache on every sign-in and expired session, for the
-  GUI as well (attached in `App`).
+- **Cached reads, fresh where marked (amended 2026-12-22, product owner decision).** The rule was "fresh reads only";
+  it is now: the entity reads of the read tools, and the classification that filters them, answer from the client's
+  cache (`IEntitiesService.GetAllAsync`, the 60-minute `IMemoryCacheService` list), and a place reads the server only
+  where it is marked. The marks are `GUIClient.Agents.AgentFreshRead` — a closed list, each with its reason; searching
+  `AgentFreshRead.` finds every one, and `AgentFreshReadTest` pins where each is set:
+  - `AgentFreshRead.Edit` — every edit tool's call (`McpDispatcher`): the prepare shows the user the server's copy, and
+    the version the agent sent is checked against it. `delete_person`'s record read takes it too.
+  - `AgentFreshRead.AfterApproval` — `AgentToolCall.ClassificationAfterApproval()`, the scope of every check after the
+    user's approval ("one scope is one step"), and the entity tools' still-absent check and read-back.
+  - Kept explicit and unchanged: `get_host` reads the filtered list by id (the host cache is the whole list) and
+    `list_risk_assignees` reads `/Users/Listings` on every call; the edit tools' `GetByIdFromServerAsync` reads stay.
+
+  Consequences, accepted with the decision: within a session a read tool does not reach the server, so (a) an entity
+  reclassified, moved or rescoped elsewhere is seen with its old class until the cache is renewed — at most 60 minutes
+  after the last write to the cached list in this process, which a local save resets; also on sign-in, an expired
+  session, an Entities screen reload or delete, an entity delete, or an agent edit whose fresh read finds the cache
+  stale; (b) a cached read sends no request, so the server's attributed log (T358) has no line for it; (c) a refusal
+  by the server (lost permission) is not seen by a cached read until the session changes. Classification stays fail-closed
+  (an unreadable class withholds). An agent's own writes are in the cache it reads next (`SaveEntityAsync` and
+  `CreateEntityAsync` replace the entity in every cached list, `DeleteAsync` drops them), and a fresh read that finds
+  the cached list contradicted drops every cached entity list (`EntitiesRestService.DropCachedListsContradictedBy`),
+  so an agent told `stale` does not read the stale copy again. `SessionCacheReset` clears the memory cache and the host
+  cache on every sign-in and expired session, for the GUI as well (attached in `App`), so one user's entities never
+  reach the next. Evidence: `AgentToolSessionCacheTest`, `AgentEntityTreeReadsTest`, `AgentFreshReadTest`
+  (`GUIClient.Tests`); `EntitiesRestServiceTest.TestGetAllFromServer*` (`ClientServices.Tests`).
 - **API refusal = clean error.** `AgentToolErrors` maps exception types and status codes only (`refused`, `not_found`,
   `invalid`, `invalid_filter`, `no_answer`, `server_error`, `server_unavailable`, `tool_failed`); server text and
   exception messages are never relayed; a null ClientServices answer fails the tool.
@@ -482,7 +503,7 @@ Evidence: `AgentEditToolTest`, `AgentWriteConfirmationTest`, `AgentCoworkExperie
 | `update_incident` | `GetAllAsync`, `UpdateAsync` | `incident_management` | description (required), report, impact, cause, solution, recommendations, notes | name, status, kind, category, assignee, reporter, entities, dates, response-plan links |
 | `answer_assessment_question` | `GetAssessmentRuns`, `GetAssessmentQuestions`, `GetAssessmentAnswers`, `GetAssessmentRunAnsers`, `CreateRunAnswer` | claim `assessments` | an answer option of that question, for an unanswered question only | an existing answer (changing one needs a delete), questions, options, run status |
 | `comment_assessment_run` | `GetAssessmentRuns`, `UpdateAssessmentRun` | claim `assessments` | the run's comments (the server also makes the caller the run's analyst: shown and approved as an `analyst` line of the diff) | status, progress, answers |
-| `update_entity_fields` | `GetAllFromServerAsync`, `SaveEntityAsync` | `entities_manage` | `name`, `description`, `objective`, `technology` where the type has them | risk context (criticality, internetFacing, securityClassification), parent (moves access), status, links (`Definition(…)` properties), flags/integers, a property whose current value is withheld, any `person` record |
+| `update_entity_fields` | `GetAllFromServerAsync` (`AgentFreshRead.Edit`), `SaveEntityAsync` | `entities_manage` | `name`, `description`, `objective`, `technology` where the type has them | risk context (criticality, internetFacing, securityClassification), parent (moves access), status, links (`Definition(…)` properties), flags/integers, a property whose current value is withheld, any `person` record |
 | `update_host_fields` | `GetFilteredAsync` (by id), `UpdateHostAsync` | `hosts` + `hosts_create` | comment, OS text | name, addresses, status, team, entity (scope) — since M91 `update_host`, always confirmed (S78) — source, scanner `Properties` (may hold credentials) |
 
 - **Concurrency token — client-side, a deviation.** None of these records has a server-side token (only risk-index
@@ -2350,8 +2371,9 @@ write always confirms, whether or not the lease asks for it; an assessment that 
 answers the change touches, and a deletion that removes answers needs the agent to state their count and the user to tick a
 second box. The version covers the whole structure and is checked at prepare and at the write; the usage counts are
 re-read at the write, so nothing answered while the dialog was open is deleted. It adds a counts-only server read
-(`GET /Assessments/{id}/structure/usage`) and binds the structure routes to their ids (T550). Assessment creation, copy,
-import and deletion, and changing an assessment's entity, stay out of scope.
+(`GET /Assessments/{id}/structure/usage`) and binds the structure routes to their ids (T550). Copying and importing an
+assessment, and changing its entity, stay out of scope; creating and deleting one were added later by S80 (M100, T637,
+T638: `create_assessment`, `delete_assessment`, see [agent-crud-completion-tools.md](agent-crud-completion-tools.md)).
 
 Where the code differs from S73:
 

@@ -557,6 +557,9 @@ internal sealed class AgentReadFixtures
         });
 
         var entities = Substitute.For<IEntitiesService>();
+        // S55 as amended: read tools take the cached list; edits and the reads after an approval, the server's.
+        entities.GetAllAsync(Arg.Any<string?>(), Arg.Any<bool>()).Returns(c => Task.FromResult(Entities
+            .Where(e => c.ArgAt<string?>(0) is not { } type || e.DefinitionName == type).ToList()));
         entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Entities.ToList()));
         // T572: the one-entity read answers from the same map.
         entities.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => Entities.FirstOrDefault(e => e.Id == c.Arg<int>()));
@@ -810,6 +813,7 @@ internal static class AgentReadWorstCase
             if (i % 2 == 1) entity.DefinitionName = "person";
             return entity;
         }
+        entities.GetAllAsync(Arg.Any<string?>(), Arg.Any<bool>()).Returns(_ => Many(Oversized));
         entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Many(Oversized));
         entities.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => c.Arg<int>() is >= 1 and <= Items ? Oversized(c.Arg<int>()) : null);
 

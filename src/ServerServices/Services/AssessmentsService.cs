@@ -378,31 +378,36 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
         } 
     }
 
-    public int Delete(Assessment assessment)
+    /// <summary>
+    /// M100 (T638, S80). It replaces <c>Delete(Assessment)</c>, which deleted the questions one save at a time before the
+    /// assessment: a failure part-way (a nested question, whose key restricts deleting its parent first) left the
+    /// assessment with some of its questions gone and answered a 500. Here every row is read through the query filters and
+    /// removed in one save, so the deletion lands whole or not at all; EF orders the deletes (options, nested questions
+    /// before their parents, runs) and the database's cascading keys take what hangs off them.
+    /// </summary>
+    public void DeleteAssessment(int assessmentId)
     {
-        using var srDbContext = DalService.GetContext();
-        //Before we can delete an assessment we need to delete it's questions
+        using var dbContext = DalService.GetContext();
 
-        var assQuestions = GetQuestions(assessment.Id);
+        // Through the query filters: an assessment outside the caller's scope is not found, as on every other route.
+        var assessment = dbContext.Assessments.FirstOrDefault(a => a.Id == assessmentId)
+                         ?? throw new DataNotFoundException("assessment",
+                             assessmentId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var questions = dbContext.AssessmentQuestions.Where(q => q.AssessmentId == assessmentId).ToList();
+        var questionIds = questions.Select(q => q.Id).ToList();
+        // Its options by either key, as fk_assessment_answer and fk_question_answer would cascade them.
+        var options = dbContext.AssessmentAnswers
+            .Where(o => o.AssessmentId == assessmentId || questionIds.Contains(o.QuestionId)).ToList();
+        var runs = dbContext.AssessmentRuns.Where(r => r.AssessmentId == assessmentId).ToList();
 
-        if (assQuestions is null)
-        {
-            Logger.Error("Error loading assessment questions");
-            return -1;
-        }
+        dbContext.AssessmentAnswers.RemoveRange(options);
+        dbContext.AssessmentQuestions.RemoveRange(questions);
+        dbContext.AssessmentRuns.RemoveRange(runs);
+        dbContext.Assessments.Remove(assessment);
+        dbContext.SaveChanges();
 
-        foreach (var question in assQuestions)
-        {
-            var qdel = DeleteQuestion(question);
-            if (qdel != 0) return 1;
-        }
-        
-        
-        var result= srDbContext.Assessments.Remove(assessment);
-        srDbContext.SaveChanges();
-        if(result.State == EntityState.Detached)
-            return 0;
-        return -1;
+        Logger.Information("Assessment {AssessmentId} deleted with {Questions} question(s), {Options} option(s) and {Runs} run(s)",
+            assessmentId, questions.Count, options.Count, runs.Count);
     }
     
     public Tuple<int,Assessment?> Create(Assessment assessment)

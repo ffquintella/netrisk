@@ -2,7 +2,9 @@
 
 - Status: **proposta de design, nada implementado, nenhuma decisão tomada pelo dono do produto.** Spec sugerida S81
   (Track 11). Base: árvore de trabalho de 2026-12-22, incluindo o follow-up ainda não commitado do T572
-  (`GetEntitiesAsync` com `AsNoTracking`, `GetByDefinitionFromServerAsync`).
+  (`GetEntitiesAsync` com `AsNoTracking`; o `GetByDefinitionFromServerAsync` dele foi removido pela emenda abaixo).
+- **Emenda de 2026-12-22 (decisão do dono do produto, S55):** as leituras de agente podem usar o cache do cliente, salvo
+  onde houver marca explícita (`AgentFreshRead`); I3, a tabela da §3 e a §6 foram ajustadas. Nada mais aqui foi decidido.
 - Escopo: `API`, `ServerServices`, `Model`, `DAL` (índice opcional), `ClientServices`, `SharedServices`,
   `GUIClient/Agents/Core`. Exige os portões da §7 antes de produção. Exemplos são inventados.
 
@@ -41,9 +43,12 @@ As ferramentas leem ainda `name`, `Status` e `Updated` (`AgentReadMap`). Hoje `n
 é "lista ilegível" (`_entitiesUnavailable`); catálogo não incluído = `records == null`. Um id que a resposta não permite
 responder (§3, `answerable`) nunca é classificado a partir de dados parciais.
 
-**I3 — Nada de cache nem TTL (T362, S55 "Fresh reads only").** Uma leitura por passo, pela sessão do usuário. Servidor:
-proibido usar `DalService.GetEntityTree` (tem TTL); lê a árvore na hora e responde `Cache-Control: no-store`. Cliente: sem
-`IMemoryCacheService`; só o coalescimento `ShareNext` por agente do T572 (nunca responde com pedido enviado antes da chamada).
+**I3 — Cache só onde não há marca de leitura fresca (S55, emenda de 2026-12-22).** Era "nada de cache nem TTL"; o dono
+do produto decidiu que as leituras de agente podem usar o cache do cliente, exceto onde marcadas. Cliente: leitura sem
+marca pode vir do `IMemoryCacheService` (a mesma lista de 60 minutos do mapa, limpa a cada login e sessão expirada);
+leitura marcada (`AgentFreshRead.Edit`, `AgentFreshRead.AfterApproval`: preparo de edição e verificações após a aprovação)
+vai ao servidor, só com o coalescimento `ShareNext` por agente do T572. Servidor: continua lendo a árvore na hora, sem
+`DalService.GetEntityTree` (tem TTL) e com `Cache-Control: no-store` — senão a leitura marcada deixaria de ser fresca.
 
 **I4 — Contagem antes do filtro (S55, T362 "Behaviour").** `search_entities` classifica o mapa inteiro antes de aplicar
 `type`/`query`, para que `withheld_classified_items` não dependa do filtro (`TestASearchCountDoesNotDependOnWhatAWithheldItemSays`).
@@ -99,7 +104,7 @@ EntitySkeletonCatalogue { bool catalogued; PersonalDataCategory? personalData; b
 | Tool | Chamadas (política ativa) | Política inativa |
 |---|---|---|
 | `search_entities` | completo, `summary`; classifica tudo, depois `type`/`query`, ordena por id, pagina (I4) | igual, sem classificar |
-| `get_entity` | `GET /Entities/{id}` (detalhe) **e depois** fecho `ids=id,<alvos de EntityReferenceProperties>`; > 100 ids ⇒ modo completo | só o detalhe (T572) |
+| `get_entity` | `GET /Entities/{id}` (detalhe) **e depois** fecho `ids=id,<alvos de EntityReferenceProperties>`; > 100 ids ⇒ modo completo | o mapa do cache (emenda S55; era "só o detalhe", T572) |
 | `get_entity_relationships` | fecho `ids=id&children=true&fields=summary` | igual |
 | escopo de outros tools | completo, `classification`, uma vez por passo | não carrega nada |
 
@@ -161,8 +166,9 @@ Testes de UI não são rodados (S54 §3).
 
 ## 6. Alternativas rejeitadas
 
-- **Cache com TTL.** Quebra I3: uma reclassificação só valeria ao expirar — vazamento por tempo. ETag/304 exigiria um
-  token de mudança confiável sobre entidades, propriedades e catálogo; um token errado é um vazamento. Fora do v1.
+- **Cache com TTL.** Rejeitado originalmente (uma reclassificação só valeria ao expirar — vazamento por tempo); **adotado no
+  cliente pela emenda de 2026-12-22** como risco aceito, fora dos pontos marcados (I3). ETag/304 no servidor segue fora do
+  v1: exigiria um token de mudança confiável sobre entidades, propriedades e catálogo; um token errado é um vazamento.
 - **API sistêmica (M90).** Escopada (I5: ancestrais e níveis fora do escopo virariam "todas as classes"), exige `asset`,
   pagina até 200 (vários snapshots), não traz o catálogo e é contrato externo (S77 D5). Reaproveita-se o DTO projetado e a
   regra "nome = primeira linha por id".
@@ -170,6 +176,10 @@ Testes de UI não são rodados (S54 §3).
 - **Classificação no servidor.** A política é por desktop (T362); classes derivadas do catálogo vazariam sem o portão; duas
   implementações divergiriam. É o follow-up "exclusão no servidor" do S55.
 - **Filtro por tipo/nome no servidor para `search_entities`.** Quebra I4.
+
+**O que a emenda muda para este endpoint.** Com o cache, o mapa inteiro é baixado uma vez por sessão (e após cada
+invalidação), não a cada passo; o esqueleto deixa de ser necessário pela velocidade por chamada e passa a valer pelo tamanho
+e memória dessa primeira carga, pelas leituras marcadas e pela minimização (I7) — a T680 mede se ainda compensa.
 
 ## 7. Decisões em aberto (equipe de segurança; DPO informado)
 

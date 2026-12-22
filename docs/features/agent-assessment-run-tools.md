@@ -54,7 +54,9 @@ policy) unless named. Every write also refuses the third line.
 | `attach_assessment_evidence` | edit, creates | the run and structure reads, `GET runs/{runId}/evidence`, `GET /Files/Types`, `GET /Files/{name}` (same-name check, in memory), `POST /Files/local/chunk`, `POST runs/{runId}/questions/{qid}/evidence` | always; one write spent per attempt that reaches the file |
 | `get_assessment_run_answers` (read, additive) | read | as today | — |
 
-Not a tool here: `submit_assessment_run` (O1, T568).
+Not a tool here: `submit_assessment_run` (O1, T568). Deleting a run is `delete_assessment_run`, added later by S80
+([agent-crud-completion-tools.md](agent-crud-completion-tools.md), M100, T639) on the deletion contract: always confirmed,
+its answers, evidence files and risk links counted, and a box for a submitted run.
 
 ### `create_assessment_run`
 

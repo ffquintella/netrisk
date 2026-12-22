@@ -219,9 +219,28 @@ public sealed record AgentRiskLinks(AgentCappedList<AgentLinkedRisk> Risks, int 
 /// <c>RiskLinks</c> (M86, S72 D8) is additive too: the run's own risk links; each response carries its answer's.
 /// M88 (T564, S74 D7): <c>Version</c> — the answers version every run write takes — and <c>RunStatus</c> are additive.
 /// </summary>
+/// <remarks>T639 (S80 D3): <c>TotalDependants</c> and <c>Dependants</c> are additive — for a user who may delete the run only.</remarks>
 public sealed record AgentAssessmentRunAnswers(int AssessmentId, int RunId, AgentPage<AgentAssessmentAnswer> Answers,
     AgentCappedList<AgentAssessmentResponse>? Responses = null, AgentRiskLinks? RiskLinks = null, string? Version = null,
-    string? RunStatus = null);
+    string? RunStatus = null, int? TotalDependants = null, AgentAssessmentRunDependants? Dependants = null);
+
+/// <summary>
+/// T639 (S80 D1, D3): what delete_assessment_run removes with a run — its answer rows, evidence files and risk links (the
+/// run's and its answers', those the server withholds only counted) — by count and id only, for a user who may delete runs,
+/// else null. <see cref="Total"/> is delete_assessment_run's expected_dependant_count.
+/// </summary>
+public sealed record AgentAssessmentRunDependants(int Total, int Answers, IReadOnlyList<int> AnswerIds, int LegacyAnswers,
+    IReadOnlyList<int> LegacyAnswerIds, int EvidenceFiles, int RiskLinks, int HiddenRiskLinks, bool Submitted);
+
+/// <summary>
+/// T638 (S80 D1, D3): what delete_assessment deletes with an assessment — its questions, their options and its runs (the
+/// count), with the answers, evidence files and answer risk links in those runs — by count and id only, for a user who may
+/// delete assessments, else null. <see cref="Total"/> is delete_assessment's expected_dependant_count; withheld runs are
+/// neither counted nor listed.
+/// </summary>
+public sealed record AgentAssessmentDependants(int Total, int Questions, IReadOnlyList<int> QuestionIds, int Options,
+    int Runs, IReadOnlyList<int> RunIds, IReadOnlyList<int> SubmittedRunIds, int Answers, int EvidenceFiles,
+    int AnswerRiskLinks);
 
 public sealed record AgentAssessmentEvidence(int QuestionId, string Name, string? ContentType, int Size, DateTime UploadedAt);
 

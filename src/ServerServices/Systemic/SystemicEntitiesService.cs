@@ -27,7 +27,15 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
     public static readonly IReadOnlySet<string> NotCreatable =
         new HashSet<string>(StringComparer.Ordinal) { "person", "organization", "securityClassificationLevel" };
 
-    private static readonly string[] CreateFields = ["type", "parentId", .. EntityPropertyPolicy.EditableEntityProperties.Keys];
+    private static readonly string[] IdentityFields = [SystemicExternalIdentity.ProviderField, SystemicExternalIdentity.IdField];
+
+    private static readonly string[] CreateFields =
+        ["type", "parentId", .. EntityPropertyPolicy.EditableEntityProperties.Keys, .. IdentityFields];
+
+    private static readonly string[] UpdateFields = [.. EntityPropertyPolicy.EditableEntityProperties.Keys, .. IdentityFields];
+
+    /// <summary>The unique index on the pair; MariaDB names it in the 1062 the loser of two racing creates gets.</summary>
+    private const string IdentityIndex = "uq_entities_external_provider_external_id";
 
     // The name an entity's summary shows is its first name row by id (Project); sort and q read that one row, no other.
     private static readonly IReadOnlyDictionary<string, Func<IQueryable<Entity>, IOrderedQueryable<Entity>>> Sorts =
@@ -48,6 +56,7 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
         var sort = SystemicPaging.Text("sort", query.Sort) ?? "id";
         if (!Sorts.TryGetValue(sort, out var order))
             throw SystemicRequestException.InvalidParameter("sort", "must be one of name, id, updatedAt");
+        var identity = SystemicExternalIdentity.FromQuery(query.ExternalProvider, query.ExternalId);
 
         var scope = dal.GetCurrentEntityScope();
         await using var db = dal.GetContext();
@@ -59,6 +68,9 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
             visible = scope.Allows(parentId) ? visible.Where(e => e.Parent == parentId) : visible.Where(e => false);
         if (status is not null) visible = visible.Where(e => e.Status == status);
         if (query.UpdatedSince is { } since) visible = visible.Where(e => e.Updated >= since);
+        // Exact (S82 D1.4): the columns compare byte for byte, as this does. A match outside the scope is an empty page.
+        if (identity is var (provider, externalId))
+            visible = visible.Where(e => e.ExternalProvider == provider && e.ExternalId == externalId);
         if (text is not null)
             visible = visible.Where(e => (e.EntitiesProperties.Where(p => p.Type == "name").OrderBy(p => p.Id)
                 .Select(p => p.Value).FirstOrDefault() ?? "").ToLower().Contains(text));
@@ -128,6 +140,19 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
     public async Task<SystemicEntityDetail> CreateAsync(int actorUserId, JsonElement body)
     {
         var fields = SystemicBody.Parse(body, CreateFields);
+        var identity = SystemicExternalIdentity.FromBody(fields);
+        SystemicExternalIdentity.RefuseReserved(identity.Provider);
+        return await CreateCoreAsync(actorUserId, fields, identity.Provider, identity.Id);
+    }
+
+    /// <summary>
+    /// A new entity from a <c>POST</c> body, with the external identity given (both or neither, already validated). The
+    /// parent's scope is checked before its existence, and the identity's before the insert: a pair another entity holds
+    /// is 409 <c>already_exists</c>, naming that entity only when the caller may see it.
+    /// </summary>
+    private async Task<SystemicEntityDetail> CreateCoreAsync(int actorUserId, SystemicBody fields, string? externalProvider,
+        string? externalId)
+    {
         var typeName = fields.Text("type", 100, required: true)!;
         var parentId = fields.Int("parentId", 1, int.MaxValue);
         var configuration = await entities.GetEntitiesConfigurationAsync();
@@ -164,18 +189,31 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
             throw new SystemicRequestException(400, "type_not_allowed_here",
                 $"An entity of type '{typeName}' needs a parent. Nothing was written.");
 
+        if (externalProvider is not null && await IdentityHolderAsync(db, externalProvider, externalId!) is { } holder)
+            throw AlreadyExists(holder, scope);
+
         // Local time, as every other writer of the entity map stores it (EntitiesService.CreateInstance).
         var now = DateTime.Now;
         var entity = new Entity
         {
             DefinitionName = typeName, DefinitionVersion = configuration.Version, Parent = parentId, Status = "active",
-            Created = now, Updated = now, CreatedBy = actorUserId, UpdatedBy = actorUserId
+            Created = now, Updated = now, CreatedBy = actorUserId, UpdatedBy = actorUserId,
+            ExternalProvider = externalProvider, ExternalId = externalId
         };
         // One save, so the entity never exists without its required properties; the rows' labels name the new id after.
         foreach (var (key, value) in values)
             entity.EntitiesProperties.Add(new EntitiesProperty { Type = key, Value = value, OldValue = "", Name = key });
         db.Entities.Add(entity);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException raced) when (externalProvider is not null && IsDuplicate(raced, IdentityIndex))
+        {
+            // Two creates of one identity passed the check above together; the index let one in. Answer as the check would.
+            await using var fresh = dal.GetContext();
+            throw AlreadyExists(await IdentityHolderAsync(fresh, externalProvider, externalId!) ?? 0, scope);
+        }
         foreach (var row in entity.EntitiesProperties) row.Name = $"{row.Type}-{entity.Id}";
         await db.SaveChangesAsync();
 
@@ -184,16 +222,67 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
 
     public async Task<SystemicEntityDetail> UpdateAsync(int actorUserId, int id, string? ifMatch, JsonElement body)
     {
-        var fields = SystemicBody.Parse(body, EntityPropertyPolicy.EditableEntityProperties.Keys.ToList());
+        var fields = SystemicBody.Parse(body, UpdateFields);
+        var identity = SystemicExternalIdentity.FromBody(fields);
         var scope = dal.GetCurrentEntityScope();
         await using var db = dal.GetContext();
         var entity = await LoadVisibleAsync(db, scope, id, tracked: true);
 
-        if (EntityPropertyPolicy.ProtectedDefinitions.Contains(entity.DefinitionName))
-            throw new SystemicRequestException(403, "entity_protected",
-                "A person's record is personal data and is edited only by a user. Nothing was written.");
+        RefuseProtected(entity);
         SystemicEtag.Require(ifMatch, Project(entity, scope).Etag);
         if (fields.Names.Count == 0) throw SystemicRequestException.InvalidBody("The body changes nothing. Nothing was written.");
+
+        return await ApplyAsync(db, entity, fields, identity, actorUserId, scope);
+    }
+
+    public async Task<SystemicUpsertResult> UpsertByExternalAsync(int actorUserId, string? provider, string? externalId,
+        string? ifMatch, string? ifNoneMatch, JsonElement body)
+    {
+        // Everything the request alone decides, before any lookup (D1.7): the path, the headers, the body's shape.
+        var (externalProvider, id) = SystemicExternalIdentity.FromPath(provider, externalId);
+        SystemicExternalIdentity.RefuseReserved(externalProvider);
+        var createOnly = SystemicEtag.CreateOnly(ifMatch, ifNoneMatch);
+        var fields = SystemicBody.Parse(body, CreateFields);
+        var named = SystemicExternalIdentity.FromBody(fields);
+        if (named.Given && !named.Matches(externalProvider, id))
+            throw SystemicRequestException.InvalidField(named.Provider is null || named.Provider == externalProvider
+                    ? SystemicExternalIdentity.IdField
+                    : SystemicExternalIdentity.ProviderField,
+                "must equal the identity the path names");
+
+        var scope = dal.GetCurrentEntityScope();
+        await using var db = dal.GetContext();
+        if (await IdentityHolderAsync(db, externalProvider, id) is not { } holder)
+        {
+            if (!string.IsNullOrWhiteSpace(ifMatch))
+                throw new SystemicRequestException(412, "precondition_failed",
+                    "No entity has this external identity, so If-Match names no version of it. Nothing was written.");
+            return new SystemicUpsertResult(await CreateCoreAsync(actorUserId, fields, externalProvider, id), true);
+        }
+
+        // Found outside the scope: exactly a read's answer (D1.5), whatever the headers ask.
+        var entity = await LoadVisibleAsync(db, scope, holder, tracked: true);
+        if (createOnly) throw AlreadyExists(holder, scope);
+        RefuseProtected(entity);
+
+        // 428 carries the current tag, so the caller's next request succeeds without a read in between (Q4).
+        SystemicEtag.RequireOnFound(ifMatch, Project(entity, scope).Etag, "entity");
+
+        RefuseMoveOrRetype(fields, entity, scope);
+        return new SystemicUpsertResult(await ApplyAsync(db, entity, fields, named, actorUserId, scope), false);
+    }
+
+    /// <summary>
+    /// The <c>PATCH</c> rules on a loaded, visible, unprotected entity whose tag was checked: the identity never changes
+    /// (the same pair is a no-op), only writable properties are set, and nothing is written — no row, no audit, the same
+    /// tag — when nothing changes, which is what makes a repeated upsert idempotent (D1.5).
+    /// </summary>
+    private async Task<SystemicEntityDetail> ApplyAsync(AuditableContext db, Entity entity, SystemicBody fields,
+        SystemicExternalIdentity.Requested identity, int actorUserId, EntityScope scope)
+    {
+        if (identity.Given && !identity.Matches(entity.ExternalProvider, entity.ExternalId))
+            throw new SystemicRequestException(400, "identity_immutable",
+                "An entity's external identity is set when it is created and never changed through this API. Nothing was written.");
 
         var configuration = await entities.GetEntitiesConfigurationAsync();
         var definition = configuration.Definitions.GetValueOrDefault(entity.DefinitionName)
@@ -230,17 +319,60 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
             }
         }
 
+        if (!changed) return Project(entity, scope);
+
         entity.UpdatedBy = actorUserId;
         await db.SaveChangesAsync();
 
         // `Updated` belongs to the store (ON UPDATE CURRENT_TIMESTAMP; EF never writes it), which moves it only when another
         // column of the row changes, and a property edit by the actor who last edited changes none: bump it, so updatedSince
         // sees the change, then answer what is stored, so the tag is the next read's (T594). Parameterised; MariaDB only.
-        if (changed && db.Database.IsRelational())
+        if (db.Database.IsRelational())
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE entities SET Updated = CURRENT_TIMESTAMP() WHERE Id = {entity.Id}");
         await db.Entry(entity).ReloadAsync();
         return Project(entity, scope);
+    }
+
+    private static void RefuseProtected(Entity entity)
+    {
+        if (EntityPropertyPolicy.ProtectedDefinitions.Contains(entity.DefinitionName))
+            throw new SystemicRequestException(403, "entity_protected",
+                "A person's record is personal data and is edited only by a user. Nothing was written.");
+    }
+
+    /// <summary>
+    /// An upsert's update takes the <c>POST</c> body the caller sends every time, so <c>type</c> and <c>parentId</c> are
+    /// accepted when they say what is stored, and never as a change. A parent outside the scope is 403 before it is
+    /// compared, so the comparison cannot confirm a hidden parent.
+    /// </summary>
+    private static void RefuseMoveOrRetype(SystemicBody fields, Entity entity, EntityScope scope)
+    {
+        if (fields.Text("type", 100) is { } type && !string.Equals(type, entity.DefinitionName, StringComparison.Ordinal))
+            throw SystemicRequestException.InvalidField("type", "cannot be changed through this API");
+        if (fields.Int("parentId", 1, int.MaxValue) is not { } parentId) return;
+        if (!scope.Allows(parentId)) throw SystemicRequestException.OutsideScope();
+        if (parentId != entity.Parent)
+            throw SystemicRequestException.InvalidField("parentId", "cannot be changed through this API; a user moves an entity");
+    }
+
+    /// <summary>The id of the entity holding the pair, in or out of the scope (the map has no query filter), or null.</summary>
+    private static Task<int?> IdentityHolderAsync(AuditableContext db, string provider, string externalId) =>
+        db.Entities.AsNoTracking().Where(e => e.ExternalProvider == provider && e.ExternalId == externalId)
+            .Select(e => (int?)e.Id).FirstOrDefaultAsync();
+
+    /// <summary>409 <c>already_exists</c>, naming the holder only when the caller may see it.</summary>
+    private static SystemicRequestException AlreadyExists(int holder, EntityScope scope) =>
+        new(409, "already_exists", "An entity already has this external identity. Nothing was written.",
+            id: holder > 0 && scope.Allows(holder) ? holder : null);
+
+    /// <summary>MariaDB's duplicate-key error (1062) on <paramref name="index"/>, which it names in the message.</summary>
+    private static bool IsDuplicate(DbUpdateException exception, string index)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+            if (current.Message.Contains(index, StringComparison.Ordinal))
+                return true;
+        return false;
     }
 
     /// <summary>Creatable by a token: not excluded, and every property the type requires is one a token may write.</summary>
@@ -332,10 +464,10 @@ public sealed class SystemicEntitiesService(IDalService dal, IEntitiesService en
         }
 
         var withheld = new SystemicWithheldCounts(personal, secret, undeclared, outside);
-        var etag = SystemicEtag.Compute(entity.Id, entity.DefinitionName, name, entity.Status, parentId, entity.Created,
-            entity.Updated, properties, withheld);
+        var etag = SystemicEtag.Compute(entity.Id, entity.DefinitionName, name, entity.Status, parentId,
+            entity.ExternalProvider, entity.ExternalId, entity.Created, entity.Updated, properties, withheld);
         var summary = new SystemicEntitySummary(entity.Id, entity.DefinitionName, name, entity.Status, parentId,
-            entity.Created, entity.Updated, etag);
+            entity.ExternalProvider, entity.ExternalId, entity.Created, entity.Updated, etag);
         return new SystemicEntityDetail(summary, properties, withheld, etag);
     }
 }

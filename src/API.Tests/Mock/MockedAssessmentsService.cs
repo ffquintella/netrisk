@@ -56,7 +56,6 @@ public static class MockedAssessmentsService
         svc.GetRun(999).Returns((AssessmentRun?)null);
 
         svc.Create(Arg.Any<Assessment>()).Returns(_ => new Tuple<int, Assessment?>(0, new Assessment { Id = 3, Name = "A3", Created = DateTime.Now }));
-        svc.Delete(Arg.Any<Assessment>()).Returns(0);
 
         svc.CreateRun(Arg.Any<AssessmentRunDto>()).Returns(ci =>
         {

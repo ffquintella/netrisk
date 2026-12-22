@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Model.Systemic;
 
@@ -9,11 +10,26 @@ namespace Model.Systemic;
 /// <summary>One page of a list: the items, the total the filters match, and whether a further page exists.</summary>
 public sealed record SystemicPage<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize, bool HasMore);
 
-/// <summary>Every refusal: a stable machine code and a sentence for the operator. Never a stack trace.</summary>
-public sealed record SystemicError(string Error, string Message);
+/// <summary>
+/// Every refusal: a stable machine code and a sentence for the operator. Never a stack trace. <see cref="Id"/> names the
+/// item a 409 <c>already_exists</c> found (only one the caller may see), or the in-scope host a 409 <c>host_exists</c>
+/// matched, with <see cref="MatchedBy"/> naming the body field that matched (<c>macAddress</c>, <c>fqdn</c>,
+/// <c>hostName</c>, <c>ip</c>; S82 D1.6); <see cref="Etag"/> is the current tag a 412, or the 428 of an upsert that found
+/// the item, carries so the next request can succeed (S82 D1.5). Each is left out when null.
+/// </summary>
+public sealed record SystemicError(
+    string Error, string Message,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Id = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Etag = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MatchedBy = null);
 
+/// <summary>
+/// An entity. <see cref="ExternalProvider"/> and <see cref="ExternalId"/> are the identity an external register gave it
+/// (S82 D1): both null, or both set.
+/// </summary>
 public sealed record SystemicEntitySummary(
-    int Id, string Type, string? Name, string Status, int? ParentId, DateTime CreatedAt, DateTime UpdatedAt, string Etag);
+    int Id, string Type, string? Name, string Status, int? ParentId, string? ExternalProvider, string? ExternalId,
+    DateTime CreatedAt, DateTime UpdatedAt, string Etag);
 
 public sealed record SystemicEntityProperty(string Key, string Value);
 
@@ -29,9 +45,14 @@ public sealed record SystemicEntityType(
     string Name, bool IsRoot, IReadOnlyList<string> AllowedChildren, IReadOnlyList<string> ExposedProperties,
     IReadOnlyList<string> WritableProperties, bool Creatable);
 
+/// <summary>
+/// A host. <see cref="ExternalProvider"/> and <see cref="ExternalId"/> are the identity on the host's own record (S82 D1):
+/// the one a register gave it through this API, or the one an importer wrote; null when it has none.
+/// </summary>
 public sealed record SystemicHostSummary(
     int Id, string? HostName, string? Ip, string? Fqdn, string? Os, string? MacAddress, short Status, string Source,
-    int? EntityId, DateTime RegistrationDate, DateTime? LastVerificationDate, string Etag);
+    int? EntityId, string? ExternalProvider, string? ExternalId, DateTime RegistrationDate,
+    DateTime? LastVerificationDate, string Etag);
 
 public sealed record SystemicHostService(int Id, string Name, string Protocol, int? Port);
 

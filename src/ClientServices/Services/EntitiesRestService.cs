@@ -200,6 +200,7 @@ public class EntitiesRestService(
                 throw new RestComunicationException("Error getting entities");
             }
 
+            if (loadProperties) DropCachedListsContradictedBy(response);
             return response;
         }
         catch (HttpRequestException ex)
@@ -209,6 +210,36 @@ public class EntitiesRestService(
             throw new RestComunicationException("Error getting entities", ex);
         }
     }
+
+    /// <summary>
+    /// S55 as amended: agent reads answer from the cached "All" list, and an edit re-reads the server before it writes. If
+    /// that fresh read finds the cache stale (another user, another process), every cached entity list is dropped, never
+    /// overwritten: the next read fills from the server, so the agent told to read again does not get the stale copy back.
+    /// </summary>
+    private void DropCachedListsContradictedBy(IReadOnlyList<Entity> fresh)
+    {
+        var cached = _memoryCacheService.Get<List<Entity>>("All");
+        if (cached is null || SameMap(cached, fresh)) return;
+        Logger.Information("The cached entity list differs from the server's; the cached entity lists were dropped");
+        ClearCache();
+    }
+
+    private static bool SameMap(IReadOnlyList<Entity> cached, IReadOnlyList<Entity> fresh)
+    {
+        if (cached.Count != fresh.Count) return false;
+        var byId = new Dictionary<int, Entity>(cached.Count);
+        foreach (var entity in cached)
+            if (!byId.TryAdd(entity.Id, entity)) return false;
+        return fresh.All(entity => byId.TryGetValue(entity.Id, out var copy) && SameEntity(copy, entity));
+    }
+
+    /// <summary>What any reader of an entity sees: its place, state and every property, in any order.</summary>
+    private static bool SameEntity(Entity a, Entity b) =>
+        a.Updated == b.Updated && a.Parent == b.Parent && a.Status == b.Status && a.DefinitionName == b.DefinitionName
+        && Properties(a).SequenceEqual(Properties(b));
+
+    private static IEnumerable<(int Id, string Type, string Value)> Properties(Entity e) =>
+        (e.EntitiesProperties ?? []).Select(p => (p.Id, p.Type, p.Value)).Order();
 
     public async Task<Entity?> GetByIdFromServerAsync(int entityId)
     {
@@ -251,52 +282,6 @@ public class EntitiesRestService(
             Logger.Error("Getting entity {Id} answered an unreadable body", entityId);
             throw new RestComunicationException($"Error getting entity {entityId}",
                 response.ErrorException ?? new InvalidOperationException("The server answered an empty or unreadable entity."));
-        }
-
-        return response.Data;
-    }
-
-    public async Task<List<Entity>?> GetByDefinitionFromServerAsync(string definitionName)
-    {
-        // Error-reporting client: the server's 404 for an unknown definition comes back as a response to read.
-        using var client = RestService.GetClient(reportErrorResponses: true);
-        var request = new RestRequest("/Entities");
-        request.AddParameter("entityDefinition", definitionName);
-        request.AddParameter("propertyLoad", true);
-
-        RestResponse<List<Entity>> response;
-        try
-        {
-            response = await client.ExecuteGetAsync<List<Entity>>(request);
-        }
-        catch (HttpRequestException ex)
-        {
-            Logger.Error("Error getting the entities of one definition from the server message: {Message}", ex.Message);
-            throw new RestComunicationException("Error getting entities", ex);
-        }
-
-        if (response.StatusCode == HttpStatusCode.NotFound) return null;
-
-        if (response.StatusCode == 0)
-        {
-            Logger.Error("Getting the entities of one definition did not reach the server: {Message}", response.ErrorMessage);
-            throw new RestComunicationException("Error getting entities",
-                response.ErrorException ?? new HttpRequestException(response.ErrorMessage));
-        }
-
-        if (!response.IsSuccessStatusCode)
-        {
-            if (response.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
-            Logger.Error("Getting the entities of one definition was refused with {Status}", (int)response.StatusCode);
-            throw new RestComunicationException("Error getting entities",
-                new HttpRequestException($"Request failed with status code {response.StatusCode}", null, response.StatusCode));
-        }
-
-        if (response.Data is null)
-        {
-            Logger.Error("Getting the entities of one definition answered an unreadable body");
-            throw new RestComunicationException("Error getting entities",
-                response.ErrorException ?? new InvalidOperationException("The server answered an empty or unreadable entity list."));
         }
 
         return response.Data;

@@ -381,7 +381,7 @@ public static class AgentRiskReviewTools
     {
         var register = await s.Risks.GetAllRisksAsync(includeClosed: true) ?? throw AgentToolErrors.NoAnswerError();
         var successor = register.FirstOrDefault(r => r.Id == successorId) ?? throw AgentToolErrors.NotFoundError("risk");
-        await new AgentClassificationScope(call.ClassificationOptions, call.Withheld)
+        await call.ClassificationAfterApproval()
             .EnsureVisibleAsync(AgentItemLinks.ForRisk(successor), edit: true, ct);
     }
 

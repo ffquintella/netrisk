@@ -490,6 +490,8 @@ public class ApiTokenScopeConfinementTest
     [InlineData("POST", "/Systemic/v1/Hosts", StatusCodes.Status403Forbidden)]
     [InlineData("PATCH", "/Systemic/v1/Hosts/2", StatusCodes.Status403Forbidden)]
     [InlineData("POST", "/Systemic/v1/Hosts/2/Services", StatusCodes.Status403Forbidden)]
+    [InlineData("PUT", "/Systemic/v1/Entities/by-external/ExampleCmdb/app-0001", StatusCodes.Status403Forbidden)]
+    [InlineData("PUT", "/Systemic/v1/Hosts/by-external/ExampleCmdb/srv-0001", StatusCodes.Status403Forbidden)]
     public async Task TestAHostsReaderTokenReachesOnlyTheHostReadsAndWhoami(string method, string url, int expected)
     {
         var (pipeline, services) = Pipeline();

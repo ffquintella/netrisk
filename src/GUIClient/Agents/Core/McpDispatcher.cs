@@ -267,9 +267,11 @@ public sealed class McpDispatcher
 
         if (item is not null)
             OutsideAgentScope(() => _presence.Touch(item, agent.Name, tool.RequiresEdit, _time.GetUtcNow()));
+        // S55 as amended: a read tool reads the entity map from the client's cache; an edit is prepared from the server's.
         var call = new AgentToolCall(agent, lease!, user)
         {
-            ClassificationOptions = _classification, TrySpendWrite = () => TrySpendWrite(lease!)
+            ClassificationOptions = _classification, TrySpendWrite = () => TrySpendWrite(lease!),
+            EntityReads = tool is IAgentEditTool ? AgentFreshRead.Edit : null
         };
 
         if (tool is IAgentEditTool edit)

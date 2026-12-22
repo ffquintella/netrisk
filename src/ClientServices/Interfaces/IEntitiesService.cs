@@ -49,11 +49,10 @@ public interface IEntitiesService
     public Task<List<Entity>> GetAllAsync(string? definitionName = null, bool loadProperties = true);
 
     /// <summary>
-    /// Every entity, always read from the API with the current session: neither reads nor writes the cache. For callers
-    /// that must not be answered from data an earlier read (or an earlier session) left behind — the agent tools (S55).
-    /// The whole map is hundreds of megabytes: to read one entity use <see cref="GetByIdFromServerAsync"/>. Concurrent
-    /// callers of the same agent share one request sent after each of their calls, never one already in flight (T572);
-    /// each gets a list of its own over entities it may share, so treat them as read-only.
+    /// Every entity, always read from the API with the current session, never from the cache: for the agent reads marked
+    /// fresh (S55 as amended, <c>AgentFreshRead</c>). It writes nothing into the cache, but drops the cached entity lists
+    /// when the cached "All" list contradicts what it read, so a stale copy does not outlive a fresh read. Concurrent
+    /// callers of the same agent share one request sent after each of their calls (T572); treat the entities as read-only.
     /// </summary>
     public Task<List<Entity>> GetAllFromServerAsync(bool loadProperties = true);
 
@@ -63,15 +62,6 @@ public interface IEntitiesService
     /// </summary>
     /// <exception cref="RestComunicationException">Refused (the status in an inner <c>HttpRequestException</c>) or unanswered.</exception>
     public Task<Entity?> GetByIdFromServerAsync(int entityId);
-
-    /// <summary>
-    /// T572: the entities of one definition with their properties, always read from the API with the current session
-    /// (<c>GET /Entities?entityDefinition=</c>): neither reads nor writes the cache, and never the whole map. The server
-    /// matches <paramref name="definitionName"/> exactly against its configuration; null when it has no such definition
-    /// (404), so a caller that matches names more loosely can fall back to <see cref="GetAllFromServerAsync"/>.
-    /// </summary>
-    /// <exception cref="RestComunicationException">Refused (the status in an inner <c>HttpRequestException</c>) or unanswered.</exception>
-    public Task<List<Entity>?> GetByDefinitionFromServerAsync(string definitionName);
 
     /// <summary>
     /// Creates a new entity
