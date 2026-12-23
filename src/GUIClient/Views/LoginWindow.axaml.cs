@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using ClientServices.Interfaces;
+using GUIClient.Helpers;
 using GUIClient.Tools;
 using GUIClient.ViewModels;
 using Serilog;
@@ -47,10 +48,33 @@ public partial class LoginWindow : Window
         AvaloniaXamlLoader.Load(this);
     }
 
+    private Task _serverCheck = Task.CompletedTask;
+
     private async void OnOpened(object? sender, EventArgs eventArgs)
     {
+        ((LoginViewModel) DataContext!).ServerRecovered += OnServerRecovered;
+        await (_serverCheck = CheckServerAsync());
+    }
+
+    /// <summary>The diagnostics opened from this window found the server again. A check still going is waited for, not doubled.</summary>
+    private async void OnServerRecovered(object? sender, EventArgs eventArgs)
+    {
+        await _serverCheck;
+
         var viewModel = (LoginViewModel) DataContext!;
-        _ = LoadAuthenticationMethodsAsync(viewModel);
+        if (!IsVisible || (viewModel.IsAccepted && viewModel.HasAuthenticationMethods)) return;
+        await (_serverCheck = CheckServerAsync());
+    }
+
+    /// <summary>
+    /// Loads the sign-in methods and checks this device's registration. Neither says when the server did not answer: the
+    /// methods come back empty and the device reads as not accepted. So when either has nothing, the server is asked
+    /// directly, and the connection diagnostics take the place of the misleading message (T700).
+    /// </summary>
+    private async Task CheckServerAsync()
+    {
+        var viewModel = (LoginViewModel) DataContext!;
+        var methods = LoadAuthenticationMethodsAsync(viewModel);
 
         LoginRegistrationOutcome outcome;
         try
@@ -62,6 +86,21 @@ public partial class LoginWindow : Window
         {
             Log.Error(ex, "Device registration check failed");
             return;
+        }
+
+        await methods;
+        if (!outcome.IsAccepted || !viewModel.HasAuthenticationMethods)
+        {
+            switch (await ConnectionDiagnosticsLauncher.ShowIfUnreachableAsync(this))
+            {
+                case ServerReach.Recovered:
+                    await CheckServerAsync();
+                    return;
+                case ServerReach.Unreachable:
+                    // A device accepted earlier may still try to sign in once the server is back.
+                    viewModel.IsAccepted = outcome.IsAccepted;
+                    return;
+            }
         }
 
         if (outcome.NewlyRegistered)
@@ -77,7 +116,7 @@ public partial class LoginWindow : Window
 
         if (outcome.IsAccepted)
         {
-            ((LoginViewModel) DataContext!).IsAccepted = true;
+            viewModel.IsAccepted = true;
         }
         else
         {

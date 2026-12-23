@@ -1,13 +1,14 @@
 ﻿using System;
-using System.Net.Http;
-using System.Security.Authentication;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using GUIClient.Helpers;
 using GUIClient.Tools;
+using GUIClient.Tools.ServerConnection;
+using GUIClient.ViewModels;
 using GUIClient.Views;
 using ClientServices.Interfaces;
 using LiveChartsCore;
@@ -20,7 +21,6 @@ using MsBox.Avalonia;
 using MsBox.Avalonia.Dto;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
-using Tools.Security;
 #if DEBUG
 using InProcess.DevTools;
 #endif
@@ -99,95 +99,16 @@ namespace GUIClient
             
             var mutableConfigurationService = GetService<IMutableConfigurationService>();
             mutableConfigurationService.Initialize();
-            
-            var server = mutableConfigurationService.GetConfigurationValue("Server");
-            
-            //Server not configured yet
-            if (server == null)
+
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                 // Size is declared in XAML only (IX-1) — the launcher no longer overrides it.
-                 var loadConfigurationWindow = new LoadConfigurationWindow();
-                 loadConfigurationWindow.Show();
-                 
-                 loadConfigurationWindow.Closed += async (sender, args) =>
-                 {
-                     
-                     if(loadConfigurationWindow.ServerUrl == "")
-                     {
-                         Environment.Exit(0);
-                     }
-                     
-                     // Both sources, through the same resolution RestService uses. Reading only the
-                     // persisted store here would make the setting the error message below tells the
-                     // operator to set do nothing — and since this check gates whether the server URL
-                     // is ever saved, a client facing a self-signed server could then never be
-                     // configured at all.
-                     var allowInvalidCertificate = ServerCertificatePolicy.Resolve(
-                         mutableConfigurationService.GetConfigurationValue("AllowInvalidCertificate"),
-                         GetService<ServerConfiguration>().AllowInvalidCertificate);
-
-                     var verificationError = await VerifyServerUrlAsync(
-                         loadConfigurationWindow.ServerUrl, allowInvalidCertificate);
-
-                     if(verificationError != null)
-                     {
-                         var msgError = MessageBoxManager.GetMessageBoxStandard(
-                             new MessageBoxStandardParams
-                             {
-                                 ContentTitle = "ERRO",
-                                 ContentMessage = verificationError,
-                                 Icon = MsBox.Avalonia.Enums.Icon.Error,
-                                 WindowStartupLocation = WindowStartupLocation.CenterOwner
-                             });
-
-                         await msgError.ShowAsync();
-                         Environment.Exit(0);
-                     }else
-                     {
-                         mutableConfigurationService.SetConfigurationValue("Server", loadConfigurationWindow.ServerUrl);
-
-                         var msgError = MessageBoxManager.GetMessageBoxStandard(
-                             new MessageBoxStandardParams
-                             {
-                                 ContentTitle = "INFO",
-                                 ContentMessage = "Please restart the application",
-                                 Icon = MsBox.Avalonia.Enums.Icon.Info,
-                                 WindowStartupLocation = WindowStartupLocation.CenterOwner
-                             });
-
-                         await msgError.ShowAsync();
-                         
-                         Environment.Exit(0);
-                     }
-                     
-                 };
-                 
-            }
-            else
-            {
-                if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-                {
-                    // Size is declared in MainWindow.axaml and then restored from the persisted
-                    // geometry (IX-1/IX-7); the launcher no longer forces it.
-                    var mainWindow = new MainWindow();
-                    desktop.MainWindow = mainWindow;
-                    BuildApplicationMenu(mainWindow);
-
-                    // System-tray integration (Windows tray / macOS menu-bar extra) with
-                    // a quick-status preview and minimise-to-tray on Windows.
-                    _trayIconManager = new TrayIconManager(this, desktop.MainWindow);
-                    _trayIconManager.Initialize();
-                    desktop.Exit += (_, _) => _trayIconManager?.Dispose();
-
-                    // Every sign-in and every expired session clears the process-wide read caches, so nothing one user
-                    // read is served to the next (M62 security review; the agent tools and the GUI alike).
-                    GetService<ClientServices.Services.SessionCacheReset>().Attach(GetService<IAuthenticationService>());
-
-                    // Agent co-work (Track 11): starts with the session when enabled; leases end on exit.
-                    var agents = GetService<GUIClient.Agents.AgentCoworkService>();
-                    agents.Attach();
-                    desktop.Exit += (_, _) => agents.Exit();
-                }
+                if (Program.DiagnosticsRequested)
+                    ShowStartupDiagnostics(desktop);
+                else if (mutableConfigurationService.GetConfigurationValue(ConnectionSettings.UrlKey) == null)
+                    ShowFirstRun(desktop, mutableConfigurationService);
+                else
+                    // On the dispatcher, so the continuations come back to the UI thread.
+                    Dispatcher.UIThread.Post(async () => await OpenWhenServerAnswersAsync(desktop));
             }
             
             //Environment.Exit(0);
@@ -228,51 +149,121 @@ namespace GUIClient
             return result;
         }
 
-        /// <summary>
-        /// Pings a candidate server URL during first-run configuration.
-        ///
-        /// Track 7 finding NR-2026-005. This used to accept any certificate unconditionally, which
-        /// meant the very step that decides which server the client will trust for the rest of its
-        /// life was itself unauthenticated. It now validates by default, honours the same explicit
-        /// per-installation opt-in as every other client call
-        /// (<see cref="ServerCertificatePolicy"/>), and — as milestone 7.4.1 requires — reports a
-        /// certificate failure as a certificate failure instead of folding it into "invalid URL".
-        /// </summary>
-        /// <returns>Null on success, or the message to show the user.</returns>
-        private static async Task<string?> VerifyServerUrlAsync(string url, bool allowInvalidCertificate)
+        /// <summary>Server not configured yet: asks for its address, checks it and saves it.</summary>
+        private void ShowFirstRun(IClassicDesktopStyleApplicationLifetime desktop,
+            IMutableConfigurationService mutableConfigurationService)
         {
-            var handler = new HttpClientHandler();
+            // Size is declared in XAML only (IX-1) — the launcher no longer overrides it.
+            var loadConfigurationWindow = new LoadConfigurationWindow();
+            loadConfigurationWindow.Show();
 
-            var callback = ServerCertificatePolicy.CreateCallback(
-                allowInvalidCertificate, message => Log.Warning("{Message}", message));
+            loadConfigurationWindow.Closed += async (sender, args) =>
+            {
+                if (loadConfigurationWindow.ServerUrl == "")
+                {
+                    Environment.Exit(0);
+                }
 
-            if (callback != null)
-                handler.ServerCertificateCustomValidationCallback =
-                    (_, certificate, chain, errors) => callback(handler, certificate, chain, errors);
+                // Track 7 finding NR-2026-005: the step that decides which server the client will trust
+                // validates its certificate like every other client call, and reports a certificate
+                // failure as one (milestone 7.4.1). Both sources of the opt-in are read, as RestService
+                // reads them: with the persisted store alone, a client facing a self-signed server could
+                // never be configured by the setting an administrator deployed for it.
+                var settings = ConnectionDiagnosticsLauncher.CurrentSettings() with { Url = loadConfigurationWindow.ServerUrl };
 
+                if (!await ConnectionDiagnosticsLauncher.AnswersAsync(settings))
+                {
+                    // Nothing is saved: the diagnostics start from the address just typed.
+                    ShowStartupDiagnostics(desktop, loadConfigurationWindow.ServerUrl);
+                    return;
+                }
+
+                mutableConfigurationService.SetConfigurationValue(ConnectionSettings.UrlKey, loadConfigurationWindow.ServerUrl);
+
+                var msgError = MessageBoxManager.GetMessageBoxStandard(
+                    new MessageBoxStandardParams
+                    {
+                        ContentTitle = "INFO",
+                        ContentMessage = "Please restart the application",
+                        Icon = MsBox.Avalonia.Enums.Icon.Info,
+                        WindowStartupLocation = WindowStartupLocation.CenterOwner
+                    });
+
+                await msgError.ShowAsync();
+
+                Environment.Exit(0);
+            };
+        }
+
+        /// <summary>
+        /// Asks the server for a sign of life before opening the main window, which can do nothing without it. When it does
+        /// not answer in <see cref="ConnectionDiagnostics.ProbeTimeout"/>, the diagnostics open in its place (T700).
+        /// </summary>
+        private async Task OpenWhenServerAnswersAsync(IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var answers = true;
             try
             {
-                using var httpClient = new HttpClient(handler);
-                var response = await httpClient.GetStringAsync(url + "/System/Ping");
-
-                return response == "Pong" ? null : "That address answered, but it is not a NetRisk server.";
-            }
-            catch (HttpRequestException ex) when (ex.InnerException is AuthenticationException)
-            {
-                // Deliberately fatal and deliberately specific: silently proceeding over a
-                // certificate we could not verify is the outcome this finding was about.
-                Log.Error(ex, "TLS validation failed for {Url}", url);
-
-                return "The server's TLS certificate could not be validated, so the connection was "
-                       + "refused. Install the server's certificate authority in this machine's trust "
-                       + "store, or set " + ServerCertificatePolicy.ConfigurationKey
-                       + " if you accept the risk.";
+                answers = await ConnectionDiagnosticsLauncher.AnswersAsync(ConnectionDiagnosticsLauncher.CurrentSettings());
             }
             catch (Exception ex)
             {
-                Log.Warning(ex, "Could not reach {Url}", url);
-                return "Please enter a valid URL";
+                // A probe that breaks must not keep the client from starting; the login explains a failure too.
+                Log.Error(ex, "Could not check the server before opening the main window");
             }
+
+            if (answers) OpenMainWindow(desktop);
+            else ShowStartupDiagnostics(desktop);
+        }
+
+        /// <summary>
+        /// The diagnostics in the main window's place. No server call was made yet, so what the user saves here applies as
+        /// soon as the main window opens, without a restart.
+        /// </summary>
+        private void ShowStartupDiagnostics(IClassicDesktopStyleApplicationLifetime desktop, string? candidateUrl = null)
+        {
+            var window = new ConnectionDiagnosticsWindow
+            {
+                DataContext = new ConnectionDiagnosticsViewModel(ConnectionDiagnosticsMode.Startup, candidateUrl)
+            };
+
+            window.Closed += (_, _) =>
+            {
+                if (window.ContinueRequested) OpenMainWindow(desktop);
+                else Environment.Exit(0);
+            };
+            window.Show();
+        }
+
+        private void OpenMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            // Before the first request: a session or registration saved for another server must not reach this one.
+            if (ServerBoundState.Reconcile(GetService<IMutableConfigurationService>()))
+                Log.Information("The server address changed: the session and registration saved for the previous one were dropped");
+
+            // Size is declared in MainWindow.axaml and then restored from the persisted
+            // geometry (IX-1/IX-7); the launcher no longer forces it.
+            var mainWindow = new MainWindow();
+            desktop.MainWindow = mainWindow;
+            BuildApplicationMenu(mainWindow);
+
+            // System-tray integration (Windows tray / macOS menu-bar extra) with
+            // a quick-status preview and minimise-to-tray on Windows.
+            _trayIconManager = new TrayIconManager(this, desktop.MainWindow);
+            _trayIconManager.Initialize();
+            desktop.Exit += (_, _) => _trayIconManager?.Dispose();
+
+            // Every sign-in and every expired session clears the process-wide read caches, so nothing one user
+            // read is served to the next (M62 security review; the agent tools and the GUI alike).
+            GetService<ClientServices.Services.SessionCacheReset>().Attach(GetService<IAuthenticationService>());
+
+            // Agent co-work (Track 11): starts with the session when enabled; leases end on exit.
+            var agents = GetService<GUIClient.Agents.AgentCoworkService>();
+            agents.Attach();
+            desktop.Exit += (_, _) => agents.Exit();
+
+            // The lifetime only shows a main window that was set before it started.
+            mainWindow.Show();
         }
     }
 }

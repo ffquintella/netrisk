@@ -2438,6 +2438,8 @@ mechanism. The decisions S79 takes:
   - note: found in T694 on the legacy route — a body whose properties did not carry their key in `type` lacked the required `name` and was answered 500 with "Property name is required"; older than M110
 - [ ] T699 Re-check, against the entity tree read from the database, an entity id a systemic write refuses as outside the scope or missing, so a write naming an entity just created on another API instance is not refused for up to 30 s (S82)
   - note: found in T694 — the tree is cached 30 s per process and invalidated only in the process that wrote; the by-external upsert already re-reads it (T694's fix), parents, link targets and host primaries do not. Security-relevant: the re-check must only ever narrow to what the database tree grants
+- [x] T700 Open a connection diagnostics window in the desktop client when the server cannot be reached, that explains the failure step by step and lets the user edit, test and save the connection parameters
+  - note: the editable parameters are the server address and the invalid-certificate opt-in; there is no request-timeout field because no setting drives the client's timeout today (`Server:Timeout` is bound and never read, the REST client's limit is a constant). The checks and the window's logic are tested in `GUIClient.Tests/Tools/ServerConnection`. In a running client a saved change applies after a restart, because the REST client keeps the address of its first request
 ## Specs
 
 | ID | Title | Path |

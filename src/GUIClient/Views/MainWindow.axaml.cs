@@ -10,6 +10,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using ClientServices.Interfaces;
 using GUIClient.Exceptions;
+using GUIClient.Tools.ServerConnection;
 using GUIClient.ViewModels;
 using Microsoft.Extensions.Localization;
 using Model.Configuration;
@@ -185,7 +186,7 @@ namespace GUIClient.Views
         private async Task<bool> UpgradeCheck()
         {
             var systemsService = GetService<ISystemService>();
-            if (await systemsService.NeedsUpgradeAsync())
+            if (await StartupUpgradeCheck.NeedsUpgradeAsync(systemsService))
             {
                 // macOS on Intel is no longer released (T341), so there is nothing to upgrade to.
                 // Starting the upgrade anyway ends in an exception out of this async void handler;

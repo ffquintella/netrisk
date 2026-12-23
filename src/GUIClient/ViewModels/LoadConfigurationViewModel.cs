@@ -79,13 +79,7 @@ public class LoadConfigurationViewModel : ViewModelBase
     /// Accepts only an absolute http/https URL. This is the same check the Save button is
     /// gated on, so the button state and the commit path cannot disagree.
     /// </summary>
-    public static bool IsWellFormedServerUrl(string? url)
-    {
-        if (string.IsNullOrWhiteSpace(url)) return false;
-
-        return Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) &&
-               (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
-    }
+    public static bool IsWellFormedServerUrl(string? url) => ManagedServerUrl.IsWellFormed(url?.Trim());
 
     private void ExecuteSave()
     {

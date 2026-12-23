@@ -45,6 +45,7 @@ namespace GUIClient.ViewModels
         public string StrAgentsMn { get; } = Localizer["AgentsMenu"];
         public string StrToolsMn { get; } = Localizer["ToolsMenu"];
         public string StrToolsConnectAgentMn { get; } = Localizer["ToolsConnectAgentMenu"];
+        public string StrToolsConnectionMn { get; } = Localizer["ConnDiagMenu"];
         public string StrDebug { get; } = Localizer["Debug"];
 
         #endregion
@@ -256,6 +257,12 @@ namespace GUIClient.ViewModels
         {
             GetService<GUIClient.Navigation.INavigationService>()
                 .ShowAuxiliaryWindow<GUIClient.Views.Agents.AgentConnectWindow>(() => new GUIClient.ViewModels.Agents.AgentConnectViewModel());
+        }
+
+        /// <summary>Tools → Connection diagnostics (T700): the same window an unreachable server opens by itself.</summary>
+        public void OnMenuConnectionDiagnosticsCommand()
+        {
+            GetService<GUIClient.Tools.ServerConnection.IConnectionDiagnosticsOpener>().Open();
         }
 
         private void ExecuteOpenReports()
