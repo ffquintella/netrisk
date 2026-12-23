@@ -22,7 +22,7 @@ namespace API.Tests.APITests;
 
 /// <summary>
 /// T683 (S82 D2): organisational units, sub-units and IT services created by a token through
-/// <c>/Systemic/v1/Entities</c>, over the real entity configuration (2.11) and an in-memory database. The caller sees
+/// <c>/Systemic/v1/Entities</c>, over the real entity configuration (2.12) and an in-memory database. The caller sees
 /// the organization (1), its unit (2) and sub-unit (3), the portal application (4), an IT service with an owner (8) and a
 /// person (9); the second organization (5) and its unit (6) exist outside the scope. Every name and id is invented.
 /// </summary>
@@ -119,7 +119,7 @@ public class SystemicEntityTokenCreationTest : BaseControllerTest
         Assert.Equal($"/Systemic/v1/Entities/{detail.Summary.Id}", controller.Response.Headers.Location.ToString());
         using var check = dal.GetContext(bypassEntityScope: true);
         var stored = check.Entities.Single(e => e.Id == detail.Summary.Id);
-        Assert.Equal((type, (int?)parent, Actor, "2.11"), (stored.DefinitionName, stored.Parent, stored.CreatedBy, stored.DefinitionVersion));
+        Assert.Equal((type, (int?)parent, Actor, "2.12"), (stored.DefinitionName, stored.Parent, stored.CreatedBy, stored.DefinitionVersion));
         var rows = check.EntitiesProperties.Where(p => p.Entity == stored.Id).ToList()
             .ToDictionary(p => p.Type, p => p.Value);
         foreach (var pair in expected.Split('|'))

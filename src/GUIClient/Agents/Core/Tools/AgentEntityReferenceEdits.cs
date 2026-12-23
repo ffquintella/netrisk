@@ -10,6 +10,7 @@ using GUIClient.Agents.ReadTools;
 using Model.DTO;
 using Model.Entities;
 using Model.Exceptions;
+using SharedServices.DataPolicy;
 
 namespace GUIClient.Agents.EditTools;
 
@@ -20,20 +21,22 @@ namespace GUIClient.Agents.EditTools;
 /// </summary>
 internal sealed record AgentEntityReferenceRule
 {
-    /// <summary>The one type the references point at, by its definition name (<c>application</c>, <c>person</c>).</summary>
-    public required string TargetDefinition { get; init; }
-
     /// <summary>
-    /// Which property keys may hold the references, beyond what every family requires (multi-valued, typed
-    /// <c>Definition(TargetDefinition)</c>, on both reviewed property lists). Exactly one key must pass.
+    /// T685 (S82 D4): the shared rules of this family — the target type, which key may hold the references (exactly one
+    /// must pass <see cref="EntityLinkRules.Resolve"/>), how many one call names, whether the entity's own id is refused —
+    /// read by the systemic API too. The tools do not read <see cref="EntityLinkFamily.MaxTotal"/>: they act as their user,
+    /// through the screen's own <c>PUT</c>, which has no total.
     /// </summary>
-    public required Func<string, bool> AcceptsKey { get; init; }
+    public required EntityLinkFamily Family { get; init; }
+
+    /// <summary>The one type the references point at, by its definition name (<c>application</c>, <c>person</c>).</summary>
+    public string TargetDefinition => Family.TargetDefinition;
 
     /// <summary>What the configuration sentences call the property: "application link", "responsible".</summary>
     public required string PropertyNoun { get; init; }
 
     public required string IdsArgument { get; init; }
-    public required int MaxPerCall { get; init; }
+    public int MaxPerCall => Family.MaxPerCall;
 
     /// <summary>The outcome and the per-item status of an addition, a removal, and an item already referenced.</summary>
     public required string Added { get; init; }
@@ -63,7 +66,10 @@ internal sealed record AgentEntityReferenceRule
     public required string AuditRemoved { get; init; }
     public required string AuditAlready { get; init; }
 
-    /// <summary>The refusal of the entity's own id among the items, before anything is read; null when not refused there.</summary>
+    /// <summary>
+    /// The refusal of the entity's own id among the items, before anything is read, when the family refuses it
+    /// (<see cref="EntityLinkFamily.RefusesSelf"/>); null when it does not.
+    /// </summary>
     public string? SelfReferenceSentence { get; init; }
 
     /// <summary>The refusal of an item id the map does not hold (its number given).</summary>
@@ -128,8 +134,8 @@ internal static class AgentEntityReferenceEdits
         var requested = args.IdList(rule.IdsArgument, rule.MaxPerCall)
                         ?? throw new AgentToolException(AgentToolErrors.Invalid,
                             $"Argument '{rule.IdsArgument}' is required. Nothing was written.");
-        if (rule.SelfReferenceSentence is { } self && requested.Contains(id))
-            throw new AgentToolException(AgentToolErrors.Invalid, self);
+        if (rule.Family.RefusesSelf && requested.Contains(id))
+            throw new AgentToolException(AgentToolErrors.Invalid, rule.SelfReferenceSentence!);
 
         var world = await AgentEntityTools.World.ReadAsync(s, call.Classification, ct);
         var entity = world.Find(id) ?? throw new AgentToolException(AgentToolErrors.NotFound,
@@ -191,10 +197,11 @@ internal static class AgentEntityReferenceEdits
                 : new AgentFieldChange(rule.AddedFieldPrefix + Number(a), null, labels[a])));
         var written = requested.Where(a => !add || adding.Contains(a))
             .Select(a => (add ? rule.AddedFieldPrefix : rule.RemovedFieldPrefix) + Number(a)).ToList();
-        var leavesNone = !add && (entity.EntitiesProperties ?? new List<EntitiesProperty>())
-            .Where(p => p.Type == key).All(p => ReferenceId(p.Value) is { } value && requested.Contains(value));
+        var stored = (entity.EntitiesProperties ?? new List<EntitiesProperty>()).Where(p => p.Type == key)
+            .Select(p => p.Value).ToList();
+        var leavesNone = !add && EntityLinkRules.LeavesNone(stored, requested);
         // The server's own refusal (EntitiesService.ValidatePropertyList: "Property … is required"), told before the user is asked.
-        if (leavesNone && !definition.Properties[key].Nullable)
+        if (!add && EntityLinkRules.LeavesRequiredEmpty(definition.Properties[key], stored, requested))
             throw new AgentToolException(AgentToolErrors.RefusedByRule,
                 $"NetRisk would refuse to save this entity: its required property '{key}' would be left empty. Nothing was " +
                 "written; ask the user to change it on the Entities screen.");
@@ -256,28 +263,22 @@ internal static class AgentEntityReferenceEdits
     }
 
     /// <summary>
-    /// The one property of <paramref name="definitionName"/> that holds the references: multi-valued, typed
-    /// <c>Definition(target)</c>, accepted by the rule, and on the reviewed list of entity properties an agent reads (so
-    /// get_entity shows it and the entity's version covers it). None, or more than one, is refused: the agent never guesses
-    /// the user's field.
+    /// The one property of <paramref name="definitionName"/> that holds the references, as the shared rule finds it
+    /// (<see cref="EntityLinkRules.Resolve"/>, T685): multi-valued, typed <c>Definition(target)</c>, accepted by the family,
+    /// and on the reviewed list of entity properties an agent reads (so get_entity shows it and the entity's version covers
+    /// it). None, or more than one, is refused: the agent never guesses the user's field.
     /// </summary>
     private static (string Key, EntityDefinition Definition) Property(AgentEntityReferenceRule rule,
         EntitiesConfiguration configuration, string definitionName)
     {
-        if (!configuration.Definitions.TryGetValue(definitionName, out var definition))
-            throw new AgentToolException(AgentToolErrors.RefusedByRule,
-                $"NetRisk's entity configuration does not declare this entity's type, so the Entities screen offers no " +
-                $"{rule.PropertyNoun} for it. Nothing was written.");
-        var keys = definition.Properties
-            .Where(p => p.Value.Multiple && ReferencedType(p.Value.Type) == rule.TargetDefinition
-                        && AgentDataPolicy.EntityReferenceProperties.Contains(p.Key)
-                        && AgentDataPolicy.SafeEntityProperties.Contains(p.Key)
-                        && rule.AcceptsKey(p.Key))
-            .Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
-        return keys.Count switch
+        var property = EntityLinkRules.Resolve(rule.Family, configuration, definitionName);
+        return property.Status switch
         {
-            1 => (keys[0], definition),
-            0 => throw new AgentToolException(AgentToolErrors.RefusedByRule,
+            EntityLinkPropertyStatus.TypeNotConfigured => throw new AgentToolException(AgentToolErrors.RefusedByRule,
+                $"NetRisk's entity configuration does not declare this entity's type, so the Entities screen offers no " +
+                $"{rule.PropertyNoun} for it. Nothing was written."),
+            EntityLinkPropertyStatus.Found => (property.Key!, property.Definition!),
+            EntityLinkPropertyStatus.None => throw new AgentToolException(AgentToolErrors.RefusedByRule,
                 $"NetRisk's entity configuration gives a {definitionName} no {rule.PropertyNoun}, so the Entities screen offers " +
                 "none for it. Nothing was written; tell the user."),
             _ => throw new AgentToolException(AgentToolErrors.RefusedByRule,
@@ -342,19 +343,13 @@ internal static class AgentEntityReferenceEdits
 
     private static HashSet<int> ReferencedIds(Entity entity, string key) => OrderedReferences(entity, key).ToHashSet();
 
-    /// <summary>The ids <paramref name="key"/> holds now, in stored order, each once.</summary>
+    /// <summary>The ids <paramref name="key"/> holds now, in stored order, each once (<see cref="EntityLinkRules.References"/>).</summary>
     private static IEnumerable<int> OrderedReferences(Entity entity, string key) =>
-        (entity.EntitiesProperties ?? new List<EntitiesProperty>()).Where(p => p.Type == key)
-        .Select(p => ReferenceId(p.Value)).OfType<int>().Distinct();
+        EntityLinkRules.References((entity.EntitiesProperties ?? new List<EntitiesProperty>()).Where(p => p.Type == key)
+            .Select(p => p.Value));
 
     /// <summary>A reference's stored value as an entity id; null for anything else (kept as it is, never matched).</summary>
-    private static int? ReferenceId(string? value) =>
-        int.TryParse(value?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
-
-    private static string? ReferencedType(string? type) =>
-        type is not null && type.StartsWith("Definition(", StringComparison.Ordinal) && type.EndsWith(')')
-            ? type["Definition(".Length..^1]
-            : null;
+    private static int? ReferenceId(string? value) => EntityLinkRules.ReferenceId(value);
 
     /// <summary>The read after a write landed: any failure is "not read back" (a null version), never a failed call.</summary>
     private static async Task<AgentEntityTools.World?> TryReadAsync(AgentEditServices s)

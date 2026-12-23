@@ -40,6 +40,7 @@ public class EntityConfigurationVersionTest : InMemoryServiceTestBase
     [Theory]
     [InlineData("2.9")]
     [InlineData("2.10")]  // the version before T683's 2.11
+    [InlineData("2.11")]  // the version before T684's 2.12
     [InlineData("2.1")]   // what a YAML reader makes of an unquoted 2.10
     [InlineData("99.0")]  // newer is refused too: the body may carry keys this configuration does not declare
     [InlineData("")]

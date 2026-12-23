@@ -123,8 +123,11 @@ Cada uma é registrada aqui para decisão, não corrigida em silêncio:
    do banco. Os dois podem estar em fusos diferentes — observado em T594, com o banco e a API em fusos
    distintos.
    Converter exige migrar os dados existentes e todos os outros gravadores de entidade.
-6. **Lista de rede permitida por token inexistente (backlog T596).** É a quinta das sete condições da
-   exceção de rotação anual da norma; sem ela, a exceção não se aplica e vale a rotação de 6 meses.
+6. **Lista de rede permitida por token (T596, entregue no M110, versão de banco 142).** É a quinta das
+   sete condições da exceção de rotação anual da norma. A lista é opcional por token: a exceção só se
+   aplica a um token emitido com ela; sem ela, vale a rotação de 6 meses. Atrás de um proxy reverso a
+   API vê o endereço do proxy, e a configuração explícita de proxies confiáveis é a tarefa T696; até
+   lá, a lista não distingue os clientes atrás do proxy.
 7. **Limites em memória, por processo.** Janela de taxa, *throttle* do último uso e deduplicação dos
    avisos de observação: com N instâncias da API, um token tem até N vezes o seu limite.
 

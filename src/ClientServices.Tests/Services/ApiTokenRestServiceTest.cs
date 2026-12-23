@@ -40,7 +40,8 @@ public class ApiTokenRestServiceTest : BaseServiceTest
         delegatedPermissions = new[] { "hosts", "hosts_create" }, effectivePermissions = new[] { "hosts" },
         dormantPermissions = new[] { "hosts_create" }, entityId = 12, entityName = "Application A", isEntityBound = true,
         state, replacesTokenId = 3, replacedByTokenId = (int?)null, revocationReason = (int?)null,
-        lastUsedIp = "192.0.2.25", rateLimitPerMinute = 120, isUsable = true
+        lastUsedIp = "192.0.2.25", rateLimitPerMinute = 120, isUsable = true,
+        allowedNetworks = new[] { "192.0.2.0/24", "2001:db8::/32" }
     };
 
     private static object Issued(int id) => new
@@ -104,6 +105,7 @@ public class ApiTokenRestServiceTest : BaseServiceTest
         Assert.Equal(3, token.ReplacesTokenId);
         Assert.Equal(120, token.RateLimitPerMinute);
         Assert.Equal("192.0.2.25", token.LastUsedIp);
+        Assert.Equal(["192.0.2.0/24", "2001:db8::/32"], token.AllowedNetworks);
     }
 
     [Theory]
@@ -188,6 +190,67 @@ public class ApiTokenRestServiceTest : BaseServiceTest
             new ApiTokenIssueRequest { Name = "cmdb-sync", Scopes = ["hosts:read"], ActsAsUserId = 9 });
 
         Assert.Equal(9, Body(_backend.LastRequest).GetProperty("actsAsUserId").GetInt32());
+    }
+
+    /// <summary>T596: the list goes out in either mode when the dialog has one.</summary>
+    [Theory]
+    [InlineData(ApiTokenListMode.Own, "/ApiTokens/mine")]
+    [InlineData(ApiTokenListMode.All, "/ApiTokens")]
+    public async Task TestIssueSendsTheAllowedNetworks(ApiTokenListMode mode, string route)
+    {
+        _backend.OnPost(route, Issued(5), HttpStatusCode.Created);
+
+        await _service.IssueAsync(mode, new ApiTokenIssueRequest
+        {
+            Name = "cmdb-sync", Scopes = ["hosts:read"], AllowedNetworks = ["192.0.2.0/24", "198.51.100.7"]
+        });
+
+        Assert.Equal(["192.0.2.0/24", "198.51.100.7"], Body(_backend.LastRequest).GetProperty("allowedNetworks")
+            .EnumerateArray().Select(e => e.GetString()));
+    }
+
+    /// <summary>
+    /// No list, no field: an API that predates T596 refuses a self-service body naming it, even as null, and an
+    /// administration body without it issues an unrestricted token exactly as before.
+    /// </summary>
+    [Theory]
+    [InlineData(ApiTokenListMode.Own, "/ApiTokens/mine")]
+    [InlineData(ApiTokenListMode.All, "/ApiTokens")]
+    public async Task TestIssueWithoutAllowedNetworksOmitsTheField(ApiTokenListMode mode, string route)
+    {
+        _backend.OnPost(route, Issued(5), HttpStatusCode.Created);
+
+        await _service.IssueAsync(mode, new ApiTokenIssueRequest { Name = "cmdb-sync", Scopes = ["hosts:read"] });
+
+        Assert.False(Body(_backend.LastRequest).TryGetProperty("allowedNetworks", out _));
+    }
+
+    [Theory]
+    [InlineData(ApiTokenListMode.Own, "/ApiTokens/mine/5/allowed-networks")]
+    [InlineData(ApiTokenListMode.All, "/ApiTokens/5/allowed-networks")]
+    public async Task TestSetAllowedNetworksPutsTheWholeListToTheModesRoute(ApiTokenListMode mode, string route)
+    {
+        _backend.OnPut(route, Token(5));
+
+        var token = await _service.SetAllowedNetworksAsync(mode, 5, ["192.0.2.0/24"]);
+
+        Assert.Equal(["192.0.2.0/24", "2001:db8::/32"], token.AllowedNetworks);
+        Assert.Equal($"PUT {route}", _backend.LastRequest.ToString());
+        var body = Body(_backend.LastRequest);
+        Assert.Equal(["allowedNetworks"], body.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["192.0.2.0/24"], body.GetProperty("allowedNetworks").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    /// <summary>An empty list is sent as one, which is how an administrator lifts the restriction.</summary>
+    [Fact]
+    public async Task TestSetAllowedNetworksSendsAnEmptyListAsAnEmptyArray()
+    {
+        _backend.OnPut("/ApiTokens/5/allowed-networks", Token(5));
+
+        await _service.SetAllowedNetworksAsync(ApiTokenListMode.All, 5, []);
+
+        Assert.Equal(JsonValueKind.Array, Body(_backend.LastRequest).GetProperty("allowedNetworks").ValueKind);
+        Assert.Equal(0, Body(_backend.LastRequest).GetProperty("allowedNetworks").GetArrayLength());
     }
 
     [Theory]

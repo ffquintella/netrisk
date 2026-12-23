@@ -722,11 +722,12 @@ public class RiskChainServiceInMemoryTest : RiskChainTestBase
         Assert.Equal("Definition(person)", owner.Type);
         Assert.False(owner.Nullable);
 
-        // 2.11 since T683 declared which types a token creates (no type or property changed); 2.10 was T560's subProcess
+        // 2.12 since T684 declared which properties a token writes, 2.11 T683 which types it creates (neither changed a
+        // type or property); 2.10 was T560's subProcess
         // `applications` link (an application → sub-process edge above), 2.9 T517's subProcess type, 2.8 T497's person
         // link, 2.7 T242's criticality, internetFacing and activity (S39), 2.6 Stage 9.5's
         // securityClassificationLevel.sensitive (S46 §4.4). The 9.1 types are unchanged.
-        Assert.Equal("2.11", configuration.Version);
+        Assert.Equal("2.12", configuration.Version);
     }
 
     /// <summary>A1 — declaring and deleting a link each write the field-level trail.</summary>

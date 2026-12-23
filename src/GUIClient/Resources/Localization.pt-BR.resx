@@ -11820,6 +11820,7 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="ApiTokenReplaces" xml:space="preserve"><value>Substitui</value></data>
   <data name="ApiTokenRateLimit" xml:space="preserve"><value>Requisições por minuto</value></data>
   <data name="ApiTokenLastUsedFrom" xml:space="preserve"><value>Último uso a partir de</value></data>
+  <data name="ApiTokenAllowedNetworks" xml:space="preserve"><value>Aceito somente de</value></data>
   <data name="ApiTokenNeverUsed" xml:space="preserve"><value>Nunca usado</value></data>
   <data name="ApiTokenNoExpiry" xml:space="preserve"><value>Nunca</value></data>
   <data name="ApiTokenSummaryMSG" xml:space="preserve"><value>{0} tokens · {1} expirando em até 14 dias</value></data>
@@ -11832,6 +11833,7 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="ApiTokenAlreadyRevokedMSG" xml:space="preserve"><value>Este token já está revogado.</value></data>
   <data name="ApiTokenScopeEntitiesReadDesc" xml:space="preserve"><value>Listar, pesquisar e ler entidades e sua hierarquia.</value></data>
   <data name="ApiTokenScopeEntitiesWriteDesc" xml:space="preserve"><value>Criar entidades e alterar seus campos descritivos.</value></data>
+  <data name="ApiTokenScopeEntitiesLinksDesc" xml:space="preserve"><value>Adicionar e remover os responsáveis por uma entidade e as aplicações vinculadas a ela.</value></data>
   <data name="ApiTokenScopeHostsReadDesc" xml:space="preserve"><value>Listar, pesquisar e ler hosts e seus serviços.</value></data>
   <data name="ApiTokenScopeHostsWriteDesc" xml:space="preserve"><value>Criar hosts, alterar seus campos descritivos e adicionar serviços.</value></data>
   <data name="ApiTokenScopeVulnerabilitiesReadDesc" xml:space="preserve"><value>Ler achados, inclusive os resultados de uma importação.</value></data>
@@ -11839,4 +11841,8 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="ApiTokenScopeVulnerabilitiesWriteDesc" xml:space="preserve"><value>Alterar a situação de triagem de um achado.</value></data>
   <data name="ApiTokenScopeRisksReadDesc" xml:space="preserve"><value>Ler o registro de riscos. Nenhuma ação declara este escopo ainda, então um token que só o possui não alcança nada.</value></data>
   <data name="ApiTokenScopePluginsSyncDesc" xml:space="preserve"><value>Baixar os plugins que a API carregou, para outro servidor NetRisk. Provisionado pela própria API.</value></data>
+  <data name="Repository" xml:space="preserve"><value>Repositório</value></data>
+  <data name="Origin" xml:space="preserve"><value>Origem</value></data>
+  <data name="Cloud" xml:space="preserve"><value>Nuvem</value></data>
+  <data name="Uses AI" xml:space="preserve"><value>Usa IA</value></data>
 </root>

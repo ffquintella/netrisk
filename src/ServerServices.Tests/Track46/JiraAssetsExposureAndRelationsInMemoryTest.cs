@@ -364,6 +364,35 @@ public class JiraAssetsExposureAndRelationsInMemoryTest : InMemoryServiceTestBas
     }
 
     /// <summary>
+    /// T688 (S82 D5): a link a token wrote through the systemic API ranks with the import's but is that register's. The
+    /// import neither refreshes nor claims it when it reports the pair, so a later run that no longer names the pair —
+    /// which removes only this connection's own rows — leaves it. Claiming it was the first half of deleting it.
+    /// </summary>
+    [Fact]
+    public async Task TestATokensLinkIsNeitherClaimedNorRemovedByTheImport()
+    {
+        SeedApplication(SeededPortal, "Portal");
+        SeedServer(_ => { });
+        var written = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        Seed(ctx => ctx.HostApplicationLinks.Add(new HostApplicationLink
+        {
+            HostId = 1, EntityId = SeededPortal, Source = AssetContextSources.SystemicApi, CreatedAt = written,
+            LastSeenAt = written
+        }));
+        GivenTheRegister(Objects(Server(null, Portal)));
+        var id = await ConnectionAsync();
+
+        var reported = await _svc.ImportAssetsAsync(id, dryRun: false, 1);
+        GivenTheRegister(Objects(Server(null, Billing)));
+        var moved = await _svc.ImportAssetsAsync(id, dryRun: false, 1);
+
+        Assert.Equal((0, 0), (reported.RelationsLinked, reported.RelationsRemoved));
+        Assert.Equal((1, 0), (moved.RelationsLinked, moved.RelationsRemoved));
+        var token = Links().Single(l => l.EntityId == SeededPortal);
+        Assert.Equal(("systemic-api", (int?)null, (DateTime?)written), (token.Source, token.ConnectionId, token.LastSeenAt));
+    }
+
+    /// <summary>
     /// The defect: a pair two connections both report was taken over by whichever ran last, so the row's connection
     /// flipped on every run, each flip an audited update. A connection now refreshes and removes only its own rows.
     /// </summary>

@@ -68,6 +68,7 @@
   * [Triage SLA](security/TRIAGE_SLA.md)
   * [Remediation burn-down](security/BURN_DOWN.md)
   * [Documento de mudança — API sistêmica e tokens delegados (S77)](security/changes/S77-api-sistemica-e-tokens-documento-de-mudanca.md)
+  * [Documento de mudança — sincronização de um cadastro de ativos pela API sistêmica (S82)](security/changes/S82-sincronizacao-cmdb-api-sistemica-documento-de-mudanca.md)
 
 ## UI & Standards
 

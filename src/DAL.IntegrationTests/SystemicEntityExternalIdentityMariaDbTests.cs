@@ -31,7 +31,9 @@ public class SystemicEntityExternalIdentityMariaDbTests(MariaDbContainerFixture 
 
     private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement.Clone();
 
-    private static EntityType Text(bool nullable) => new() { Type = "String", MaxSize = 250, Nullable = nullable };
+    // T684: a token writes a property only when the configuration declares it tokenWritable, as the shipped one does.
+    private static EntityType Text(bool nullable) =>
+        new() { Type = "String", MaxSize = 250, Nullable = nullable, TokenWritable = true };
 
     private static IEntitiesService Configuration()
     {

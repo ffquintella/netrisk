@@ -12,6 +12,28 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.98.0] - 2026-12-23
+
+### Added
+
+- Let an API token write an application's `environment` (text up to 64 characters) and `active` (JSON `true`/`false` only, strings refused) through `POST`, `PATCH` and the by-external `PUT` of `/Systemic/v1/Entities`, with the properties a token writes declared by `tokenWritable` in entity configuration 2.12 instead of a list in code, each one's type and limit reported in `writablePropertyDetails` by `GET /Systemic/v1/Entities/Types`, and an API that refuses to start on a configuration declaring a person, classification, criticality, exposure, responsible or credential-like property writable (T684, S82)
+- Share one set of responsible and application-link rules between the desktop agent tools and the systemic API, with the tools' behaviour unchanged (T685, S82)
+- Let an API token with the new `entities:links` scope add and remove 1 to 5 people responsible for an entity through `POST` and `DELETE /Systemic/v1/Entities/{id}/Responsible`, at most 5 in total, by id only, people shown by id and name only, with a `homonymHint` that tells namesakes apart (T686, S82)
+- Let an API token with `entities:links` link and unlink 1 to 20 applications on a business process, sub-process or IT service through `POST` and `DELETE /Systemic/v1/Entities/{id}/Applications` (T687, S82)
+- Read and write a host's applications as `entityIds` on `/Systemic/v1/Hosts` — the primary `entityId` first, then the other linked entities inside the token's scope — replacing the visible set on `POST`, `PATCH` and the by-external `PUT` with 1 to 20 ids, stamping the token's links `systemic-api`, never removing a person's link or touching one outside the scope, and keeping the Jira import from claiming or deleting a token's link (T688, S82)
+- Tag entities through the systemic API — `tags` on `POST`, `PATCH` and the by-external `PUT` of `/Systemic/v1/Entities` replaces the set (at most 10 lower-case one-line names up to 64 characters, `[]` clears), the tags read back sorted in the summary and detail and in the ETag, `GET /Systemic/v1/Entities?tag=` matches up to 5 tags together, a `person` entity is never tagged, and the new setting `systemic_api_max_new_tags_per_day` (default 100, database version 141) caps the tags the API creates in 24 hours with 409 `tag_quota_exceeded` (T689, S82)
+- Read and write a host's `environment` (up to 64 characters) and `owner` (up to 255) on `/Systemic/v1/Hosts` — one line each, in the summary, detail and ETag, accepted on `POST`, `PATCH` and the by-external `PUT`, and refused with 409 `field_owned_by_import` when the Jira Assets import that writes them holds the host (T690, S82)
+- Send up to 200 entity and host writes in one `POST /Systemic/v1/Batch` — `put-entity`, `patch-entity`, `put-host` and `patch-host` items run in order with the single routes' rules and answer one status, id and ETag each, a malformed batch runs nothing, there is no global rollback, items not started within 60 seconds answer 408 `not_processed`, and the token needs both `entities:write` and `hosts:write` (T691, S82)
+- Add an application's `description` (up to 4000 characters), `url` and `repository` (absolute `http`/`https` URLs up to 2000 characters, one line, no user name or password), `version`, `origin` and `cloud` (one line up to 64) and `usesAI` (JSON `true`/`false`) to entity configuration 2.12 — shown on the Entities screen and written by a token through `POST`, `PATCH`, the by-external `PUT` and the batch, with `writablePropertyDetails` reporting the new `url` kind and a `singleLine` flag (T692, S82)
+- Restrict an API token to up to 20 client IPv4/IPv6 addresses or CIDR ranges — `allowedNetworks` at issue on `POST /ApiTokens` and `POST /ApiTokens/mine`, kept by rotation, replaced through `PUT /ApiTokens/{id}/allowed-networks` and only narrowed by its owner through `PUT /ApiTokens/mine/{id}/allowed-networks`, shown on the token record, `GET /Systemic/v1/Whoami` and the desktop token detail — with a request from any other address answered 401 before the token is used and logged once per token per hour, a spoofed `X-Forwarded-For` ignored, and no existing token restricted by database version 142 (T596, S77, S82)
+- Add a daily register synchronisation recipe, an errors and a limits table and the list of what a register integration must not expect to the systemic API guide, the recommended synchronisation token to the API-token guide, and a change document listing the S82 controls with their tests, the residual risks and the security-team, DPO and product-owner items still pending (T693, S82)
+
+### Fixed
+
+- Answer 428 with the current ETag, or 409 naming the entity for a create-only call, to an entity upsert by external identity that loses a race with another request creating the same pair, instead of 404 or a 409 without its id (T694, S82)
+- Stop a replacing `PATCH` of a host's `entityIds` from removing a link a NetRisk import wrote: a token removes only its own `systemic-api` links, never a `cmdb` or `manual` one (T688, S82)
+- Answer 412 `precondition_failed` with the current ETag, instead of 500, to an entity write that loses a race adding the same tag as another write (T689, S82)
+
 ## [2.97.0] - 2026-12-22
 
 ### Added

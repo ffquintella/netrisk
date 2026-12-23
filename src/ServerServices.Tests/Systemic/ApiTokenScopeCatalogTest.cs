@@ -39,6 +39,7 @@ public class ApiTokenScopeCatalogTest
     [Theory]
     [InlineData(ApiTokenScopes.EntitiesRead, "asset")]
     [InlineData(ApiTokenScopes.EntitiesWrite, "asset", EntityPermissions.Manage)]
+    [InlineData(ApiTokenScopes.EntitiesLinks, "asset", EntityPermissions.Manage)]
     [InlineData(ApiTokenScopes.HostsRead, "hosts")]
     [InlineData(ApiTokenScopes.HostsWrite, "hosts", "hosts_create")]
     [InlineData(ApiTokenScopes.VulnerabilitiesRead, "vulnerabilities")]

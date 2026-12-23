@@ -32,6 +32,22 @@ public class EntityType
     /// property only; the loader refuses it anywhere else.
     /// </summary>
     public Boolean DerivedFromParent { get; set; }
+
+    /// <summary>
+    /// Configuration 2.12 (T684, S82 D3): an API token with <c>entities:write</c> may write this property through
+    /// <c>/Systemic/v1/Entities</c>, within the property's own type and <see cref="MaxSize"/>. Declared here, never decided in
+    /// code; the loader refuses it on a property a token must never write (<c>EntityPropertyPolicy.TokenWritableRefusal</c>).
+    /// </summary>
+    public Boolean TokenWritable { get; set; }
+
+    /// <summary>
+    /// T692 (S82 D3): what a <c>String</c> holds beyond text, or null for plain text. Only <see cref="EntityPropertyTypes.UrlFormat"/>
+    /// exists: an absolute http/https URL, which is what a token may write there. The desktop still renders the property as text.
+    /// </summary>
+    public string? Format { get; set; }
+
+    /// <summary>T692 (S82 D3): a <c>String</c> a token writes as one line — no line break or tab. Ignored by every other type.</summary>
+    public Boolean SingleLine { get; set; }
 }
 
 /// <summary>One value of a <c>Choice</c> property: what is stored, and the resource key of what is shown.</summary>

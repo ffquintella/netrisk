@@ -513,6 +513,11 @@ namespace DAL.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AllowedNetworks")
+                        .HasMaxLength(1024)
+                        .HasColumnType("varchar(1024)")
+                        .HasColumnName("allowed_networks");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime")
                         .HasColumnName("created_at");
@@ -12667,6 +12672,10 @@ namespace DAL.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at");
+
                     b.Property<string>("Tag1")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -12675,6 +12684,8 @@ namespace DAL.Migrations
 
                     b.HasKey("Id")
                         .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "CreatedAt" }, "idx_tags_created_at");
 
                     b.HasIndex(new[] { "Tag1" }, "tag_unique")
                         .IsUnique();
@@ -12687,6 +12698,13 @@ namespace DAL.Migrations
 
             modelBuilder.Entity("DAL.Entities.TagsTaggee", b =>
                 {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int(11)")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
                     b.Property<int>("TagId")
                         .HasColumnType("int(11)")
                         .HasColumnName("tag_id");
@@ -12699,6 +12717,9 @@ namespace DAL.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)")
                         .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
 
                     b.HasIndex(new[] { "TagId", "TaggeeId", "Type" }, "tag_taggee_unique")
                         .IsUnique();

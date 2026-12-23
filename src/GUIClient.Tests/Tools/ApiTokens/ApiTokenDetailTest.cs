@@ -73,6 +73,30 @@ public class ApiTokenDetailTest
     }
 
     /// <summary>Own mode shows no per-token rate limit (S77 "List").</summary>
+    /// <summary>T596: both modes show the networks a token is accepted from, so its owner sees the restriction too.</summary>
+    [Theory]
+    [InlineData(ApiTokenListMode.Own)]
+    [InlineData(ApiTokenListMode.All)]
+    public void TestARestrictedTokenListsItsAllowedNetworks(ApiTokenListMode mode)
+    {
+        var token = Token();
+        token.AllowedNetworks = ["192.0.2.0/24", "2001:db8::/32"];
+
+        var detail = ApiTokenDetail.For(token, mode, English, Now);
+
+        Assert.True(detail.HasNetworks);
+        Assert.Equal("Accepted only from: 192.0.2.0/24, 2001:db8::/32", detail.Networks);
+    }
+
+    [Fact]
+    public void TestAnUnrestrictedTokenShowsNoNetworkLine()
+    {
+        var detail = ApiTokenDetail.For(Token(), ApiTokenListMode.All, English, Now);
+
+        Assert.False(detail.HasNetworks);
+        Assert.Null(detail.Networks);
+    }
+
     [Fact]
     public void TestOnlyTheAdministrationShowsTheRateLimit()
     {

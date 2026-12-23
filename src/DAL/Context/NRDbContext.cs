@@ -3302,12 +3302,19 @@ public partial class NRDbContext : DbContext
             entity.Property(e => e.Tag1)
                 .HasMaxLength(500)
                 .HasColumnName("tag");
+            // T689 (S82 D6, database version 141): UTC; null for a tag that predates the column.
+            entity.Property(e => e.CreatedAt)
+                .HasColumnType("datetime")
+                .HasColumnName("created_at");
+            entity.HasIndex(e => e.CreatedAt, "idx_tags_created_at");
         });
 
         modelBuilder.Entity<TagsTaggee>(entity =>
         {
+            // T689 (S82 D6, database version 141): the surrogate key the table never had, so EF can write it.
+            entity.HasKey(e => e.Id).HasName("PRIMARY");
+
             entity
-                .HasNoKey()
                 .ToTable("tags_taggees")
                 .HasCharSet("utf8mb4")
                 .UseCollation("utf8mb4_unicode_ci");
@@ -3316,6 +3323,9 @@ public partial class NRDbContext : DbContext
 
             entity.HasIndex(e => new { e.TaggeeId, e.Type }, "taggee_type");
 
+            entity.Property(e => e.Id)
+                .HasColumnType("int(11)")
+                .HasColumnName("id");
             entity.Property(e => e.TagId)
                 .HasColumnType("int(11)")
                 .HasColumnName("tag_id");

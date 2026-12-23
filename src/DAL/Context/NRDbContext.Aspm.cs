@@ -499,6 +499,8 @@ public partial class NRDbContext
             entity.Property(e => e.RevocationReason).HasColumnName("revocation_reason").HasColumnType("int(11)")
                 .HasConversion<int?>();
             entity.Property(e => e.LastUsedIp).HasColumnName("last_used_ip").HasMaxLength(45);
+            // T596, database version 142: varchar, never char(n) (StringColumnTypeGuardTest); null is no restriction.
+            entity.Property(e => e.AllowedNetworks).HasColumnName("allowed_networks").HasMaxLength(1024);
 
             // Authentication is one indexed lookup on the presented key id.
             entity.HasIndex(e => e.KeyId, "uq_api_tokens_key_id").IsUnique();

@@ -11,7 +11,8 @@ namespace ServerServices.Systemic;
 /// T683 (S82 D2): which entity types a token creates, and how the server fills the required properties a token does not
 /// write. The answer is the entity configuration's (2.11: <c>tokenCreatable</c> on a type, <c>derivedFromParent</c> on the
 /// property that mirrors the parent); this class holds only the floor no configuration may lower and the guard the loader
-/// runs, so a configuration that would let a token create a person, or a type it could never fill, does not load.
+/// runs, so a configuration that would let a token create a person, or a type it could never fill, does not load. Since
+/// 2.12 (T684) the guard also covers <c>tokenWritable</c>, whose rules are <see cref="EntityPropertyPolicy"/>'s.
 /// </summary>
 public static class EntityTokenCreationPolicy
 {
@@ -51,21 +52,23 @@ public static class EntityTokenCreationPolicy
         return definition.Properties.Any(p => !p.Value.Nullable && IsPersonReference(p.Value) && !stored.Contains(p.Key));
     }
 
-    /// <summary>Refuses a configuration with any of <see cref="Violations"/>; the loader calls it before the configuration is used.</summary>
+    /// <summary>
+    /// Refuses a configuration with any of <see cref="Violations"/>. The loader calls it before the configuration is used,
+    /// and the API's start-up check (T684) through the loader, so a refused configuration stops the API from starting.
+    /// </summary>
     public static void EnsureValid(EntitiesConfiguration configuration)
     {
         var violations = Violations(configuration);
         if (violations.Count > 0)
             throw new InvalidOperationException(
-                "The entity configuration declares token creation it may not: " + string.Join(" ", violations));
+                "The entity configuration declares token access it may not: " + string.Join(" ", violations));
     }
 
     /// <summary>
-    /// Every way the configuration's token declarations break the rules, one sentence each, in type then property order:
-    /// <c>tokenCreatable</c> on a type a token never creates; a required property a token-created entity could not hold
-    /// (not written by a token, not derived, no literal default, not a person reference); <c>derivedFromParent</c> on a
-    /// property that is not an entity reference, or that a token writes; and a required derived property on a type that
-    /// may be a root, which has no parent to derive it from.
+    /// Every way the token declarations break the rules, one sentence each, in type then property order: <c>tokenCreatable</c>
+    /// on a type a token never creates; a required property a token create could not fill (not <c>tokenWritable</c>, not
+    /// derived, no literal default, not a person reference); <c>derivedFromParent</c> on a non-reference, or required on a
+    /// type that may be a root; and <c>tokenWritable</c> on a property <see cref="EntityPropertyPolicy.TokenWritableRefusal"/> refuses.
     /// </summary>
     public static IReadOnlyList<string> Violations(EntitiesConfiguration configuration)
     {
@@ -80,14 +83,15 @@ public static class EntityTokenCreationPolicy
             {
                 if (property.DerivedFromParent && property.Type?.StartsWith("Definition(", StringComparison.Ordinal) != true)
                     violations.Add($"'{key}' of '{name}' is not an entity reference, so it cannot be derivedFromParent.");
-                if (property.DerivedFromParent && EntityPropertyPolicy.EditableEntityProperties.ContainsKey(key))
-                    violations.Add($"'{key}' of '{name}' is written by a token, so it cannot be derivedFromParent.");
                 if (property.DerivedFromParent && !property.Nullable && definition.IsRoot)
                     violations.Add($"'{key}' of '{name}' is required and derivedFromParent, so '{name}' cannot be a root.");
 
+                // T684: what a token writes is the configuration's word, within the floor no configuration lowers.
+                if (property.TokenWritable && EntityPropertyPolicy.TokenWritableRefusal(name, key, property) is { } why)
+                    violations.Add($"'{key}' of '{name}' {why}, so it cannot be tokenWritable.");
+
                 if (definition.TokenCreatable && !property.Nullable && !property.DerivedFromParent &&
-                    !EntityPropertyPolicy.EditableEntityProperties.ContainsKey(key) && LiteralDefault(property) is null &&
-                    !IsPersonReference(property))
+                    !property.TokenWritable && LiteralDefault(property) is null && !IsPersonReference(property))
                     violations.Add($"'{name}' is tokenCreatable but its required '{key}' could not be filled on a token create.");
             }
         }

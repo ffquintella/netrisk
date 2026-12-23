@@ -23,6 +23,12 @@ public static class EntityPropertyTypes
     public const string DateFormat = "yyyy-MM-dd";
 
     /// <summary>
+    /// The one <see cref="EntityType.Format"/> of a <c>String</c> (T692): an absolute <c>http</c>/<c>https</c> URL. A format,
+    /// not a type, so every reader of the type — the desktop form, its validation — keeps treating it as text.
+    /// </summary>
+    public const string UrlFormat = "Url";
+
+    /// <summary>
     /// How far past today (UTC) a date that may not be in the future is still accepted: one day, so a user east of UTC
     /// entering their own today is not refused while the server's UTC date is still yesterday.
     /// </summary>

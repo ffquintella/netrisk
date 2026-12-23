@@ -18,6 +18,9 @@ public sealed class SystemicRequestException(int status, string error, string me
     public int? Id { get; } = id;
     public string? MatchedBy { get; } = matchedBy;
 
+    /// <summary>The <c>{ error, message, id?, etag?, matchedBy? }</c> a single route and a batch item answer (S77 D6, S82 D7).</summary>
+    public Model.Systemic.SystemicError ToError() => new(Error, Message, Id, CurrentEtag, MatchedBy);
+
     public static SystemicRequestException NotFound(string what) =>
         new(404, "not_found", $"No {what} with this id is visible to this caller.");
 

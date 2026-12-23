@@ -33,6 +33,14 @@ public interface IDalService
     EntityScope GetCurrentEntityScope();
 
     /// <summary>
+    /// <see cref="GetCurrentEntityScope"/> expanded through the tree as the database holds it now, not the host's cache
+    /// (T694): for a service that found an entity its scope lacks, which another request may have created after the
+    /// cache was read. The same claims and expansion, so it never grants more than the caller's subtree. Doubles keep
+    /// this default, which is the ordinary scope.
+    /// </summary>
+    EntityScope GetCurrentEntityScopeUncached() => GetCurrentEntityScope();
+
+    /// <summary>
     /// Opens a context scoped to <paramref name="entityScope"/> rather than to the calling principal — for work done on
     /// behalf of somebody who is not the caller. The job host's principal is unrestricted (T237); a job that renders or
     /// sends what a <i>user</i> configured reads through this, under that user's scope as
@@ -230,7 +238,13 @@ public class DalService : IDalService
     /// <see cref="EntityTree"/>; every query filter and the write guard then read the expanded set, so nothing
     /// walks the tree per row. <c>EntityScopeHierarchyTest</c> covers every scoped record type.
     /// </summary>
-    public EntityScope GetCurrentEntityScope()
+    public EntityScope GetCurrentEntityScope() => ScopeThrough(GetEntityTree);
+
+    /// <inheritdoc />
+    public EntityScope GetCurrentEntityScopeUncached() => ScopeThrough(() => EntityTree.Build(LoadEntityTree(), 0));
+
+    /// <summary>The caller's scope, its claims expanded through <paramref name="tree"/> (read only when a claim needs it).</summary>
+    private EntityScope ScopeThrough(Func<EntityTree> tree)
     {
         var httpContext = _httpContextAccessor.HttpContext;
 
@@ -245,7 +259,7 @@ public class DalService : IDalService
         // No claim, no tree: an empty scope must stay DenyAll without a database round trip.
         if (claimed.Count == 0) return EntityScope.DenyAll;
 
-        return GetEntityTree().ScopeFor(claimed);
+        return tree().ScopeFor(claimed);
     }
 
     /// <summary>

@@ -97,6 +97,42 @@ public class RiskIndexFullModeTest : RiskIndexSeedTestBase
         Assert.Equal(1, full.Criticality);
     }
 
+    /// <summary>
+    /// T688 (S82 D5): a token's link (<c>systemic-api</c>) reads exactly as an import's (<c>cmdb</c>) with the same stamps —
+    /// counted inside the CMDB-REL window, aged out of it (60 days) — so a link whose writer changes and nothing else moves
+    /// no row of either mode and no finding count. Were the token's link read as a person's, the stale case would differ.
+    /// </summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(60)]
+    public async Task TestT688ALinkWhoseWriterChangesAloneMovesNoRowAndNoFindingCount(int lastSeenDaysAgo)
+    {
+        SeedUnscoped(ctx => ctx.HostApplicationLinks.Single(l => l.Id == 1).LastSeenAt = Now.AddDays(-lastSeenDaysAgo));
+        var hosts = GetService<ServerServices.Interfaces.IHostsService>();
+
+        async Task<string> Snapshot()
+        {
+            var rows = new List<RiskIndexObjectRow>();
+            foreach (var mode in new[] { RiskIndexMode.Interim, RiskIndexMode.Full })
+                rows.AddRange((await CollectAsync(mode)).Rows.Where(r => r.Key.Kind == RiskIndexObjectKind.Host));
+            var counts = await hosts.GetVulnerabilitySummariesAsync([Srv, Db, Tst]);
+            return System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Rows = rows.Select(r => new { r.Key, r.Category, r.R, r.Weight, r.State, r.Criticality, r.CriticalitySource, r.Attribution }),
+                Counts = counts
+            });
+        }
+
+        var asImported = await Snapshot();
+        SeedUnscoped(ctx => ctx.HostApplicationLinks.Single(l => l.Id == 1).Source = "systemic-api");
+        var asWrittenByAToken = await Snapshot();
+
+        Assert.Equal(asImported, asWrittenByAToken);
+        var full = Row(await CollectAsync(RiskIndexMode.Full), RiskIndexObjectKind.Host, Tst, RiskIndexCategory.Exp);
+        int[] attribution = lastSeenDaysAgo <= 30 ? [UnitX, App2, D60] : [UnitX];
+        Assert.Equal(attribution, full.Attribution);
+    }
+
     /// <summary>S39 §5.2: crit_herdada is the highest of the application, the service and the process — P2 at its BIA's 4.</summary>
     [Fact]
     public async Task TestT284AndT285TheHostInheritsTheHighestChainCriticalityThroughTheBia()

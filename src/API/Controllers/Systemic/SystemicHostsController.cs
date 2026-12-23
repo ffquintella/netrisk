@@ -16,7 +16,7 @@ namespace API.Controllers.Systemic;
 [PermissionAuthorize("hosts")]
 public sealed class SystemicHostsController(ISystemicHostsService hosts) : SystemicControllerBase
 {
-    private const string HostsCreate = "hosts_create";
+    internal const string HostsCreate = "hosts_create";
     private const string VulnerabilitiesPermission = "vulnerabilities";
 
     [HttpGet]
@@ -89,16 +89,19 @@ public sealed class SystemicHostsController(ISystemicHostsService hosts) : Syste
             return WithEtag(service, hostEtag, StatusCodes.Status201Created);
         });
 
+    private bool MayReadFindings() => MayReadFindings(User);
+
     /// <summary>
     /// Finding counts are vulnerability data (S77 D6 row 8): a person needs the <c>vulnerabilities</c> permission, and a
     /// token needs <c>vulnerabilities:read</c> as well, since <c>hosts:read</c> alone was not granted to read findings.
+    /// The batch's host items (T691) answer by the same rule.
     /// </summary>
-    private bool MayReadFindings()
+    internal static bool MayReadFindings(ClaimsPrincipal user)
     {
-        var token = User.Identity?.AuthenticationType == ApiTokenAuthenticationHandler.SchemeName;
-        var scoped = !token || User.Claims.Any(c => c.Type == ApiTokenAuthenticationHandler.ScopeClaimType &&
+        var token = user.Identity?.AuthenticationType == ApiTokenAuthenticationHandler.SchemeName;
+        var scoped = !token || user.Claims.Any(c => c.Type == ApiTokenAuthenticationHandler.ScopeClaimType &&
                                                    string.Equals(c.Value, ApiTokenScopes.VulnerabilitiesRead,
                                                        StringComparison.OrdinalIgnoreCase));
-        return scoped && (User.HasClaim(ClaimTypes.Role, "Admin") || User.HasClaim("Permission", VulnerabilitiesPermission));
+        return scoped && (user.HasClaim(ClaimTypes.Role, "Admin") || user.HasClaim("Permission", VulnerabilitiesPermission));
     }
 }

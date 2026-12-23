@@ -96,7 +96,7 @@ public class ApiTokensController(
 
             var issued = await tokensService.IssueRequestedAsync(user.Value, request.ActsAsUserId,
                 request.Name ?? string.Empty, request.Scopes ?? string.Empty, request.ExpiresAt, request.EntityId,
-                request.RateLimitPerMinute, request.Permissions);
+                request.RateLimitPerMinute, request.Permissions, request.AllowedNetworks);
 
             Logger.Information("User:{User} issued API token {KeyId} acting as user {ActsAs}",
                 user.Value, issued.KeyId, actsAs);
@@ -259,6 +259,47 @@ public class ApiTokensController(
         }
     }
 
+    /// <summary>
+    /// Replaces any token's allowed networks (T596, S77 D7): <c>{ "allowedNetworks": [ … ] }</c>, <c>[]</c> for no
+    /// restriction. Widening a more privileged owner's token is refused as issuing for them is; narrowing never is.
+    /// </summary>
+    [HttpPut]
+    [Route("{id:int}/allowed-networks")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiTokenView))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ApiTokenView>> SetAllowedNetworks(int id, [FromBody] System.Text.Json.JsonElement body)
+    {
+        var user = GetUser();
+        if (ApiTokenResults.ReadAllowedNetworks(this, body, out var networks) is { } invalid) return invalid;
+
+        try
+        {
+            var record = await tokensService.SetAllowedNetworksAsync(id, user.Value, networks);
+            Logger.Information("User:{User} set the allowed networks of API token {KeyId}", user.Value, record.Token.KeyId);
+            return Ok(ApiTokenView.From(record));
+        }
+        catch (DataNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (ApiTokenIssuanceRefusedException ex)
+        {
+            return ApiTokenResults.Refused(this, ex);
+        }
+        catch (InvalidParameterException ex)
+        {
+            return ApiTokenResults.Invalid(this, ex);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Unknown error setting the allowed networks of API token {Id}", id);
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
     /// <summary>Whether <paramref name="id"/> is the token <c>plugins_sync_token_state</c> names; false when unreadable.</summary>
     private async Task<bool> IsCurrentPluginSyncTokenAsync(int id)
     {
@@ -288,6 +329,51 @@ internal static class ApiTokenResults
     /// <summary>The D2 table a person chooses from: every scope but the system-provisioned sync one.</summary>
     public static List<ApiTokenScopeDefinition> ScopeCatalog() =>
         ApiTokenScopeCatalog.Entries.Where(e => e.Name != ApiTokenScopes.PluginsSync).ToList();
+
+    /// <summary>The one field a network change takes (T596).</summary>
+    public const string AllowedNetworksField = "allowedNetworks";
+
+    /// <summary>
+    /// Reads a network change strictly (T596): an object whose only field is <c>allowedNetworks</c>, an array of strings,
+    /// present and not null (so a client cannot clear a list by omission). At most one entry past the limit is read, so the
+    /// service refuses an oversized list without this walking it. Null when the body is acceptable, else the 400.
+    /// </summary>
+    public static ObjectResult? ReadAllowedNetworks(ControllerBase controller, System.Text.Json.JsonElement body,
+        out List<string?> networks)
+    {
+        networks = [];
+        if (body.ValueKind != System.Text.Json.JsonValueKind.Object)
+            return controller.BadRequest(new { error = "invalid_body", message = "The body must be a JSON object." });
+
+        System.Text.Json.JsonElement? list = null;
+        foreach (var field in body.EnumerateObject())
+        {
+            if (!string.Equals(field.Name, AllowedNetworksField, StringComparison.OrdinalIgnoreCase))
+                return controller.BadRequest(new
+                {
+                    error = "unknown_field", field = field.Name.Length <= 64 ? field.Name : field.Name[..64],
+                    message = $"The body takes only {AllowedNetworksField}."
+                });
+            list = field.Value;
+        }
+
+        if (list is not { ValueKind: System.Text.Json.JsonValueKind.Array } array)
+            return controller.BadRequest(new
+            {
+                error = "invalid_body",
+                message = $"{AllowedNetworksField} is required: an array of addresses and CIDR ranges, or [] for no restriction."
+            });
+
+        foreach (var entry in array.EnumerateArray())
+        {
+            if (entry.ValueKind != System.Text.Json.JsonValueKind.String)
+                return controller.BadRequest(new { error = "invalid_body", message = "Each allowed network is a string." });
+            networks.Add(entry.GetString());
+            if (networks.Count > ApiTokenNetworks.MaxEntries) break;
+        }
+
+        return null;
+    }
 }
 
 /// <summary>What the caller asks for when issuing a token.</summary>
@@ -315,6 +401,12 @@ public class ApiTokenIssueRequest
     /// desktop), the token is delegated its scopes' required keys, never every permission of its owner.
     /// </summary>
     public string[]? Permissions { get; set; }
+
+    /// <summary>
+    /// T596: the client networks the token is accepted from — addresses and CIDR ranges, at most 20. Omitted or empty, the
+    /// token is accepted from anywhere, as before.
+    /// </summary>
+    public string[]? AllowedNetworks { get; set; }
 }
 
 /// <summary>
@@ -395,6 +487,9 @@ public class ApiTokenView
 
     public string? LastUsedIp { get; set; }
 
+    /// <summary>T596: the networks the token is accepted from, normalised; empty is no restriction.</summary>
+    public string[] AllowedNetworks { get; set; } = [];
+
     public static ApiTokenView From(ApiToken token) => new()
     {
         Id = token.Id,
@@ -420,7 +515,8 @@ public class ApiTokenView
         IsEntityBound = token.IsEntityBound,
         ReplacesTokenId = token.ReplacesTokenId,
         RevocationReason = token.RevocationReason,
-        LastUsedIp = token.LastUsedIp
+        LastUsedIp = token.LastUsedIp,
+        AllowedNetworks = ApiTokenNetworks.ToDisplay(token.AllowedNetworks).ToArray()
     };
 
     /// <summary>A list's or a detail's view: the row's fields, with the state and what the token carries now.</summary>

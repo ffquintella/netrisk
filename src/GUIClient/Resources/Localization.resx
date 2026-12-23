@@ -11813,6 +11813,7 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="ApiTokenReplaces" xml:space="preserve"><value>Replaces</value></data>
   <data name="ApiTokenRateLimit" xml:space="preserve"><value>Requests per minute</value></data>
   <data name="ApiTokenLastUsedFrom" xml:space="preserve"><value>Last used from</value></data>
+  <data name="ApiTokenAllowedNetworks" xml:space="preserve"><value>Accepted only from</value></data>
   <data name="ApiTokenNeverUsed" xml:space="preserve"><value>Never used</value></data>
   <data name="ApiTokenNoExpiry" xml:space="preserve"><value>Never</value></data>
   <data name="ApiTokenSummaryMSG" xml:space="preserve"><value>{0} tokens · {1} expiring within 14 days</value></data>
@@ -11825,6 +11826,7 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="ApiTokenAlreadyRevokedMSG" xml:space="preserve"><value>This token is already revoked.</value></data>
   <data name="ApiTokenScopeEntitiesReadDesc" xml:space="preserve"><value>List, search and read entities and their hierarchy.</value></data>
   <data name="ApiTokenScopeEntitiesWriteDesc" xml:space="preserve"><value>Create entities and change their descriptive fields.</value></data>
+  <data name="ApiTokenScopeEntitiesLinksDesc" xml:space="preserve"><value>Add and remove the people responsible for an entity and the applications linked to it.</value></data>
   <data name="ApiTokenScopeHostsReadDesc" xml:space="preserve"><value>List, search and read hosts and their services.</value></data>
   <data name="ApiTokenScopeHostsWriteDesc" xml:space="preserve"><value>Create hosts, change their descriptive fields and add services.</value></data>
   <data name="ApiTokenScopeVulnerabilitiesReadDesc" xml:space="preserve"><value>Read findings, including an import's own results.</value></data>
@@ -11832,4 +11834,8 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="ApiTokenScopeVulnerabilitiesWriteDesc" xml:space="preserve"><value>Change a finding's triage status.</value></data>
   <data name="ApiTokenScopeRisksReadDesc" xml:space="preserve"><value>Read the risk register. No action declares this scope yet, so a token holding only it reaches nothing.</value></data>
   <data name="ApiTokenScopePluginsSyncDesc" xml:space="preserve"><value>Download the plugins the API loaded, for another NetRisk server host. Provisioned by the API itself.</value></data>
+  <data name="Repository" xml:space="preserve"><value>Repository</value></data>
+  <data name="Origin" xml:space="preserve"><value>Origin</value></data>
+  <data name="Cloud" xml:space="preserve"><value>Cloud</value></data>
+  <data name="Uses AI" xml:space="preserve"><value>Uses AI</value></data>
 </root>

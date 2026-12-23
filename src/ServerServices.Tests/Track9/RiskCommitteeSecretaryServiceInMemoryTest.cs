@@ -87,10 +87,13 @@ public class RiskCommitteeSecretaryServiceInMemoryTest : DecisionCycleTestBase
         ProposedAt = DateTime.UtcNow.AddDays(7), ActingCapacity = capacity
     };
 
+    // The meeting is held now, not "an hour ago": the service compares the meeting's UTC day with the day a decision was
+    // opened (D6), so an hour ago fell on yesterday's day for the first hour after midnight UTC and the decisions this
+    // suite opens just before it were then "opened after the meeting". Now is never in the future for the service.
     private static RiskCommitteeMeetingUpdateRequest Act(RiskCommitteeMeetingAction action,
         ActingCapacity? capacity = ActingCapacity.Committee) => new()
     {
-        Action = action, ScheduledAt = DateTime.UtcNow.AddDays(-2), HeldAt = DateTime.UtcNow.AddHours(-1),
+        Action = action, ScheduledAt = DateTime.UtcNow.AddDays(-2), HeldAt = DateTime.UtcNow,
         CancellationReason = action == RiskCommitteeMeetingAction.Cancel ? "No quorum." : null, ActingCapacity = capacity
     };
 

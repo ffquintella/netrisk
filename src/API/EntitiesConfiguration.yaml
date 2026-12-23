@@ -10,7 +10,14 @@
 # /Systemic/v1/Entities, and `derivedFromParent: True` on a property makes the server store the parent's id in it on such
 # a create (a token never names it). No type or property changed. The loader refuses `tokenCreatable` on person,
 # organization and securityClassificationLevel, and on a type whose required properties a token create could not fill.
-version: "2.11" # 2.9 (T517) subProcess; 2.10 (T560) its applications link; 2.11 (T683) token creation. Quoted: a bare 2.10 is the YAML number 2.1.
+# 2.12 (T684, S82 D3): `tokenWritable: True` on a property lets a token write it, within its own type and maxSize — on
+# name, description, objective and technology wherever a token wrote them before, and on application's environment and
+# active. The loader (and the API at start-up) refuses it on a person's record, a person reference, a classification,
+# criticality, internetFacing or responsible property, a name the property policy withholds, and anything but text/boolean.
+# 2.12 also (T692, S82 D3 N5): application's description, url, repository, version, origin, cloud and usesAI, all nullable.
+# `format: Url` on a String makes a token write it as an absolute http/https URL; `singleLine: True` refuses line breaks
+# and tabs in a token's text. Both govern token writes only: the desktop form still renders and saves them as text.
+version: "2.12" # 2.9 (T517) subProcess; 2.10 (T560) its applications link; 2.11 (T683) token creation; 2.12 (T684, T692) token writes. Quoted: a bare 2.10 is the YAML number 2.1.
 definitions:
   organization:
     isRoot: True
@@ -34,6 +41,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""  
+        tokenWritable: True
       isMainOrganization: 
         type: Boolean
         label: Is Main Organization
@@ -129,6 +137,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       organizationUnit:
         type: Definition(organizationUnit)
         label: Organization Unit
@@ -186,6 +195,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       mainOrganization:
         type: Definition(organization)
         label: Main Organization
@@ -230,6 +240,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       parentOrganizationUnit:
         type: Definition(organizationUnit)
         label: Parent Organization Unit
@@ -264,6 +275,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       description:
         type: String
         label: Description
@@ -271,6 +283,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       mainOrganization:
         type: Definition(organization)
         label: Main Organization
@@ -300,6 +313,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       description:
         type: String
         label: Description
@@ -307,6 +321,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       responsible:
         type: Definition(person)
         label: Responsible
@@ -334,6 +349,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       description:
         type: String
         label: Description
@@ -341,6 +357,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       responsible:
         type: Definition(person)
         label: Responsible
@@ -376,6 +393,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       technology:
         type: String
         label: Technology
@@ -383,6 +401,7 @@ definitions:
         maxSize: 250
         nullable: True
         defaultValue: ""
+        tokenWritable: True
       responsible:
         type: Definition(person)
         label: Responsible
@@ -404,6 +423,7 @@ definitions:
         maxSize: 64
         nullable: True
         defaultValue: ""
+        tokenWritable: True
       active:
         type: Boolean
         label: Active
@@ -411,6 +431,7 @@ definitions:
         maxSize: -1
         nullable: True
         defaultValue: "True"
+        tokenWritable: True
       criticality:
         type: Integer
         label: Criticality
@@ -425,6 +446,68 @@ definitions:
         maxSize: -1
         nullable: True
         defaultValue: "False"
+      # T692 (S82 D3, N5): descriptive properties, all nullable, so every application saved before reads as it did.
+      description:
+        type: String
+        label: Description
+        multiple: False
+        maxSize: 4000
+        nullable: True
+        defaultValue: ""
+        tokenWritable: True
+      url:
+        type: String
+        format: Url
+        label: URL
+        multiple: False
+        maxSize: 2000
+        nullable: True
+        defaultValue: ""
+        tokenWritable: True
+      repository:
+        type: String
+        format: Url
+        label: Repository
+        multiple: False
+        maxSize: 2000
+        nullable: True
+        defaultValue: ""
+        tokenWritable: True
+      version:
+        type: String
+        label: Version
+        multiple: False
+        maxSize: 64
+        nullable: True
+        defaultValue: ""
+        singleLine: True
+        tokenWritable: True
+      origin:
+        type: String
+        label: Origin
+        multiple: False
+        maxSize: 64
+        nullable: True
+        defaultValue: ""
+        singleLine: True
+        tokenWritable: True
+      cloud:
+        type: String
+        label: Cloud
+        multiple: False
+        maxSize: 64
+        nullable: True
+        defaultValue: ""
+        singleLine: True
+        tokenWritable: True
+      usesAI:
+        type: Boolean
+        label: Uses AI
+        multiple: False
+        maxSize: -1
+        nullable: True
+        defaultValue: "False"
+        tokenWritable: True
   applicationModule:
     isRoot: False
     iconKind: ApplicationBraces
@@ -438,6 +521,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       technology:
         type: String
         label: Technology
@@ -445,6 +529,7 @@ definitions:
         maxSize: 250
         nullable: True
         defaultValue: ""
+        tokenWritable: True
       parentApplication:
         type: Definition(application)
         label: Application
@@ -466,6 +551,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       description:
         type: String
         label: Description
@@ -473,6 +559,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       objective:
         type: String
         label: Objective
@@ -480,6 +567,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       isActive:
         type: Boolean
         label: Is Active
@@ -528,6 +616,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       description:
         type: String
         label: Description
@@ -535,6 +624,7 @@ definitions:
         maxSize: 250
         nullable: True
         defaultValue: ""
+        tokenWritable: True
       isActive:
         type: Boolean
         label: Is Active
@@ -569,6 +659,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       description:
         type: String
         label: Description
@@ -576,6 +667,7 @@ definitions:
         maxSize: 250
         nullable: True
         defaultValue: ""
+        tokenWritable: True
       isActive:
         type: Boolean
         label: Is Active
@@ -595,6 +687,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       description:
         type: String
         label: Description
@@ -602,6 +695,7 @@ definitions:
         maxSize: 250
         nullable: True
         defaultValue: ""
+        tokenWritable: True
       horizon:
         type: String
         label: Horizon
@@ -629,6 +723,7 @@ definitions:
         maxSize: 250
         nullable: False
         defaultValue: ""
+        tokenWritable: True
       description:
         type: String
         label: Description
@@ -636,6 +731,7 @@ definitions:
         maxSize: 250
         nullable: True
         defaultValue: ""
+        tokenWritable: True
       technicalOwner:
         type: Definition(person)
         label: Technical Owner

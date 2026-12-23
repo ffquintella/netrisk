@@ -1,7 +1,8 @@
 # API tokens: policy and operation
 
 > For operators and administrators. What a token carries, the settings that govern it, rotation,
-> confinement and how to move older tokens to enforcement safely. Design: [S77](../features/systemic-api-entities-hosts.md).
+> confinement, how to move older tokens to enforcement safely, and how to restrict a token to the
+> client networks it is used from (§9). Design: [S77](../features/systemic-api-entities-hosts.md).
 > For integrators: [Systemic API](systemic-api.md) and [CI/CD integration](../ci/README.md).
 
 A NetRisk API token (`nrk_<keyId>_<secret>`) lets another system call the API without a person. It is
@@ -49,7 +50,8 @@ Issuance refusals: 400 `owner_unavailable`, `permission_not_used_by_scope`, `sco
 `scope_not_issuable` (a scope not offered at issuance: `risks:read`, `plugins:sync`), `global_scope_with_binding`
 (`global_scope` delegated to a token bound to an entity), `invalid_parameter`; 403 `owner_more_privileged`, `entity_outside_scope`, `permission_not_delegable`;
 409 `too_many_tokens`, `name_in_use`, `token_not_rotatable`, `system_token`. Each is
-`{ "error", "message" }`.
+`{ "error", "message" }`. A bad `allowedNetworks` list (§9) is 400 `invalid_parameter` with
+`parameterName` `allowedNetworks`, and nothing is issued.
 
 ## 3. Policy settings
 
@@ -65,8 +67,10 @@ cache, so a change takes effect within a minute without a restart.
 | `api_tokens_default_rate_limit_per_minute` | 120 | 1–100000 | Budget of a token without its own value |
 | `api_tokens_max_active_per_user` | 10 | 1–1000 | Usable tokens a user may hold through self-service |
 | `api_tokens_scope_confinement` | `observe` | `observe`, `enforce` | Whether legacy tokens are confined (§5) |
+| `systemic_api_max_new_tags_per_day` | 100 | 0–10000 | New tags the systemic API may create in any 24 hours, across every token; 0 lets tokens use existing tags only ([systemic API §3.7](systemic-api.md#37-tags-on-entities)) |
 
-A value that is not a number falls back to the default; one out of range is clamped. The 180-day
+`systemic_api_max_new_tags_per_day` is added by version 141 and read on every request that would
+create a tag, not through the cache. A value that is not a number falls back to the default; one out of range is clamped. The 180-day
 ceiling matches the corporate security norm's six-month rotation for an integration credential: do
 not raise it without the norm's exception record.
 
@@ -76,8 +80,8 @@ UPDATE settings SET value = '60' WHERE name = 'api_tokens_default_lifetime_days'
 
 ## 4. Rotation and revocation
 
-Rotation issues a **new delegated token** with the same name, scopes, binding and rate limit and the
-default lifetime, linked to the old one (`replacesTokenId` / `replacedBy`), and shows its secret once. The old token's expiry becomes
+Rotation issues a **new delegated token** with the same name, scopes, binding, rate limit and allowed
+networks (§9) and the default lifetime, linked to the old one (`replacesTokenId` / `replacedBy`), and shows its secret once. The old token's expiry becomes
 the earlier of its own and *now + overlap*. Both work during the overlap; after it the old one is
 401 and listed as *Expired*. With an overlap of 0 the old token is revoked as *Rotated* at once.
 
@@ -145,7 +149,8 @@ These are held per API process, not in the database:
   resets them;
 - the last-use throttle: `last_used_at` and `last_used_ip` are written at most once a minute per token
   and process;
-- the once-an-hour de-duplication of the observation Warnings;
+- the once-an-hour de-duplication of the observation Warnings and of the allowed-network refusal
+  Warnings (§9);
 - the 60-second policy cache (§3).
 
 `last_used_ip` is personal data when the owner is a person. Its retention is with the DPO (S77 Q10).
@@ -154,3 +159,97 @@ These are held per API process, not in the database:
 
 `state` in a token's record is a number: 0 *Active*, 1 *Expiring soon*, 2 *Expired*, 3 *Revoked*,
 4 *Owner disabled*, 5 *Entity deleted*. Times in token records are UTC, with or without a `Z`.
+
+## 9. Allowed client networks
+
+Since database version 142 a token may carry a list of the client networks it is accepted from: up
+to 20 IPv4 or IPv6 addresses or CIDR ranges. A request from any other address is refused before the
+token is used. A token without a list (every token issued before version 142, and every token
+issued without one) is accepted from anywhere, as before. The norm's annual-rotation exception
+lists a network restriction among its conditions (S77, open question 14); this is that control.
+
+**Writing a list.** Each entry is an address (`192.0.2.10`, stored as `192.0.2.10/32`) or a range
+written on its network address (`198.51.100.0/24`, `2001:db8::/32`). These are refused, naming the
+entry: host names, wildcards, zones (`%eth0`), `/0` (leave the list empty instead), a range with host
+bits set (`192.0.2.10/24`: write `192.0.2.0/24`), short or octal IPv4 forms (`192.0.2`, `010.0.0.1`),
+and more than 20 entries. An IPv4-mapped IPv6 entry (`::ffff:192.0.2.10`) is stored as its IPv4
+form. Exact duplicates collapse, the order sent is kept, and the record shows the canonical forms.
+
+**Where it is set.**
+
+| Action | Route | Who | Rule |
+|---|---|---|---|
+| Issue with a list | `POST /ApiTokens`, `POST /ApiTokens/mine` with `"allowedNetworks": [ … ]` | As for issuing (§1) | An absent, `null` or empty list issues an unrestricted token |
+| Rotate | `…/{id}/rotate` | As for rotating (§4) | The successor keeps the list |
+| Replace the list | `PUT /ApiTokens/{id}/allowed-networks` with `{ "allowedNetworks": [ … ] }` | A `configuration` holder | Any list; `[]` lifts the restriction. Widening a token that acts as somebody else runs the on-behalf rule of §1 (403 `owner_more_privileged`); narrowing is always allowed |
+| Narrow the list | `PUT /ApiTokens/mine/{id}/allowed-networks`, same body | The token's owner | On a restricted token, only a list whose every entry lies inside the current one: anything else, `[]` included, is 403 `allowed_networks_widened`, so the owner cannot widen **this token's** list. On an unrestricted token, any list |
+
+**What the list does not do.** It restricts the token it is set on, nothing more. A user holding
+`api_tokens_own` can still issue a new token for themselves with no list (`POST /ApiTokens/mine`), so the list is
+hygiene — it limits a leaked token, not its owner — unless the operator also restricts who may issue tokens
+for themselves.
+
+The body is strict: any other field is 400 `unknown_field`; a missing or `null` list, or an entry that
+is not a string, is 400 `invalid_body`. A revoked token is 409 `token_revoked`; the plugin-sync token
+is 409 `system_token`. When somebody other than the owner changes the list, the owner gets an in-app
+notice naming the key id and the new list. Every change is in the audit trail as a change to
+`api_tokens.allowed_networks`, and the API logs it at Information. The record and `GET
+/Systemic/v1/Whoami` show the list as `allowedNetworks` (`[]` when there is none). The desktop shows
+it read-only under the token list; setting it from the desktop is T695.
+
+**What a refused request sees.** 401, exactly as for an unknown or revoked token: the answer does not
+say that the secret was right, nor what the list holds. The refusal happens before `last_used_at` and
+`last_used_ip` are written, and it spends none of the token's rate budget (§6). The API logs one
+Warning per token per hour, per process:
+
+```
+API token <keyId> (id <id>) refused: presented from <address>, outside its allowed networks
+```
+
+The secret is never logged. If a stored list no longer parses (edited by hand in the database), the
+token is refused everywhere and an Error says so; set the list again through the `PUT` route.
+
+**Which address is checked.** The address the API sees on the connection, the same one written to
+`last_used_ip`. The API configures no forwarded-header handling, so an `X-Forwarded-For` header sent by
+a caller is ignored and cannot widen access. Two consequences for a deployment:
+
+- Behind a reverse proxy or load balancer the API sees the proxy's address. A list that names the
+  proxy accepts every client the proxy forwards. Check `last_used_ip` on an existing token: if it is
+  the proxy's address, a list cannot tell clients apart until trusted-proxy handling is configured.
+- `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` in the API's environment turns on the framework's
+  forwarded-header handling **trusting every peer**, so any caller that can reach the API directly
+  chooses the address checked. Do not set it on an API reachable other than through the proxy.
+  Configuring the proxies the API trusts explicitly is T696.
+
+To restrict a synchronisation token to the host it runs on: read its `last_used_ip` (or ask the
+integrator for the host's egress address), then
+`PUT /ApiTokens/<id>/allowed-networks` with `{ "allowedNetworks": ["198.51.100.7"] }`, and watch for the
+refusal Warning on every API instance after the next scheduled run.
+
+## 10. A token for a register synchronisation
+
+A register (a CMDB, an asset inventory) that keeps units, IT services, applications and hosts in step
+through the [systemic API](systemic-api.md#4-a-daily-synchronisation-step-by-step) gets one token,
+issued from Administration (or `POST /ApiTokens`) by a `configuration` holder, set as follows:
+
+| Setting | Recommended | Why |
+|---|---|---|
+| Owner (`actsAsUserId`) | A **dedicated user** for the integration, not an administrator and not a person's account, holding only `asset`, `entities_manage`, `hosts` and `hosts_create`, assigned to the root unit the register manages | The token carries at most its owner's keys, always intersected with what the owner holds now (§2); an administrator's token holds only the keys the administrator holds explicitly. A dedicated user can be disabled without touching anyone, and its login names the writes in the trail |
+| Scopes | `entities:read`, `entities:write`, `hosts:read`, `hosts:write`; add `entities:links` only for the application links of IT services, and only after the data-protection decision for the responsible-people route | The batch needs both write scopes; `entities:links` is separate so linking people is never a by-product of keeping descriptive data |
+| Permissions | `asset`, `entities_manage`, `hosts`, `hosts_create` — nothing else | Exactly the keys those scopes require (§2); `global_scope` is not needed and is refused with a binding |
+| Binding (`entityId`) | The **root unit** (or organization) the register manages | The token then sees and writes that entity and its descendants only: anything else is 404 to it, and a create elsewhere 403 |
+| `rateLimitPerMinute` | Raised for the initial load, e.g. 600 to 3000, then back to the default by a replacement token | An initial load of about 2,600 writes is 2,600 calls one by one — 5,200 with the first-run 428 round trips, about 45 minutes at the default 120 a minute. In batches of 200 it is 13 calls (26 with the round trips), well inside even the default; the raised limit covers reads and single calls around them. A batch counts as one request |
+| `expiresAt` | At most 180 days (the default ceiling, `api_tokens_max_lifetime_days`) | The norm's six-month rotation for an integration credential; rotate before it ends (§4) |
+| `allowedNetworks` | The synchronisation host's egress address (`198.51.100.7`, or its range) | A stolen secret is useless elsewhere (§9). Behind a reverse proxy the API sees the proxy's address until T696: check `last_used_ip` first |
+
+Then, with the integrator: give the secret through the platform's secret store (it is shown once);
+have them call `GET /Systemic/v1/Whoami` and confirm the scopes, binding, expiry, limit and networks;
+and after the first scheduled run, read the trail — every write is recorded as
+`<owner login> via api token <keyId>` in `audit_logs.actor` (observed: 532 rows for one run of the
+T694 observation, every one of them with that actor). The first run of a register that already has
+objects in NetRisk answers 409 `host_exists` for hosts a scanner or person created; the integrator
+binds its identity to each one once (systemic API §3.2) — a person decides the ones that are not the
+same object.
+
+To lower the limit after the initial load, issue a replacement with the default `rateLimitPerMinute`
+and revoke the first token (rotation keeps the old value, §6).

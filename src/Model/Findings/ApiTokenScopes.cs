@@ -33,6 +33,14 @@ public static class ApiTokenScopes
     /// <summary>Create entities and change their descriptive fields through <c>/Systemic/v1/Entities</c>.</summary>
     public const string EntitiesWrite = "entities:write";
 
+    /// <summary>
+    /// Add and remove an entity's responsible people and application links through
+    /// <c>/Systemic/v1/Entities/{id}/Responsible</c> and <c>…/Applications</c> (T686, T687, S82 D4). Separate from
+    /// <see cref="EntitiesWrite"/> (Q1): linking people is the DPO-sensitive half of a synchronisation, so a token that keeps
+    /// descriptive data does not gain it by default.
+    /// </summary>
+    public const string EntitiesLinks = "entities:links";
+
     /// <summary>List, search and read hosts and their services through <c>/Systemic/v1/Hosts</c>.</summary>
     public const string HostsRead = "hosts:read";
 
@@ -46,7 +54,7 @@ public static class ApiTokenScopes
     public static readonly string[] All =
     [
         VulnerabilitiesImport, VulnerabilitiesRead, VulnerabilitiesWrite, RisksRead, PluginsSync,
-        EntitiesRead, EntitiesWrite, HostsRead, HostsWrite
+        EntitiesRead, EntitiesWrite, EntitiesLinks, HostsRead, HostsWrite
     ];
 
     /// <summary>
@@ -113,6 +121,9 @@ public class IssuedApiToken
 
     /// <summary>For a rotation: when the replaced token stops working, the end of its overlap.</summary>
     public DateTime? ReplacedTokenExpiresAt { get; set; }
+
+    /// <summary>The client networks the token is accepted from, normalised (T596); empty is no restriction.</summary>
+    public string[] AllowedNetworks { get; set; } = [];
 }
 
 /// <summary>

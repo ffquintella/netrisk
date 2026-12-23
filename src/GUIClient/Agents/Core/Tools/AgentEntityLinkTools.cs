@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using GUIClient.Agents.ReadTools;
-using Model.Entities;
+using SharedServices.DataPolicy;
 
 namespace GUIClient.Agents.EditTools;
 
@@ -36,10 +36,10 @@ public static class AgentEntityLinkTools
     public const string ApplicationIdsArgument = "application_ids";
 
     /// <summary>The one type these tools link: an application, by its definition name in the entity configuration.</summary>
-    public const string TargetDefinition = "application";
+    public const string TargetDefinition = EntityLinkRules.ApplicationDefinition;
 
-    /// <summary>The most applications one call may link or unlink: one dialog row each.</summary>
-    public const int MaxPerCall = 20;
+    /// <summary>The most applications one call may link or unlink: one dialog row each (the shared rule, T685).</summary>
+    public const int MaxPerCall = EntityLinkRules.ApplicationsMaxPerCall;
 
     public const string Linked = "linked";
     public const string Unlinked = "unlinked";
@@ -90,16 +90,15 @@ public static class AgentEntityLinkTools
 
     /// <summary>
     /// The T559 rule of the shared engine (<see cref="AgentEntityReferenceEdits"/>, S75 D13): the one multi-valued
-    /// <c>Definition(application)</c> property of the entity's type that is not risk context. Its sentences and its checks
-    /// are T559's, unchanged by the extraction (<c>AgentEditToolTest.EntityLinks</c> is the regression net).
+    /// <c>Definition(application)</c> property of the entity's type that is not risk context — the shared
+    /// <see cref="EntityLinkRules.Applications"/> family the systemic API reads too (T685). Its sentences and its checks
+    /// are T559's, unchanged by either extraction (<c>AgentEditToolTest.EntityLinks</c> is the regression net).
     /// </summary>
     internal static AgentEntityReferenceRule Rule { get; } = new()
     {
-        TargetDefinition = TargetDefinition,
-        AcceptsKey = key => !RiskContextProperties.IsRiskContext(key),
+        Family = EntityLinkRules.Applications,
         PropertyNoun = "application link",
         IdsArgument = ApplicationIdsArgument,
-        MaxPerCall = MaxPerCall,
         Added = Linked, Removed = Unlinked, Already = AlreadyExists,
         AddedFieldPrefix = LinkedFieldPrefix, AlreadyFieldPrefix = AlreadyLinkedFieldPrefix, RemovedFieldPrefix = UnlinkedFieldPrefix,
         AddSideEffectsKey = LinkSideEffectsKey, AlreadySideEffectsKey = AlreadyLinkedSideEffectsKey,

@@ -24,6 +24,11 @@ public sealed record ApiTokenDetail(string Heading, IReadOnlyList<ApiTokenPermis
 
     public bool HasSystemNote => SystemNote != null;
 
+    /// <summary>T596: the networks the token is accepted from, or null when it is accepted from anywhere.</summary>
+    public string? Networks { get; init; }
+
+    public bool HasNetworks => Networks != null;
+
     public static ApiTokenDetail For(ApiTokenSummary token, ApiTokenListMode mode, Func<string, string> localize, DateTime now)
     {
         ArgumentNullException.ThrowIfNull(token);
@@ -64,8 +69,15 @@ public sealed record ApiTokenDetail(string Heading, IReadOnlyList<ApiTokenPermis
             ? $"{localize(ApiTokenText.RateLimit)}: {limit.ToString(CultureInfo.CurrentCulture)}"
             : null;
 
+        var networks = token.AllowedNetworks is { Length: > 0 } allowed
+            ? $"{localize(ApiTokenText.AllowedNetworks)}: {string.Join(", ", allowed)}"
+            : null;
+
         return new ApiTokenDetail(heading, permissions, legacy, legacy ? localize(ApiTokenText.Legacy) : null, usage,
-            rateLimit, ApiTokenStatePresentation.IsSystemToken(token) ? localize(ApiTokenText.SystemRevoked) : null);
+            rateLimit, ApiTokenStatePresentation.IsSystemToken(token) ? localize(ApiTokenText.SystemRevoked) : null)
+        {
+            Networks = networks
+        };
     }
 }
 

@@ -50,6 +50,7 @@ public class EntityTokenCreationConfigurationTest : InMemoryServiceTestBase
                 type: String
                 maxSize: 250
                 nullable: False
+                tokenWritable: True
               mainOrganization:
                 type: Definition(organization)
                 nullable: False
@@ -141,7 +142,7 @@ public class EntityTokenCreationConfigurationTest : InMemoryServiceTestBase
     }
 
     /// <summary>
-    /// The shipped configuration (2.11): the three types an old client already created, and T683's three. Written out by
+    /// The shipped configuration (2.12, unchanged here since 2.11): the three types an old client already created, and T683's three. Written out by
     /// hand, so adding a creatable type is a visible change here.
     /// </summary>
     [Fact]
@@ -149,7 +150,7 @@ public class EntityTokenCreationConfigurationTest : InMemoryServiceTestBase
     {
         var configuration = await GetService<IEntitiesService>().GetEntitiesConfigurationAsync();
 
-        Assert.Equal("2.11", configuration.Version);
+        Assert.Equal("2.12", configuration.Version);
         Assert.Equal(
             ["application", "applicationModule", "itService", "organizationData", "organizationUnit", "subOrganizationUnit"],
             configuration.Definitions.Where(d => d.Value.TokenCreatable).Select(d => d.Key).Order(StringComparer.Ordinal));

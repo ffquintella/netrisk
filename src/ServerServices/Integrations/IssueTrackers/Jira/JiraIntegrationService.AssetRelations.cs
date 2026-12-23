@@ -48,8 +48,9 @@ public partial class JiraIntegrationService
     /// <summary>
     /// Turns the run's relations into <c>host_application_links</c> (T291). A reference resolves by the object this
     /// connection imported (id, then key), else by name. Each reported pair is created or refreshed; a <c>cmdb</c> link of
-    /// this connection that an owner examined this run no longer names is removed. Another connection's <c>cmdb</c> link
-    /// and a <c>manual</c> link are never refreshed, re-sourced or removed. The dry run counts alike and writes nothing.
+    /// this connection that an owner examined this run no longer names is removed. Another connection's <c>cmdb</c> link,
+    /// a token's <c>systemic-api</c> link (T688) and a <c>manual</c> link are never refreshed, re-sourced or removed. The dry
+    /// run counts alike and writes nothing.
     /// </summary>
     private async Task ApplyRelationsAsync(AuditableContext db, int connectionId, AssetRelationBatch batch, bool dryRun,
         AssetImportResult result)
@@ -126,6 +127,10 @@ public partial class JiraIntegrationService
             {
                 // A person's link stays exactly as they left it; the import neither refreshes nor claims it.
                 if (!AssetContextSources.MayOverwrite(link.Source, AssetContextSources.Cmdb) || dryRun) continue;
+
+                // A token's link (systemic-api, T688) ranks with the import's but is its register's to refresh and remove:
+                // claiming it made the next run that no longer named the pair delete a link the other register still states.
+                if (AssetContextSources.IsPeerOf(link.Source, AssetContextSources.Cmdb)) continue;
 
                 // Another connection's cmdb link is that connection's to refresh and remove. Taking it over made two
                 // connections reporting one relation hand the row back and forth every run, each time an audited update.

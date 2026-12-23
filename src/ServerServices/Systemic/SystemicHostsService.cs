@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -29,10 +30,30 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
 {
     private const int NameLength = 255, ProtocolLength = 32;
 
+    /// <summary>
+    /// T690 (S82 D7): the deployment environment and who answers for the machine, at most the columns' lengths
+    /// (<c>hosts.environment</c> varchar(64), <c>hosts.owner</c> varchar(255)), single-line text.
+    /// </summary>
+    private const string EnvironmentField = "environment", OwnerField = "owner";
+    private const int EnvironmentLength = 64, OwnerLength = 255;
+
+    /// <summary>
+    /// The imports that write a host's environment and owner on every run they match it (the Jira Assets import,
+    /// <c>WriteHostFields</c>), named by the provider they stamp on the host's own record: on a host one holds, both fields
+    /// are the import's, so a token's different value is refused rather than overwritten at the next run (S82 D7).
+    /// </summary>
+    private static readonly IReadOnlySet<string> ContextOwningImports =
+        new HashSet<string>([Integrations.IssueTrackers.Jira.JiraIntegrationService.ExternalProvider],
+            StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>T688 (S82 D5): the body field naming a host's entities, and how many ids it holds (counted as sent).</summary>
+    private const string EntityIdsField = "entityIds";
+    private const int MaxEntityIds = 20;
+
     private static readonly string[] HostFields =
     [
-        "hostName", "ip", "fqdn", "os", "macAddress", "comment", "status", "entityId",
-        SystemicExternalIdentity.ProviderField, SystemicExternalIdentity.IdField
+        "hostName", "ip", "fqdn", "os", "macAddress", "comment", "status", "entityId", EntityIdsField,
+        SystemicExternalIdentity.ProviderField, SystemicExternalIdentity.IdField, EnvironmentField, OwnerField
     ];
 
     private static readonly string[] ServiceFields = ["name", "protocol", "port"];
@@ -85,36 +106,42 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
         var ordered = order(visible);
         var total = await ordered.CountAsync();
         var rows = await ordered.Skip((page - 1) * size).Take(size).Include(h => h.HostsServices).ToListAsync();
-        return new SystemicPage<SystemicHostSummary>(rows.Select(h => Project(h, null, false).Summary).ToList(), total, page,
+        var hostIds = rows.Select(h => h.Id).ToList();
+        var links = (await db.HostApplicationLinks.AsNoTracking().Where(l => hostIds.Contains(l.HostId))
+            .Select(l => new { l.HostId, l.EntityId }).ToListAsync()).ToLookup(l => l.HostId, l => l.EntityId);
+        return new SystemicPage<SystemicHostSummary>(
+            rows.Select(h => Project(h, Visible(db, h.EntityId, links[h.Id]), null, false).Summary).ToList(), total, page,
             size, (long)page * size < total);
     }
 
     public async Task<SystemicHostDetail> GetAsync(int id, bool includeFindings)
     {
         await using var db = dal.GetContext();
-        return await DetailAsync(await LoadVisibleAsync(db, id, tracked: false), includeFindings);
+        return await DetailAsync(db, await LoadVisibleAsync(db, id, tracked: false), includeFindings);
     }
 
     public async Task<SystemicHostDetail> CreateAsync(JsonElement body, bool includeFindings)
     {
         var fields = SystemicBody.Parse(body, HostFields);
         var identity = SystemicExternalIdentity.FromBody(fields);
+        var listed = ListedEntities(fields);
         SystemicExternalIdentity.RefuseReserved(identity.Provider);
 
         await using var db = dal.GetContext();
         await using var held = identity.Provider is null
             ? null
             : await _identityLock.AcquireAsync(db, ExternalIdentityLock.Hosts, identity.Provider, identity.Id!);
-        return await CreateCoreAsync(db, fields, identity.Provider, identity.Id, checkHolder: true, includeFindings);
+        return await CreateCoreAsync(db, fields, listed, identity.Provider, identity.Id, checkHolder: true, includeFindings);
     }
 
     public async Task<SystemicHostDetail> UpdateAsync(int id, string? ifMatch, JsonElement body, bool includeFindings)
     {
         var fields = SystemicBody.Parse(body, HostFields);
         var identity = SystemicExternalIdentity.FromBody(fields);
+        var listed = ListedEntities(fields);
         await using var db = dal.GetContext();
         var host = await LoadVisibleAsync(db, id, tracked: true);
-        SystemicEtag.Require(ifMatch, Project(host, null, false).Etag);
+        SystemicEtag.Require(ifMatch, await EtagAsync(db, host));
         if (fields.Names.Count == 0) throw SystemicRequestException.InvalidBody("The body changes nothing. Nothing was written.");
 
         var binding = Binding(host, identity);
@@ -123,7 +150,7 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
             : null;
         if (binding is { } pair && await FindHolderAsync(db, pair.Provider, pair.Id) is { Found: true } holder)
             throw AlreadyExists(holder.VisibleId);
-        return await ApplyUpdateAsync(db, host, fields, binding, includeFindings);
+        return await ApplyUpdateAsync(db, host, fields, listed, binding, includeFindings);
     }
 
     public async Task<SystemicHostUpsertResult> UpsertByExternalAsync(string? provider, string? externalId, string? ifMatch,
@@ -134,6 +161,7 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
         SystemicExternalIdentity.RefuseReserved(externalProvider);
         var createOnly = SystemicEtag.CreateOnly(ifMatch, ifNoneMatch);
         var fields = SystemicBody.Parse(body, HostFields);
+        var listed = ListedEntities(fields);
         var named = SystemicExternalIdentity.FromBody(fields);
         if (named.Given && !named.Matches(externalProvider, id))
             throw SystemicRequestException.InvalidField(named.Provider is null || named.Provider == externalProvider
@@ -150,17 +178,17 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
                 throw new SystemicRequestException(412, "precondition_failed",
                     "No host has this external identity, so If-Match names no version of it. Nothing was written.");
             return new SystemicHostUpsertResult(
-                await CreateCoreAsync(db, fields, externalProvider, id, checkHolder: false, includeFindings), true);
+                await CreateCoreAsync(db, fields, listed, externalProvider, id, checkHolder: false, includeFindings), true);
         }
 
         // Found outside the scope: exactly a read's answer (D1.5), whatever the headers ask.
         if (holder.VisibleId is not { } hostId) throw SystemicRequestException.NotFound("host");
         var host = await LoadVisibleAsync(db, hostId, tracked: true);
         if (createOnly) throw AlreadyExists(hostId);
-        SystemicEtag.RequireOnFound(ifMatch, Project(host, null, false).Etag, "host");
+        SystemicEtag.RequireOnFound(ifMatch, await EtagAsync(db, host), "host");
 
         // The host holds the path's pair (that is how it was found), so the body's pair, equal to the path, is no change.
-        return new SystemicHostUpsertResult(await ApplyUpdateAsync(db, host, fields, null, includeFindings), false);
+        return new SystemicHostUpsertResult(await ApplyUpdateAsync(db, host, fields, listed, null, includeFindings), false);
     }
 
     public async Task<(SystemicHostService Service, string HostEtag)> AddServiceAsync(int id, string? ifMatch, JsonElement body)
@@ -168,7 +196,7 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
         var fields = SystemicBody.Parse(body, ServiceFields);
         await using var db = dal.GetContext();
         var host = await LoadVisibleAsync(db, id, tracked: true);
-        SystemicEtag.Require(ifMatch, Project(host, null, false).Etag);
+        SystemicEtag.Require(ifMatch, await EtagAsync(db, host));
 
         var name = fields.Text("name", NameLength, required: true)!;
         var protocol = fields.Text("protocol", ProtocolLength, required: true)!.ToLowerInvariant();
@@ -180,7 +208,7 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
         var service = new DAL.Entities.HostsService { Name = name, Protocol = protocol, Port = port };
         host.HostsServices.Add(service);
         await db.SaveChangesAsync();
-        return (new SystemicHostService(service.Id, service.Name, service.Protocol, service.Port), Project(host, null, false).Etag);
+        return (new SystemicHostService(service.Id, service.Name, service.Protocol, service.Port), await EtagAsync(db, host));
     }
 
     /// <summary>
@@ -188,13 +216,16 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
     /// The entity's scope is checked before its existence; then a pair another host holds is 409 <c>already_exists</c>
     /// (when not already looked up), and an in-scope host the chain matches is 409 <c>host_exists</c> (D1.6).
     /// </summary>
-    private async Task<SystemicHostDetail> CreateCoreAsync(AuditableContext db, SystemicBody fields, string? externalProvider,
-        string? externalId, bool checkHolder, bool includeFindings)
+    private async Task<SystemicHostDetail> CreateCoreAsync(AuditableContext db, SystemicBody fields, IReadOnlyList<int>? listed,
+        string? externalProvider, string? externalId, bool checkHolder, bool includeFindings)
     {
         var host = new Host { Source = ISystemicHostsService.Source, Status = 1, RegistrationDate = DateTime.UtcNow };
         Apply(fields, host, creating: true);
+        if (listed is not null) host.EntityId ??= listed[0];
         HostRules.FileUnderSoleClaim(db, host);
+        EnsureListedInScope(db, listed);
         EnsureEntityAssignable(db, null, host);
+        await EnsureListedAreApplicationsAsync(db, listed, host.EntityId);
 
         if (checkHolder && externalProvider is not null &&
             await FindHolderAsync(db, externalProvider, externalId!) is { Found: true } holder)
@@ -208,11 +239,12 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
         host.ExternalId = externalId;
         HostRules.StampServerOwnedFields(null, host);
         db.Hosts.Add(host);
+        if (listed is not null) ApplyLinks(db, host, host.EntityId, listed, [], DateTime.UtcNow);
         await db.SaveChangesAsync();
         // Answer what is stored, not what was sent: the store keeps whole seconds and no UTC kind, so a tag over the
         // in-memory registration date would differ from the next read's and refuse the caller's first patch (T594).
         await db.Entry(host).ReloadAsync();
-        return await DetailAsync(host, includeFindings);
+        return await DetailAsync(db, host, includeFindings);
     }
 
     /// <summary>
@@ -221,13 +253,17 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
     /// is what makes a repeated upsert idempotent (D1.5).
     /// </summary>
     private async Task<SystemicHostDetail> ApplyUpdateAsync(AuditableContext db, Host host, SystemicBody fields,
-        (string Provider, string Id)? binding, bool includeFindings)
+        IReadOnlyList<int>? listed, (string Provider, string Id)? binding, bool includeFindings)
     {
         // Clearing the entity would move the host out of a scoped caller's reach, which only a global caller may do.
         if (fields.IsNull("entityId") && !db.EntityScope.IsUnrestricted) throw SystemicRequestException.OutsideScope();
+        RefuseImportOwned(fields, host);
         var incoming = new Host { EntityId = host.EntityId };
         Apply(fields, host, creating: false, incoming);
+        if (listed is not null) incoming.EntityId ??= listed[0];
+        EnsureListedInScope(db, listed);
         EnsureEntityAssignable(db, host, incoming);
+        await EnsureListedAreApplicationsAsync(db, listed, incoming.EntityId);
 
         // The stamps read the stored host and the incoming values; only the entity can change here, so only its writer moves.
         HostRules.StampEntitySource(host, incoming);
@@ -238,8 +274,81 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
             host.ExternalProvider = bound.Provider;
             host.ExternalId = bound.Id;
         }
+        if (listed is not null)
+            ApplyLinks(db, host, host.EntityId, listed,
+                await db.HostApplicationLinks.Where(l => l.HostId == host.Id).ToListAsync(), DateTime.UtcNow);
         await db.SaveChangesAsync();
-        return await DetailAsync(host, includeFindings);
+        return await DetailAsync(db, host, includeFindings);
+    }
+
+    /// <summary>
+    /// The ids a body's <c>entityIds</c> lists (T688, S82 D5): 1 to 20 as sent, each once in the order given; null when the
+    /// body names none, which leaves every link as it is. The set always holds the primary, so it cannot be cleared beside one.
+    /// </summary>
+    private static IReadOnlyList<int>? ListedEntities(SystemicBody fields)
+    {
+        if (!fields.Has(EntityIdsField)) return null;
+        if (fields.IsNull("entityId"))
+            throw SystemicRequestException.InvalidField("entityId", "cannot be cleared while entityIds is given");
+        return fields.Ids(EntityIdsField, MaxEntityIds);
+    }
+
+    /// <summary>Scope before existence (S77 D6): every listed id is checked against the scope before any is looked up.</summary>
+    private static void EnsureListedInScope(NRDbContext db, IReadOnlyList<int>? listed)
+    {
+        if (listed is not null && listed.Any(id => !db.EntityScope.Allows(id))) throw SystemicRequestException.OutsideScope();
+    }
+
+    /// <summary>
+    /// Every listed id names an entity, and each but the <paramref name="primary"/> an application (400 <c>wrong_type</c>,
+    /// as T687 answers). The primary keeps <c>entityId</c>'s rule, so a caller may send back the set it read.
+    /// </summary>
+    private static async Task EnsureListedAreApplicationsAsync(NRDbContext db, IReadOnlyList<int>? listed, int? primary)
+    {
+        if (listed is null) return;
+        var types = await db.Entities.AsNoTracking().Where(e => listed.Contains(e.Id))
+            .Select(e => new { e.Id, e.DefinitionName }).ToDictionaryAsync(e => e.Id, e => e.DefinitionName);
+        foreach (var id in listed)
+            if (!types.TryGetValue(id, out var type) || (id != primary && type != EntityLinkRules.ApplicationDefinition))
+                throw new SystemicRequestException(400, "wrong_type",
+                    $"The id {id.ToString(CultureInfo.InvariantCulture)} in '{EntityIdsField}' names no application. Nothing was written.");
+    }
+
+    /// <summary>
+    /// Makes the links the caller sees equal <paramref name="listed"/> plus the primary (T688, S82 D5). A listed id without a
+    /// row gets the token's (the primary lives on the host); the token's own row is confirmed, an import's is claimed (same
+    /// rank), a person's is left alone. A row the set leaves out goes only when the token wrote it itself: an import's
+    /// (a rank-equal peer, <see cref="AssetContextSources.IsPeerOf"/>) and a person's stay, and so does a row to an entity
+    /// outside the scope.
+    /// </summary>
+    private static void ApplyLinks(AuditableContext db, Host host, int? primary, IReadOnlyList<int> listed,
+        IReadOnlyList<HostApplicationLink> rows, DateTime now)
+    {
+        const string token = AssetContextSources.SystemicApi;
+        foreach (var id in listed)
+        {
+            var row = rows.FirstOrDefault(r => r.EntityId == id);
+            if (row is null)
+            {
+                if (id != primary)
+                    db.HostApplicationLinks.Add(new HostApplicationLink
+                        { Host = host, EntityId = id, Source = token, CreatedAt = now, LastSeenAt = now });
+            }
+            else if (row.Source == token) row.LastSeenAt = now;
+            else if (AssetContextSources.MayOverwrite(row.Source, token))
+            {
+                row.Source = token;
+                row.ConnectionId = null;
+                row.UpdatedAt = now;
+                row.LastSeenAt = now;
+            }
+        }
+
+        foreach (var row in rows.Where(r => r.EntityId != primary && !listed.Contains(r.EntityId) &&
+                                            db.EntityScope.Allows(r.EntityId) &&
+                                            AssetContextSources.MayOverwrite(r.Source, token) &&
+                                            !AssetContextSources.IsPeerOf(r.Source, token)))
+            db.HostApplicationLinks.Remove(row);
     }
 
     /// <summary>
@@ -364,9 +473,31 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
             : new string(mac.Where(c => c is not (':' or '-' or '.' or ' ')).Select(char.ToLowerInvariant).ToArray());
 
     /// <summary>
+    /// 409 <c>field_owned_by_import</c> when the body would change the environment or the owner of a host an import that
+    /// writes them holds (<see cref="ContextOwningImports"/>). The value it already holds is no change, so a register that
+    /// echoes it is not refused.
+    /// </summary>
+    private static void RefuseImportOwned(SystemicBody fields, Host host)
+    {
+        if (!ContextOwningImports.Contains(host.ExternalProvider ?? "")) return;
+        foreach (var (field, stored) in new[] { (EnvironmentField, host.Environment), (OwnerField, host.Owner) })
+        {
+            if (!fields.Has(field) || string.Equals(Context(fields, field), stored, StringComparison.Ordinal)) continue;
+            throw new SystemicRequestException(409, "field_owned_by_import",
+                $"The field '{field}' of this host is written by the {host.ExternalProvider} import on every run; change it " +
+                "in the register that import reads. Nothing was written.");
+        }
+    }
+
+    /// <summary>The environment or the owner a body names, null when it clears it (an empty string, as the other optional text).</summary>
+    private static string? Context(SystemicBody fields, string field) =>
+        Blank(fields.Text(field, field == EnvironmentField ? EnvironmentLength : OwnerLength, allowEmpty: true, singleLine: true));
+
+    /// <summary>
     /// Copies the body's fields onto <paramref name="target"/>, validated (S77 D6): names and FQDN up to 255, the IP
-    /// parsed, the MAC normalised, the comment up to the agent note length. The entity goes to <paramref name="entity"/>
-    /// when given, so the caller can check and stamp it against the stored host first.
+    /// parsed, the MAC normalised, the comment up to the agent note length, the environment and the owner (T690) single-line
+    /// within their columns. The entity goes to <paramref name="entity"/> when given, so the caller can check and stamp it
+    /// against the stored host first.
     /// </summary>
     private static void Apply(SystemicBody fields, Host target, bool creating, Host? entity = null)
     {
@@ -376,6 +507,8 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
         if (fields.Has("os")) target.Os = Blank(fields.Text("os", NameLength, allowEmpty: true));
         if (fields.Has("macAddress")) target.MacAddress = Mac(fields.Text("macAddress", NameLength, allowEmpty: true));
         if (fields.Has("comment")) target.Comment = Blank(fields.Text("comment", EntityEditLimits.NoteLength, allowEmpty: true));
+        if (fields.Has(EnvironmentField)) target.Environment = Context(fields, EnvironmentField);
+        if (fields.Has(OwnerField)) target.Owner = Context(fields, OwnerField);
         if (fields.Has("status") && fields.Int("status", 0, short.MaxValue) is { } status) target.Status = (short)status;
         if (fields.Has("entityId")) (entity ?? target).EntityId = fields.Int("entityId", 1, int.MaxValue);
     }
@@ -417,7 +550,7 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
                ?? throw SystemicRequestException.NotFound("host");
     }
 
-    private async Task<SystemicHostDetail> DetailAsync(Host host, bool includeFindings)
+    private async Task<SystemicHostDetail> DetailAsync(AuditableContext db, Host host, bool includeFindings)
     {
         SystemicFindingCounts? counts = null;
         if (includeFindings)
@@ -425,23 +558,46 @@ public sealed class SystemicHostsService(IDalService dal, IHostsService hosts, I
             var open = (await hosts.GetVulnerabilitySummaryAsync(host.Id)).Open;
             counts = new SystemicFindingCounts(open.Critical, open.High, open.Medium, open.Low, open.None);
         }
-        return Project(host, counts, !includeFindings);
+        return Project(host, await LinkedAsync(db, host), counts, !includeFindings);
     }
+
+    private static async Task<string> EtagAsync(AuditableContext db, Host host) =>
+        Project(host, await LinkedAsync(db, host), null, false).Etag;
+
+    /// <summary>The host's linked entities the caller may see beside its primary, as stored (T688).</summary>
+    private static async Task<IReadOnlyList<int>> LinkedAsync(AuditableContext db, Host host) =>
+        Visible(db, host.EntityId, await db.HostApplicationLinks.AsNoTracking().Where(l => l.HostId == host.Id)
+            .Select(l => l.EntityId).ToListAsync());
+
+    /// <summary>
+    /// The linked entities a caller is shown (S82 D5): those its scope reaches, the primary left out (it leads the set), in
+    /// ascending id order. A link outside the scope is neither listed nor hashed, so it moves no tag the caller holds.
+    /// </summary>
+    private static IReadOnlyList<int> Visible(NRDbContext db, int? primary, IEnumerable<int> linked) =>
+        linked.Where(id => id != primary && db.EntityScope.Allows(id)).Distinct().Order().ToList();
 
     /// <summary>
     /// The DTO of one host, never its <c>properties</c>. The tag covers the host's own fields — summary (the external
-    /// identity included, T682), comment and services — and not the finding counts, which other records move and which
-    /// not every caller sees.
+    /// identity included, T682), comment and services — and the other entities the caller sees (T688), hashed only when
+    /// there are any so a host without them keeps its tag; likewise the environment and the owner (T690), hashed only when
+    /// either is set. Not the finding counts, which other records move.
     /// </summary>
-    private static SystemicHostDetail Project(Host host, SystemicFindingCounts? findings, bool withheld)
+    private static SystemicHostDetail Project(Host host, IReadOnlyList<int> linked, SystemicFindingCounts? findings,
+        bool withheld)
     {
         var services = host.HostsServices.OrderBy(s => s.Id)
             .Select(s => new SystemicHostService(s.Id, s.Name, s.Protocol, s.Port)).ToList();
-        var etag = SystemicEtag.Compute(host.Id, host.HostName, host.Ip, host.Fqdn, host.Os, host.MacAddress, host.Status,
-            host.Source, host.EntityId, host.ExternalProvider, host.ExternalId, host.RegistrationDate,
-            host.LastVerificationDate, host.Comment, services);
+        object?[] exposed =
+        [
+            host.Id, host.HostName, host.Ip, host.Fqdn, host.Os, host.MacAddress, host.Status, host.Source, host.EntityId,
+            host.ExternalProvider, host.ExternalId, host.RegistrationDate, host.LastVerificationDate, host.Comment, services
+        ];
+        if (linked.Count > 0) exposed = [.. exposed, linked];
+        if (host.Environment is not null || host.Owner is not null) exposed = [.. exposed, new[] { host.Environment, host.Owner }];
+        var etag = SystemicEtag.Compute(exposed);
+        IReadOnlyList<int> entityIds = host.EntityId is { } primary ? [primary, .. linked] : linked;
         var summary = new SystemicHostSummary(host.Id, host.HostName, host.Ip, host.Fqdn, host.Os, host.MacAddress,
-            host.Status, host.Source, host.EntityId, host.ExternalProvider, host.ExternalId, host.RegistrationDate,
+            host.Status, host.Source, host.Environment, host.Owner, host.EntityId, entityIds, host.ExternalProvider, host.ExternalId, host.RegistrationDate,
             host.LastVerificationDate, etag);
         return new SystemicHostDetail(summary, host.Comment, services, findings, withheld, etag);
     }

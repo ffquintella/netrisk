@@ -71,8 +71,10 @@ public static class ServicesBootstrapper
         services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
         
         services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
+        // T684 (S82 D3): a refused entity configuration stops the start, before the hosted services registered after it.
+        services.AddHostedService<API.Tools.EntitiesConfigurationStartupCheck>();
         services.AddHostedService<SelfTest>();
-        
+
         services.AddSingleton<IClientRegistrationService, ClientRegistrationService>();
         services.AddSingleton<IAuthorizationHandler, ValidUserRequirementHandler>();
         services.AddSingleton<IAuthorizationHandler, UserInRoleRequirementHandler>();
@@ -204,6 +206,10 @@ public static class ServicesBootstrapper
         // S82 (T682): the named lock that serialises the writes of one host external identity (GET_LOCK on MariaDB).
         services.AddSingleton<ServerServices.Systemic.IExternalIdentityLock>(ServerServices.Systemic.ExternalIdentityLock.Default);
         services.AddTransient<ServerServices.Systemic.ISystemicWhoamiService, ServerServices.Systemic.SystemicWhoamiService>();
+        // S82 (T691): the batch runs its items through the two services above; its deadline reads the system clock.
+        services.AddTransient<ServerServices.Systemic.ISystemicBatchService>(sp => new ServerServices.Systemic.SystemicBatchService(
+            sp.GetRequiredService<ServerServices.Systemic.ISystemicEntitiesService>(),
+            sp.GetRequiredService<ServerServices.Systemic.ISystemicHostsService>(), TimeProvider.System));
         // S77 (T585, T586): one throttle per process, so a token's last use is written at most once a minute whichever
         // transient service instance records it; the policy settings are cached for a minute; one limiter per process.
         services.AddSingleton<ServerServices.Findings.ApiTokenUseThrottle>();

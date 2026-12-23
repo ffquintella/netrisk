@@ -342,6 +342,10 @@ public class ApiTokenScopeConfinementTest
             {
                 "delegated-token" => DelegatedToken(CiScopes),
                 "hosts-reader-token" => DelegatedToken(ApiTokenScopes.HostsRead),
+                "entities-writer-token" => DelegatedToken(ApiTokenScopes.EntitiesRead, ApiTokenScopes.EntitiesWrite),
+                "entities-linker-token" => DelegatedToken(ApiTokenScopes.EntitiesLinks),
+                "hosts-writer-token" => DelegatedToken(ApiTokenScopes.HostsRead, ApiTokenScopes.HostsWrite),
+                "synchroniser-token" => DelegatedToken(ApiTokenScopes.EntitiesWrite, ApiTokenScopes.HostsWrite),
                 "observed-legacy-token" => LegacyToken(ApiTokenAuthenticationHandler.ConfinementObserved,
                     ApiTokenScopes.VulnerabilitiesImport),
                 _ => Human("Bearer")
@@ -497,5 +501,50 @@ public class ApiTokenScopeConfinementTest
         var (pipeline, services) = Pipeline();
 
         Assert.Equal(expected, await Send(pipeline, services, method, url, "hosts-reader-token"));
+    }
+
+    /// <summary>
+    /// T686, T687 (S82 D4, Q1): the link routes answer only <c>entities:links</c>. A token holding <c>entities:read</c> and
+    /// <c>entities:write</c> — every permission key too — is refused on all four at the middleware; a token holding only
+    /// <c>entities:links</c> reaches them and Whoami, and nothing else on the entity surface.
+    /// </summary>
+    [Theory]
+    [InlineData("POST", "/Systemic/v1/Entities/2/Responsible", "entities-writer-token", StatusCodes.Status403Forbidden)]
+    [InlineData("DELETE", "/Systemic/v1/Entities/2/Responsible", "entities-writer-token", StatusCodes.Status403Forbidden)]
+    [InlineData("POST", "/Systemic/v1/Entities/2/Applications", "entities-writer-token", StatusCodes.Status403Forbidden)]
+    [InlineData("DELETE", "/Systemic/v1/Entities/2/Applications", "entities-writer-token", StatusCodes.Status403Forbidden)]
+    [InlineData("PATCH", "/Systemic/v1/Entities/2", "entities-writer-token", 0)]
+    [InlineData("POST", "/Systemic/v1/Entities/2/Responsible", "entities-linker-token", 0)]
+    [InlineData("DELETE", "/Systemic/v1/Entities/2/Responsible", "entities-linker-token", 0)]
+    [InlineData("POST", "/Systemic/v1/Entities/2/Applications", "entities-linker-token", 0)]
+    [InlineData("DELETE", "/Systemic/v1/Entities/2/Applications", "entities-linker-token", 0)]
+    [InlineData("GET", "/Systemic/v1/Whoami", "entities-linker-token", 0)]
+    [InlineData("GET", "/Systemic/v1/Entities/2", "entities-linker-token", StatusCodes.Status403Forbidden)]
+    [InlineData("PATCH", "/Systemic/v1/Entities/2", "entities-linker-token", StatusCodes.Status403Forbidden)]
+    [InlineData("POST", "/Systemic/v1/Entities", "entities-linker-token", StatusCodes.Status403Forbidden)]
+    [InlineData("GET", "/Systemic/v1/Hosts", "entities-linker-token", StatusCodes.Status403Forbidden)]
+    public async Task TestOnlyTheLinkScopeReachesTheLinkRoutes(string method, string url, string principal, int expected)
+    {
+        var (pipeline, services) = Pipeline();
+
+        Assert.Equal(expected, await Send(pipeline, services, method, url, principal));
+    }
+
+    /// <summary>
+    /// T691 (S82 D7): the batch declares <c>entities:write</c> and <c>hosts:write</c> as two attributes, which S77's
+    /// confinement reads as an AND. A token holding only one of them — every permission key too — is refused at the
+    /// middleware; a token holding both reaches it; the link scope reaches it never.
+    /// </summary>
+    [Theory]
+    [InlineData("entities-writer-token", StatusCodes.Status403Forbidden)]
+    [InlineData("hosts-writer-token", StatusCodes.Status403Forbidden)]
+    [InlineData("entities-linker-token", StatusCodes.Status403Forbidden)]
+    [InlineData("hosts-reader-token", StatusCodes.Status403Forbidden)]
+    [InlineData("synchroniser-token", 0)]
+    public async Task TestTheBatchNeedsBothWriteScopes(string principal, int expected)
+    {
+        var (pipeline, services) = Pipeline();
+
+        Assert.Equal(expected, await Send(pipeline, services, "POST", "/Systemic/v1/Batch", principal));
     }
 }

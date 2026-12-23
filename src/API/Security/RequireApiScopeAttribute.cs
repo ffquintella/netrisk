@@ -21,15 +21,26 @@ public class RequireApiScopeAttribute(params string[] scopes) : Attribute, IAsyn
     /// <summary>Any one of these is enough. Empty means the endpoint is closed to tokens entirely.</summary>
     public IReadOnlyList<string> Scopes { get; } = scopes;
 
+    /// <summary>
+    /// The decision this filter makes, without a request: a person always, a token only when it holds one of
+    /// <see cref="Scopes"/> (never when they are empty). T691: a batch item is checked against its single route's
+    /// declarations with this, so the rule exists once.
+    /// </summary>
+    public bool Admits(System.Security.Claims.ClaimsPrincipal user)
+    {
+        if (user.Identity?.AuthenticationType != ApiTokenAuthenticationHandler.SchemeName) return true;
+        return Scopes.Count > 0 && user.Claims
+            .Where(c => c.Type == ApiTokenAuthenticationHandler.ScopeClaimType)
+            .Any(c => Scopes.Contains(c.Value, StringComparer.OrdinalIgnoreCase));
+    }
+
     public Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
         var user = context.HttpContext.User;
 
-        var isTokenAuthenticated = user.Identity?.AuthenticationType == ApiTokenAuthenticationHandler.SchemeName;
-
         // A human request is not scope-checked: PermissionAuthorize governs it, and demanding a
         // scope claim here would lock every interactive user out of the endpoint.
-        if (!isTokenAuthenticated) return Task.CompletedTask;
+        if (Admits(user)) return Task.CompletedTask;
 
         if (Scopes.Count == 0)
         {
@@ -45,9 +56,6 @@ public class RequireApiScopeAttribute(params string[] scopes) : Attribute, IAsyn
             .Where(c => c.Type == ApiTokenAuthenticationHandler.ScopeClaimType)
             .Select(c => c.Value)
             .ToList();
-
-        if (Scopes.Any(required => granted.Contains(required, StringComparer.OrdinalIgnoreCase)))
-            return Task.CompletedTask;
 
         // The required scope is named in the response. A CI operator debugging a 403 needs to know
         // which scope to add, and making them read the source to find out is a waste of their day.

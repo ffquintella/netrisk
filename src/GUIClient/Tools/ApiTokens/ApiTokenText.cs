@@ -65,6 +65,7 @@ public static class ApiTokenText
     public const string Replaces = "ApiTokenReplaces";
     public const string RateLimit = "ApiTokenRateLimit";
     public const string LastUsedFrom = "ApiTokenLastUsedFrom";
+    public const string AllowedNetworks = "ApiTokenAllowedNetworks";
     public const string NeverUsed = "ApiTokenNeverUsed";
     public const string Dormant = "ApiTokenDormantMSG";
     public const string Legacy = "ApiTokenLegacyMSG";

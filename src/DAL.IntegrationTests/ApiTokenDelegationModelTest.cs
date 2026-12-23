@@ -33,6 +33,7 @@ public class ApiTokenDelegationModelTest
 
         Assert.Equal("api_tokens", type.GetTableName());
         Assert.Equal(
+            "allowed_networks:varchar(1024):null," + // T596, database version 142
             "created_at:datetime:not null,created_by_id:int(11):null,entity_id:int(11):null,expires_at:datetime:null," +
             "id:int(11):not null,inherits_user_permissions:tinyint(1):not null,is_entity_bound:tinyint(1):not null," +
             "key_id:varchar(64):not null,last_used_at:datetime:null,last_used_ip:varchar(45):null,name:varchar(255):not null," +

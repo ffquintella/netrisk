@@ -46,6 +46,12 @@ public interface IApiTokenService
     /// <summary>Revokes a token at once and for good.</summary>
     Task<ApiTokenSummary> RevokeAsync(ApiTokenListMode mode, int id);
 
+    /// <summary>
+    /// Replaces the client networks a token is accepted from (T596). In Own mode the server takes only a list inside
+    /// the current one; an empty list lifts the restriction, and only All mode may send it for a restricted token.
+    /// </summary>
+    Task<ApiTokenSummary> SetAllowedNetworksAsync(ApiTokenListMode mode, int id, IReadOnlyList<string> allowedNetworks);
+
     /// <summary>The flat scope names <c>GET /ApiTokens/scopes</c> still serves for older desktops.</summary>
     Task<List<string>> GetScopesAsync();
 }
@@ -79,6 +85,9 @@ public sealed class ApiTokenIssueRequest
     public IReadOnlyList<string>? Permissions { get; init; }
 
     public int? ActsAsUserId { get; init; }
+
+    /// <summary>T596: the client networks the token will be accepted from; null or empty issues it unrestricted.</summary>
+    public IReadOnlyList<string>? AllowedNetworks { get; init; }
 }
 
 /// <summary>
@@ -145,4 +154,7 @@ public class ApiTokenSummary
     public ApiTokenRevocationReason? RevocationReason { get; set; }
 
     public string? LastUsedIp { get; set; }
+
+    /// <summary>T596: the client networks the token is accepted from, canonical; empty means from anywhere.</summary>
+    public string[] AllowedNetworks { get; set; } = [];
 }

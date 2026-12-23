@@ -38,7 +38,9 @@ public interface IApiTokensService
     /// </summary>
     Task<IssuedApiToken> IssueRequestedAsync(int issuerUserId, int? actsAsUserId, string name, string scopes,
         DateTime? expiresAt = null, int? entityId = null, int? rateLimitPerMinute = null,
-        IReadOnlyCollection<string>? permissions = null);
+        IReadOnlyCollection<string>? permissions = null,
+        // T596: the networks the token is accepted from (ApiTokenNetworks); none is no restriction, a bad entry is 400.
+        IReadOnlyCollection<string?>? allowedNetworks = null);
 
     /// <summary>
     /// Resolves a presented <c>nrk_…</c> token to its record, or null when it is malformed, unknown,
@@ -73,7 +75,18 @@ public interface IApiTokensService
     /// most the policy's number of usable tokens (409 <c>too_many_tokens</c>), a name none of them has (409 <c>name_in_use</c>).
     /// </summary>
     Task<IssuedApiToken> IssueOwnAsync(int userId, string name, string scopes, DateTime? expiresAt = null,
-        int? entityId = null, IReadOnlyCollection<string>? permissions = null);
+        int? entityId = null, IReadOnlyCollection<string>? permissions = null,
+        IReadOnlyCollection<string?>? allowedNetworks = null);
+
+    /// <summary>
+    /// Replaces a token's allowed networks (T596); <c>[]</c> clears them, null is refused (400). Without
+    /// <paramref name="ownerId"/> (a <c>configuration</c> holder) any list, but widening a token of a more privileged owner
+    /// is refused as issuing for them is; with it (self-service) another's token is not found and the list may only narrow
+    /// (403 <c>allowed_networks_widened</c>). A revoked token is 409 <c>token_revoked</c>, the plugin-sync token 409
+    /// <c>system_token</c>. Audited by the context; an owner who did not act is told in-app.
+    /// </summary>
+    Task<ApiTokenRecord> SetAllowedNetworksAsync(int id, int actorUserId, IReadOnlyCollection<string?>? allowedNetworks,
+        int? ownerId = null);
 
     /// <summary>The tokens <paramref name="filter"/> selects, newest first, with their state and delegation (T590).</summary>
     Task<List<ApiTokenRecord>> ListAsync(ApiTokenListFilter filter);

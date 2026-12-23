@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Text;
 using GUIClient.Agents.ReadTools;
+using SharedServices.DataPolicy;
 
 namespace GUIClient.Agents.EditTools;
 
@@ -33,13 +32,13 @@ public static class AgentEntityResponsibleTools
     public const string PersonIdsArgument = "person_ids";
 
     /// <summary>The one type these tools name: a person, by its definition name in the entity configuration.</summary>
-    public const string TargetDefinition = "person";
+    public const string TargetDefinition = EntityLinkRules.PersonDefinition;
 
     /// <summary>The one property these tools write (S75 D3): never <c>technicalOwner</c>, <c>leader</c> or <c>members</c>.</summary>
-    public const string PropertyKey = "responsible";
+    public const string PropertyKey = EntityLinkRules.ResponsibleKey;
 
-    /// <summary>The most people one call may name or remove (S75 D5): one dialog row each.</summary>
-    public const int MaxPerCall = 5;
+    /// <summary>The most people one call may name or remove (S75 D5): one dialog row each (the shared rule, T685).</summary>
+    public const int MaxPerCall = EntityLinkRules.ResponsibleMaxPerCall;
 
     public const string Assigned = "assigned";
     public const string Unassigned = "unassigned";
@@ -110,17 +109,16 @@ public static class AgentEntityResponsibleTools
         "application).";
 
     /// <summary>
-    /// The T573 rule of the shared engine: only a property keyed exactly <c>responsible</c> (S75 D3), and an id that is
-    /// missing or not a person gets one answer, before the classification is asked (the M78 <c>AssigneeAsync</c>
-    /// precedent). Every sentence carries ids only (D11).
+    /// The T573 rule of the shared engine: only a property keyed exactly <c>responsible</c> (S75 D3) — the shared
+    /// <see cref="EntityLinkRules.Responsible"/> family the systemic API reads too (T685) — and an id that is missing or not
+    /// a person gets one answer, before the classification is asked (the M78 <c>AssigneeAsync</c> precedent). Every
+    /// sentence carries ids only (D11).
     /// </summary>
     internal static AgentEntityReferenceRule Rule { get; } = new()
     {
-        TargetDefinition = TargetDefinition,
-        AcceptsKey = key => string.Equals(key, PropertyKey, StringComparison.Ordinal),
+        Family = EntityLinkRules.Responsible,
         PropertyNoun = "responsible",
         IdsArgument = PersonIdsArgument,
-        MaxPerCall = MaxPerCall,
         Added = Assigned, Removed = Unassigned, Already = AlreadyResponsible,
         AddedFieldPrefix = AssignedFieldPrefix, AlreadyFieldPrefix = AlreadyResponsibleFieldPrefix,
         RemovedFieldPrefix = UnassignedFieldPrefix,
@@ -144,17 +142,17 @@ public static class AgentEntityResponsibleTools
     /// </summary>
     private static Func<int, string> PersonDescriber(AgentEntityTools.World world)
     {
-        // Counted once per call over the map just read: how many people share each name.
-        var names = world.All.Where(e => string.Equals(e.DefinitionName, TargetDefinition, StringComparison.Ordinal))
-            .GroupBy(e => NameKey(world.NameOf(e)), StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Select(e => e.Id).Distinct().Count(), StringComparer.Ordinal);
+        // Counted once per call over the map just read: how many people share each name (the shared rule, T685).
+        var names = EntityLinkRules.HomonymCounts(world.All
+            .Where(e => string.Equals(e.DefinitionName, TargetDefinition, StringComparison.Ordinal))
+            .Select(e => (e.Id, NameKey(world.NameOf(e)))));
         return id =>
         {
             var number = AgentEntityReferenceEdits.Number(id);
             if (world.Find(id) is not { } person) return "#" + number;
             var label = Quoted(world.NameOf(person)) + " (#" + number + ")";
             if (string.Equals(person.DefinitionName, TargetDefinition, StringComparison.Ordinal)
-                && names.GetValueOrDefault(NameKey(world.NameOf(person))) > 1
+                && EntityLinkRules.IsHomonym(names, NameKey(world.NameOf(person)))
                 && person.Parent is { } parentId && world.Find(parentId) is { } parent)
                 label += UnderSeparator + Quoted(world.NameOf(parent));
             return label;
@@ -176,33 +174,8 @@ public static class AgentEntityResponsibleTools
     private const string QuoteMarks = "\u201C\u201D\u201E\u201F\"\uFF02\u275D\u275E\u00AB\u00BB";
 
     /// <summary>
-    /// The key two names are homonyms under: one clean line, compatibility-decomposed, accents and case dropped, and the
-    /// Cyrillic and Greek letters that read as Latin ones folded onto them, so a look-alike ("Аna" with a Cyrillic А)
-    /// earns the hint too. Conservative: a spare hint only adds a parent's name.
+    /// The key two names are homonyms under: the shared key (<see cref="EntityLinkRules.HomonymKey"/>, T685) of the one
+    /// clean line the dialog shows — accents and case dropped, look-alike Cyrillic and Greek letters folded onto Latin ones.
     /// </summary>
-    internal static string NameKey(string? name)
-    {
-        var decomposed = AgentWriteDisplay.Line(name).Normalize(NormalizationForm.FormKD);
-        var key = new StringBuilder(decomposed.Length);
-        foreach (var c in decomposed)
-        {
-            var category = CharUnicodeInfo.GetUnicodeCategory(c);
-            if (category is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
-                or UnicodeCategory.EnclosingMark or UnicodeCategory.Format)
-                continue;
-            var lower = char.ToLowerInvariant(c);
-            key.Append(LookAlikes.TryGetValue(lower, out var latin) ? latin : lower);
-        }
-        return key.ToString().Trim();
-    }
-
-    /// <summary>Lower-case Cyrillic and Greek letters that read as a Latin letter in the dialog's font.</summary>
-    private static readonly IReadOnlyDictionary<char, char> LookAlikes = new Dictionary<char, char>
-    {
-        ['а'] = 'a', ['в'] = 'b', ['е'] = 'e', ['к'] = 'k', ['м'] = 'm', ['н'] = 'h', ['о'] = 'o', ['р'] = 'p', ['с'] = 'c',
-        ['т'] = 't', ['у'] = 'y', ['х'] = 'x', ['і'] = 'i', ['ј'] = 'j', ['ѕ'] = 's', ['ԁ'] = 'd', ['һ'] = 'h', ['ӏ'] = 'l',
-        ['ԛ'] = 'q', ['ԝ'] = 'w',
-        ['α'] = 'a', ['β'] = 'b', ['ε'] = 'e', ['ζ'] = 'z', ['η'] = 'h', ['ι'] = 'i', ['κ'] = 'k', ['μ'] = 'm', ['ν'] = 'v',
-        ['ο'] = 'o', ['ρ'] = 'p', ['τ'] = 't', ['υ'] = 'u', ['χ'] = 'x'
-    };
+    internal static string NameKey(string? name) => EntityLinkRules.HomonymKey(AgentWriteDisplay.Line(name));
 }

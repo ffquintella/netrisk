@@ -267,7 +267,12 @@ public class SystemicEntitiesControllerTest : BaseControllerTest
         var byName = types.ToDictionary(t => t.Name);
 
         Assert.True(byName["application"].Creatable);
-        Assert.Equal(["name", "technology"], byName["application"].WritableProperties);
+        // T684: the configuration's tokenWritable, with the application's environment and active added in 2.12, and its
+        // descriptive properties (T692).
+        Assert.Equal(
+            ["active", "cloud", "description", "environment", "name", "origin", "repository", "technology", "url", "usesAI",
+                "version"],
+            byName["application"].WritableProperties);
         Assert.True(byName["organizationData"].Creatable);
         Assert.Contains("criticality", byName["application"].ExposedProperties);
         Assert.False(byName["organization"].Creatable);
@@ -332,7 +337,7 @@ public class SystemicEntitiesControllerTest : BaseControllerTest
         Assert.Equal($"/Systemic/v1/Entities/{detail.Summary.Id}", controller.Response.Headers.Location.ToString());
         using var check = dal.GetContext();
         var stored = check.Entities.Single(e => e.Id == detail.Summary.Id);
-        Assert.Equal((Actor, Actor, "application", "2.11"), (stored.CreatedBy, stored.UpdatedBy, stored.DefinitionName, stored.DefinitionVersion));
+        Assert.Equal((Actor, Actor, "application", "2.12"), (stored.CreatedBy, stored.UpdatedBy, stored.DefinitionName, stored.DefinitionVersion));
     }
 
     [Fact]

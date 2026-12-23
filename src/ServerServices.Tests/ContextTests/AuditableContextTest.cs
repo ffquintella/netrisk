@@ -329,6 +329,50 @@ public class AuditableContextTest
         Assert.Contains(nameof(ApiToken.LastUsedAt), audit.AffectedColumns);
     }
 
+    private static HostApplicationLink NewLink() => new()
+    {
+        HostId = 41, EntityId = 42, Source = AssetContextSources.SystemicApi,
+        CreatedAt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), LastSeenAt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)
+    };
+
+    /// <summary>
+    /// T688 (S82 D5): a register confirming a host's application link moves only its last-seen stamp, on every daily sync;
+    /// that writes no audit row (the governance trail already treats the stamp as churn), so a repeated upsert stays
+    /// idempotent.
+    /// </summary>
+    [Fact]
+    public async Task TestALinksLastSeenStampAloneIsNotAudited()
+    {
+        await using var context = CreateContext();
+        var link = NewLink();
+        await context.HostApplicationLinks.AddAsync(link);
+        await context.SaveChangesAsync();
+
+        link.LastSeenAt = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
+        await context.SaveChangesAsync();
+
+        Assert.Empty(context.Audits.Where(a => a.TableName == nameof(HostApplicationLink) && a.Type == "Update").ToList());
+    }
+
+    /// <summary>Who wrote a link is audited whole, the stamp included, when it changes with it.</summary>
+    [Fact]
+    public async Task TestALinksChangeOfWriterIsStillAudited()
+    {
+        await using var context = CreateContext();
+        var link = NewLink();
+        link.Source = AssetContextSources.Cmdb;
+        await context.HostApplicationLinks.AddAsync(link);
+        await context.SaveChangesAsync();
+
+        link.Source = AssetContextSources.SystemicApi;
+        link.LastSeenAt = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
+        await context.SaveChangesAsync();
+
+        var audit = Assert.Single(context.Audits.Where(a => a.TableName == nameof(HostApplicationLink) && a.Type == "Update").ToList());
+        Assert.Contains(nameof(HostApplicationLink.Source), audit.AffectedColumns);
+        Assert.Contains(nameof(HostApplicationLink.LastSeenAt), audit.AffectedColumns);
+    }
+
     /// <summary>The exclusion is that one column: the user's other columns are audited, values and all, as before.</summary>
     [Fact]
     public async Task TestOtherColumnsOfTheUserAreStillAudited()

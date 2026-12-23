@@ -32,7 +32,8 @@ public class MyApiTokensController(
     : ApiBaseController(logger, httpContextAccessor, usersService)
 {
     /// <summary>The fields a self-service request may carry; anything else, an owner or a rate limit first, is refused.</summary>
-    public static readonly IReadOnlyList<string> IssueFields = ["name", "scopes", "expiresAt", "entityId", "permissions"];
+    public static readonly IReadOnlyList<string> IssueFields =
+        ["name", "scopes", "expiresAt", "entityId", "permissions", ApiTokenResults.AllowedNetworksField];
 
     private static readonly JsonSerializerOptions ReadOptions = new(JsonSerializerDefaults.Web);
 
@@ -154,7 +155,8 @@ public class MyApiTokensController(
         try
         {
             var issued = await tokensService.IssueOwnAsync(user.Value, request.Name ?? string.Empty,
-                request.Scopes ?? string.Empty, request.ExpiresAt, request.EntityId, request.Permissions);
+                request.Scopes ?? string.Empty, request.ExpiresAt, request.EntityId, request.Permissions,
+                request.AllowedNetworks);
             Logger.Information("User:{User} issued their own API token {KeyId}", user.Value, issued.KeyId);
             return Created($"ApiTokens/mine/{issued.Id}", issued);
         }
@@ -234,6 +236,48 @@ public class MyApiTokensController(
         }
     }
 
+    /// <summary>
+    /// Narrows one of the caller's tokens' allowed networks (T596): every entry must lie inside one the token already
+    /// accepts, and a list is never emptied — widening is 403 <c>allowed_networks_widened</c>, for an administrator to do.
+    /// </summary>
+    [HttpPut]
+    [Route("{id:int}/allowed-networks")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiTokenView))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ApiTokenView>> SetAllowedNetworks(int id, [FromBody] JsonElement body)
+    {
+        var user = GetUser();
+        if (ApiTokenResults.ReadAllowedNetworks(this, body, out var networks) is { } invalid) return invalid;
+
+        try
+        {
+            var record = await tokensService.SetAllowedNetworksAsync(id, user.Value, networks, user.Value);
+            Logger.Information("User:{User} narrowed the allowed networks of their API token {KeyId}", user.Value,
+                record.Token.KeyId);
+            return Ok(ApiTokenView.From(record));
+        }
+        catch (DataNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (ApiTokenIssuanceRefusedException ex)
+        {
+            return ApiTokenResults.Refused(this, ex);
+        }
+        catch (InvalidParameterException ex)
+        {
+            return ApiTokenResults.Invalid(this, ex);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Unknown error setting the allowed networks of API token {Id} for user {User}", id, user.Value);
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
     /// <summary>A self-service request: no owner, no rate limit — fields the body is checked not to carry.</summary>
     public sealed class OwnTokenRequest
     {
@@ -246,5 +290,8 @@ public class MyApiTokensController(
         public int? EntityId { get; set; }
 
         public string[]? Permissions { get; set; }
+
+        /// <summary>T596: the networks the token is accepted from; omitted or empty, anywhere.</summary>
+        public string[]? AllowedNetworks { get; set; }
     }
 }

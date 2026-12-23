@@ -183,14 +183,16 @@ public class AuditableContext(DbContextOptions<NRDbContext> options) : NRDbConte
 
     /// <summary>
     /// Columns whose change alone writes no audit row (S77 G7, T586): an API token's last use and address, recorded at
-    /// most once a minute on authenticated requests. A change that touches any other column is audited whole, these
-    /// included. <c>AuditableContextTest.TestATokensLastUseIsNotAudited</c> pins it.
+    /// most once a minute on authenticated requests, and a host application link's last-seen stamp (T688). A change that
+    /// touches any other column is audited whole, these included. <c>AuditableContextTest</c> pins both.
     /// </summary>
     private static readonly IReadOnlySet<(Type Entity, string Property)> AuditNeutralProperties =
         new HashSet<(Type, string)>
         {
             (typeof(ApiToken), nameof(ApiToken.LastUsedAt)),
-            (typeof(ApiToken), nameof(ApiToken.LastUsedIp))
+            (typeof(ApiToken), nameof(ApiToken.LastUsedIp)),
+            // T688 (S82 D5): a register confirming a link on every sync; the governance trail already ignores it as churn.
+            (typeof(HostApplicationLink), nameof(HostApplicationLink.LastSeenAt))
         };
 
     private static bool IsAuditNeutralUpdate(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry)

@@ -132,6 +132,28 @@ public class SystemicWhoamiControllerTest : BaseControllerTest
 
     private const string GlobalScopePermissionKey = Model.Entities.GlobalScopePermission.PermissionKey;
 
+    /// <summary>
+    /// [R] T596: a token sees the networks it is accepted from — it is calling from inside them — and none when it has no
+    /// list, so an integrator can check the restriction without an administrator.
+    /// </summary>
+    [Fact]
+    public async Task TestATokenSeesItsAllowedNetworks()
+    {
+        var dal = Seed(nameof(TestATokenSeesItsAllowedNetworks));
+        var unrestricted = Assert.IsType<SystemicWhoami>(
+            Assert.IsType<OkObjectResult>(await Controller(dal, Token(TokenId)).Get()).Value);
+        Assert.Empty(unrestricted.AllowedNetworks);
+
+        using (var ctx = dal.GetContext())
+        {
+            ctx.ApiTokens.Single(t => t.Id == TokenId).AllowedNetworks = "192.0.2.0/24,2001:db8::/32";
+            ctx.SaveChanges();
+        }
+
+        var me = Assert.IsType<SystemicWhoami>(Assert.IsType<OkObjectResult>(await Controller(dal, Token(TokenId)).Get()).Value);
+        Assert.Equal(["192.0.2.0/24", "2001:db8::/32"], me.AllowedNetworks);
+    }
+
     [Fact]
     public async Task TestAPersonAndAVanishedTokenAreNotFound()
     {

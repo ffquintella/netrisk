@@ -31,16 +31,8 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
     {
         if (_entitiesConfiguration != null)
             return _entitiesConfiguration;
-        
-        //var currentDir = Assembly.GetExecutingAssembly().AssemblyDirectory();
-        
-        var currentDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-        
-        if(currentDir == null) currentDir = "/netrisk";
-        
-        var configPath = $"{currentDir}/EntitiesConfiguration.yaml";
 
-        var yml = await System.IO.File.ReadAllTextAsync(configPath);
+        var yml = await System.IO.File.ReadAllTextAsync(ConfigurationPath());
 
         var config = ParseConfiguration(yml);
 
@@ -48,6 +40,20 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
 
         return config;
     }
+
+    /// <summary>
+    /// Where the loader reads <c>EntitiesConfiguration.yaml</c>: beside this assembly (the API's output directory), or under
+    /// <c>/netrisk</c> when the assembly has no location. The API's start-up check (T684) reads the same file.
+    /// </summary>
+    public static string ConfigurationPath()
+    {
+        var currentDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        if (string.IsNullOrEmpty(currentDir)) currentDir = "/netrisk";
+        return $"{currentDir}/EntitiesConfiguration.yaml";
+    }
+
+    /// <summary>The configuration in the file at <paramref name="path"/>, through <see cref="ParseConfiguration"/>.</summary>
+    public static EntitiesConfiguration LoadConfiguration(string path) => ParseConfiguration(File.ReadAllText(path));
 
     /// <summary>
     /// The entity configuration in <paramref name="yaml"/>, as the loader reads <c>EntitiesConfiguration.yaml</c>. One whose
@@ -682,6 +688,11 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
         // the link is the entity's, whoever's run it is in.
         foreach (var answer in dbContext.AssessmentRunAnswers.IgnoreQueryFilters().Where(a => a.EntityId == id).ToList())
             answer.EntityId = null;
+
+        // T689 (S82 D6): the entity's tag links go with it (the table has no foreign key), so its id never carries them on;
+        // the shared tag rows stay.
+        dbContext.TagsTaggees.RemoveRange(dbContext.TagsTaggees
+            .Where(l => l.Type == TagsTaggee.EntityTaggee && l.TaggeeId == id).ToList());
 
         dbContext.Entities.Remove(entity);
 

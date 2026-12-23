@@ -132,6 +132,8 @@
                     </ItemsControl>
                 </StackPanel>
                 <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Detail.Usage}"/>
+                <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Detail.Networks}"
+                           IsVisible="{Binding Detail.HasNetworks}"/>
                 <TextBlock Classes="hint" Text="{Binding Detail.RateLimit}" IsVisible="{Binding Detail.HasRateLimit}"/>
                 <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Detail.SystemNote}"
                            IsVisible="{Binding Detail.HasSystemNote}"/>

@@ -93,8 +93,8 @@ public class EntitySubProcessTest : InMemoryServiceTestBase
         var created = _service.CreateInstance(User, "subProcess", Process);
 
         var stored = Stored(created.Id);
-        // Stamped with the configuration it was created under: 2.11 since T683 (2.10 gave sub-processes their application link).
-        Assert.Equal(("subProcess", (int?)Process, "2.11"), (stored.DefinitionName, stored.Parent, stored.DefinitionVersion));
+        // Stamped with the configuration it was created under: 2.12 since T684 (2.10 gave sub-processes their application link).
+        Assert.Equal(("subProcess", (int?)Process, "2.12"), (stored.DefinitionName, stored.Parent, stored.DefinitionVersion));
     }
 
     /// <summary>

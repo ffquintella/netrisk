@@ -3,6 +3,7 @@ using API.Security;
 using Microsoft.AspNetCore.Mvc;
 using Model.Entities;
 using Model.Findings;
+using Model.Systemic;
 using ServerServices.Systemic;
 
 namespace API.Controllers.Systemic;
@@ -21,9 +22,10 @@ public sealed class SystemicEntitiesController(ISystemicEntitiesService entities
     public Task<IActionResult> List([FromQuery] string? type = null, [FromQuery] int? parentId = null,
         [FromQuery] string? q = null, [FromQuery] string? status = null, [FromQuery] DateTime? updatedSince = null,
         [FromQuery] string? sort = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null,
-        [FromQuery] string? externalProvider = null, [FromQuery] string? externalId = null) =>
+        [FromQuery] string? externalProvider = null, [FromQuery] string? externalId = null,
+        [FromQuery(Name = "tag")] string[]? tags = null) =>
         Answer(async () => Paged(await entities.ListAsync(new SystemicEntityQuery(type, parentId, q, status, updatedSince,
-            sort, page, pageSize, externalProvider, externalId))));
+            sort, page, pageSize, externalProvider, externalId, tags))));
 
     [HttpGet("{id:int}")]
     [RequireApiScope(ApiTokenScopes.EntitiesRead)]
@@ -80,5 +82,44 @@ public sealed class SystemicEntitiesController(ISystemicEntitiesService entities
             if (!created) return WithEtag(detail, detail.Etag);
             Response.Headers.Location = $"/Systemic/v1/Entities/{detail.Summary.Id}";
             return WithEtag(detail, detail.Etag, StatusCodes.Status201Created);
+        });
+
+    /// <summary>
+    /// T686 (S82 D4): names 1 to 5 existing people, by id, responsible for the entity — an idempotent addition under its own
+    /// scope, <c>entities:links</c>, never <c>entities:write</c>. The answer is the entity's detail and each id named.
+    /// </summary>
+    [HttpPost("{id:int}/Responsible")]
+    [PermissionAuthorize(EntityPermissions.Manage)]
+    [RequireApiScope(ApiTokenScopes.EntitiesLinks)]
+    public Task<IActionResult> AddResponsible(int id, [FromBody] JsonElement body) =>
+        Links(() => entities.AddLinksAsync(ActorUserId(), id, SystemicLinkKind.Responsible, IfMatch(), body));
+
+    /// <summary>T686: removes 1 to 5 people, each a repeated <c>personId</c> query value (proxies drop a DELETE body).</summary>
+    [HttpDelete("{id:int}/Responsible")]
+    [PermissionAuthorize(EntityPermissions.Manage)]
+    [RequireApiScope(ApiTokenScopes.EntitiesLinks)]
+    public Task<IActionResult> RemoveResponsible(int id, [FromQuery(Name = "personId")] string[]? personIds = null) =>
+        Links(() => entities.RemoveLinksAsync(ActorUserId(), id, SystemicLinkKind.Responsible, IfMatch(), personIds));
+
+    /// <summary>T687 (S82 D4): links 1 to 20 existing applications to a type whose configuration gives it one application link.</summary>
+    [HttpPost("{id:int}/Applications")]
+    [PermissionAuthorize(EntityPermissions.Manage)]
+    [RequireApiScope(ApiTokenScopes.EntitiesLinks)]
+    public Task<IActionResult> AddApplications(int id, [FromBody] JsonElement body) =>
+        Links(() => entities.AddLinksAsync(ActorUserId(), id, SystemicLinkKind.Applications, IfMatch(), body));
+
+    /// <summary>T687: unlinks 1 to 20 applications, each a repeated <c>applicationId</c> query value.</summary>
+    [HttpDelete("{id:int}/Applications")]
+    [PermissionAuthorize(EntityPermissions.Manage)]
+    [RequireApiScope(ApiTokenScopes.EntitiesLinks)]
+    public Task<IActionResult> RemoveApplications(int id,
+        [FromQuery(Name = "applicationId")] string[]? applicationIds = null) =>
+        Links(() => entities.RemoveLinksAsync(ActorUserId(), id, SystemicLinkKind.Applications, IfMatch(), applicationIds));
+
+    private Task<IActionResult> Links(Func<Task<SystemicEntityDetail>> change) =>
+        Answer(async () =>
+        {
+            var detail = await change();
+            return WithEtag(detail, detail.Etag);
         });
 }

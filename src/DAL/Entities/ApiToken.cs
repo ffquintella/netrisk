@@ -101,6 +101,12 @@ public class ApiToken
     /// </summary>
     public string? LastUsedIp { get; set; }
 
+    /// <summary>
+    /// The client networks the token is accepted from (T596, database version 142): canonical CIDR entries joined by
+    /// commas, written only through <c>Model.Findings.ApiTokenNetworks</c>. Null is no restriction, as on every older token.
+    /// </summary>
+    public string? AllowedNetworks { get; set; }
+
     public virtual User? User { get; set; }
 
     public virtual User? CreatedBy { get; set; }

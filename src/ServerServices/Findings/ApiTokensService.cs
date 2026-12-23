@@ -58,9 +58,10 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
 
     public async Task<IssuedApiToken> IssueRequestedAsync(int issuerUserId, int? actsAsUserId, string name, string scopes,
         DateTime? expiresAt = null, int? entityId = null, int? rateLimitPerMinute = null,
-        IReadOnlyCollection<string>? permissions = null)
+        IReadOnlyCollection<string>? permissions = null, IReadOnlyCollection<string?>? allowedNetworks = null)
     {
         var ownerId = actsAsUserId ?? issuerUserId;
+        var networks = NormalizeNetworks(allowedNetworks);
         await RequireOnBehalfAsync(issuerUserId, ownerId);
 
         // A person's request always expires (T590, S77 D7) and is always delegated (T587, D3/D8): without a list, its
@@ -68,7 +69,7 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
         var (expiry, defaulted) = ResolveExpiry(expiresAt, await _policy.GetAsync());
         await using var db = DalService.GetContext();
         var issued = await IssueCoreAsync(db, name, scopes, ownerId, issuerUserId, expiry, entityId, rateLimitPerMinute,
-            permissions, deriveDelegation: true, offeredScopesOnly: true);
+            permissions, deriveDelegation: true, offeredScopesOnly: true, allowedNetworks: networks);
         issued.ExpiryDefaulted = defaulted;
 
         if (ownerId != issuerUserId)
@@ -81,8 +82,10 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
     }
 
     public async Task<IssuedApiToken> IssueOwnAsync(int userId, string name, string scopes, DateTime? expiresAt = null,
-        int? entityId = null, IReadOnlyCollection<string>? permissions = null)
+        int? entityId = null, IReadOnlyCollection<string>? permissions = null,
+        IReadOnlyCollection<string?>? allowedNetworks = null)
     {
+        var networks = NormalizeNetworks(allowedNetworks);
         var policy = await _policy.GetAsync();
         var trimmed = name?.Trim() ?? string.Empty;
         if (trimmed.Length > 0) await CheckOwnLimitsAsync(userId, trimmed, policy);
@@ -91,7 +94,7 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
         var (expiry, defaulted) = ResolveExpiry(expiresAt, policy);
         await using var db = DalService.GetContext();
         var issued = await IssueCoreAsync(db, trimmed, scopes, userId, userId, expiry, entityId, null, permissions,
-            deriveDelegation: true, offeredScopesOnly: true);
+            deriveDelegation: true, offeredScopesOnly: true, allowedNetworks: networks);
         issued.ExpiryDefaulted = defaulted;
         return issued;
     }
@@ -162,7 +165,7 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
     private async Task<IssuedApiToken> IssueCoreAsync(AuditableContext db, string name, string scopes, int actsAsUserId,
         int? createdByUserId, DateTime? expiresAt, int? entityId, int? rateLimitPerMinute,
         IReadOnlyCollection<string>? delegatedPermissions, bool deriveDelegation, int? replacesTokenId = null,
-        bool offeredScopesOnly = false)
+        bool offeredScopesOnly = false, string? allowedNetworks = null)
     {
         ArgumentNullException.ThrowIfNull(db);
 
@@ -223,7 +226,9 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
             // G5: what makes a deleted entity disable the token rather than unbind it (ON DELETE SET NULL).
             IsEntityBound = entityId != null,
             InheritsUserPermissions = delegated is null,
-            ReplacesTokenId = replacesTokenId
+            ReplacesTokenId = replacesTokenId,
+            // T596: already normalised by the caller (NormalizeNetworks) or carried from the rotated token.
+            AllowedNetworks = allowedNetworks
         };
 
         foreach (var permission in delegated ?? Array.Empty<Permission>())
@@ -233,9 +238,10 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
         await db.SaveChangesAsync();
 
         Logger.Information(
-            "API token {KeyId} ({Name}) issued by user {Creator}, acting as user {User}, scopes {Scopes}, expires {Expiry}, bound to {Entity}, delegated {Permissions}",
+            "API token {KeyId} ({Name}) issued by user {Creator}, acting as user {User}, scopes {Scopes}, expires {Expiry}, bound to {Entity}, delegated {Permissions}, networks {Networks}",
             keyId, name, createdByUserId, actsAsUserId, token.Scopes, expiresAt, entityId,
-            delegated is null ? "(legacy: every permission of its owner)" : string.Join(",", delegated.Select(p => p.Key)));
+            delegated is null ? "(legacy: every permission of its owner)" : string.Join(",", delegated.Select(p => p.Key)),
+            allowedNetworks ?? "(any)");
 
         return new IssuedApiToken
         {
@@ -245,9 +251,22 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
             Secret = Compose(keyId, secret),
             Scopes = granted,
             ExpiresAt = expiresAt,
-            EntityId = entityId
+            EntityId = entityId,
+            AllowedNetworks = ApiTokenNetworks.ToDisplay(allowedNetworks).ToArray()
         };
     }
+
+    /// <summary>
+    /// T596: a request's networks parsed strictly and normalised, as stored (null for no restriction). A bad entry is 400
+    /// on <c>allowedNetworks</c>, thrown before anything is read or written.
+    /// </summary>
+    private static string? NormalizeNetworks(IReadOnlyCollection<string?>? requested) =>
+        ApiTokenNetworks.TryNormalize(requested, out var networks, out var problem)
+            ? ApiTokenNetworks.ToStored(networks)
+            : throw new InvalidParameterException(AllowedNetworksParameter, problem!);
+
+    /// <summary>The request field a network refusal names.</summary>
+    public const string AllowedNetworksParameter = "allowedNetworks";
 
     /// <summary>
     /// The delegated permission rows (null for a legacy token), after refusing a delegation or a binding the owner or the
@@ -457,7 +476,7 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
         {
             issued = await IssueCoreAsync(db, old.Name, string.Join(",", ApiTokenScopes.Parse(old.Scopes)), old.UserId,
                 actorUserId, expiry, old.EntityId, old.RateLimitPerMinute, permissions, deriveDelegation: true,
-                replacesTokenId: old.Id);
+                replacesTokenId: old.Id, allowedNetworks: old.AllowedNetworks);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -485,6 +504,64 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
                 $"id {issued.KeyId}, and the old one stops working at {Utc(issued.ReplacedTokenExpiresAt)}.");
 
         return issued;
+    }
+
+    public async Task<ApiTokenRecord> SetAllowedNetworksAsync(int id, int actorUserId,
+        IReadOnlyCollection<string?>? allowedNetworks, int? ownerId = null)
+    {
+        if (allowedNetworks is null)
+            throw new InvalidParameterException(AllowedNetworksParameter,
+                "allowedNetworks is required: a list of addresses and CIDR ranges, or [] for no restriction.");
+        if (!ApiTokenNetworks.TryNormalize(allowedNetworks, out var proposed, out var problem))
+            throw new InvalidParameterException(AllowedNetworksParameter, problem!);
+
+        await using (var db = DalService.GetContext())
+        {
+            var token = await db.ApiTokens.FirstOrDefaultAsync(t => t.Id == id);
+            if (token == null || (ownerId != null && token.UserId != ownerId)) throw TokenNotFound(id);
+
+            if (token.Name == PluginSyncToken.TokenName ||
+                ApiTokenScopes.Parse(token.Scopes).Contains(ApiTokenScopes.PluginsSync))
+                throw new ApiTokenIssuanceRefusedException(ApiTokenIssuanceRefusedException.SystemTokenError, 409,
+                    "The API provisions this token itself; restrict where it is used from with PluginSync:AllowedClientCidrs.");
+            if (token.RevokedAt != null)
+                throw new ApiTokenIssuanceRefusedException(ApiTokenIssuanceRefusedException.TokenRevokedError, 409,
+                    "A revoked token cannot be changed.");
+
+            // A stored value this build cannot read is treated as the widest list, so only a full change replaces it.
+            var narrowing = ApiTokenNetworks.TryReadStored(token.AllowedNetworks, out var current) &&
+                            ApiTokenNetworks.IsNarrowing(proposed, current);
+            if (!narrowing && ownerId != null)
+            {
+                Logger.Warning("User {Actor} refused a wider network list on their API token {KeyId}", actorUserId,
+                    token.KeyId);
+                throw new ApiTokenIssuanceRefusedException(ApiTokenIssuanceRefusedException.AllowedNetworksWidenedError,
+                    403, "You can only narrow this token's allowed networks: each entry must lie inside one it already " +
+                         "accepts, and the list cannot be emptied. Ask an administrator to widen it.");
+            }
+
+            // Narrowing restricts, and anybody managing the token may impose it; widening gives the token reach, so it
+            // follows the on-behalf rule as issuing and rotating do (a non-administrator cannot widen an administrator's).
+            if (!narrowing && actorUserId != token.UserId) await RequireOnBehalfAsync(actorUserId, token.UserId);
+
+            var stored = ApiTokenNetworks.ToStored(proposed);
+            if (!string.Equals(stored, token.AllowedNetworks, StringComparison.Ordinal))
+            {
+                var before = token.AllowedNetworks;
+                token.AllowedNetworks = stored;
+                await db.SaveChangesAsync();
+
+                Logger.Information("API token {KeyId} allowed networks changed by user {Actor} from {Before} to {After}",
+                    token.KeyId, actorUserId, before ?? "(any)", stored ?? "(any)");
+
+                if (actorUserId != token.UserId)
+                    await NotifyOwnerAsync(token.UserId, actorUserId, actor =>
+                        $"The networks an API token acting as you is accepted from were changed by {actor}: \"{token.Name}\" " +
+                        $"(key id {token.KeyId}) is now accepted from {(stored is null ? "any network" : stored.Replace(",", ", "))}.");
+            }
+        }
+
+        return await GetRecordAsync(id, ownerId);
     }
 
     public async Task<List<ApiTokenRecord>> ListAsync(ApiTokenListFilter filter)

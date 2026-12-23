@@ -21,14 +21,15 @@ public sealed class SystemicWhoamiController(ISystemicWhoamiService whoami) : Sy
     /// <summary>The scopes that reach this route: every scope a token can be issued with for the systemic API.</summary>
     public static readonly IReadOnlyList<string> Scopes =
     [
-        ApiTokenScopes.EntitiesRead, ApiTokenScopes.EntitiesWrite, ApiTokenScopes.HostsRead, ApiTokenScopes.HostsWrite,
-        ApiTokenScopes.VulnerabilitiesRead, ApiTokenScopes.VulnerabilitiesImport, ApiTokenScopes.VulnerabilitiesWrite
+        ApiTokenScopes.EntitiesRead, ApiTokenScopes.EntitiesWrite, ApiTokenScopes.EntitiesLinks, ApiTokenScopes.HostsRead,
+        ApiTokenScopes.HostsWrite, ApiTokenScopes.VulnerabilitiesRead, ApiTokenScopes.VulnerabilitiesImport,
+        ApiTokenScopes.VulnerabilitiesWrite
     ];
 
     [HttpGet]
-    [RequireApiScope(ApiTokenScopes.EntitiesRead, ApiTokenScopes.EntitiesWrite, ApiTokenScopes.HostsRead,
-        ApiTokenScopes.HostsWrite, ApiTokenScopes.VulnerabilitiesRead, ApiTokenScopes.VulnerabilitiesImport,
-        ApiTokenScopes.VulnerabilitiesWrite)]
+    [RequireApiScope(ApiTokenScopes.EntitiesRead, ApiTokenScopes.EntitiesWrite, ApiTokenScopes.EntitiesLinks,
+        ApiTokenScopes.HostsRead, ApiTokenScopes.HostsWrite, ApiTokenScopes.VulnerabilitiesRead,
+        ApiTokenScopes.VulnerabilitiesImport, ApiTokenScopes.VulnerabilitiesWrite)]
     public Task<IActionResult> Get() =>
         Answer(async () =>
         {

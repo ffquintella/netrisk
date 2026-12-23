@@ -24,9 +24,7 @@ public abstract class SystemicControllerBase : ControllerBase
         catch (SystemicRequestException refused)
         {
             if (refused.CurrentEtag is { } etag) Response.Headers.ETag = etag;
-            return new ObjectResult(new SystemicError(refused.Error, refused.Message, refused.Id, refused.CurrentEtag,
-                    refused.MatchedBy))
-                { StatusCode = refused.Status };
+            return new ObjectResult(refused.ToError()) { StatusCode = refused.Status };
         }
     }
 

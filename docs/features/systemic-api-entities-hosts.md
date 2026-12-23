@@ -789,8 +789,9 @@ Delivered by T593 (paths differ from the plan where noted):
 - **Information gaps:** MFA on credential creation (NRM §5.3.1) — the product has no step-up for a
   single action (S60 *Out of scope*), so Q5's password re-proof is a partial answer; the annual
   rotation exception needs all seven conditions (no interactive use, vault-held, 24+ characters,
-  minimal scope, network allow-list, every use audited, inventory) — the network allow-list does not
-  exist (T596); the audit trail lives in the production database, not a separate insert-only
+  minimal scope, network allow-list, every use audited, inventory) — the network allow-list exists
+  since T596 (database version 142, optional per token, so the exception holds only for a token
+  issued with one); the audit trail lives in the production database, not a separate insert-only
   instance (a product-wide gap, not introduced here).
 - **Blocking rule:** G2 and G3 are provisionally high. Under NRM §5.3.7 the new scopes (T587 onward)
   must not ship while they are open.
@@ -828,7 +829,9 @@ Delivered by T593 (paths differ from the plan where noted):
 13. **Person entities?** Recommend: summaries (id, type, name) only, every property withheld until the
     DPO review — the desktop agent policy's switch, applied server-side.
 14. **Per-token network allow-list?** Recommend: backlog T596; it is norm condition 5 and the cheapest
-    theft mitigation for a fixed CMDB host.
+    theft mitigation for a fixed CMDB host. Delivered by T596 in M110 (S82 D9): optional, at most 20
+    addresses or CIDR ranges, a refusal is 401 like any invalid token; operator procedure in
+    [API tokens §9](../product-guides/api-tokens.md#9-allowed-client-networks).
 
 ## Implementation tasks (M90)
 
@@ -840,5 +843,5 @@ T585 confinement and inventory (G1) · T586 per-token rate limit and throttled l
 T587 scopes and catalogue · T588 `/Systemic/v1/Entities` and the shared property policy · T589
 `/Systemic/v1/Hosts` and `Whoami` · T590 token management endpoints · T591 attribution and owner
 notices · T592 desktop screens · T593 documentation, change document and security team items · T594 runtime
-observation. Backlog: T595 expiry reminders, T596 per-token network allow-list. Details in
+observation. Backlog: T595 expiry reminders, T596 per-token network allow-list (delivered in M110). Details in
 [ROADMAP.md](../../ROADMAP.md), Track 4.

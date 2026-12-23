@@ -56,6 +56,15 @@ public class ApiTokenIssuanceRefusedException : Exception
     /// </summary>
     public const string GlobalScopeWithBindingError = "global_scope_with_binding";
 
+    /// <summary>
+    /// The owner, through self-service, asked for allowed networks that accept an address the token's current list
+    /// refuses, or for no list at all (T596): only a <c>configuration</c> holder widens a token's networks: 403.
+    /// </summary>
+    public const string AllowedNetworksWidenedError = "allowed_networks_widened";
+
+    /// <summary>A change to a revoked token, which no request can use again (T596): 409.</summary>
+    public const string TokenRevokedError = "token_revoked";
+
     public const string EntityOutsideScopeMessage =
         "The token can be bound only to an entity inside both your entity scope and that of the user it acts as.";
 

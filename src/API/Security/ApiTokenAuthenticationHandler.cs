@@ -114,6 +114,11 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
             return AuthenticateResult.Fail("Invalid API token");
         }
 
+        // T596: outside its allowed networks the token is refused before anything else reads it, with the answer any
+        // invalid token gets, and the refusal is not a use (no TouchAsync). The address is the one last_used_ip records.
+        if (!NetworkAllows(token, Request.HttpContext.Connection.RemoteIpAddress))
+            return AuthenticateResult.Fail("Invalid API token");
+
         var user = await _usersService.GetUserByIdAsync(token.UserId);
         if (user == null)
         {
@@ -161,6 +166,32 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
 
         var identity = new ClaimsIdentity(claims, SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="remote"/> is inside the token's allowed networks (T596). No list: always. A stored list
+    /// that does not parse: never (fail closed). A refusal logs the token, its key id and the address, never the list or
+    /// the secret, once per token and hour (<see cref="ApiTokenNetworkRefusals"/>).
+    /// </summary>
+    private bool NetworkAllows(DAL.Entities.ApiToken token, System.Net.IPAddress? remote)
+    {
+        if (string.IsNullOrEmpty(token.AllowedNetworks)) return true;
+
+        if (!ApiTokenNetworks.TryReadStored(token.AllowedNetworks, out var networks))
+        {
+            if (ApiTokenNetworkRefusals.ShouldLog(token.Id, System.DateTime.UtcNow))
+                _log.Error("API token {KeyId} (id {TokenId}) refused: its stored allowed networks do not parse; set them " +
+                           "again through PUT /ApiTokens/<id>/allowed-networks", token.KeyId, token.Id);
+            return false;
+        }
+
+        if (ApiTokenNetworks.Allows(networks, remote)) return true;
+
+        // A valid secret from outside the list: either the client moved or the token leaked. Which, the owner can tell.
+        if (ApiTokenNetworkRefusals.ShouldLog(token.Id, System.DateTime.UtcNow))
+            _log.Warning("API token {KeyId} (id {TokenId}) refused: presented from {Ip}, outside its allowed networks",
+                token.KeyId, token.Id, remote?.ToString() ?? "(unknown)");
+        return false;
     }
 
     /// <summary>Whether the owner's current scope covers <paramref name="entityId"/>: global, or an assignment's subtree.</summary>

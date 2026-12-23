@@ -8,12 +8,13 @@ namespace ServerServices.Systemic;
 
 /// <summary>
 /// The filters of <c>GET /Systemic/v1/Entities</c> (S77 D6 row 1), named parameters only. <see cref="ExternalProvider"/>
-/// and <see cref="ExternalId"/> (S82 D1.4) are given together, and match exactly.
+/// and <see cref="ExternalId"/> (S82 D1.4) are given together, and match exactly. <see cref="Tags"/> (T689, S82 D6): the
+/// repeated <c>tag</c> values, up to 5, every one of which an entity must carry.
 /// </summary>
 public sealed record SystemicEntityQuery(
     string? Type = null, int? ParentId = null, string? Q = null, string? Status = null, DateTime? UpdatedSince = null,
     string? Sort = null, int? Page = null, int? PageSize = null, string? ExternalProvider = null,
-    string? ExternalId = null);
+    string? ExternalId = null, IReadOnlyList<string>? Tags = null);
 
 /// <summary>What an upsert by external identity did: the entity as stored, and whether it was created (201) or not (200).</summary>
 public sealed record SystemicUpsertResult(SystemicEntityDetail Detail, bool Created);
@@ -44,4 +45,25 @@ public interface ISystemicEntitiesService
     /// </summary>
     Task<SystemicUpsertResult> UpsertByExternalAsync(int actorUserId, string? provider, string? externalId,
         string? ifMatch, string? ifNoneMatch, JsonElement body);
+
+    /// <summary>
+    /// S82 D4 (T686, T687): adds the ids the body names to the entity's <paramref name="kind"/> links — what is missing is
+    /// added, what is there is left — with <paramref name="ifMatch"/> required. The ETag changes only when the set does.
+    /// </summary>
+    Task<SystemicEntityDetail> AddLinksAsync(int actorUserId, int id, SystemicLinkKind kind, string? ifMatch,
+        JsonElement body);
+
+    /// <summary>S82 D4: removes the ids named by the repeated query values (<paramref name="ids"/>) that the entity holds.</summary>
+    Task<SystemicEntityDetail> RemoveLinksAsync(int actorUserId, int id, SystemicLinkKind kind, string? ifMatch,
+        IReadOnlyList<string>? ids);
+}
+
+/// <summary>The two families of links the systemic API writes (S82 D4), each under <c>entities:links</c>.</summary>
+public enum SystemicLinkKind
+{
+    /// <summary><c>…/Responsible</c>: the people responsible for the entity, 1 to 5 per call, at most 5 held.</summary>
+    Responsible,
+
+    /// <summary><c>…/Applications</c>: the applications a process, a sub-process or an IT service uses, 1 to 20 per call.</summary>
+    Applications
 }

@@ -60,14 +60,15 @@ public class ApiTokenRestService(IRestService restService) : RestServiceBase(res
         var scopes = string.Join(",", request.Scopes);
         var permissions = request.Permissions?.ToArray();
 
-        // The self-service route refuses any field outside its five, a null one included, so the owner is not even named.
-        object body = mode == ApiTokenListMode.Own
-            ? new { name = request.Name, scopes, expiresAt = request.ExpiresAt, entityId = request.EntityId, permissions }
-            : new
-            {
-                name = request.Name, scopes, expiresAt = request.ExpiresAt, entityId = request.EntityId, permissions,
-                actsAsUserId = request.ActsAsUserId
-            };
+        // The self-service route refuses any field outside its own, a null one included, so the owner is not even named,
+        // and the network list (T596) goes out only when there is one: an older API refuses the field there.
+        var body = new Dictionary<string, object?>
+        {
+            ["name"] = request.Name, ["scopes"] = scopes, ["expiresAt"] = request.ExpiresAt,
+            ["entityId"] = request.EntityId, ["permissions"] = permissions
+        };
+        if (mode != ApiTokenListMode.Own) body["actsAsUserId"] = request.ActsAsUserId;
+        if (request.AllowedNetworks is { Count: > 0 } networks) body["allowedNetworks"] = networks.ToArray();
 
         return Read<IssuedApiToken>(await ExchangeAsync(route, Method.Post, body), route, Method.Post);
     }
@@ -82,6 +83,15 @@ public class ApiTokenRestService(IRestService restService) : RestServiceBase(res
     {
         var route = $"{Root(mode)}/{id}/revoke";
         return Read<ApiTokenSummary>(await ExchangeAsync(route, Method.Post), route, Method.Post);
+    }
+
+    public async Task<ApiTokenSummary> SetAllowedNetworksAsync(ApiTokenListMode mode, int id,
+        IReadOnlyList<string> allowedNetworks)
+    {
+        ArgumentNullException.ThrowIfNull(allowedNetworks);
+        var route = $"{Root(mode)}/{id}/allowed-networks";
+        var body = new { allowedNetworks = allowedNetworks.ToArray() };
+        return Read<ApiTokenSummary>(await ExchangeAsync(route, Method.Put, body), route, Method.Put);
     }
 
     public async Task<List<string>> GetScopesAsync()

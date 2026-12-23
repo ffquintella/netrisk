@@ -36,7 +36,7 @@ public sealed class SystemicWhoamiService(IDalService dal) : ISystemicWhoamiServ
             .Select(t => new
             {
                 t.Id, t.KeyId, t.Name, Owner = t.User!.Login, t.Scopes, t.EntityId, t.ExpiresAt, t.InheritsUserPermissions,
-                Delegated = t.Permissions.Select(p => p.Permission.Key).ToList()
+                t.AllowedNetworks, Delegated = t.Permissions.Select(p => p.Permission.Key).ToList()
             })
             .FirstOrDefaultAsync();
         if (token is null) return null;
@@ -52,6 +52,10 @@ public sealed class SystemicWhoamiService(IDalService dal) : ISystemicWhoamiServ
             : token.Delegated.Where(k => !effective.Contains(k, StringComparer.Ordinal)).Distinct().Order(StringComparer.Ordinal).ToList();
 
         return new SystemicWhoami(token.Id, token.KeyId, token.Name, token.Owner, ApiTokenScopes.Parse(token.Scopes),
-            effective, dormant, token.EntityId, claims.Global, claims.Kind, token.ExpiresAt, claims.RateLimitPerMinute);
+            effective, dormant, token.EntityId, claims.Global, claims.Kind, token.ExpiresAt, claims.RateLimitPerMinute)
+        {
+            // T596: the caller is inside its list (the handler refused it otherwise), so showing it reveals nothing new.
+            AllowedNetworks = ApiTokenNetworks.ToDisplay(token.AllowedNetworks)
+        };
     }
 }
