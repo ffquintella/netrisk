@@ -196,8 +196,11 @@ been looked at — and are recorded in § "Raised after Track 8" below.
   "Please enter a valid URL", indistinguishable from a typo.
 * **Fix:** the same policy object, plus a distinct, fatal error message for a certificate failure —
   milestone 7.4.1's "must hard-fail with a clear error, never silently proceed".
-* **Regression test:** as NR-2026-004 (shared policy); the GUI change is compile- and lint-verified
-  only, because Avalonia.Native cannot start its render timer in this environment.
+* **Regression test:** as NR-2026-004 (shared policy). Since T700 the first-run check is
+  `ConnectionDiagnostics.ProbeAsync` and `App` holds no validation of its own;
+  [`GUIClient.Tests/Tools/ServerConnection/ConnectionDiagnosticsTest.cs`](../../src/GUIClient.Tests/Tools/ServerConnection/ConnectionDiagnosticsTest.cs)
+  (`TheProbeRefusesAnInvalidCertificateUnlessTheInstallationOptedIn`) runs it against a TLS server
+  with an untrusted certificate and asserts that no request reaches it without the opt-in.
 
 ### NR-2026-006 — Arbitrary file write through the chunked-upload endpoints
 * **Severity:** High (likelihood: high for any authenticated user; impact: arbitrary write as the API account)

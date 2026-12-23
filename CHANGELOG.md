@@ -12,6 +12,18 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Open a connection diagnostics window when the desktop client cannot reach its server — at start-up, after a failed sign-in, from a button on the sign-in window, from Tools > Connection diagnostics or with `--diagnose` — that checks the address, DNS, the port, the certificate and the NetRisk API step by step, says what went wrong and what to do, tests an edited server address and certificate option before saving them, and copies a report without credentials (T700)
+
+### Fixed
+
+- Stop the desktop client from closing at start-up when its server cannot be reached (T700)
+
+### Security
+
+- Drop the saved session and device registration when the desktop client's server address changes, so the old server's token is never sent to the new one (T700)
+
 ## [2.98.0] - 2026-12-23
 
 ### Added

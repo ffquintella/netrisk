@@ -38,6 +38,8 @@
                     <NativeMenu>
                         <NativeMenuItem Header="{Binding StrToolsConnectAgentMn}"
                                         Command="{Binding OnMenuConnectAgentCommand}"/>
+                        <NativeMenuItem Header="{Binding StrToolsConnectionMn}"
+                                        Command="{Binding OnMenuConnectionDiagnosticsCommand}"/>
                     </NativeMenu>
                 </NativeMenuItem.Menu>
             </NativeMenuItem>
@@ -98,6 +100,8 @@
                     <MenuItem Header="{Binding StrToolsMn}">
                         <MenuItem Header="{Binding StrToolsConnectAgentMn}"
                                   Command="{Binding OnMenuConnectAgentCommand}"/>
+                        <MenuItem Header="{Binding StrToolsConnectionMn}"
+                                  Command="{Binding OnMenuConnectionDiagnosticsCommand}"/>
                     </MenuItem>
                     <MenuItem Header="{Binding StrDebug}" IsVisible="{Binding IsDebug}">
                         <!-- ui-lint-waive R5: debug-only menu behind IsDebug, exempted by

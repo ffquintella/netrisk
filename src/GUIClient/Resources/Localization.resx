@@ -11838,4 +11838,90 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="Origin" xml:space="preserve"><value>Origin</value></data>
   <data name="Cloud" xml:space="preserve"><value>Cloud</value></data>
   <data name="Uses AI" xml:space="preserve"><value>Uses AI</value></data>
+  <data name="ConnDiagMenu" xml:space="preserve"><value>Connection diagnostics...</value></data>
+  <data name="ConnDiagTitle" xml:space="preserve"><value>Connection diagnostics</value></data>
+  <data name="ConnDiagIntro" xml:space="preserve"><value>Checks each step between this computer and the NetRisk server and shows where it stops.</value></data>
+  <data name="ConnDiagServerUrl" xml:space="preserve"><value>Server address</value></data>
+  <data name="ConnDiagUrlManagedMSG" xml:space="preserve"><value>Your administrator set this address in the installation (netrisk.ini). It is applied every time NetRisk starts, so it cannot be changed here.</value></data>
+  <data name="ConnDiagAllowInvalid" xml:space="preserve"><value>Accept a server certificate that cannot be validated</value></data>
+  <data name="ConnDiagAllowInvalidWarningMSG" xml:space="preserve"><value>With this on, anyone on the network path can pose as the server and read your password and data. Use it only on a test installation. The safe way is to install the server's certificate authority on this computer.</value></data>
+  <data name="ConnDiagChecks" xml:space="preserve"><value>Checks</value></data>
+  <data name="ConnDiagTestAgain" xml:space="preserve"><value>Test again</value></data>
+  <data name="ConnDiagCopyReport" xml:space="preserve"><value>Copy report</value></data>
+  <data name="ConnDiagCopied" xml:space="preserve"><value>Report copied.</value></data>
+  <data name="ConnDiagCopyFailed" xml:space="preserve"><value>The report could not be copied.</value></data>
+  <data name="ConnDiagContinue" xml:space="preserve"><value>Continue</value></data>
+  <data name="ConnDiagContinueAnyway" xml:space="preserve"><value>Continue anyway</value></data>
+  <data name="ConnDiagContinueBlockedMSG" xml:space="preserve"><value>Enter a valid address and save your changes before continuing.</value></data>
+  <data name="ConnDiagExitNow" xml:space="preserve"><value>Exit NetRisk</value></data>
+  <data name="ConnDiagSavedContinueMSG" xml:space="preserve"><value>Settings saved. NetRisk will use them when you continue.</value></data>
+  <data name="ConnDiagSavedRestartMSG" xml:space="preserve"><value>Settings saved. Restart NetRisk to use them; until then it keeps the previous ones.</value></data>
+  <data name="ConnDiagSaveFailedMSG" xml:space="preserve"><value>The settings could not be saved. See the client log for the reason.</value></data>
+  <data name="ConnDiagRunning" xml:space="preserve"><value>Testing the connection...</value></data>
+  <data name="ConnDiagSummaryOk" xml:space="preserve"><value>The server answered. NetRisk can connect to it.</value></data>
+  <data name="ConnDiagSummaryFailed" xml:space="preserve"><value>NetRisk cannot connect to the server. It stopped at: {0}.</value></data>
+  <data name="ConnDiagSummaryInterrupted" xml:space="preserve"><value>The test could not be completed. See the client log for the reason.</value></data>
+  <data name="ConnDiagReportDate" xml:space="preserve"><value>Date (UTC)</value></data>
+  <data name="ConnDiagReportVersion" xml:space="preserve"><value>Client version</value></data>
+  <data name="ConnDiagReportSystem" xml:space="preserve"><value>Operating system</value></data>
+  <data name="ConnDiagReportManaged" xml:space="preserve"><value>Address set by the administrator</value></data>
+  <data name="ConnDiagReportCause" xml:space="preserve"><value>Cause</value></data>
+  <data name="ConnDiagReportFix" xml:space="preserve"><value>What to do</value></data>
+  <data name="ConnDiagReportDetail" xml:space="preserve"><value>Detail</value></data>
+  <data name="ConnDiagStageUrl" xml:space="preserve"><value>Server address</value></data>
+  <data name="ConnDiagStageDns" xml:space="preserve"><value>Name resolution (DNS)</value></data>
+  <data name="ConnDiagStageTcp" xml:space="preserve"><value>Network connection (TCP)</value></data>
+  <data name="ConnDiagStageTls" xml:space="preserve"><value>Secure connection and certificate (TLS)</value></data>
+  <data name="ConnDiagStagePing" xml:space="preserve"><value>NetRisk API answer</value></data>
+  <data name="ConnDiagStatusPending" xml:space="preserve"><value>Waiting</value></data>
+  <data name="ConnDiagStatusPassed" xml:space="preserve"><value>OK</value></data>
+  <data name="ConnDiagStatusWarning" xml:space="preserve"><value>Attention</value></data>
+  <data name="ConnDiagStatusFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="ConnDiagStatusSkipped" xml:space="preserve"><value>Not tested</value></data>
+  <data name="ConnDiagUrlMalformedCause" xml:space="preserve"><value>The server address is empty or is not a complete http or https address.</value></data>
+  <data name="ConnDiagUrlMalformedFix" xml:space="preserve"><value>Enter it with the protocol and, if the server uses one, the port: https://app.example.com:5443</value></data>
+  <data name="ConnDiagDnsNotFoundCause" xml:space="preserve"><value>No computer was found with this name.</value></data>
+  <data name="ConnDiagDnsNotFoundFix" xml:space="preserve"><value>Check the spelling. If the name exists only inside your organization's network, connect to that network or to its VPN.</value></data>
+  <data name="ConnDiagDnsUnavailableCause" xml:space="preserve"><value>The name could not be looked up: the DNS server did not answer.</value></data>
+  <data name="ConnDiagDnsUnavailableFix" xml:space="preserve"><value>Check that this computer has a network connection, and your VPN if you use one, and test again.</value></data>
+  <data name="ConnDiagTcpRefusedCause" xml:space="preserve"><value>The computer answered, but nothing accepts connections on this port.</value></data>
+  <data name="ConnDiagTcpRefusedFix" xml:space="preserve"><value>Check the port in the address. If it is right, the NetRisk API is stopped: ask the server's administrator to start it.</value></data>
+  <data name="ConnDiagTcpTimeoutCause" xml:space="preserve"><value>The server did not answer in time. It may be off, or a firewall may be dropping the connection.</value></data>
+  <data name="ConnDiagTcpTimeoutFix" xml:space="preserve"><value>Connect to your organization's network or VPN and test again. If it goes on, ask the network administrator whether this port is open from your computer.</value></data>
+  <data name="ConnDiagTcpUnreachableCause" xml:space="preserve"><value>There is no network route from this computer to the server.</value></data>
+  <data name="ConnDiagTcpUnreachableFix" xml:space="preserve"><value>Check that this computer has a network connection, and your VPN if the server is only reachable through it.</value></data>
+  <data name="ConnDiagTcpFailedCause" xml:space="preserve"><value>The operating system could not open the connection.</value></data>
+  <data name="ConnDiagTcpFailedFix" xml:space="preserve"><value>A firewall or security program on this computer may be blocking NetRisk. Send the detail below to your support team.</value></data>
+  <data name="ConnDiagPlainHttpCause" xml:space="preserve"><value>The address uses http, so your password and data travel without encryption.</value></data>
+  <data name="ConnDiagPlainHttpFix" xml:space="preserve"><value>Use the server's https address if it has one.</value></data>
+  <data name="ConnDiagCertificateUntrustedCause" xml:space="preserve"><value>The server's certificate was not issued by an authority this computer trusts.</value></data>
+  <data name="ConnDiagCertificateUntrustedFix" xml:space="preserve"><value>Ask the administrator for the certificate authority of the server and install it in this computer's trust store. If you did not expect this, do not go on: the address may be answered by someone else.</value></data>
+  <data name="ConnDiagCertificateExpiredCause" xml:space="preserve"><value>The server's certificate has expired or is not valid yet.</value></data>
+  <data name="ConnDiagCertificateExpiredFix" xml:space="preserve"><value>Check this computer's date and time. If they are right, ask the administrator to renew the certificate.</value></data>
+  <data name="ConnDiagCertificateNameMismatchCause" xml:space="preserve"><value>The certificate was issued for another name than the one in the address.</value></data>
+  <data name="ConnDiagCertificateNameMismatchFix" xml:space="preserve"><value>Use the name the certificate was issued for, not an IP address or a short name. If the address is right, ask the administrator for a certificate that includes it.</value></data>
+  <data name="ConnDiagCertificateRejectedCause" xml:space="preserve"><value>The server's certificate could not be validated.</value></data>
+  <data name="ConnDiagCertificateRejectedFix" xml:space="preserve"><value>A proxy that inspects traffic may be presenting its own certificate. Ask the administrator which certificate authority this computer has to trust.</value></data>
+  <data name="ConnDiagCertificateAcceptedCause" xml:space="preserve"><value>The server's certificate is not valid, and it was accepted because the option above is on. The connection is not protected against interception.</value></data>
+  <data name="ConnDiagCertificateAcceptedFix" xml:space="preserve"><value>Correct the certificate problem below and turn the option off.</value></data>
+  <data name="ConnDiagTlsFailedCause" xml:space="preserve"><value>The server did not complete the secure connection. This port may not use https, or something on the network interrupted it.</value></data>
+  <data name="ConnDiagTlsFailedFix" xml:space="preserve"><value>Check the protocol and the port in the address. If they are right, send the detail below to the server's administrator.</value></data>
+  <data name="ConnDiagHttpTimeoutCause" xml:space="preserve"><value>The connection opened, but the server did not answer the request in time.</value></data>
+  <data name="ConnDiagHttpTimeoutFix" xml:space="preserve"><value>The server may be starting or overloaded. Wait a minute and test again; if it goes on, tell the server's administrator.</value></data>
+  <data name="ConnDiagHttpNotNetRiskCause" xml:space="preserve"><value>Something answered at this address, but it is not the NetRisk API.</value></data>
+  <data name="ConnDiagHttpNotNetRiskFix" xml:space="preserve"><value>Check the address, including the port: the API's address is usually not the one of the web site. On a public network, open a browser first and complete its sign-in page.</value></data>
+  <data name="ConnDiagHttpRedirectedCause" xml:space="preserve"><value>The address sends the client to another one, which NetRisk does not follow.</value></data>
+  <data name="ConnDiagHttpRedirectedFix" xml:space="preserve"><value>If the detail below shows the same server with https, use that address. If it shows a sign-in page, a proxy or a public network is in the way.</value></data>
+  <data name="ConnDiagHttpServerUnavailableCause" xml:space="preserve"><value>A gateway answered, but the NetRisk API behind it is not available.</value></data>
+  <data name="ConnDiagHttpServerUnavailableFix" xml:space="preserve"><value>Wait a minute and test again. If it goes on, ask the server's administrator to check the NetRisk API.</value></data>
+  <data name="ConnDiagHttpStatusCause" xml:space="preserve"><value>The server answered with an error.</value></data>
+  <data name="ConnDiagHttpStatusFix" xml:space="preserve"><value>Send the detail below to the server's administrator.</value></data>
+  <data name="ConnDiagHttpFailedCause" xml:space="preserve"><value>The connection was interrupted before the server answered.</value></data>
+  <data name="ConnDiagHttpFailedFix" xml:space="preserve"><value>Test again. If it goes on, a firewall may be interrupting it: send the detail below to your support team.</value></data>
+  <data name="ConnDiagProxyAuthenticationRequiredCause" xml:space="preserve"><value>The network proxy asks for a user name and password, which NetRisk does not send.</value></data>
+  <data name="ConnDiagProxyAuthenticationRequiredFix" xml:space="preserve"><value>Ask the network administrator to let NetRisk reach this server without the proxy.</value></data>
+  <data name="ConnDiagProxyFailedCause" xml:space="preserve"><value>The network proxy could not be reached or refused to connect to the server.</value></data>
+  <data name="ConnDiagProxyFailedFix" xml:space="preserve"><value>Check the proxy settings of this computer, or ask the network administrator to add this server to the addresses reached without it.</value></data>
+  <data name="ConnDiagViaProxyCause" xml:space="preserve"><value>Not tested directly: this computer reaches the server through a network proxy.</value></data>
+  <data name="ConnDiagNotReachedCause" xml:space="preserve"><value>Not tested because an earlier step failed.</value></data>
 </root>

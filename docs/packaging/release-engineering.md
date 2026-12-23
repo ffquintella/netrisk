@@ -339,6 +339,13 @@ Url=https://netrisk-homolog.example.com:5443/
 
 Environment names are limited to letters, digits, `-` and `_`. Any other name gets no overlay.
 
+**When a client cannot connect.** The connection diagnostics window opens by itself when the server
+does not answer at start-up, a button on the sign-in window opens it on demand, and
+`GUIClient --diagnose` opens it before anything else. It checks the address, DNS, the port, the certificate and the NetRisk API in turn. **Copy report** gives a text to
+attach to a ticket: it holds the address, IP addresses, certificate details and error codes, but no
+user name, password or token. The user can edit the server address there, except when an overlay sets
+it; the window then shows it read-only.
+
 **WiX only runs on Windows.** On macOS/Linux `PackageWindowsMSI` logs a single warning and
 skips; the authoring is verified instead by `Packaging.Tests` (upgrade code, per-machine scope,
 secure properties, INI row, shortcut targets, no-extension requirement).

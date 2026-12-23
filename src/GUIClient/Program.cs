@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using ClientServices;
 using ClientServices.Interfaces;
 using GUIClient.Tools;
+using GUIClient.Tools.ServerConnection;
 using Serilog;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
 using DynamicData;   // Kernel extension methods (IndexOf / AddRange)
@@ -20,6 +21,12 @@ namespace GUIClient
         private const int TimeoutSeconds = 3;
 
         public static IServiceProvider ServiceProvider { get; private set; } = null!;
+
+        /// <summary>The server URL an administrator deployed (see <see cref="ManagedServerUrl"/>), or null when there is none.</summary>
+        public static string? DeployedServerUrl { get; private set; }
+
+        /// <summary>Started with --diagnose: the connection diagnostics open before the main window, whatever the server answers.</summary>
+        public static bool DiagnosticsRequested { get; private set; }
 
         // Initialization code. Don't use any Avalonia, third-party APIs or any
         // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
@@ -55,12 +62,14 @@ namespace GUIClient
 
             SubscribeToDomainUnhandledEvents();
             RegisterDependencies(environment);
+            DiagnosticsRequested = args.Contains("--diagnose");
+
+            // Before anything below changes the address: records which server the saved session belongs to.
+            var mutableConfigurationService = ServiceProvider.GetRequiredService<IMutableConfigurationService>();
+            ServerBoundState.Reconcile(mutableConfigurationService);
 
             if (args.Contains("--cleanServer"))
-            {
-                var mutableConfigurationService = ServiceProvider.GetRequiredService<IMutableConfigurationService>();
                 mutableConfigurationService.RemoveConfigurationValue("Server");
-            }
 
             ApplyManagedServerUrl(environment);
 
@@ -90,6 +99,7 @@ namespace GUIClient
         {
             var managed = ManagedServerUrl.Resolve(ClientConfigurationSources.BaseDirectory,
                 ConfigurationBootstrapper.SourcesFor(environment));
+            DeployedServerUrl = managed;
             if (managed == null) return;
 
             var store = ServiceProvider.GetRequiredService<IMutableConfigurationService>();

@@ -20,6 +20,10 @@ public class GeneralServicesBootstrapper
             sp.GetRequiredService<ILoggerFactory>(),
             Assembly.GetAssembly(typeof(GeneralServicesBootstrapper))!));
 
+        // T700: explains an unreachable server; calls it directly, never through IRestService, which fixes its address on first use.
+        services.AddSingleton<GUIClient.Tools.ServerConnection.IConnectionDiagnostics>(_ =>
+            new GUIClient.Tools.ServerConnection.ConnectionDiagnostics());
+
         services.AddSingleton<IRegistrationService>(sp => new RegistrationService(
             sp.GetRequiredService<ILoggerFactory>(),
             sp.GetRequiredService<IMutableConfigurationService>(),
@@ -301,6 +305,10 @@ public class GeneralServicesBootstrapper
         // Single route into the shell's view stack and its auxiliary windows (IX-7).
         services.AddSingleton<INavigationService>(sp =>
             new NavigationService(sp.GetRequiredService<IMainWindowProvider>(), sp));
+
+        // T700: the connection diagnostics on demand, for the Tools menu and the sign-in window.
+        services.AddSingleton<GUIClient.Tools.ServerConnection.IConnectionDiagnosticsOpener>(sp =>
+            new GUIClient.Helpers.ConnectionDiagnosticsOpener(sp.GetRequiredService<INavigationService>()));
 
         // The modules a record can be opened in (S40 §10.3): each registers itself; navigation finds it here (IX-7).
         services.AddSingleton<SelectableModules>();

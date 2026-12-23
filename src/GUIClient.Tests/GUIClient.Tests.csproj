@@ -246,6 +246,9 @@
     <Compile Include="..\McpBridge\StdioBridge.cs" LinkBase="McpBridge" />
     <!-- The configuration-source order the installers rely on: no Avalonia types either. -->
     <Compile Include="..\GUIClient\ClientConfigurationSources.cs" LinkBase="Configuration" />
+    <!-- T700: the connection diagnostics — the staged checks, their wording and report, the window's logic, and what keeps a
+         saved session with the server that issued it. HttpClient, ReactiveUI and MaterialIconKind only; no Avalonia. -->
+    <Compile Include="..\GUIClient\Tools\ServerConnection\*.cs" LinkBase="Tools/ServerConnection" />
     <!-- Which server URL an administrator deployed: reads only the INI overlays, no Avalonia. -->
     <Compile Include="..\GUIClient\ManagedServerUrl.cs" LinkBase="Configuration" />
   </ItemGroup>

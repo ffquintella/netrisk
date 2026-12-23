@@ -8,7 +8,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using ClientServices.Interfaces;
+using GUIClient.Helpers;
 using GUIClient.Tools.SecurityKeys;
+using GUIClient.Tools.ServerConnection;
 using Model.Authentication;
 using Model.Configuration;
 using MsBox.Avalonia;
@@ -37,6 +39,7 @@ public class LoginViewModel : ViewModelBase
     public string StrSecurityKeySignIn => Localizer["SecurityKeySignIn"];
     public string StrEnrolmentCodeSignIn => Localizer["EnrolmentCodeSignIn"];
     public string StrEnrolmentCode => Localizer["EnrolmentCode"];
+    public string StrConnectionDiagnostics => Localizer["ConnDiagTitle"];
     #endregion
     
     #region PROPERTIES
@@ -108,6 +111,16 @@ public class LoginViewModel : ViewModelBase
     public ReactiveCommand<RxVoid, RxVoid> BtExitClicked { get; }
     public ReactiveCommand<Window?, RxVoid> BtSecurityKeyClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtEnrolmentCodeClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtDiagnosticsClicked { get; }
+
+    /// <summary>The diagnostics opened from here ended with the server answering, and this form still has nothing from it (T700).</summary>
+    public event EventHandler ServerRecovered = delegate { };
+
+    /// <summary>
+    /// Whether the server gave this form its sign-in methods. A failed lookup leaves none selected; a server that offers
+    /// more than two leaves the choice, which is then on screen, to the user.
+    /// </summary>
+    public bool HasAuthenticationMethods => AuthenticationMethod != null || EnvironmentVisible;
 
     /// <summary>"I have an enrolment code": the password row gives way to the code (S60, T439).</summary>
     public bool IsEnrolmentCodeMode
@@ -154,6 +167,9 @@ public class LoginViewModel : ViewModelBase
         BtExitClicked = ReactiveCommand.Create(ExecuteExit);
         BtSecurityKeyClicked = ReactiveCommand.CreateFromTask<Window?>(w => ExecuteSecurityKeySignInAsync(w));
         BtEnrolmentCodeClicked = ReactiveCommand.Create(() => { IsEnrolmentCodeMode = !IsEnrolmentCodeMode; });
+        BtDiagnosticsClicked = new SignInDiagnostics(GetService<IConnectionDiagnosticsOpener>(),
+            () => IsAccepted && HasAuthenticationMethods,
+            () => ServerRecovered.Invoke(this, EventArgs.Empty)).Open;
 
         _serverConfiguration = GetService<ServerConfiguration>();
         _mutableConfigurationService = GetService<IMutableConfigurationService>();
@@ -208,6 +224,8 @@ public class LoginViewModel : ViewModelBase
 
         if (string.IsNullOrWhiteSpace(requestId))
         {
+            if (await ExplainIfUnreachableAsync(loginWindow)) return;
+
             Logger.Error("The server refused to start a SAML sign-in for this client");
 
             var refused = MessageBoxManager.GetMessageBoxStandard(new MessageBoxStandardParams
@@ -311,6 +329,9 @@ public class LoginViewModel : ViewModelBase
         ProgressBarValue = 0;
         if (AuthenticationMethod == null)
         {
+            // No method also means they could not be loaded.
+            if (await ExplainIfUnreachableAsync(loginWindow)) return;
+
             var messageBoxStandardWindow = MessageBoxManager
                 .GetMessageBoxStandard(   new MessageBoxStandardParams
                 {
@@ -352,6 +373,8 @@ public class LoginViewModel : ViewModelBase
 
                 if (result != 0)
                 {
+                    if (await ExplainIfUnreachableAsync(loginWindow)) return;
+
                     var messageBoxStandardWindow = MessageBoxManager
                         .GetMessageBoxStandard(   new MessageBoxStandardParams
                         {
@@ -369,6 +392,18 @@ public class LoginViewModel : ViewModelBase
             }
 
         }
+    }
+
+    /// <summary>
+    /// A failed connection reaches this view-model looking like a refusal. Asks the server before one is reported, and
+    /// opens the connection diagnostics when it does not answer (T700).
+    /// </summary>
+    /// <returns>True when the diagnostics were shown, so the refusal must not be.</returns>
+    private async Task<bool> ExplainIfUnreachableAsync(Window? loginWindow)
+    {
+        var reach = await ConnectionDiagnosticsLauncher.ShowIfUnreachableAsync(loginWindow ?? ParentWindow);
+        if (reach == ServerReach.Recovered) await LoadAuthenticationMethodsAsync();
+        return reach != ServerReach.Reachable;
     }
 
     /// <summary>

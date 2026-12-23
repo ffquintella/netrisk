@@ -1,0 +1,144 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:avalonia="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        xmlns:vm="using:GUIClient.ViewModels"
+        xmlns:connection="using:GUIClient.Tools.ServerConnection"
+        mc:Ignorable="d" d:DesignWidth="720" d:DesignHeight="640"
+        x:DataType="vm:ConnectionDiagnosticsViewModel" x:Class="GUIClient.Views.ConnectionDiagnosticsWindow"
+        Title="{Binding StrTitle}"
+        Width="720" Height="640"
+        MinWidth="560" MinHeight="420"
+        CanResize="True"
+        WindowStartupLocation="CenterScreen">
+
+    <!-- T700: opened when the server does not answer. The checks scroll; the parameters and the buttons stay in view. -->
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="20">
+        <StackPanel Grid.Row="0" Margin="0 0 0 10">
+            <TextBlock Classes="title" Text="{Binding StrTitle}"/>
+            <TextBlock Classes="hint" Text="{Binding StrIntro}"/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Classes="formCard">
+            <StackPanel>
+                <TextBlock Classes="fieldLabel" Text="{Binding StrServerUrl}"/>
+                <TextBox Name="TxtServerUrl" TabIndex="0"
+                         PlaceholderText="https://127.0.0.1:5443"
+                         IsReadOnly="{Binding Model.IsUrlManaged}"
+                         Text="{Binding Model.Url}"/>
+                <TextBlock Classes="hint" IsVisible="{Binding Model.IsUrlManaged}" Text="{Binding StrUrlManaged}"/>
+                <!-- IX-4: the rule that gates Save also states why it is blocked. -->
+                <TextBlock Classes="errorText" Margin="0 4 0 0" TextWrapping="Wrap"
+                           IsVisible="{Binding Model.IsUrlInvalid}" Text="{Binding StrUrlInvalid}"/>
+
+                <CheckBox TabIndex="1" Margin="0 10 0 0"
+                          Content="{Binding StrAllowInvalid}"
+                          IsChecked="{Binding Model.AllowInvalidCertificate}"/>
+                <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding Model.AllowInvalidCertificate}" Margin="0 5 0 0">
+                    <avalonia:MaterialIcon Grid.Column="0" Kind="Alert" Classes="cautionIcon"
+                                           Width="20" Height="20" VerticalAlignment="Top" Margin="0 0 8 0"/>
+                    <TextBlock Grid.Column="1" Classes="notice" Text="{Binding StrAllowInvalidWarning}"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="2" Margin="0 0 0 5">
+            <TextBlock Classes="notice" Text="{Binding Model.Summary}"/>
+            <ProgressBar IsIndeterminate="True" Height="4" Margin="0 5 0 0" IsVisible="{Binding Model.IsRunning}"/>
+        </StackPanel>
+
+        <Border Grid.Row="3" Classes="formCard">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Classes="sectionCaption" Text="{Binding StrChecks}"/>
+                    <ItemsControl ItemsSource="{Binding Model.Stages}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="connection:ConnectionStageRow">
+                                <!-- Icon and word: the state is never told by colour alone (ui-standard §2.6). -->
+                                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" Margin="0 0 10 10">
+                                    <avalonia:MaterialIcon Grid.Row="0" Grid.Column="0" Kind="{Binding Icon}"
+                                                           Width="20" Height="20" VerticalAlignment="Top" Margin="0 0 8 0"
+                                                           Classes.successIcon="{Binding IsPassed}"
+                                                           Classes.cautionIcon="{Binding IsWarning}"
+                                                           Classes.errorIcon="{Binding IsFailed}"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Classes="label-nm" TextWrapping="Wrap"
+                                               Text="{Binding Name}"/>
+                                    <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Spacing="10">
+                                        <TextBlock Text="{Binding Status}"/>
+                                        <TextBlock Classes="metric_detail" Text="{Binding Elapsed}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2">
+                                        <TextBlock Classes="notice" IsVisible="{Binding HasMessage}" Text="{Binding Message}"/>
+                                        <SelectableTextBlock Classes="tokenSecret" FontSize="11" IsVisible="{Binding HasDetail}"
+                                                             Text="{Binding Detail}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <StackPanel Grid.Row="4">
+            <TextBlock Classes="notice" IsVisible="{Binding Model.HasNotice}" Text="{Binding Model.Notice}"/>
+            <TextBlock Classes="hint" Text="{Binding CopyResult}"
+                       IsVisible="{Binding CopyResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        </StackPanel>
+
+        <Grid Grid.Row="5" ColumnDefinitions="Auto,*,Auto" Margin="0 10 0 0">
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                <Button Classes="type2" TabIndex="2" IsEnabled="{Binding !Model.IsUrlInvalid}"
+                        Command="{Binding BtTestClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <avalonia:MaterialIcon Kind="Reload" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrTestAgain}"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="type3" TabIndex="3" Margin="10 0 0 0" IsEnabled="{Binding Model.HasReport}"
+                        Command="{Binding BtCopyClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <avalonia:MaterialIcon Kind="ContentCopy" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrCopyReport}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <Button Classes="dialog1" TabIndex="4" IsEnabled="{Binding Model.CanSave}"
+                        Command="{Binding BtSaveClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <avalonia:MaterialIcon Kind="ContentSave" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrSave}"/>
+                    </StackPanel>
+                </Button>
+                <!-- The reason is on a wrapper: a disabled button shows no tooltip of its own. -->
+                <Panel Margin="10 0 0 0" IsVisible="{Binding Model.IsStartup}" ToolTip.Tip="{Binding StrContinueBlocked}"
+                       ToolTip.ServiceEnabled="{Binding !Model.CanContinue}">
+                    <Button Classes="dialog1" TabIndex="5" IsEnabled="{Binding Model.CanContinue}"
+                            Command="{Binding BtContinueClicked}">
+                        <StackPanel Orientation="Horizontal">
+                            <avalonia:MaterialIcon Kind="ArrowRight" Width="20" Height="20" Margin="0 0 5 0"/>
+                            <TextBlock Text="{Binding Model.ContinueText}"/>
+                        </StackPanel>
+                    </Button>
+                </Panel>
+                <Button Classes="dialog1" TabIndex="6" Margin="10 0 0 0" IsVisible="{Binding Model.RestartRequired}"
+                        Command="{Binding BtExitClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <avalonia:MaterialIcon Kind="ExitToApp" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrExitNow}"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="dialog2" TabIndex="7" IsCancel="True" Margin="10 0 0 0"
+                        Command="{Binding BtDismissClicked}">
+                    <StackPanel Orientation="Horizontal">
+                        <avalonia:MaterialIcon Kind="Close" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrDismiss}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

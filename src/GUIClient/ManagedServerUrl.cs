@@ -44,9 +44,11 @@ public static class ManagedServerUrl
     public static bool ShouldReplace(string? stored, string? managed) =>
         managed != null && !string.Equals(stored, managed, StringComparison.Ordinal);
 
-    // Same rule as the first-run window's Save button (LoadConfigurationViewModel), which this
-    // file cannot reference without pulling Avalonia into the test project.
-    private static bool IsWellFormed(string? url) =>
+    /// <summary>
+    /// Whether <paramref name="url"/> is an absolute http/https URL: the one rule for a server address, shared by the
+    /// first-run window, the connection diagnostics and the overlays.
+    /// </summary>
+    public static bool IsWellFormed(string? url) =>
         !string.IsNullOrWhiteSpace(url) &&
         Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
         (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
