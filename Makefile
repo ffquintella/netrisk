@@ -20,7 +20,15 @@ ENV ?= dev
 ARGS ?=
 
 DOTNET ?= dotnet
+# build.sh cannot detect the OS under MSYS/MinGW/Cygwin (dotnet-install fails with
+# "OS name could not be detected"), so on Windows shells use the PowerShell bootstrapper.
+ifneq (,$(filter MINGW% MSYS% CYGWIN% Windows_NT,$(shell uname -s 2>/dev/null) $(OS)))
+# MSYS's GNU tar shadows Windows' bsdtar and cannot read "C:\..." paths, which breaks the
+# bootstrapper's SDK extraction, so put System32 first for this call.
+NUKE   := env PATH="/c/WINDOWS/system32:$$PATH" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(shell cygpath -m "$(ROOT)" 2>/dev/null || echo "$(ROOT)")/build.ps1"
+else
 NUKE   := $(ROOT)/build.sh
+endif
 SLN    := $(ROOT)/src/netrisk.sln
 
 # Docker coordinates for `make docker-release`. The Nuke Docker targets tag
