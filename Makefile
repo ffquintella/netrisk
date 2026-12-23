@@ -153,10 +153,22 @@ macos-pkg:
 	@ls -1 $(ROOT)/output/publish/GUIClient-Mac-*.pkg 2>/dev/null \
 	  || { echo "no .pkg produced -- see the Nuke output above"; exit 1; }
 
+## windows-installer: build the Windows GUI installer .msi (WiX v5) into output/publish
+# Wraps the Nuke PackageWindowsMSI target, which publishes GUIClient self-contained
+# for win-x64 and builds GUIClient-Windows-x64-<version>.msi (+ .sha256) under
+# output/publish/GUIClient-Windows-x64-Releases.
+# Needs WiX v5 on Windows: dotnet tool install --global wix --version 5.0.2
+# Signing only happens when the NETRISK_* signing variables are set -- otherwise
+# the .msi is unsigned. Off Windows the target skips with a warning.
+windows-installer:
+	$(NUKE) PackageWindowsMSI --configuration Release $(ARGS)
+	@ls -1 $(ROOT)/output/publish/GUIClient-Windows-x64-Releases/*.msi 2>/dev/null \
+	  || { echo "no .msi produced -- see the Nuke output above (WiX v5 missing, or not on Windows?)"; exit 1; }
+
 ## clean: Nuke clean (build outputs and artifacts)
 clean:
 	$(NUKE) Clean
 
 .PHONY: help gui gui-hml api website jobs console build restore test coverage \
         nuke nuke-targets db-update migration-add migrations-list \
-        docker-release macos-pkg clean
+        docker-release macos-pkg windows-installer clean
