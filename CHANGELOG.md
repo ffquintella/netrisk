@@ -23,6 +23,11 @@ follow [SemVer](http://semver.org/).
 ### Security
 
 - Drop the saved session and device registration when the desktop client's server address changes, so the old server's token is never sent to the new one (T700)
+- Record the DPO's validation and the security team's verification of keeping a person's properties in the audit trail, lifting the approval condition on the 2.71.0 retention decision (T516, S68)
+
+### Abandoned
+
+- Drop re-shaping the third application of the external penetration-test assessment, removed from scope on request (T548, S72)
 
 ## [2.98.0] - 2026-12-23
 
