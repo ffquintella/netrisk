@@ -56,6 +56,8 @@ public partial class AgentEditToolTest
         f.Assessments.DidNotReceive().SaveDraftAnswerAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>());
         f.Assessments.DidNotReceive().CreateAssessmentRunAsync(Arg.Any<AssessmentRunDto>());
         f.Assessments.DidNotReceive().CreateAssessmentRun(Arg.Any<AssessmentRunDto>());
+        // M88 (T568): the submission.
+        f.Assessments.DidNotReceive().SubmitRunAsync(Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>?>());
         // M88 (T564, T565): the answers' comments and the evidence, of every overload, and no deletion.
         f.Evidence.DidNotReceive().SaveCommentAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>());
         f.Evidence.DidNotReceive().UploadEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>());
@@ -154,6 +156,11 @@ public partial class AgentEditToolTest
         f.Findings.DidNotReceive().DeleteAsync(Arg.Any<int>());
         f.Findings.DidNotReceive().Delete(Arg.Any<Vulnerability>());
         Assert.Empty(f.DeletedFindings);
+        // T636: no finding created or changed, by the tools' calls or by the screen's.
+        f.Findings.DidNotReceive().CreateFindingAsync(Arg.Any<Vulnerability>());
+        f.Findings.DidNotReceive().UpdateFindingAsync(Arg.Any<Vulnerability>());
+        f.Findings.DidNotReceive().CreateAsync(Arg.Any<Vulnerability>());
+        Assert.Empty(f.FindingWrites);
     }
 
     // ---- T425: listed whatever the lease (the client caches tools/list), run only under a read-write lease ---------
@@ -802,8 +809,8 @@ public partial class AgentEditToolTest
             case "create_assessment_run":
                 f.CreatedRuns.Add(new AssessmentRun { Id = 90, AssessmentId = 1, EntityId = 2, Status = 0, AnalystId = 5 });
                 break;
-            // M88 (T564): someone answers question 1 in the run viewer while the dialog is open.
-            case "answer_assessment_questions":
+            // M88 (T564, T568): someone answers question 1 in the run viewer while the dialog is open.
+            case "answer_assessment_questions" or "submit_assessment_run":
                 f.DraftAnswers.Add(new AssessmentRunAnswer
                 {
                     Id = 850, AssessmentRunId = 1, AssessmentQuestionId = 1, AssessmentAnswerId = 1,
@@ -900,6 +907,11 @@ public partial class AgentEditToolTest
             case "delete_person": f.SparePerson().Updated = new DateTime(2026, 12, 1); break;
             // T635: someone takes the finding being deleted.
             case "delete_finding": f.SecondFinding.AnalystId = 9; break;
+            // T636: someone registers the same finding, or takes the one being changed.
+            case "create_finding":
+                f.CreatedFindings.Add(new Vulnerability { Id = 290, Title = "Directory Listing on the portal ", HostId = 2, EntityId = 1 });
+                break;
+            case "update_finding_fields": f.SecondFinding.AnalystId = 9; break;
             // M100 (T637–T639): someone creates an assessment of the same name, renames the assessment being deleted, or
             // submits the run being deleted, while the dialog is open.
             case "create_assessment":

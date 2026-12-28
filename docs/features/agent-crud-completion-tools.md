@@ -3,7 +3,7 @@
 > spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and, on 2026-12-28, its `delete_finding` (T635), M100 (T637–T639) and M101 (T640, T641), and, on 2026-12-28, M102 (T642–T646, T659), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and, on 2026-12-28, its `delete_finding`, `create_finding` and `update_finding_fields` (T635, T636), M100 (T637–T639) and M101 (T640, T641), and, on 2026-12-28, M102 (T642–T646, T659) and M103 (T647, T648), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -20,7 +20,7 @@ item by item, so the surface is uneven: an item kind got the verbs a milestone n
 | Risk review | yes (request) | yes | n/a | **no** (no server method either) |
 | Incident | yes | yes | yes | **no** |
 | Response plan and its tasks | yes | yes | yes | **no** |
-| Finding | **no** | yes | status, assignment, notes only — one finding or up to 50 per call (T667) | **no** |
+| Finding | **no** (built since, T636) | yes | status, assignment, notes only — one finding or up to 50 per call (T667); its fields since, T636 | **no** (built since, T635) |
 | Person | yes | **no** | **no** | **no** |
 | Assessment | **no** (questions and runs only) | yes | yes | **no** (question and option only) |
 | Assessment run | yes | yes | comment, answers | **no** |
@@ -90,7 +90,7 @@ milestone adds it first, with the API action and its permission.
 | M99 (built) | `delete_person` | `IEntitiesService.DeleteAsync` (exists), **not** `IUsersService.DeleteUser`: every user row is a login account (D5) |
 | M99 (built) | `delete_finding` | **new** `IVulnerabilitiesService.DeleteAsync` over the Findings screen's `DELETE /Vulnerabilities/{id}` (exists): awaited, sent once, keeps the server's refusal; refused for a finding an import keeps |
 | M99 (built) | `update_findings_status`, `update_findings_assignment`, `add_findings_note` (T667); `link_risks_to_findings`, `unlink_risks_from_findings` (T668) | the single-item finding tools' calls, up to 50 items per approval, all always confirmed (see [agent-mcp-server.md](agent-mcp-server.md#finding-batches-through-an-agent-t667-t668)) |
-| M99 | `create_finding`, `update_finding_fields` | only if the Findings screen creates findings by hand (O2) |
+| M99 (built) | `create_finding`, `update_finding_fields` | **new** `IVulnerabilitiesService.CreateFindingAsync` and `UpdateFindingAsync` over the Findings screen's `POST /Vulnerabilities` and `PUT /Vulnerabilities/{id}` (exist): awaited, sent once, keep the server's refusal. Built because the screen does create findings by hand (O2) |
 | M100 (built) | `create_assessment` | **new** `IAssessmentsService.CreateAssessmentAsync`: the Assessments screen's `POST /Assessments`, awaited, sent once, a name only |
 | M100 (built) | `delete_assessment` | **new** `IAssessmentsService.DeleteAssessmentAsync` over the screen's existing `DELETE /Assessments/{id}`, whose server delete is now one transaction |
 | M100 (built) | `delete_assessment_run` | **new** `IAssessmentsService.DeleteRunAsync` over the runs list's `DELETE /Assessments/{id}/runs/{runId}` (exists), which now answers 404 for a run of another assessment |
@@ -98,7 +98,7 @@ milestone adds it first, with the API action and its permission.
 | M101 (built) | `list_risk_correlations`; `list_kris`, `get_kri`; `list_reassessment_events`, `list_reassessment_triggers`; `list_risk_archives`; `list_incident_backtests`, `get_incident_backtest`; `list_committees`, `get_committee` (T641) | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
 | M101 (built) | `list_third_parties`, `get_third_party`; `list_data_records`, `get_data_record`; `list_legal_requirements`; `list_dpias`, `get_dpia`; `list_ai_models`, `get_ai_model` (T641) | `IThirdPartiesService`, `IDataCatalogueService`, `IAiGovernanceService` (exist) |
 | M102 (built) | `save_risk_correlation`, `delete_risk_correlation`; `create_kri`, `update_kri`, `retire_kri`, `record_kri_reading`, `void_kri_reading`, `link_kri_risk`, `unlink_kri_risk`; `declare_reassessment_event`, `add_reassessment_event_risks`; `assess_incident_backtest`; `archive_risk`, `reopen_risk_archive` | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
-| M103 | `create_committee`, `update_committee`, `retire_committee`, `add_committee_member`, `remove_committee_member` | `IDecisionCycleService` (exist) |
+| M103 (built) | `create_committee`, `update_committee`, `retire_committee`, `add_committee_member`, `remove_committee_member` | `IDecisionCycleService` (exist) |
 | M104 | `create_third_party`, `update_third_party`, `delete_third_party`, `link_third_party`, `unlink_third_party` | `IThirdPartiesService` (exist) |
 | M105 | `save_data_catalogue_record`; `create_`, `update_`, `delete_legal_requirement`; `create_dpia`, `update_dpia`, `retire_dpia`, `link_dpia`, `unlink_dpia` | `IDataCatalogueService` (exist) |
 | M106 | `create_ai_model`, `update_ai_model`, `retire_ai_model`, `set_ai_model_data`, `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk`, `unlink_ai_model_risk` | `IAiGovernanceService` (exist) |
@@ -142,8 +142,11 @@ carries them as they are; the other sections use named policies, which the inven
   everything that goes, states the cascade it does not count, and asks a box for the permanence, one for the mitigation plan and
   its tasks and one for the approval and audit records (reviews, acceptances, decisions). Gate A still refuses, as the server does.
   The same day the mitigation task's "delete" became `cancel_mitigation_task` (D8: no screen deletes a task).
-- **O2** — Does the Findings screen create findings by hand? If it does not, `create_finding` is out: findings come from imports and
-  scanners, and an agent that invents one pollutes the scanner's record.
+- **O2 — answered.** Does the Findings screen create findings by hand? Yes (2026-12-28): it has an Add button under
+  `vulnerabilities_create`, over `POST /Vulnerabilities`, and an Edit dialog over `PUT /Vulnerabilities/{id}` under the same
+  permission. So `create_finding` and `update_finding_fields` are in (T636). The concern behind the question, an agent polluting the
+  scanner's record, is met on both sides: a finding the agent creates names no import, and an update leaves alone what an import
+  owns on a finding it keeps.
 - **O3 — answered.** "Risk governance" is the 17-section workspace in the table above, shown by the product owner as a screenshot on
   2026-12-18. M101–M106 are built on it. If the request also meant the Risk Index sources and parameters or the per-risk dialog,
   those are a further milestone.
@@ -151,11 +154,14 @@ carries them as they are; the other sections use named policies, which the inven
   on screen** (D9); it is the same effect as `close_risk`, under the close-risk permission the archive routes need. Still open:
   opening or withdrawing a committee decision, the third-party assessment and bill-of-materials methods, and overriding an AI-model
   reading. Recommendation: they stay out, because each is a decision or overrides a control. The archive half is built (T659): the
-  review has no tool, and a risk closed without an archive is still reopened only by the user.
+  review has no tool, and a risk closed without an archive is still reopened only by the user. Retiring a committee withdraws the
+  decisions it has open, so until this is answered `retire_committee` refuses a committee with one (T647). The alternative, a box
+  naming each decision the retirement withdraws, is the product owner's to choose.
 - **O4** — The agent deletion of risks, incidents and people awaits the security team and DPO, as S78 does for hosts: deleting personal data is a
   decision about retention and the right to erasure, not only a permission. `delete_risk` (T627), `delete_incident` (T629), `delete_person` (T634), `delete_finding` (T635), `delete_assessment` (T638) and
   `delete_assessment_run` (T639) — answers can hold personal data — are built and still await it, as do `delete_risk_correlation`
-  (T642) and `retire_kri` (T643), which delete or end a register's record and hold no personal data. `get_person` withholds every
+  (T642), `retire_kri` (T643) and `retire_committee` (T647), which delete or end a register's record: the first two hold no personal data,
+  and a retired committee keeps its members' names. `get_person` withholds every
   contact field while `EntityPropertyPolicy.WithholdPersonalContactData` is on; `update_person` writes contact data it never returns.
 
 ## Code
@@ -229,6 +235,34 @@ deleted, and what cannot be told is `write_unconfirmed`. Rule: `vulnerabilities`
 line. Tests: `AgentEditToolTest.FindingDeletion.cs`, `VulnerabilityDeleteRestServiceTest` (the client), plus the shared inventory,
 matrix, escalation and exclusion tests.
 
+M99's `create_finding` and `update_finding_fields` (T636) are `Tools/AgentFindingEditTools.cs`. `create_finding` takes what the
+screen's Add asks for: title, description, severity (by name), technology (one on NetRisk's list) and fix team required, score,
+solution, comments, source type, host and application (an entity of type `application`, as the screen offers) optional. The rest is as
+the screen sends it: status New, the signed-in user as the analyst, a score of 5 when none is given, the detection dates left to the
+database; the dialog shows every value written. It names no import, so `delete_finding` can take it back. It links no risk, though the
+screen asks for one: the dialog says so, and `link_risk_to_finding` does it with its own approval. A finding the user can see with the
+same title (case aside), host and application answers `already_exists` with its id and version and no dialog, whatever its status, and
+one registered while the dialog was open makes the call stale; one the policy withholds neither blocks the creation nor is mentioned,
+because NetRisk lets titles repeat. A host or application the user may not see refuses the call before that search. A finding the
+server files under a withheld entity is `created_withheld`, without its id.
+
+`update_finding_fields` writes the same fields, except the fix team, on one finding: only those sent and only where they differ, none
+ever cleared, the version checked before the dialog and after the approval. The version now covers every field the tool writes, so one
+an agent read before this change is stale once. Status, team, notes and risks keep their own tools; the analyst and scanner data
+have none. The tool does not set the detection dates, but the server refreshes the finding's last-detection date on every save
+(`vulnerabilities.LastDetection` is `ON UPDATE CURRENT_TIMESTAMP`, `Structure/3.sql`), exactly as the screen's Edit does, so the dialog
+says so on every update, and the severity line adds it to its own. **Known gap:** the screen also adds a "CREATED BY" or "EDITED BY"
+entry to the finding's action log, which neither tool adds; dropping the `ON UPDATE` clause is a separate task (T701). **What an import owns stays the import's** (`update_host`'s rule, S78 D6): on a finding `delete_finding` calls kept by
+an import, the severity and score, which every run writes again, and the title, host and application, by which a run finds it, are
+`refused_by_rule`, before the dialog and again after the approval; its description, solution, comments, technology and source type can
+change, as no run writes them again. The rule is the agent's only: the screen still edits them. Both tools check what a write names
+again after the approval (host, application, technology, team), send it once and, with no answer or a server error, look at what
+NetRisk holds: the finding made or every field written is a success, anything else `write_unconfirmed`. Rule: `vulnerabilities` and
+`vulnerabilities_create`, as both routes, not third line; naming a host also needs `hosts`, which the server checks. Tests:
+`AgentEditToolTest.FindingEdits.cs`, `VulnerabilityEditRestServiceTest` (the client),
+`VulnerabilityRiskLinksInMemoryTest.TestAnUpdateThatCarriesNoRiskKeepsEveryLink` and `VulnerabilityFilterFieldsEndToEndTest` (the
+server's side), plus the shared inventory, matrix, escalation, exclusion and screen-guard tests.
+
 M100 (T637–T639) is `Tools/AgentAssessmentLifecycleTools.cs`. `create_assessment` is the Assessments screen's create: a name and
 nothing else, always confirmed as a new item; a name an assessment the agent can see already has answers `already_exists` with its
 structure version and no dialog, and a name only a withheld assessment has is refused without naming it. The list is read again
@@ -277,4 +311,29 @@ Residuals: a backtest is classified by the entity its incident is filed under, t
 also reads the impacted and the reporting entity; and the server notifies the people responsible of a breach or a reopening
 whoever caused it, which the dialog's side-effect lines say. Tests: `AgentEditToolTest.Registers.cs` (what the fourteen share, the
 correlations, the backtesting), `.Kris.cs`, `.Reassessment.cs` and `.RiskArchive.cs`, over the stateful `AgentRegisterTestSupport.cs`,
+plus the shared inventory, matrix, escalation, exclusion, stale-world, arguments and screen-guard tests.
+
+M103 (T647, T648) is `Tools/AgentCommitteeTools.cs` (the definition and the retirement) with its `.Members.cs` partial, over the
+`IDecisionCycleService` methods the Committees section uses and what M102 shares in `AgentWorkspaceWrites.cs`. All five ask what the
+routes ask: `riskmanagement` or the Administrator role to read, and the administrator to write
+(`RiskCommitteesController.ConstitutePolicy`), never the third line. Test: `TestACommitteeAndItsMembersAreAnAdministrators`.
+
+- **No tool votes, opens or withdraws a decision** (D5, O5), and no answer or dialog carries a vote or its comment. Tests:
+  `TestNoCommitteeToolVotesOrOpensOrWithdrawsADecision`, `TestNoEditToolEverReachesARouteThatLowersOrSettlesAGate` and
+  `TestAMemberChangeWhileTheCommitteeDecidesNamesTheDecisionsAndAsksForThem`.
+- **A committee with an open decision is not retired by a tool.** The server's retirement withdraws every open decision
+  (`RiskCommitteesService.RetireCommitteeAsync`), which would be a withdrawal by another name, so the tool refuses it, names the
+  decisions by id and does not ask the user. A decision opened while the dialog waits makes the call `stale`. Tests:
+  `TestACommitteeWithAnOpenDecisionIsNotRetiredByATool`, `TestAChangeMadeWhileTheWriteWaitedForApprovalIsNeverOverwritten`.
+- **`retire_committee` is on the contract in its retiring form**, as `retire_kri`: its count is the members, each named in the
+  dialog, and it is audited as an edit. Test: `TestRetireCommitteeNamesItsMembersAndKeepsTheRecord`.
+- **A member change reaches the decisions open now**, since the server reads who may vote when the vote is cast. The dialog names
+  each open decision with its risk and asks a box. One about a withheld risk, or a risk the register does not list, refuses the
+  call as withheld without saying why. Test: `TestAnOpenDecisionOnAWithheldRiskWithholdsTheCommitteesWrites`.
+- `update_committee` clears no field: removing a committee's entity would let it decide every risk of the organization, which stays
+  with the section.
+
+Residuals: the committee routes take no version, so a decision opened in the instant between the last read and the retirement is
+still withdrawn by the server; and a disabled account is refused only after the approval, because `list_risk_assignees` does not
+say which accounts are disabled. Tests: `AgentEditToolTest.Committees.cs` and `.Registers.cs`, over `AgentRegisterTestSupport.cs`,
 plus the shared inventory, matrix, escalation, exclusion, stale-world, arguments and screen-guard tests.

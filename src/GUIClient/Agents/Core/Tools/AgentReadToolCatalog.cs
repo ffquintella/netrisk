@@ -306,7 +306,8 @@ public static class AgentReadToolCatalog
 
         yield return new AgentReadTool<AgentFindingDetail>("get_finding",
             "One vulnerability or finding: description, solution, scores, detection dates, host, status, the risks it is " +
-            "linked to (risk_ids, those this user can see; link_risk_to_finding and unlink_risk_from_finding change them) " +
+            "linked to (risk_ids, those this user can see; link_risk_to_finding and unlink_risk_from_finding change them), the " +
+            "'version' update_finding_fields and the other finding tools take " +
             "and, when an assessment raised it, the assessment run it came from (assessment_run_id). For a user who may delete " +
             "findings, also what delete_finding would remove with it, by count, and whether an import keeps it, which refuses " +
             "the deletion (dependants), and total_dependants, which delete_finding takes as expected_dependant_count; null " +

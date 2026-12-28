@@ -51,7 +51,11 @@ public static partial class AgentAssessmentRunTools
     public const string EvidenceAlreadyAttachedKey = "AgentAttachEvidenceAlreadyAttachedMSG";
 
     /// <summary>Every dialog key the run tools use (T566: each resolves in the three cultures).</summary>
-    public static IReadOnlyList<string> DialogKeys { get; } = new[] { AnswersSideEffectsKey, EvidenceSideEffectsKey, EvidenceAlreadyAttachedKey };
+    public static IReadOnlyList<string> DialogKeys { get; } = new[]
+    {
+        AnswersSideEffectsKey, EvidenceSideEffectsKey, EvidenceAlreadyAttachedKey, SubmitSideEffectsKey, AckSubmitReadOnlyKey,
+        AckSubmitFindingsKey
+    };
 
     public static IAgentTool AttachEvidence(AgentEditServices s) => new AgentEditTool("attach_assessment_evidence",
         "Attach one PDF of this computer's local disk as evidence of one answer of an open assessment run, as the run " +
@@ -63,7 +67,7 @@ public static partial class AgentAssessmentRunTools
         "the user its real path, size, SHA-256, the run and the question before anything is sent; the user approves every " +
         "file. Any file NetRisk cannot attach is answered cannot_attach, with no reason; every attempt that reaches the file " +
         "spends one write of your access. The same file already attached is reported as already_exists. Nothing is " +
-        "overwritten or deleted, and the run stays open for the user to submit.",
+        "overwritten or deleted, and the run stays open.",
         AgentWritePermissions.Assessment,
         AgentSchema.Object(AgentSchema.Id("assessment_id", "The assessment id."), AgentSchema.Id("run_id", "The run id."),
             AgentSchema.Id("question_id", "The question whose answer the file is evidence of."),

@@ -212,7 +212,8 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
         SideEffectsText = prompt.SideEffectsKey is { } sideEffects ? Localizer[sideEffects].Value : "";
         // M72 D4: one unticked box per fact the tool asks the user to acknowledge.
         Acknowledgements = (prompt.Acknowledgements ?? Array.Empty<string>())
-            .Select(key => new AgentWriteAcknowledgementRow(Localizer[key].Value, CountTicked)).ToList();
+            .Select(key => new AgentWriteAcknowledgementRow(AgentWriteApproval.BoxText(Localizer[key].Value,
+                prompt.AcknowledgementCounts?.TryGetValue(key, out var count) == true ? count : null), CountTicked)).ToList();
         RequiredAcknowledgements = Acknowledgements.Count;
         HasAcknowledgements = Acknowledgements.Count > 0;
         CountTicked();
@@ -252,6 +253,7 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
         AgentItemKinds.RiskCorrelation => Localizer["AgentItemKindRiskCorrelation"],
         AgentItemKinds.Kri => Localizer["AgentItemKindKri"],
         AgentItemKinds.ReassessmentEvent => Localizer["AgentItemKindReassessmentEvent"],
+        AgentItemKinds.RiskCommittee => Localizer["AgentItemKindRiskCommittee"],
         _ => kind
     };
 }

@@ -820,24 +820,10 @@ public class AssessmentsService: ServiceBase, IAssessmentsService
     /// M58, T280 (S39 §3.1, D-16): the score of a run being submitted — <see cref="AssessmentRunScore"/> over the questions
     /// visible with its answers, reading each answer's option by id.
     /// </summary>
-    private double? ScoreRun(DAL.Context.NRDbContext dbContext, AssessmentRun run)
-    {
-        var questions = dbContext.AssessmentQuestions.AsNoTracking().Where(q => q.AssessmentId == run.AssessmentId).ToList();
-        var options = dbContext.AssessmentAnswers.AsNoTracking().Where(a => a.AssessmentId == run.AssessmentId).ToList();
-        var answers = dbContext.AssessmentRunAnswers.AsNoTracking().Where(a => a.AssessmentRunId == run.Id)
-            .Select(a => new { a.AssessmentQuestionId, a.AnswerContentJson, a.AssessmentAnswerId })
-            .ToList();
-
-        var contentByQuestion = answers.GroupBy(a => a.AssessmentQuestionId)
-            .ToDictionary(g => g.Key, g => g.First().AnswerContentJson);
-        var chosen = answers.Where(a => a.AssessmentAnswerId != null).GroupBy(a => a.AssessmentQuestionId)
-            .ToDictionary(g => g.Key, g => g.First().AssessmentAnswerId!.Value);
-        // M85 (S71 D5): only choice questions score, so an option link left on a question whose type changed counts nothing.
-        var visible = questions.Where(q => AssessmentAnswerTypeRules.IsScored(q.AnswerType) && IsVisible(q, contentByQuestion))
-            .Select(q => q.Id);
-
-        return AssessmentRunScore.Compute(visible, chosen, options);
-    }
+    private static double? ScoreRun(DAL.Context.NRDbContext dbContext, AssessmentRun run) => AssessmentRunScore.OfRun(
+        dbContext.AssessmentRunAnswers.AsNoTracking().Where(a => a.AssessmentRunId == run.Id).ToList(),
+        dbContext.AssessmentQuestions.AsNoTracking().Where(q => q.AssessmentId == run.AssessmentId).ToList(),
+        dbContext.AssessmentAnswers.AsNoTracking().Where(a => a.AssessmentId == run.AssessmentId).ToList());
 
     /// <summary>
     /// The option a draft names (T280): the one the client sent, which must be the question's, else the question's one

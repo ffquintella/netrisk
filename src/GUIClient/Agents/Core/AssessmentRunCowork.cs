@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using DAL.Entities;
 using Model.Assessments;
+using Model.Exceptions;
 
 namespace GUIClient.Agents;
 
@@ -41,8 +43,8 @@ public sealed record AssessmentRunReconciliation(bool Deferred, AgentItemChange?
 /// <summary>
 /// M88 (T566, S74 D14): the run viewer's side of co-work, Avalonia-free so <c>GUIClient.Tests</c> runs it. It hears an
 /// agent's write to the run the moment it lands; before a debounced draft is sent the answers are read again, and a draft
-/// for a question the agent answered meanwhile is never sent. Nothing is sent while an agent's write is landing, and a
-/// submission reads the answers again before it raises findings (<see cref="ReadScoredChoicesAsync"/>).
+/// for a question the agent answered meanwhile is never sent. Nothing is sent while an agent's write is landing. The server
+/// submits the run from the answers it holds (T567); what the viewer says when it did not is <see cref="SubmitFailureKey"/>.
 /// </summary>
 public sealed class AssessmentRunCowork : IDisposable
 {
@@ -58,14 +60,26 @@ public sealed class AssessmentRunCowork : IDisposable
     /// <summary>The viewer's line while an agent's write to the run is landing: {0} the agent.</summary>
     public const string AgentWritingKey = "AssessmentRunAgentWritingMSG";
 
-    /// <summary>The viewer's notice when a submission could not read the answers again: nothing was submitted.</summary>
+    /// <summary>The viewer's notice when an answer could not be saved before a submission: nothing was submitted.</summary>
     public const string SubmitReadFailedKey = "AssessmentRunSubmitReadFailedMSG";
+
+    // T567: why the server did not submit the run (SubmitFailureKey).
+    public const string AlreadySubmittedKey = "AssessmentRunAlreadySubmittedMSG";
+    public const string RunCancelledKey = "AssessmentRunCancelledMSG";
+    public const string SubmitOutsideScopeKey = "AssessmentRunSubmitOutsideScopeMSG";
+    public const string SubmitForbiddenKey = "AssessmentRunSubmitForbiddenMSG";
+    public const string SubmitNotFoundKey = "AssessmentRunSubmitNotFoundMSG";
+    public const string SubmitFailedKey = "AssessmentRunSubmitFailedMSG";
 
     /// <summary>The tooltip of a question an agent answered, commented or gave evidence: {0} the agent.</summary>
     public const string QuestionChangedTipKey = "AssessmentRunAgentQuestionTip";
 
     /// <summary>Every string the viewer's co-work shows (each resolves in the three cultures).</summary>
-    public static IReadOnlyList<string> DialogKeys { get; } = new[] { DraftNotSavedKey, AgentWritingKey, SubmitReadFailedKey, QuestionChangedTipKey };
+    public static IReadOnlyList<string> DialogKeys { get; } = new[]
+    {
+        DraftNotSavedKey, AgentWritingKey, SubmitReadFailedKey, QuestionChangedTipKey, AlreadySubmittedKey, RunCancelledKey,
+        SubmitOutsideScopeKey, SubmitForbiddenKey, SubmitNotFoundKey, SubmitFailedKey
+    };
 
     /// <param name="presence">The agent runtime's presence; null without one (a test host), when nothing is ever held back.</param>
     public AssessmentRunCowork(AgentPresence? presence, int runId)
@@ -205,46 +219,18 @@ public sealed class AssessmentRunCowork : IDisposable
         before.Keys.Union(after.Keys).Where(q => State(before, q) != State(after, q)).ToHashSet();
 
     /// <summary>
-    /// What a submission from the viewer raises a finding for (Defect #3): every choice answer, by option id or unique text,
-    /// whose option has a positive risk score — hidden questions included, as the viewer does until T567. The agent's
-    /// answers dialog lists the same.
+    /// T567: the line the viewer shows when the server did not submit the run, by what it answered — never its text. Anything
+    /// that is not a typed answer (no answer, a time-out, a server error) says the run may be submitted: it is read again.
     /// </summary>
-    public static IReadOnlyList<(int QuestionId, AssessmentAnswer Option)> ScoredChoices(IEnumerable<AssessmentRunAnswer> drafts,
-        IEnumerable<AssessmentQuestion> questions, IEnumerable<AssessmentAnswer> options)
+    public static string SubmitFailureKey(Exception ex) => ex switch
     {
-        var scored = questions.Where(q => AssessmentAnswerTypeRules.IsScored(q.AnswerType)).Select(q => q.Id).ToHashSet();
-        var byQuestion = options.GroupBy(o => o.QuestionId).ToDictionary(g => g.Key, g => (IReadOnlyCollection<AssessmentAnswer>)g.ToList());
-        var raised = new List<(int, AssessmentAnswer)>();
-        foreach (var row in drafts.Where(d => !d.EntityRedacted).GroupBy(d => d.AssessmentQuestionId).Select(g => g.First()))
-        {
-            var text = AssessmentAnswerLink.DecodeText(row.AnswerContentJson);
-            if (!scored.Contains(row.AssessmentQuestionId) || string.IsNullOrEmpty(text)) continue;
-            if (!byQuestion.TryGetValue(row.AssessmentQuestionId, out var choices)) continue;
-            var option = AssessmentAnswerLink.Resolve(choices, row.AssessmentAnswerId, text);
-            if (option is { RiskScore: > 0 }) raised.Add((row.AssessmentQuestionId, option));
-        }
-        return raised;
-    }
-
-    /// <summary>
-    /// D14: what a submission raises findings for, read from the server now — never the viewer's copy, which may predate an
-    /// agent's answers. Null when the answers cannot be read: the viewer then submits nothing.
-    /// </summary>
-    public static async Task<IReadOnlyList<(int QuestionId, AssessmentAnswer Option)>?> ReadScoredChoicesAsync(
-        Func<Task<List<AssessmentRunAnswer>?>> readDrafts, IEnumerable<AssessmentQuestion> questions, IEnumerable<AssessmentAnswer> options)
-    {
-        List<AssessmentRunAnswer>? drafts;
-        try
-        {
-            drafts = await readDrafts();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Serilog.Log.Warning("The run's answers could not be read before a submission ({Error})", ex.GetType().Name);
-            return null;
-        }
-        return drafts is null ? null : ScoredChoices(drafts, questions, options);
-    }
+        RuleBrokenException { RuleName: AssessmentRunSubmissionRules.RunSubmitted } => AlreadySubmittedKey,
+        RuleBrokenException { RuleName: AssessmentRunSubmissionRules.RunCancelled } => RunCancelledKey,
+        RuleBrokenException { RuleName: AssessmentRunSubmissionRules.EntityOutsideScope } => SubmitOutsideScopeKey,
+        DataNotFoundException => SubmitNotFoundKey,
+        InvalidHttpRequestException { StatusCode: HttpStatusCode.Forbidden } => SubmitForbiddenKey,
+        _ => SubmitFailedKey
+    };
 
     /// <summary>The questions a notice names: at most <paramref name="max"/> ids, then how many more.</summary>
     public static string Summary(IEnumerable<int> questionIds, int max = 6)

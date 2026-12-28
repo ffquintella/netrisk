@@ -318,7 +318,9 @@ public static partial class AgentWorkspaceReadTools
             "One risk committee: name, mandate, entity id, required approvals, members by user id (when and by whom added), " +
             "its version, and a page of its decisions, newest first — risk id, kind, status, the acceptance it renews or " +
             "made, name, justification, compensating controls, expiry, minutes reference, who opened it and when, when " +
-            "closed, why withdrawn, and the tallies (approvals, rejections, abstentions, eligible voters). Never the votes.",
+            "closed, why withdrawn, and the tallies (approvals, rejections, abstentions, eligible voters). Never the votes. For " +
+            "a user who may retire committees, also total_dependants (its members), which retire_committee takes as " +
+            "expected_dependant_count.",
             RiskRead,
             AgentSchema.Object(AgentSchema.Id("committee_id", "The committee id."),
                 AgentReadToolCatalog.NestedPage("decision_page", "decisions"), AgentReadToolCatalog.ItemsPerPage),
@@ -345,6 +347,7 @@ public static partial class AgentWorkspaceReadTools
                             AgentReadMap.Text(d.CompensatingControls), d.ExpiresAt, AgentReadMap.Title(d.MinutesReference),
                             d.OpenedById, d.OpenedAt, d.ClosedAt, AgentReadMap.Text(d.WithdrawalReason), d.AcceptanceId,
                             d.Approvals, d.Rejections, d.Abstentions, d.EligibleVoters)),
-                    AgentVersions.Committee(committee));
+                    AgentVersions.Committee(committee),
+                    EditTools.AgentWritePermissions.CommitteeDefinition.IsHeldBy(call.User) ? (committee.Members ?? new()).Count : null);
             });
 }

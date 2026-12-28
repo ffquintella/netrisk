@@ -73,11 +73,27 @@ answers (S73, [agent-assessment-structure-tools.md](agent-assessment-structure-t
 /Assessments/{id}/structure/usage` (counts only) backs the impact rows.
 
 An agent can also conduct a run (S74, [agent-assessment-run-tools.md](agent-assessment-run-tools.md)): open it, answer
-up to 50 visible questions per approval and attach a local PDF as an answer's evidence; it never submits. The run viewer
+up to 50 visible questions per approval, attach a local PDF as an answer's evidence and submit the run, each approved on
+screen. The run viewer
 works beside it (T566, [`AssessmentRunCowork`](../../src/GUIClient/Agents/Core/AssessmentRunCowork.cs)): presence on the
 run, the agent's answers, comments and files shown and lit when they land, no debounced draft saved over an agent's answer
-(the answers are read again first, and nothing is sent while an agent's write to the run is landing), and a submission that
-reads the answers again before it raises findings.
+(the answers are read again first, and nothing is sent while an agent's write to the run is landing).
+
+### Submitting a run (T567)
+
+`POST /Assessments/runs/{runId}/submit` closes an open run in one transaction: its score, one finding for each choice answer
+with a positive risk score on a question shown, and its status. Nothing is stored if any part fails. A finding the run already
+has is not created again; `submit_risk` is not read and no risk is created. The body is optional: `expectedOptionIds` makes the
+server refuse a run that would raise other findings than those. It needs `assessments`; a run that creates a finding also needs
+`vulnerabilities` and `vulnerabilities_create`.
+
+| Status | When |
+|---|---|
+| 200 | `{ runId, submittedAt, score, findingIds, existingFindings }` |
+| 400 | more expected options than the limit |
+| 403 `permission_required` | the run creates a finding the caller may not create |
+| 404 | no such run in the caller's scope |
+| 409 `run_submitted`, `run_cancelled`, `findings_changed`, `entity_outside_scope` | the run is not open, or it would raise other findings, or its entity is outside the caller's scope |
 
 The builder works beside it (T554,
 [`AssessmentBuilderCowork`](../../src/GUIClient/Agents/Core/AssessmentBuilderCowork.cs)):

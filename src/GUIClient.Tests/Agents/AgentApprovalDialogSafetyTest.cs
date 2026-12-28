@@ -61,10 +61,22 @@ public class AgentApprovalDialogSafetyTest
         // Approve's command is enabled by the pure rule over the arm delay and the ticked boxes, not by the delay alone.
         Assert.Matches(new Regex(@"BtApproveClicked\s*=\s*ReactiveCommand\.Create\([^;]*AgentWriteApproval\.CanApprove\("), model);
         Assert.Contains("prompt.Acknowledgements", model);
+        // T568: a box that states a number is given it (AgentWriteApproval.BoxText, below).
+        Assert.Contains("AgentWriteApproval.BoxText(Localizer[key].Value", model);
+        Assert.Contains("prompt.AcknowledgementCounts?.TryGetValue(key", model);
         // One box per acknowledgement, bound to the row the rule counts, shown only when there is one.
         Assert.Contains("ItemsSource=\"{Binding Acknowledgements}\"", markup);
         Assert.Matches(new Regex(@"<CheckBox[^>]*IsChecked=""\{Binding IsTicked\}"""), markup);
         Assert.Contains("IsVisible=\"{Binding HasAcknowledgements}\"", markup);
+    }
+
+    [Theory]
+    [InlineData("I understand {0} finding(s) will be created.", 3, "I understand 3 finding(s) will be created.")]
+    [InlineData("I understand {0} finding(s) will be created.", 0, "I understand 0 finding(s) will be created.")]
+    [InlineData("I understand this is permanent.", null, "I understand this is permanent.")]
+    public void TestABoxStatesTheNumberItsPlanGaveIt(string localized, int? count, string expected)
+    {
+        Assert.Equal(expected, GUIClient.Agents.AgentWriteApproval.BoxText(localized, count));
     }
 
     [Fact]

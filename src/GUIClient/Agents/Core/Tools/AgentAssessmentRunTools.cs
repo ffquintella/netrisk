@@ -24,7 +24,7 @@ public sealed record AgentAssessmentRunResult(string Outcome, string ItemType, i
 /// <summary>
 /// M88 (T562, T563, S74): the agent tools that conduct an assessment run — <c>answer_assessment_question</c>, re-pointed to
 /// the table the run viewer reads (D3), and <c>create_assessment_run</c> (D8). Every write always waits for the user (D2);
-/// only the creation spends one write of the lease's budget (O3). The run record is never written by an answer (D11).
+/// of these two only the creation spends one write of the lease's budget (O3). An answer never writes the run record (D11).
 /// </summary>
 public static partial class AgentAssessmentRunTools
 {
@@ -125,11 +125,10 @@ public static partial class AgentAssessmentRunTools
                 new(AnswerField, null, AgentStructureText.Line(option.Answer) + " (#" + Count(option.Id) + "), risk score " +
                                        Score(option.RiskScore))
             };
-            // Defect #3: the viewer's submission raises a finding for a chosen option with a positive risk score.
+            // Defect #3: the run's submission raises a finding for a chosen option with a positive risk score.
             if (option.RiskScore > 0)
                 changes.Add(new AgentFieldChange(FindingsOnSubmitField, null,
-                    "submitting in the run viewer creates a finding titled '" + FindingTitle(option) + "', severity " +
-                    Math.Round(option.RiskScore, 0).ToString(CultureInfo.InvariantCulture)));
+                    "submitting the run creates a finding titled '" + FindingTitle(option) + "', severity " + Severity(option)));
 
             var shown = answers.Digest;
             var shownCondition = question.ConditionJson;
@@ -235,8 +234,8 @@ public static partial class AgentAssessmentRunTools
     public static IAgentTool CreateRun(AgentEditServices s) => new AgentEditTool("create_assessment_run",
         "Open one new run of an existing assessment (from list_assessments) on an entity get_entity returns — never a " +
         "person's record — and optionally on one host (get_host), with optional comments. The signed-in user becomes the " +
-        "run's analyst; the run starts Open with no answer and stays open for the user to review and submit in the run " +
-        "viewer. An open run of the same assessment on the same entity and host is not opened again (outcome " +
+        "run's analyst; the run starts Open with no answer and stays open until it is submitted. An " +
+        "open run of the same assessment on the same entity and host is not opened again (outcome " +
         "already_exists, with its id). The user approves every new run on screen first; each one spends one write of " +
         "your access.",
         AgentWritePermissions.Assessment,
@@ -528,7 +527,7 @@ public static partial class AgentAssessmentRunTools
 
     private static string Score(float score) => score.ToString("0.##", CultureInfo.InvariantCulture);
 
-    /// <summary>The title the viewer's submission gives a finding: the option's risk subject, else its text (Defect #3).</summary>
+    /// <summary>The title a submission gives a finding: the option's risk subject, else its text (Defect #3).</summary>
     private static string FindingTitle(AssessmentAnswer option) =>
         AgentStructureText.Line(AgentStructureText.Subject(option.RiskSubject) is { Length: > 0 } subject ? subject : option.Answer);
 

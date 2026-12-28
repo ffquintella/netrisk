@@ -21,11 +21,18 @@ follow [SemVer](http://semver.org/).
 - Add the `declare_reassessment_event` and `add_reassessment_event_risks` agent tools, always confirmed, which show what the event does to each risk and ask a box before it reopens an archived one (T645, S80)
 - Add the `assess_incident_backtest` agent tool, always confirmed, which records the registered risks that describe an incident or that none does, and asks a box before replacing an earlier answer (T646, S80)
 - Add the `archive_risk` and `reopen_risk_archive` agent tools, always confirmed under the close-risk permission with the checks and boxes of `close_risk`, the reopening limited to a risk with a live archive entry and the archive's review left to the user (T659, S80)
+- Add the `create_committee`, `update_committee` and `retire_committee` agent tools for an administrator only, each always confirmed, where asking for fewer approvals asks a box, retiring lists the members and keeps the record, and a committee with an open decision is not retired (T647, S80)
+- Add the `add_committee_member` and `remove_committee_member` agent tools for an administrator only, always confirmed, which name the person and the decisions the committee has open, and never cast, open or withdraw one (T648, S80)
 - Add the `delete_finding` agent tool, which deletes one finding after the user approves a dialog that lists its linked risks and counts its notes, lifecycle history, fix requests and technique links and acknowledges losing them, refused for a finding an import recorded, and return the count it takes from `get_finding` (T635, S80)
+- Add the `create_finding` and `update_finding_fields` agent tools, always confirmed under the permission of the Findings screen's Add and Edit, where the same finding is never registered twice, only the fields sent change, and the title, severity, score, host and application of a finding an import keeps are left to the import (T636, S80)
+- Add `POST /Assessments/runs/{runId}/submit`, which scores an assessment run, creates its findings and closes it in one transaction, creates no finding the run already has, and asks for the create-finding permission when it creates one (T567, S74)
+- Add the `submit_assessment_run` agent tool, always confirmed, which submits an open run after the user ticks that its answers become read-only and how many findings are created (T568, S74)
 
 ### Fixed
 
 - Stop the desktop client from closing at start-up when its server cannot be reached (T700)
+- Submit an assessment run whole or not at all, so a failure half-way no longer leaves findings behind, a retry no longer duplicates them, and a question its show/hide rule hides raises none (T567, S74)
+- Stop closing the run viewer or saving the run dialog from reopening an assessment run submitted meanwhile (T567, S74)
 
 ### Security
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -27,6 +28,7 @@ public interface IAgentApprovalPrompter
 /// <see cref="SideEffectsKey"/>: the localization key of what NetRisk itself does when it lands (notifications, automations).
 /// </summary>
 /// <param name="Acknowledgements">M72 D4: keys of facts the user must tick before Approve arms; null when none.</param>
+/// <param name="AcknowledgementCounts">M88 (T568): the number a box states, by its key; null when no box has one.</param>
 public sealed record WritePrompt(
     string AgentName,
     string AgentFingerprint,
@@ -37,7 +39,8 @@ public sealed record WritePrompt(
     int WaitingCount,
     bool NewItem = false,
     string? SideEffectsKey = null,
-    IReadOnlyList<string>? Acknowledgements = null);
+    IReadOnlyList<string>? Acknowledgements = null,
+    IReadOnlyDictionary<string, int>? AcknowledgementCounts = null);
 
 /// <summary>
 /// The approval dialogs come forward on their own, possibly while the user is typing elsewhere: Deny has the focus,
@@ -59,6 +62,10 @@ public static class AgentWriteApproval
     /// <summary>True only after the arm delay and with exactly every required box ticked; impossible counts refuse.</summary>
     public static bool CanApprove(bool armDelayElapsed, int ticked, int required) =>
         armDelayElapsed && required >= 0 && ticked == required;
+
+    /// <summary>M88 (T568): a box's text: the localized line, with the number the plan gave for it when it gave one.</summary>
+    public static string BoxText(string localized, int? count) =>
+        count is { } number ? string.Format(CultureInfo.InvariantCulture, localized, number) : localized;
 }
 
 /// <summary>

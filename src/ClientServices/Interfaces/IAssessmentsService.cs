@@ -269,6 +269,17 @@ public partial interface IAssessmentsService
     Task DeleteRunAsync(int assessmentId, int runId);
 
     /// <summary>
+    /// M88 (T567): <c>POST /Assessments/runs/{runId}/submit</c>, awaited and sent once: the server scores the run, raises its
+    /// findings and closes it in one transaction. Raises <see cref="Model.Exceptions.RuleBrokenException"/> with one of
+    /// <see cref="AssessmentRunSubmissionRules"/>, <see cref="Model.Exceptions.DataNotFoundException"/> for a 404, and
+    /// <see cref="Model.Exceptions.InvalidHttpRequestException"/> with its status for a 403 (the run raises findings and the
+    /// user may not create one). After any of them nothing was written.
+    /// </summary>
+    /// <param name="runId">The run to submit</param>
+    /// <param name="expectedOptionIds">The options the user was shown as raising a finding: another set is refused. Null: whatever it raises</param>
+    Task<AssessmentRunSubmission> SubmitRunAsync(int runId, IReadOnlyCollection<int>? expectedOptionIds = null);
+
+    /// <summary>
     /// M85 (T535, S71): the entities an entity question of a run offers the signed-in user — inside their scope and the
     /// question's filter — whose name contains <paramref name="search"/> or whose id it is. Empty on any failure.
     /// </summary>

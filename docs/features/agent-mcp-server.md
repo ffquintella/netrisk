@@ -105,14 +105,14 @@ access from the GUI. Each tool declares its required permission and whether it r
 | Group | Read (read lease) | Edit (read-and-edit lease) |
 |---|---|---|
 | Risks | search, get, history, reviews, mitigations | create/update risk, add comment, plan mitigation draft; file a risk under an entity or remove its associated entity, link or unlink it to an assessment run, a run answer or a finding (M89) |
-| Vulnerabilities & findings | search (filter `assessmentRunId` for a run's findings, M89), get (with `risk_ids`, M89), lifecycle | update status/assignment, add note — one finding, or up to 50 under one approval (T667); link or unlink one risk-finding pair, or up to 50 pairs (T668) |
+| Vulnerabilities & findings | search (filter `assessmentRunId` for a run's findings, M89), get (with `risk_ids`, M89), lifecycle | update status/assignment, add note — one finding, or up to 50 under one approval (T667); link or unlink one risk-finding pair, or up to 50 pairs (T668); register a finding by hand and change its fields, never what an import owns (T636) |
 | Incidents & IRPs | search, get, timeline | create/update incident, add timeline entry |
 | Assessments | runs, answers (with the answers version, M88), evidence; structure with usage (M87) | answer/comment, attach reference; rename, add/change/arrange/delete questions and options and their rules (M87; builder co-work T554); open a run, answer up to 50 questions of every type per approval, attach a local PDF as evidence (M88; run viewer co-work T566) |
 | Entities, hosts, CMDB | search, get, relationships | update descriptive fields; create (one or a tree), move, delete entities (M79); link and unlink existing applications (T559); name or remove an entity's responsible people (T573); register a person's record by name only, under a unit (T575); register, change and delete a host, and find one by address (M91) |
 | Reports / ICR | view overview, drill-down | — |
 | Session | `get_status`, `whoami` (user name, role names, no token) | — |
 
-**Never exposed:** delete, bulk delete (the finding batch tools of T667/T668 edit findings or remove links, they delete no record), reopening a closed risk, approvals/sign-offs/gates/committee actions, role and permission
+**Never exposed:** delete, bulk delete (the finding batch tools of T667/T668 edit findings or remove links, they delete no record), reopening a closed risk, approvals/sign-offs/gates, committee votes and decisions, role and permission
 administration, settings, plugin and integration configuration, backups, anything that returns a secret
 (credential columns, vault references, keys) — keep it so ([Security Conventions](../../CLAUDE.md)). The M72 additions to this list (creating or editing response plans, TAXII,
 ATT&CK mitigations, groups, software and CVE-to-technique mappings, deleting catalogue rows, a configurable-upward size cap)
@@ -129,6 +129,8 @@ one with open findings ([Host lifecycle through an agent (M91)](#host-lifecycle-
 S80 M102 narrows *reopening a closed risk*: `reopen_risk_archive` reopens a risk that has a live archive entry, always confirmed; a
 risk closed without one stays human-only, as does the archive's review
 ([S80 M102](agent-crud-completion-tools.md)).
+S80 M103 lets an administrator's agent constitute, change and retire a risk committee and seat its members, always confirmed; no tool
+votes in one, or opens or withdraws what it decides ([S80 M103](agent-crud-completion-tools.md)).
 T521 added the first tool that makes NetRisk **read a file from the user's disk**; since the owner's decision of 2026-12-14
 (T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
 ([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)). Reading any other kind
@@ -139,8 +141,8 @@ stale write fails and the agent must re-read.
 ### Tool inventory (every registered tool)
 
 The reviewed list `AgentToolInventory.Reviewed` (`src/GUIClient/Agents/Core/AgentToolAccess.cs`) is the source of truth, and
-`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **147 business tools: 59 read
-(`whoami` included) and 88 edit, of which 79 always wait for the user** (marked `*` below); the other nine follow the
+`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **155 business tools: 59 read
+(`whoami` included) and 96 edit, of which 87 always wait for the user** (marked `*` below); the other nine follow the
 lease's confirm-each-write option and the 20-write budget (`update_risk`, `update_finding_status`,
 `update_finding_assignment`, `add_finding_note`, `update_incident`, `add_incident_timeline_entry`,
 `comment_assessment_run`, `update_entity_fields`, `update_host_fields`). Three bootstrap tools sit outside the lease gate
@@ -154,23 +156,23 @@ section named in the last column.
 | Risk review and techniques | `get_risk_techniques`, `search_attack_techniques` | `update_risk_classification`*, `close_risk`*, `set_risk_response_plan`*, `add_risk_techniques`*, `unlink_risk_techniques`*, `request_risk_review`* | [M72](#risk-review-through-an-agent-m72) |
 | Mitigation and flags | `get_risk_mitigation`, `list_risk_mitigation_options`, `get_risk_flags` | `plan_risk_mitigation`*, `update_risk_mitigation`*, `declare_risk_flag`*, `cancel_mitigation_task`* | M77, S80 M97 |
 | Risk links | — | `set_risk_entity`*, `unlink_risk_from_entity`*, `link_risk_to_assessment_run`*, `unlink_risk_from_assessment_run`*, `link_risk_to_assessment_answer`*, `unlink_risk_from_assessment_answer`*, `link_risk_to_finding`*, `unlink_risk_from_finding`* | [M89](#risk-links-through-an-agent-m89) |
-| Findings | `search_findings`, `get_finding`, `get_finding_lifecycle` | `update_finding_status`, `update_finding_assignment`, `add_finding_note`, `delete_finding`* | M63, [S80 M99](agent-crud-completion-tools.md) (T635) |
+| Findings | `search_findings`, `get_finding`, `get_finding_lifecycle` | `update_finding_status`, `update_finding_assignment`, `add_finding_note`, `create_finding`*, `update_finding_fields`*, `delete_finding`* | M63, [S80 M99](agent-crud-completion-tools.md) (T635, T636) |
 | Finding batches | — | `update_findings_status`*, `update_findings_assignment`*, `add_findings_note`*, `link_risks_to_findings`*, `unlink_risks_from_findings`* | [T667, T668](#finding-batches-through-an-agent-t667-t668) |
 | Incidents | `search_incidents`, `get_incident` | `update_incident`, `create_incident`*, `add_incident_timeline_entry`, `delete_incident`* | M63, T354, S80 M98 |
 | Response plans | `search_response_plans`, `get_response_plan`, `list_response_plan_tasks` | `create_response_plan`*, `update_response_plan`*, `add_response_plan_task`*, `update_response_plan_task`*, `start_response_plan_execution`*, `delete_response_plan`*, `delete_response_plan_task`* | [M78](#incident-response-plans-through-an-agent-m78), S80 M98 |
 | Assessments (structure) | `list_assessments`, `get_assessment_structure` | `create_assessment`*, `update_assessment`*, `create_assessment_questions`*, `update_assessment_question`*, `arrange_assessment_questions`*, `delete_assessment_question`*, `add_assessment_options`*, `update_assessment_option`*, `delete_assessment_option`*, `delete_assessment`* | [M87](#assessment-structure-through-an-agent-m87), [S80 M100](agent-crud-completion-tools.md) (T637, T638) |
-| Assessments (runs) | `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `comment_assessment_run`, `answer_assessment_question`*, `create_assessment_run`*, `answer_assessment_questions`*, `attach_assessment_evidence`*, `delete_assessment_run`* | [M88](#assessment-runs-through-an-agent-m88), [S80 M100](agent-crud-completion-tools.md) (T639) |
+| Assessments (runs) | `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `comment_assessment_run`, `answer_assessment_question`*, `create_assessment_run`*, `answer_assessment_questions`*, `attach_assessment_evidence`*, `submit_assessment_run`*, `delete_assessment_run`* | [M88](#assessment-runs-through-an-agent-m88), [S80 M100](agent-crud-completion-tools.md) (T639) |
 | Entities | `search_entities`, `get_entity`, `get_entity_relationships` | `update_entity_fields`, `create_entity`*, `create_entities`*, `move_entity`*, `delete_entity`*, `link_entity_applications`*, `unlink_entity_applications`*, `assign_entity_responsible`*, `unassign_entity_responsible`*, `create_person`*, `attach_entity_document`* | [M79](#entity-structure-through-an-agent-m79) |
 | People | `search_people`, `get_person` | `update_person`*, `delete_person`* | [S80 M99](agent-crud-completion-tools.md) (T632–T634) |
 | Hosts | `search_hosts`, `get_host` | `update_host_fields`, `create_host`*, `update_host`*, `delete_host`* | [M91](#host-lifecycle-through-an-agent-m91) |
 | Cyber Risk Overview | `get_risk_overview`, `list_risk_overview_children` | — | M62 |
 | Risk Governance (computed) | `get_top_risks`, `list_flagged_risks`, `get_treatment_portfolio`, `get_portfolio_exposure`, `get_methodology_metrics`, `get_supplier_concentration` | — | [S80 M101](agent-crud-completion-tools.md) (T640) |
-| Risk Governance (risk registers) | `list_risk_correlations`, `list_kris`, `get_kri`, `list_reassessment_events`, `list_reassessment_triggers`, `list_risk_archives`, `list_incident_backtests`, `get_incident_backtest`, `list_committees`, `get_committee` | `save_risk_correlation`*, `delete_risk_correlation`*, `create_kri`*, `update_kri`*, `retire_kri`*, `record_kri_reading`*, `void_kri_reading`*, `link_kri_risk`*, `unlink_kri_risk`*, `declare_reassessment_event`*, `add_reassessment_event_risks`*, `assess_incident_backtest`*, `archive_risk`*, `reopen_risk_archive`* | [S80 M101, M102](agent-crud-completion-tools.md) (T641–T646, T659) |
+| Risk Governance (risk registers) | `list_risk_correlations`, `list_kris`, `get_kri`, `list_reassessment_events`, `list_reassessment_triggers`, `list_risk_archives`, `list_incident_backtests`, `get_incident_backtest`, `list_committees`, `get_committee` | `save_risk_correlation`*, `delete_risk_correlation`*, `create_kri`*, `update_kri`*, `retire_kri`*, `record_kri_reading`*, `void_kri_reading`*, `link_kri_risk`*, `unlink_kri_risk`*, `declare_reassessment_event`*, `add_reassessment_event_risks`*, `assess_incident_backtest`*, `archive_risk`*, `reopen_risk_archive`*, `create_committee`*, `update_committee`*, `retire_committee`*, `add_committee_member`*, `remove_committee_member`* | [S80 M101–M103](agent-crud-completion-tools.md) (T641–T648, T659) |
 | Risk Governance (compliance registers) | `list_third_parties`, `get_third_party`, `list_data_records`, `get_data_record`, `list_legal_requirements`, `list_dpias`, `get_dpia`, `list_ai_models`, `get_ai_model` | — | [S80 M101](agent-crud-completion-tools.md) (T641) |
 
 A new tool is on this list when `AgentToolInventoryTest` says so; a tool the code registers and this table lacks is a
 documentation defect, not a feature. Planned tools that are **not** registered yet (the delete, retire and register tools
-of S80 M99, M103–M108) are listed in
+of S80 M104–M108) are listed in
 [agent-crud-completion-tools.md](agent-crud-completion-tools.md) and are not counted here.
 
 ## One-click registration on installed agents
@@ -2407,8 +2409,8 @@ Where the code differs from S73:
 
 ## Assessment runs through an agent (M88)
 
-Status: **built 2026-12-16 (T561–T566), shipped in 2.81.0; T567/T568 not started (S74 O1: the agent does not
-submit).** Specified in [agent-assessment-run-tools.md](agent-assessment-run-tools.md) (S74). Three edit tools join the
+Status: **built 2026-12-16 (T561–T566), shipped in 2.81.0; T567 and T568 built 2026-12-28 (S74 O1, decided yes: an agent may
+submit a run, always confirmed).** Specified in [agent-assessment-run-tools.md](agent-assessment-run-tools.md) (S74). Three edit tools join the
 re-pointed `answer_assessment_question` (T562, now writing where the run viewer reads): `create_assessment_run` (T563),
 `answer_assessment_questions` (T564: 1–50 answers of every type but a file, one approval, written in questionnaire order,
 `answered_partially` by position) and `attach_assessment_evidence` (T565: one local PDF of up to 20 MiB through the T521
@@ -2417,6 +2419,14 @@ All take the `assessments` claim and refuse the third line; every write always c
 evidence attempts spend the write budget. `get_assessment_run_answers` gains, additively, `version` (the answers version
 the batch takes), `run_status`, and each response's `comment` and `evidence_count`; it now lists a row that holds only a
 comment or evidence, so the version digests nothing the read does not return.
+
+**Submission (T567, T568).** `submit_assessment_run` closes an open run over `POST /Assessments/runs/{runId}/submit`, which
+scores it, creates a finding for each shown choice answer with a positive risk score and sets its status in one transaction —
+the call the run viewer's Submit now makes. Rule: `assessments`, `vulnerabilities` and `vulnerabilities_create`, not the third
+line. It always waits for the user, with two boxes (the answers become read-only; N findings will be created), and spends one
+write. The run, its answers and the structure are read again after the approval; the request names the options whose findings
+the user saw, and the server refuses to raise others. It answers `submitted` only over a run read back as submitted, with the
+score and the findings' ids; `write_unconfirmed` when nobody can tell. No tool reopens or cancels a run.
 
 Where the code differs from S74 (recorded in the roadmap notes of T564–T566):
 
@@ -2434,7 +2444,7 @@ Where the code differs from S74 (recorded in the roadmap notes of T564–T566):
   the server's copy with the viewer's, since the dialog rows name a batch's items by position. A debounced draft for a
   question the agent answered or commented meanwhile is dropped and named in the notice; while an agent's write to the run
   is landing nothing is sent, and each request is preceded by a check, so the remaining window is one request (S74
-  residual "not the reverse"). Submit reads the answers again before it raises findings and waits while a write lands.
+  residual "not the reverse"). Submit saves the pending drafts, waits while a write lands, and the server submits the answers it holds (T567).
   Tests: `AssessmentRunCoworkTest`; UI tests not run (S54 §3).
 
 ## Risk links through an agent (M89)

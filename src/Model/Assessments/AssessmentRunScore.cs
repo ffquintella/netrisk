@@ -35,4 +35,23 @@ public static class AssessmentRunScore
         if (max <= 0) return null;
         return Math.Clamp(got / max, 0, 1);
     }
+
+    /// <summary>
+    /// The score of a run as its answers stand: over the choice questions (M85, S71 D5) its answers show, each answer's
+    /// option read by id.
+    /// </summary>
+    public static double? OfRun(IEnumerable<AssessmentRunAnswer> answers, IEnumerable<AssessmentQuestion> questions,
+        IEnumerable<AssessmentAnswer> options)
+    {
+        var rows = answers.GroupBy(a => a.AssessmentQuestionId).ToDictionary(g => g.Key, g => g.OrderBy(a => a.Id).ToList());
+        var chosen = rows.Where(r => r.Value.Any(a => a.AssessmentAnswerId != null))
+            .ToDictionary(r => r.Key, r => r.Value.First(a => a.AssessmentAnswerId != null).AssessmentAnswerId!.Value);
+        // An option link left on a question whose type changed counts nothing.
+        var visible = questions.Where(q => AssessmentAnswerTypeRules.IsScored(q.AnswerType) &&
+                                           AssessmentQuestionVisibility.IsVisible(q.ConditionJson,
+                                               id => rows.GetValueOrDefault(id)?[0].AnswerContentJson))
+            .Select(q => q.Id);
+
+        return Compute(visible, chosen, options);
+    }
 }

@@ -156,7 +156,7 @@ public partial class AgentEditToolTest
     [Theory]
     [InlineData(null, null)]
     [InlineData(" ", "")]
-    [InlineData("assessment", "0123abcd")] // AssessmentFindingDraft stamps a source and a hash of its own; no import looks for it
+    [InlineData("assessment", "0123abcd")] // a run's submission stamps a source and a hash of its own; no import looks for it
     public async Task TestDeleteFindingTakesOneAPersonOrAnAssessmentMade(string? source, string? hash)
     {
         var (rig, f, prompter) = Approved();

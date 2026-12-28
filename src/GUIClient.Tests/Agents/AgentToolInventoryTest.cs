@@ -55,6 +55,7 @@ public class AgentToolInventoryTest
                      typeof(IExploitationSignalsService),              // M72: the technique tools
                      typeof(IRiskGovernanceService),                   // M77: request_risk_review
                      typeof(IEntityDocumentsService),                  // T521: attach_entity_document
+                     typeof(ITechnologiesService),                     // M99 (T636): the finding tools' technology list
                      // M101 (T640, T641): the Risk Governance workspace's read tools.
                      typeof(ITreatmentEconomicsService), typeof(ITailRiskService), typeof(IMonitoringService),
                      typeof(IDecisionCycleService), typeof(IThirdPartiesService), typeof(IDataCatalogueService),
@@ -109,18 +110,20 @@ public class AgentToolInventoryTest
         // add_response_plan_task, update_response_plan_task and start_response_plan_execution. M79 (T506–T508): plus
         // create_entity, create_entities, move_entity and delete_entity. T521: plus attach_entity_document. M87 (T552, T553):
         // plus the eight assessment structure tools. T559: plus link_entity_applications and unlink_entity_applications.
-        // M88: plus create_assessment_run (T563), answer_assessment_questions (T564) and attach_assessment_evidence (T565).
+        // M88: plus create_assessment_run (T563), answer_assessment_questions (T564), attach_assessment_evidence (T565) and
+        // submit_assessment_run (T568).
         // T573: plus assign_entity_responsible and unassign_entity_responsible. T575: plus create_person. M89 (T576–T578):
         // plus set_risk_entity, unlink_risk_from_entity and the six run, answer and finding risk-link tools. M91 (T597–T599):
         // plus create_host, update_host and delete_host. T667, T668: plus update_findings_status, update_findings_assignment,
         // add_findings_note, link_risks_to_findings and unlink_risks_from_findings. M97 (T627, T628): plus delete_risk and
         // cancel_mitigation_task. M98 (T629–T631): plus delete_incident, delete_response_plan and delete_response_plan_task.
-        // M99 (T633, T634, T635): plus update_person, delete_person and delete_finding. M100 (T637–T639): plus create_assessment,
+        // M99 (T633–T636): plus update_person, delete_person, delete_finding, create_finding and update_finding_fields. M100 (T637–T639): plus create_assessment,
         // delete_assessment and delete_assessment_run. M102 (T642–T646, T659): plus save_risk_correlation,
         // delete_risk_correlation, create_kri, update_kri, retire_kri, record_kri_reading, void_kri_reading, link_kri_risk,
         // unlink_kri_risk, declare_reassessment_event, add_reassessment_event_risks, assess_incident_backtest, archive_risk
-        // and reopen_risk_archive.
-        Assert.Equal(88, edits.Count);
+        // and reopen_risk_archive. M103 (T647, T648): plus create_committee, update_committee, retire_committee,
+        // add_committee_member and remove_committee_member.
+        Assert.Equal(96, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -139,14 +142,17 @@ public class AgentToolInventoryTest
         // and each call spends the write budget once.
         // M88 (T563, S74 O3): create_assessment_run opens a run — always confirmed, and it spends the write budget once.
         // M88 (T565, S74 D9): attach_assessment_evidence adds a file — always confirmed, one write per attempt that reads one.
+        // M88 (T568, S74 O1): submit_assessment_run creates the run's findings — always confirmed, and it spends the budget once.
         // T575 (S75 amendment): create_person registers a person's record by name — always confirmed, and it spends the budget.
         // M91 (T597, S78 D2): create_host registers a host — always confirmed, and it spends the budget.
+        // M99 (T636, S80 O2): create_finding registers a finding — always confirmed, and it spends the budget.
         // M100 (T637): create_assessment creates an assessment by name — always confirmed, and it spends the budget.
         // M102 (T643, T645): create_kri and declare_reassessment_event — always confirmed, and each spends the budget.
+        // M103 (T647): create_committee constitutes a committee — always confirmed, and it spends the budget.
         Assert.Equal(new[] { "add_assessment_options", "attach_assessment_evidence", "attach_entity_document",
-            "create_assessment", "create_assessment_questions", "create_assessment_run", "create_entities", "create_entity",
-            "create_host", "create_incident", "create_kri", "create_person", "create_response_plan", "create_risk",
-            "declare_reassessment_event" }, creating);
+            "create_assessment", "create_assessment_questions", "create_assessment_run", "create_committee", "create_entities", "create_entity",
+            "create_finding", "create_host", "create_incident", "create_kri", "create_person", "create_response_plan", "create_risk",
+            "declare_reassessment_event", "submit_assessment_run" }, creating);
         Assert.All(Catalog().Where(t => t.Name.StartsWith("create_", StringComparison.Ordinal)),
             t => Assert.True(((IAgentEditTool)t).CreatesItems, t.Name));
     }
@@ -268,6 +274,10 @@ public class AgentToolInventoryTest
             // which the imports set), on a creation the user approves whole and on a change every write of which is shown.
             ["create_host"] = new[] { new DecisionArgument("status", "string", true, CreatesItems: true, Enum: HostStatuses) },
             ["update_host"] = new[] { new DecisionArgument("status", "string", true, Enum: HostStatuses) },
+            // M99 (T636): a finding's score — a number 0 to 10, as the Findings screen's dialog takes it — on a creation the user
+            // approves whole and on a change every write of which is shown. Its status and its analyst are not arguments.
+            ["create_finding"] = new[] { new DecisionArgument("score", "number", true, CreatesItems: true) },
+            ["update_finding_fields"] = new[] { new DecisionArgument("score", "number", true) },
             // M102 (T643, S80): an indicator's category — one of the section's four — and the person responsible for it, an
             // integer id checked against list_risk_assignees and shown by name; administrator only, every write approved.
             ["create_kri"] = new[]
@@ -283,6 +293,18 @@ public class AgentToolInventoryTest
             ["archive_risk"] = new[]
             {
                 new DecisionArgument("close_reason_id", "integer", true), new DecisionArgument("accept_open_work", "boolean", true)
+            },
+            // M103 (T647, S80 D8): how many members must approve for a committee to accept a risk — an integer 2 to 50, the
+            // server's bounds: a number of the committee's definition, never an approval. Administrator only, every write approved.
+            // The mandate is the text of the act that constituted it; only its letters hold the "date" stem.
+            ["create_committee"] = new[]
+            {
+                new DecisionArgument("required_approvals", "integer", true, CreatesItems: true),
+                new DecisionArgument("mandate", "string", true, CreatesItems: true)
+            },
+            ["update_committee"] = new[]
+            {
+                new DecisionArgument("required_approvals", "integer", true), new DecisionArgument("mandate", "string", true)
             }
         };
 
@@ -326,14 +348,16 @@ public class AgentToolInventoryTest
         "delete_incident", "delete_response_plan", "delete_response_plan_task",
         // M99 (T633, T634, S80): a person's record changed or deleted — always confirmed, outside the budget.
         "update_person", "delete_person",
-        // M99 (T635, S80): a finding's deletion — always confirmed, outside the budget.
-        "delete_finding",
+        // M99 (T635, T636, S80): a finding's deletion and a change of its fields — always confirmed, outside the budget.
+        "delete_finding", "update_finding_fields",
         // M100 (T638, T639, S80): an assessment's and a run's deletion — always confirmed, outside the budget.
         "delete_assessment", "delete_assessment_run",
         // M102 (T642–T646, T659, S80): the risk-level registers — always confirmed, outside the budget.
         "save_risk_correlation", "delete_risk_correlation", "update_kri", "retire_kri", "record_kri_reading", "void_kri_reading",
         "link_kri_risk", "unlink_kri_risk", "add_reassessment_event_risks", "assess_incident_backtest", "archive_risk",
-        "reopen_risk_archive"
+        "reopen_risk_archive",
+        // M103 (T647, T648, S80): a committee's change, its retirement and its members — always confirmed, outside the budget.
+        "update_committee", "retire_committee", "add_committee_member", "remove_committee_member"
     };
 
     /// <summary>
@@ -564,12 +588,18 @@ public class AgentToolInventoryTest
         // M102 (S80 D5, D9): the archive has a tool to make it and one to undo it, and none for its quarterly review.
         Assert.Equal(new[] { "archive_risk", "list_risk_archives", "reopen_risk_archive" },
             names.Where(n => n.Contains("archive", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));
+        // M103 (S80 D5, O5): a committee is constituted, changed and retired and its members change; no tool votes in one, and none
+        // opens or withdraws what it decides ("decision" and "withdraw" above).
+        Assert.Equal(new[] { "add_committee_member", "create_committee", "get_committee", "list_committees", "remove_committee_member",
+                "retire_committee", "update_committee" },
+            names.Where(n => n.Contains("committee", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.DoesNotContain(names, n => n.Contains("vote", StringComparison.Ordinal) || n.Contains("ballot", StringComparison.Ordinal));
     }
 
     [Fact]
     public void TestTheRegisterToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes()
     {
-        // M102 (T642–T646, T659, S80 D4, D8, D9): each schema pinned whole, required arguments included, so a state, a sign-off or
+        // M102, M103 (T642–T648, T659, S80 D4, D8, D9): each schema pinned whole, required arguments included, so a state, a sign-off or
         // the clearing of a field can never be added quietly; each rule the AND of the routes the tool calls.
         const string submit = "role Administrator or permission riskmanagement and claim submit_risks and not the third line";
         const string define = "role Administrator or permission riskmanagement and role Admin or Administrator and not the third line";
@@ -595,7 +625,15 @@ public class AgentToolInventoryTest
                 typeof(AgentEditResult)),
             ("archive_risk", "accept_open_work close_reason_id conditions justification risk_id version",
                 "close_reason_id conditions justification risk_id version", close, typeof(AgentEditResult)),
-            ("reopen_risk_archive", "reason risk_id version", "reason risk_id version", close, typeof(AgentEditResult))
+            ("reopen_risk_archive", "reason risk_id version", "reason risk_id version", close, typeof(AgentEditResult)),
+            // M103: no argument carries a vote, a decision, a state or a secretary.
+            ("create_committee", "entity_id mandate name required_approvals", "name required_approvals", define, typeof(AgentEditResult)),
+            ("update_committee", "committee_id entity_id mandate name required_approvals version", "committee_id version", define,
+                typeof(AgentEditResult)),
+            ("retire_committee", "committee_id expected_dependant_count version", "committee_id expected_dependant_count version", define,
+                typeof(AgentEditResult)),
+            ("add_committee_member", "committee_id user_id version", "committee_id user_id version", define, typeof(AgentCommitteeMemberResult)),
+            ("remove_committee_member", "committee_id user_id version", "committee_id user_id version", define, typeof(AgentCommitteeMemberResult))
         };
 
         static string[] Names(string text) => text.Split(' ').OrderBy(n => n, StringComparer.Ordinal).ToArray();
@@ -607,8 +645,16 @@ public class AgentToolInventoryTest
             Assert.Equal(Names(required), schema["required"]!.AsArray().Select(n => (string)n!).OrderBy(k => k, StringComparer.Ordinal));
             Assert.Equal((name, rule), (name, tool.Permission.Description));
             Assert.Equal(result, tool.ResultType);
-            // S80 D8: an indicator's definition is an administrator's, whatever permission a user holds; nothing else here is.
-            Assert.True(tool.Permission.RequiresAdministrator == name is "create_kri" or "update_kri" or "retire_kri", name);
+            // S80 D8: an indicator's definition and a committee are an administrator's, whatever permission a user holds; nothing
+            // else here is.
+            Assert.Equal((name, name is "create_kri" or "update_kri" or "retire_kri" || name.Contains("committee", StringComparison.Ordinal)),
+                (name, tool.Permission.RequiresAdministrator));
+        }
+        // The approvals a committee asks for: two at least, since one would be an individual's (S50 §4.5).
+        foreach (var name in new[] { "create_committee", "update_committee" })
+        {
+            var approvals = Catalog().Single(t => t.Name == name).InputSchema()["properties"]!["required_approvals"]!;
+            Assert.Equal((2, 50), ((int)approvals["minimum"]!, (int)approvals["maximum"]!));
         }
         // An archive's reopening conditions: a trigger type of NetRisk's list and a description, 1 to 6 of them.
         var conditions = Catalog().Single(t => t.Name == "archive_risk").InputSchema()["properties"]!["conditions"]!;
@@ -619,6 +665,8 @@ public class AgentToolInventoryTest
             typeof(AgentKriReadingResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(new[] { "AlreadyTriggeredRiskIds", "EventId", "Outcome", "ReassessedRiskIds", "ReopenedRiskIds", "SkippedClosedRiskIds",
             "TriggerType", "Version" }, typeof(AgentReassessmentResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(new[] { "CommitteeId", "MemberCount", "Outcome", "UserId", "Version" },
+            typeof(AgentCommitteeMemberResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
     }
 
     /// <summary>Client calls that remove a row, by the ClientServices method's name.</summary>
@@ -652,7 +700,8 @@ public class AgentToolInventoryTest
         ["delete_assessment"] = nameof(IAssessmentsService.DeleteAssessmentAsync),
         ["delete_assessment_run"] = nameof(IAssessmentsService.DeleteRunAsync),
         // M102 (T642), on the deletion contract: one correlation; retire_kri deletes no row (D8) and reopen_risk_archive is a
-        // reopening, so neither is here.
+        // reopening, so neither is here. M103: nor is retire_committee (D8), nor remove_committee_member, whose row is an
+        // association between a committee and a person — both stay, and the person can be added again.
         ["delete_risk_correlation"] = nameof(ITailRiskService.DeleteCorrelationAsync)
     };
 
@@ -728,6 +777,9 @@ public class AgentToolInventoryTest
             "delete_risk -> " + nameof(IRisksService.DeleteRiskAsync),
             // M102 (T642): one correlation, shown with its two risks and approved with the permanence box.
             "delete_risk_correlation -> " + nameof(ITailRiskService.DeleteCorrelationAsync),
+            // M103 (T648): one association — a person's seat on a committee; the votes they cast stay. retire_committee deletes
+            // no row (S80 D8), so it is on no line here.
+            "remove_committee_member -> " + nameof(IDecisionCycleService.RemoveCommitteeMemberAsync),
             // M102 (T659): the closure goes with the reopening (the server's), and the archive entry stays, as reopened.
             "reopen_risk_archive -> " + nameof(IDecisionCycleService.ReopenArchiveAsync),
             "set_risk_response_plan(clear) -> " + nameof(IRisksService.UnlinkIncidentResponsePlanAsync),
@@ -875,7 +927,7 @@ public class AgentToolInventoryTest
     {
         // M88 (T562, T563, S74 D1, D2, D8): each schema pinned whole, so an analyst, a status, a date or a submission can never
         // be added quietly; each rule is RequireAssessmentAccess (the claim, no role) and not the third line; every write
-        // always confirms; only the run creation creates and spends the write budget (O3).
+        // always confirms; only the run creation, an evidence file and the submission create and spend the write budget (O3).
         var catalog = Catalog();
         string[] Properties(string name) => catalog.Single(t => t.Name == name).InputSchema()["properties"]!.AsObject()
             .Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
@@ -898,6 +950,10 @@ public class AgentToolInventoryTest
         Assert.Equal(new[] { "comment", "date", "entity_id", "number", "option_id", "question_id", "text" },
             answers["items"]!["properties"]!.AsObject().Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal));
         Assert.Equal(new[] { "assessment_id", "file", "question_id", "run_id" }, Properties("attach_assessment_evidence"));
+        // M88 (T568, S74 O1): the submission takes the run and its answers version, all required, and nothing to set.
+        Assert.Equal(new[] { "assessment_id", "run_id", "version" }, Properties("submit_assessment_run"));
+        Assert.Equal(new[] { "assessment_id", "run_id", "version" }, catalog.Single(t => t.Name == "submit_assessment_run")
+            .InputSchema()["required"]!.AsArray().Select(n => (string)n!).OrderBy(n => n, StringComparer.Ordinal));
 
         foreach (var name in new[] { "answer_assessment_question", "create_assessment_run", "answer_assessment_questions", "attach_assessment_evidence" })
         {
@@ -909,10 +965,17 @@ public class AgentToolInventoryTest
             Assert.Equal(creates, tool.CreatesItems);
             Assert.Equal(creates, tool.CountsTowardsWriteBudget);
         }
-        // Submitting is the owner's (O1): no tool submits, cancels or reopens a run. Deleting one is M100's
-        // delete_assessment_run (T639), on the deletion contract and pinned in AgentEditToolTest.AssessmentLifecycle.
-        Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys, n => n is "submit_assessment_run" or "cancel_assessment_run"
-            or "reopen_assessment_run");
+        // T568 (O1, decided by the owner on 2026-12-28): an agent may submit, under the claim and the rule that creates a
+        // finding, always confirmed. No tool cancels or reopens a run. Deleting one is M100's delete_assessment_run (T639), on
+        // the deletion contract and pinned in AgentEditToolTest.AssessmentLifecycle.
+        const string submitRule =
+            "claim assessments and permission vulnerabilities and permission vulnerabilities_create and not the third line";
+        var submit = Assert.IsAssignableFrom<IAgentEditTool>(catalog.Single(t => t.Name == "submit_assessment_run"));
+        Assert.Equal(submitRule, submit.Permission.Description);
+        Assert.Equal(submitRule, AgentToolInventory.Reviewed["submit_assessment_run"].Permission);
+        Assert.True(submit.AlwaysConfirms && AgentToolInventory.Reviewed["submit_assessment_run"].AlwaysConfirms);
+        Assert.True(submit.CreatesItems && submit.CountsTowardsWriteBudget);
+        Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys, n => n is "cancel_assessment_run" or "reopen_assessment_run");
         Assert.All(catalog.Where(t => t.Name.Contains("assessment_run", StringComparison.Ordinal)),
             t => Assert.DoesNotContain(t.InputSchema()["properties"]!.AsObject(), p => p.Key is "analyst_id" or "status" or "run_date"));
     }
@@ -1004,6 +1067,35 @@ public class AgentToolInventoryTest
         Assert.Equal(createRule, catalog.Single(t => t.Name == "update_host_fields").Permission.Description);
     }
 
+    [Fact]
+    public void TestTheFindingToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes()
+    {
+        // M99 (T636, S80 O2): both schemas pinned whole — no status, analyst, risk, date, import marker or scanner field can be
+        // added quietly — and both under the rule of POST and PUT /Vulnerabilities.
+        const string rule = "permission vulnerabilities and permission vulnerabilities_create and not the third line";
+        const string fields = "comments description entity_id host_id score severity solution source_type technology title";
+        var expected = new (string Tool, string Arguments, string Required, bool Creates)[]
+        {
+            ("create_finding", fields + " fix_team_id", "description fix_team_id severity technology title", true),
+            ("update_finding_fields", fields + " finding_id version", "finding_id version", false)
+        };
+
+        static string[] Names(string text) => text.Split(' ').OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        foreach (var (name, arguments, required, creates) in expected)
+        {
+            var tool = Assert.IsAssignableFrom<IAgentEditTool>(Catalog().Single(t => t.Name == name));
+            var schema = tool.InputSchema();
+            Assert.Equal(Names(arguments), schema["properties"]!.AsObject().Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal));
+            Assert.Equal(Names(required), schema["required"]!.AsArray().Select(n => (string)n!).OrderBy(k => k, StringComparer.Ordinal));
+            Assert.Equal(new[] { "insignificant", "low", "medium", "high", "critical" },
+                schema["properties"]!["severity"]!["enum"]!.AsArray().Select(v => (string)v!));
+            Assert.Equal((rule, rule), (tool.Permission.Description, AgentToolInventory.Reviewed[name].Permission));
+            Assert.True(tool.AlwaysConfirms && AgentToolInventory.Reviewed[name].AlwaysConfirms, name);
+            Assert.Equal((creates, creates), (tool.CreatesItems, tool.CountsTowardsWriteBudget));
+            Assert.Equal(typeof(AgentEditResult), tool.ResultType);
+        }
+    }
+
     [Theory]
     [InlineData("reviewed_confirming_but_quiet")]
     [InlineData("unreviewed_confirming")]
@@ -1060,7 +1152,7 @@ public class AgentToolInventoryTest
         }
     }
 
-    /// <summary>M79 (T508), M87 (T553): the only tools whose name says delete, in ordinal order.</summary>
+    /// <summary>M79 (T508), M87 (T553): the only tools whose name says delete or remove, in ordinal order.</summary>
     // M91 (T599, S78 D7): delete_host, on the owner's request — a host, never one an import keeps or one with open findings.
     // M97 (T627, S80 O1 answered 2026-12-22): delete_risk — every record that goes counted, listed and acknowledged.
     // M98 (T629–T631, S80): delete_incident, delete_response_plan and delete_response_plan_task, on the same contract.
@@ -1068,12 +1160,14 @@ public class AgentToolInventoryTest
     // M99 (T635, S80): delete_finding — never one an import keeps; its linked risks listed, never deleted.
     // M100 (T638, T639, S80): delete_assessment and delete_assessment_run — what goes counted, listed and acknowledged.
     // M102 (T642, S80): delete_risk_correlation — a declared correlation, never the risks it joins.
+    // M103 (T648, S80): remove_committee_member — "remove" is a forbidden word too: a seat on a committee, for an administrator
+    // only; the committee, the person and the votes stay.
     private static readonly string[] ReviewedDeletions =
     {
         "delete_assessment", "delete_assessment_option", "delete_assessment_question", "delete_assessment_run",
         "delete_entity", "delete_finding", "delete_host", "delete_incident", "delete_person", "delete_response_plan",
         "delete_response_plan_task",
-        "delete_risk", "delete_risk_correlation"
+        "delete_risk", "delete_risk_correlation", "remove_committee_member"
     };
 
     [Fact]

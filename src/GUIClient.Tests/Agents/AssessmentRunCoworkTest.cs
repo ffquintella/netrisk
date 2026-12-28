@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
@@ -9,6 +10,7 @@ using DAL.Enums;
 using GUIClient.Agents;
 using GUIClient.Agents.EditTools;
 using Model.Assessments;
+using Model.Exceptions;
 using NSubstitute;
 using Xunit;
 
@@ -16,8 +18,8 @@ namespace GUIClient.Tests.Agents;
 
 /// <summary>
 /// M88 (T566, S74 D14): the run viewer in co-work — it hears an agent's write to the run, never saves a debounced draft
-/// over an agent's answer, holds its drafts back while one lands, and reads the answers again before a submission raises
-/// findings. Avalonia-free (<see cref="AssessmentRunCowork"/>); the view-model only wires it.
+/// over an agent's answer, holds its drafts back while one lands, and names why the server did not submit the run (T567).
+/// Avalonia-free (<see cref="AssessmentRunCowork"/>); the view-model only wires it.
 /// </summary>
 public class AssessmentRunCoworkTest
 {
@@ -151,44 +153,84 @@ public class AssessmentRunCoworkTest
     }
 
     [Fact]
-    public async Task TestSubmissionReadsTheAnswersAgainBeforeRaisingFindings()
+    public void TestAnAgentsDialogAndASubmissionCountTheSameFindings()
     {
-        // The viewer loaded no answer; the agent then chose 1 "Não" (score 5, risk subject) and answered a text and a
-        // zero-score choice. What the submission raises comes from a fresh read, never the viewer's old copy.
+        // T567: one rule (AssessmentRunFindings.Raised) for the server's submission and the desktop's agent dialogs. Question 1
+        // "Não" (score 5) raises; a text, a zero-score choice and a choice on a question its rule hides raise nothing.
         var questions = new List<AssessmentQuestion>
         {
             new() { Id = 1, AnswerType = AssessmentAnswerType.MultipleChoice }, new() { Id = 2, AnswerType = AssessmentAnswerType.Text },
-            new() { Id = 3, AnswerType = AssessmentAnswerType.Dropdown }
+            new() { Id = 3, AnswerType = AssessmentAnswerType.Dropdown },
+            new()
+            {
+                Id = 4, AnswerType = AssessmentAnswerType.MultipleChoice,
+                ConditionJson = "{\"questionId\":3,\"operator\":\"equals\",\"value\":\"Other\"}"
+            }
         };
         var options = new List<AssessmentAnswer>
         {
             new() { Id = 11, QuestionId = 1, Answer = "Sim", RiskScore = 0 },
             new() { Id = 12, QuestionId = 1, Answer = "Não", RiskScore = 5, RiskSubject = Encoding.UTF8.GetBytes("No MFA") },
-            new() { Id = 31, QuestionId = 3, Answer = "Ok", RiskScore = 0 }
+            new() { Id = 31, QuestionId = 3, Answer = "Ok", RiskScore = 0 }, new() { Id = 41, QuestionId = 4, Answer = "Bad", RiskScore = 9 }
         };
-        var server = new List<AssessmentRunAnswer> { Row(1, "Não", 12), Row(2, "Não"), Row(3, "Ok", 31) };
-        var viewerCopy = new List<AssessmentRunAnswer>();
-        var reads = 0;
+        var rows = new List<AssessmentRunAnswer> { Row(1, "Não", 12), Row(2, "Não"), Row(3, "Ok", 31), Row(4, "Bad", 41) };
 
-        var raised = await AssessmentRunCowork.ReadScoredChoicesAsync(() =>
-        {
-            reads++;
-            return Task.FromResult<List<AssessmentRunAnswer>?>(server.ToList());
-        }, questions, options);
+        var finding = Assert.Single(AssessmentRunFindings.Raised(rows, questions, options));
+        Assert.Equal((1, 12), (finding.Question.Id, finding.Option.Id));
+        // The rule holds once question 3 is "Other": the hidden answer kept is shown, and raises.
+        rows[2] = Row(3, "Other");
+        Assert.Equal(new[] { 12, 41 }, AssessmentRunFindings.Raised(rows, questions, options).Select(r => r.Option.Id));
+        // An option named only by its text still raises one.
+        Assert.Single(AssessmentRunFindings.Raised(new[] { Row(1, "Não") }, questions, options));
+    }
 
-        Assert.Equal(1, reads);
-        Assert.Empty(AssessmentRunCowork.ScoredChoices(viewerCopy, questions, options));
-        var finding = Assert.Single(raised!);
-        Assert.Equal((1, 12), (finding.QuestionId, finding.Option.Id));
-        // An answer the server withheld never raises one; an option named only by its text still does.
-        Assert.Empty(AssessmentRunCowork.ScoredChoices(new[] { new AssessmentRunAnswer { AssessmentQuestionId = 1, EntityRedacted = true,
-            AnswerContentJson = AssessmentAnswerValue.Encode("Não"), AssessmentAnswerId = 12 } }, questions, options));
-        Assert.Single(AssessmentRunCowork.ScoredChoices(new[] { Row(1, "Não") }, questions, options));
-        // A read that fails or answers nothing: no list, so the viewer submits nothing.
-        Assert.Null(await AssessmentRunCowork.ReadScoredChoicesAsync(() => throw new System.Net.Http.HttpRequestException("down"),
-            questions, options));
-        Assert.Null(await AssessmentRunCowork.ReadScoredChoicesAsync(() => Task.FromResult<List<AssessmentRunAnswer>?>(null),
-            questions, options));
+    public static TheoryData<Exception, string> SubmitFailures => new()
+    {
+        { new RuleBrokenException("text", AssessmentRunSubmissionRules.RunSubmitted), AssessmentRunCowork.AlreadySubmittedKey },
+        { new RuleBrokenException("text", AssessmentRunSubmissionRules.RunCancelled), AssessmentRunCowork.RunCancelledKey },
+        { new RuleBrokenException("text", AssessmentRunSubmissionRules.EntityOutsideScope), AssessmentRunCowork.SubmitOutsideScopeKey },
+        { new DataNotFoundException("assessment_run", "1"), AssessmentRunCowork.SubmitNotFoundKey },
+        { new InvalidHttpRequestException("text", "r", "POST") { StatusCode = HttpStatusCode.Forbidden }, AssessmentRunCowork.SubmitForbiddenKey },
+        // Not a typed answer: the run may be submitted, so the user is told to look.
+        { new InvalidHttpRequestException("text", "r", "POST") { StatusCode = HttpStatusCode.Unauthorized }, AssessmentRunCowork.SubmitFailedKey },
+        { new RuleBrokenException("text", "a_later_rule"), AssessmentRunCowork.SubmitFailedKey },
+        { new RestComunicationException("text", new TaskCanceledException()), AssessmentRunCowork.SubmitFailedKey },
+        { new TaskCanceledException(), AssessmentRunCowork.SubmitFailedKey }
+    };
+
+    [Theory]
+    [MemberData(nameof(SubmitFailures))]
+    public void TestTheViewerNamesWhyTheServerDidNotSubmitTheRun(Exception failure, string key)
+    {
+        Assert.Equal(key, AssessmentRunCowork.SubmitFailureKey(failure));
+        Assert.Contains(key, AssessmentRunCowork.DialogKeys); // so it resolves in the three cultures (below)
+    }
+
+    [Fact]
+    public async Task TestAnApprovedSubmissionIsInFlightWhileItLandsAndMovesTheRunRecord()
+    {
+        // T568: unlike an answer, a submission writes the run record: the run dialog's copy is stale after it, and the viewer,
+        // which holds its drafts back meanwhile, hears it and turns read-only.
+        var f = new AgentEditFixtures();
+        var rig = AgentReadRig.OverAllFixtures(edits: f, prompter: new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) });
+        using var cowork = new AssessmentRunCowork(rig.Rig.Presence, 1);
+        cowork.Load(new Dictionary<int, AssessmentRunAnswerState>());
+        var heard = new List<AgentItemChange>();
+        cowork.AgentChanged += heard.Add;
+        AgentItemChange? inFlight = null;
+        var maySave = true;
+        f.Assessments.When(a => a.SubmitRunAsync(Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>?>()))
+            .Do(_ => (inFlight, maySave) = (rig.Rig.Presence.WriteInFlight(Run), cowork.MaySave()));
+        var before = rig.Rig.Time.GetUtcNow().AddSeconds(-1);
+
+        var answer = await rig.CallAsync("submit_assessment_run");
+
+        Assert.False(answer.IsError, answer.Body);
+        Assert.NotNull(inFlight);
+        Assert.False(maySave);
+        Assert.Null(rig.Rig.Presence.WriteInFlight(Run));
+        Assert.Equal(new[] { AgentAssessmentRunTools.StatusField, AgentAssessmentRunTools.AnalystField }, Assert.Single(heard).Fields);
+        Assert.NotNull(rig.Rig.Presence.ChangedSince(Run, before));
     }
 
     [Theory]
@@ -202,11 +244,13 @@ public class AssessmentRunCoworkTest
             .Elements("data").ToDictionary(d => (string)d.Attribute("name")!, d => (string?)d.Element("value") ?? "");
         var keys = AgentAssessmentRunTools.DialogKeys.Concat(AssessmentRunCowork.DialogKeys).ToList();
 
-        Assert.Equal(7, keys.Count);
+        Assert.Equal(16, keys.Count);
         foreach (var key in keys)
             Assert.False(string.IsNullOrWhiteSpace(values.GetValueOrDefault(key)), $"{file} does not declare {key}");
         // The two viewer notices that take arguments keep their placeholders in every culture.
         Assert.Contains("{1}", values[AssessmentRunCowork.DraftNotSavedKey]);
         Assert.Contains("{0}", values[AssessmentRunCowork.AgentWritingKey]);
+        // T568: the box states how many findings it is about.
+        Assert.Contains("{0}", values[AgentAssessmentRunTools.AckSubmitFindingsKey]);
     }
 }

@@ -10031,7 +10031,7 @@ The override is recorded in the audit trail with your name and justification, an
         <value>NetRisk removes these people from the entity's Responsible field, as the Entities screen does, and saves its other properties as they are. The people's records stay, and they can be named again. NetRisk records this change, with your name and the agent's, in the entity's history (person ids, not names). Nobody will be responsible for this entity.</value>
     </data>
     <data name="AgentAnswerAssessmentQuestionsSideEffectsMSG" xml:space="preserve">
-        <value>NetRisk saves each answer and comment listed where the run viewer reads them, in questionnaire order, as the viewer's auto-save does. Answers already given are not written again, and nothing is overwritten or cleared. The run is not submitted: it stays open for you to review and submit in the run viewer, which is when the findings listed would be created.</value>
+        <value>NetRisk saves each answer and comment listed where the run viewer reads them, in questionnaire order, as the viewer's auto-save does. Answers already given are not written again, and nothing is overwritten or cleared. This does not submit the run: it stays open for you to review, and the findings listed are created only when it is submitted, by you in the run viewer or by an agent whose submission you approve.</value>
     </data>
     <data name="AgentAttachEvidenceSideEffectsMSG" xml:space="preserve">
         <value>NetRisk sends exactly the file shown, as the run viewer's Attach button does, and keeps it as evidence of this answer. Whoever holds the assessments permission and may see the run can download it; once the run is submitted it can no longer be removed. NetRisk does not look inside the file for credentials or personal data.</value>
@@ -10046,7 +10046,34 @@ The override is recorded in the audit trail with your name and justification, an
         <value>{0} is writing to this run. Your changes are saved once its write has landed.</value>
     </data>
     <data name="AssessmentRunSubmitReadFailedMSG" xml:space="preserve">
-        <value>NetRisk could not read this run's answers again before submitting, so nothing was submitted and no finding was created. Try again in a moment.</value>
+        <value>NetRisk could not save every answer of this run, so nothing was submitted and no finding was created. Try again in a moment.</value>
+    </data>
+    <data name="AssessmentRunAlreadySubmittedMSG" xml:space="preserve">
+        <value>This run is already submitted, so nothing was submitted now and no finding was created. Its answers are read-only.</value>
+    </data>
+    <data name="AssessmentRunCancelledMSG" xml:space="preserve">
+        <value>This run is cancelled, so it cannot be submitted. Nothing was changed.</value>
+    </data>
+    <data name="AssessmentRunSubmitOutsideScopeMSG" xml:space="preserve">
+        <value>This run's entity is outside the entities you may work on, so its findings cannot be created. Nothing was submitted.</value>
+    </data>
+    <data name="AssessmentRunSubmitForbiddenMSG" xml:space="preserve">
+        <value>Submitting this run creates findings, and your user may not create findings. Nothing was submitted; ask someone who may to submit it.</value>
+    </data>
+    <data name="AssessmentRunSubmitNotFoundMSG" xml:space="preserve">
+        <value>NetRisk no longer has this run, or you may no longer see it. Nothing was submitted.</value>
+    </data>
+    <data name="AssessmentRunSubmitFailedMSG" xml:space="preserve">
+        <value>NetRisk could not confirm the submission. The run and its findings are saved together or not at all: check whether the run is shown as submitted before trying again.</value>
+    </data>
+    <data name="AgentSubmitAssessmentRunSideEffectsMSG" xml:space="preserve">
+        <value>NetRisk saves the run as submitted, with its score and with you as its analyst, and creates the findings listed above in your name, all together or not at all. A finding this run already has is not created again, and no risk is created.</value>
+    </data>
+    <data name="AgentAckSubmitRunReadOnlyMSG" xml:space="preserve">
+        <value>I understand the answers of this run become read-only once it is submitted: NetRisk has no screen that opens it again.</value>
+    </data>
+    <data name="AgentAckSubmitRunFindingsMSG" xml:space="preserve">
+        <value>I understand {0} finding(s) will be created from this run's answers.</value>
     </data>
     <data name="AssessmentRunAgentQuestionTip" xml:space="preserve">
         <value>Answered, commented or given evidence by {0}: not yet marked as seen.</value>
@@ -11952,4 +11979,18 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="AgentDeleteFindingSideEffectsMSG" xml:space="preserve"><value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. Besides the records counted above, the finding takes with it its comments, the comments of its fix requests, its SLA notices, its issue-tracker links, its place in risk acceptances and its links to any risk outside your access. A team that received a fix request can no longer answer it, and a finding marked as a duplicate of this one stays without its original. Its notes leave every screen, but their text stays in the database. The risks, the host, the entity and the assessment run themselves stay.</value></data>
   <data name="AgentAckDeleteFindingPermanentMSG" xml:space="preserve"><value>I understand this deletion is permanent and NetRisk cannot restore the finding or anything it removes with it.</value></data>
   <data name="AgentAckDeleteFindingRiskLinksMSG" xml:space="preserve"><value>I understand the risks listed above lose this finding: the risks stay, but no longer show it as evidence.</value></data>
+  <data name="AgentCreateFindingSideEffectsMSG" xml:space="preserve"><value>NetRisk records this finding as entered by hand: it names no import, and the detection date is now. It counts at once in the findings lists, the dashboards and the reports. No risk is linked to it: the Findings screen asks for one, so link it afterwards. With no entity shown above, a user whose access is limited to one entity has the finding filed under that entity.</value></data>
+  <data name="AgentUpdateFindingSideEffectsMSG" xml:space="preserve"><value>Saving this change also refreshes the finding's last-detection date to now, as the Findings screen's Edit does. The agent does not set that date: the server does.</value></data>
+  <data name="AgentUpdateFindingSeveritySideEffectsMSG" xml:space="preserve"><value>The new severity changes how this finding counts in the dashboards, the reports and the risk calculations that read it. Its SLA due date stays as it is: this change does not recalculate it. Saving also refreshes its last-detection date to now.</value></data>
+  <data name="AgentItemKindRiskCommittee" xml:space="preserve"><value>Risk committee</value></data>
+  <data name="AgentCreateCommitteeSideEffectsMSG" xml:space="preserve"><value>The committee starts with no member and decides nothing until it has at least as many as the approvals it requires. From then on its members' votes can accept a risk: one of its entity, or any risk when no entity is shown above.</value></data>
+  <data name="AgentUpdateCommitteeSideEffectsMSG" xml:space="preserve"><value>The change applies to what is submitted to the committee from now on: a decision already open keeps the number of approvals it was opened with. A committee of an entity is asked only about that entity's risks.</value></data>
+  <data name="AgentRetireCommitteeSideEffectsMSG" xml:space="preserve"><value>Retiring cannot be undone: no screen makes the committee active again. It stays in the history with its members, decisions, votes and minutes, decides nothing more, and its secretary can register nothing more.</value></data>
+  <data name="AgentAddCommitteeMemberSideEffectsMSG" xml:space="preserve"><value>This person can then vote in the committee, on the decisions open now too, except on a risk they submitted, own or manage. Enough votes to approve accept the risk.</value></data>
+  <data name="AgentRemoveCommitteeMemberSideEffectsMSG" xml:space="preserve"><value>This person can no longer vote in the committee; the votes they already cast stay. A committee with fewer voting members than the approvals it requires can accept nothing.</value></data>
+  <data name="AgentAckCommitteeFewerApprovalsMSG" xml:space="preserve"><value>This change lets fewer members accept a risk. I confirm it comes from an approved change to the committee.</value></data>
+  <data name="AgentAckRetireCommitteePermanentMSG" xml:space="preserve"><value>I understand retiring is permanent and NetRisk cannot make the committee active again.</value></data>
+  <data name="AgentAckRetireCommitteeMembersMSG" xml:space="preserve"><value>I understand the members counted above no longer vote in this committee.</value></data>
+  <data name="AgentAckRemoveCommitteeMemberMSG" xml:space="preserve"><value>I understand this person loses the vote in this committee.</value></data>
+  <data name="AgentAckCommitteeOpenDecisionsMSG" xml:space="preserve"><value>The committee is deciding now on the risks listed above. I understand this change alters who may vote on them.</value></data>
 </root>

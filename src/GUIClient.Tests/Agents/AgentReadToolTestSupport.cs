@@ -124,7 +124,8 @@ internal sealed class RealClientServices
             // M88 (T564, T565): the run tools' narrow evidence store over the real evidence and files clients.
             AssessmentEvidence = new AgentAssessmentEvidenceStore(
                 new AssessmentEvidenceRestService(rest, new FilesRestService(rest, authentication)), new FilesRestService(rest, authentication)),
-            Workspace = Read.Workspace // M102: the write tools of the same sections
+            Workspace = Read.Workspace, // M102: the write tools of the same sections
+            Technologies = new TechnologiesRestService(rest) // M99 (T636): the finding tools' technology list
         };
         EditCatalog = GUIClient.Agents.EditTools.AgentEditToolCatalog.Create(Edit);
     }

@@ -89,10 +89,10 @@ public class AgentScreenGuardTest
         var source = Read("ViewModels/Assessments/AssessmentRunViewerViewModel.cs");
 
         Assert.Matches(new Regex(@"AgentEditGuard\.For\(GUIClient\.Agents\.AgentItemKinds\.AssessmentRun\b"), source);
-        var saves = Occurrences(source, "AssessmentsService.UpdateAssessmentRun(").ToList();
-        Assert.Equal(2, saves.Count);
-        foreach (var at in saves)
-            Assert.Contains("await MergeAgentChangesAsync();", source[MethodStart(source, at)..at]);
+        // One save, when the viewer closes: since T567 the submission is the server's and sends no copy of the run
+        // (AssessmentRunViewerSubmitTest).
+        var at = Assert.Single(Occurrences(source, "AssessmentsService.UpdateAssessmentRun(").ToList());
+        Assert.Contains("await MergeAgentChangesAsync();", source[MethodStart(source, at)..at]);
         Assert.Contains("_run.Comments = fresh.Comments;", source);
     }
 
@@ -200,6 +200,14 @@ public class AgentScreenGuardTest
             arguments["team_id"] = 3;
             arguments["entity_id"] = 2;
         }
+        if (tool is "create_finding" or "update_finding_fields")
+        {
+            // M99 (T636): every field a finding tool can write.
+            (arguments["title"], arguments["description"], arguments["solution"]) = ("Agent title", "Agent description", "Agent solution");
+            (arguments["comments"], arguments["severity"], arguments["score"]) = ("Agent comments", "critical", 9.5);
+            (arguments["technology"], arguments["source_type"]) = ("Web", "server");
+            (arguments["host_id"], arguments["entity_id"]) = (2, 1);
+        }
         if (tool == "update_person")
         {
             // M99 (T633): every field update_person can write — the contact fields beside the fixture's new name.
@@ -219,6 +227,14 @@ public class AgentScreenGuardTest
                 arguments[name] = value;
             f.Risk.EntityId = 1; // an indicator of an entity governs only that entity's risks
         }
+        if (tool is "create_committee" or "update_committee")
+        {
+            // M103 (T647): the whole of a committee's definition.
+            (arguments["name"], arguments["mandate"]) = ("Payroll and suppliers committee", "Agent text for mandate");
+            (arguments["required_approvals"], arguments["entity_id"]) = (4, 1);
+        }
+        // M103 (T648): a member change while a decision is open names the decision too.
+        if (tool is "add_committee_member" or "remove_committee_member") f.Register.OpenDecision(94, 1);
         return arguments;
     }
 
@@ -255,6 +271,13 @@ public class AgentScreenGuardTest
                 rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
             return;
         }
+        if (tool == AgentAssessmentRunTools.SubmitToolName)
+        {
+            // M88 (T568): the run's status and analyst are written; the other rows show the run and what follows.
+            Assert.Equal(new[] { AgentAssessmentRunTools.StatusField, AgentAssessmentRunTools.AnalystField },
+                rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            return;
+        }
         if (tool is AgentEntityResponsibleTools.AssignToolName or AgentEntityResponsibleTools.UnassignToolName)
         {
             // T573: the first row only shows who is responsible before the change; presence names the rows written.
@@ -281,6 +304,14 @@ public class AgentScreenGuardTest
             var written = prompt.Changes.Select(c => c.Field).Where(c => !c.StartsWith("archive keeps ", StringComparison.Ordinal)).ToList();
             Assert.NotEqual(prompt.Changes.Count, written.Count);
             Assert.Equal(written, rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            return;
+        }
+        if (tool is AgentCommitteeTools.AddMemberToolName or AgentCommitteeTools.RemoveMemberToolName)
+        {
+            // M103 (T648): the last row only names the decision open now, which the change does not touch; presence names the
+            // member and the committee's count.
+            Assert.Equal("open decision #94", prompt.Changes[^1].Field);
+            Assert.Equal(prompt.Changes.SkipLast(1).Select(c => c.Field), rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
             return;
         }
         if (AgentFindingBatchTools.ToolNames.Contains(tool) || AgentRiskLinkTools.BatchToolNames.Contains(tool))

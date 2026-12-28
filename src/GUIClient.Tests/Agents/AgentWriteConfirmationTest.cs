@@ -478,6 +478,7 @@ public class AgentWriteConfirmationTest
     [InlineData("create_assessment_run", true)]
     [InlineData("answer_assessment_questions", false)]
     [InlineData("attach_assessment_evidence", true)]
+    [InlineData("submit_assessment_run", true)]
     public async Task TestEveryAssessmentRunToolAsksUnderALeaseWithoutConfirmation(string tool, bool spendsBudget)
     {
         // M88 (S74 D2, O3): a lease without confirm-each-write, no write made yet — every run tool still asks; only the run

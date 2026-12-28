@@ -249,7 +249,8 @@ public class AssessmentRunDialogViewModel : ParameterizedDialogViewModelBaseAsyn
                 HostId = hostId,
                 Comments = Comments,
                 RunDate = DateTime.Now,
-                Status = _assessmentRun.Status
+                // T567: this form does not change the status, and its copy may predate a submission it would undo.
+                Status = null
             };
 
             // T356: never send this form's comments over an agent's later approved write.

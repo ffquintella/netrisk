@@ -192,7 +192,11 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   dialog lists each question with its answer, the progress, the score the run would have and **the findings a submission
   would create**; the evidence dialog shows the file's real path, size and SHA-256. Only questions their rule shows are
   answered; an answered question is never changed (the same answer is reported as already given), a comment is only added
-  where there is none, and nothing is cleared. The agent never submits: the run stays open for you to review and submit.
+  where there is none, and nothing is cleared. The run stays open until it is submitted, by you or — if you ask for it and
+  also hold `vulnerabilities` and `vulnerabilities_create` — by the agent, which can **submit** one run per approval. That
+  dialog shows what is still unanswered, the score and the findings, and you tick two boxes before **Approve** arms: the
+  run's answers become read-only, and how many findings are created. A submitted run cannot be opened again. If an answer or
+  the assessment changed since the dialog opened, nothing is submitted.
 - **Hosts** (with **Read and edit**, unless you are in the third line): the agent can find a host by its exact IP address
   or its FQDN, register a host (you need `hosts` and `hosts_create`), change its name, addresses, status, team or entity
   (the same), and delete it (you need `hosts` and `hosts_delete`). **Every one of these always asks you**, whatever you
@@ -248,8 +252,9 @@ files land, the viewer shows them and lights each question it changed with a rob
 until you click **Mark as seen** or change that question. An answer or comment you had typed but that was not saved yet is
 **never** saved over the agent's: the agent's answer stays, and the notice names the questions whose change of yours was
 not saved — change them again if they should be yours. While an approved agent write to the run is still being saved,
-nothing you type is sent; it is saved right after. **Submit** reads the answers again first, so the findings it creates
-include the agent's answers, and it waits while an agent's write is landing.
+nothing you type is sent; it is saved right after. **Submit** uses the answers saved
+in NetRisk, the agent's included, and it waits while an agent's write is landing. If the agent submits the run while you have
+it open, the viewer becomes read-only.
 
 ## Revoking and stopping
 

@@ -153,11 +153,12 @@ public static class AgentHighlightScreens
     /// The finding detail panel (VulnerabilitiesView): the lifecycle shows in its timeline, notes in its actions. T578: a
     /// risk link (one row per risk) lights no control there; it is named in the notice. T667, T668: nor a batch's dialog
     /// rows (item_n.…); presence records each finding's own field names, which the map above covers. T635: nor what
-    /// delete_finding removes, a count per kind (its linked risks, one row each, are the unlinked-risk rows).
+    /// delete_finding removes, a count per kind (its linked risks, one row each, are the unlinked-risk rows). T636: nor what
+    /// create_finding and update_finding_fields write, except the fix team.
     /// </summary>
     public static AgentHighlightScreen Findings { get; } = new("findings", AgentItemKinds.Finding, Map(
         ("lifecycle_status", "Timeline"), ("justification", "Timeline"), ("fix_team", "FixTeam"), ("note", "Actions")),
-        EditTools.AgentFindingDeletionTools.Fields.ToArray(), new[]
+        EditTools.AgentFindingDeletionTools.Fields.Union(EditTools.AgentFindingEditTools.Fields).ToArray(), new[]
         {
             EditTools.AgentRiskLinkTools.LinkedFieldPrefix, EditTools.AgentRiskLinkTools.UnlinkedFieldPrefix,
             EditTools.AgentFindingBatchTools.ItemFieldPrefix
@@ -237,10 +238,15 @@ public static class AgentHighlightScreens
         new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentReassessmentTools.Fields,
         EditTools.AgentReassessmentTools.FieldPrefixes);
 
+    /// <summary>M103 (S80): the workspace's Committees section, whose fields bind no agent highlights either.</summary>
+    public static AgentHighlightScreen RiskCommittees { get; } = new("risk_committees", AgentItemKinds.RiskCommittee,
+        new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentCommitteeTools.Fields,
+        EditTools.AgentCommitteeTools.FieldPrefixes);
+
     public static IReadOnlyList<AgentHighlightScreen> All { get; } = new[]
     {
         Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans, EntityDocuments, AssessmentBuilder,
-        RiskCorrelations, Kris, ReassessmentEvents
+        RiskCorrelations, Kris, ReassessmentEvents, RiskCommittees
     };
 
     /// <summary>The screen a watcher of <paramref name="kind"/> highlights on (the list screens and the entity form).</summary>
@@ -258,6 +264,7 @@ public static class AgentHighlightScreens
         AgentItemKinds.RiskCorrelation => RiskCorrelations,
         AgentItemKinds.Kri => Kris,
         AgentItemKinds.ReassessmentEvent => ReassessmentEvents,
+        AgentItemKinds.RiskCommittee => RiskCommittees,
         _ => null
     };
 }

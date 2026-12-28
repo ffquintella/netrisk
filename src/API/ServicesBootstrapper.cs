@@ -160,6 +160,8 @@ public static class ServicesBootstrapper
         // GitHub #80 (S44) — a comment and evidence files on each answer of an assessment run.
         services.AddTransient<IAssessmentRunEvidenceService, AssessmentRunEvidenceService>();
         services.AddTransient<IAssessmentRiskLinksService, AssessmentRiskLinksService>();
+        // M88 (T567, S74) — an assessment run submitted, scored and its findings raised in one transaction.
+        services.AddTransient<IAssessmentRunSubmissionService, AssessmentRunSubmissionService>();
         services.AddTransient<IFaceIDService, FaceIDService>();
         services.AddTransient<IFixRequestsService, FixRequestsService>();
         services.AddTransient<IEntitiesService, EntitiesService>();

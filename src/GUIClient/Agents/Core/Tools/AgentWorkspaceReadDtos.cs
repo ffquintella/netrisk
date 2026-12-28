@@ -166,9 +166,10 @@ public sealed record AgentCommitteeSummary(int Id, string? Name, int? EntityId, 
     int MemberCount, DateTime CreatedAt, DateTime? UpdatedAt, string Version);
 
 /// <summary>A risk committee (GET /RiskCommittees/{id}): members by user id, and a page of its decisions — tallies, never votes.</summary>
+/// <param name="TotalDependants">T647: its members, for a user who may retire it; null for any other.</param>
 public sealed record AgentCommittee(int Id, string? Name, string? Mandate, int? EntityId, int RequiredApprovals,
     DateTime? RetiredAt, DateTime CreatedAt, DateTime? UpdatedAt, int? UpdatedById, AgentCappedList<AgentCommitteeMember> Members,
-    AgentPage<AgentCommitteeDecision> Decisions, string Version);
+    AgentPage<AgentCommitteeDecision> Decisions, string Version, int? TotalDependants);
 
 public sealed record AgentCommitteeMember(int UserId, DateTime AddedAt, int? AddedById);
 

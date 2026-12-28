@@ -184,6 +184,7 @@ public static class AgentToolInventory
     private const string NotThirdLine = " and not the third line";                         // ThirdLineReadOnlyRequirement
     private const string SubmitRiskRule = RiskRule + " and claim submit_risks" + NotThirdLine;            // + RequireSubmitRisk
     private const string KriDefinitionRule = RiskRule + " and role Admin or Administrator" + NotThirdLine; // + RequireAdminOnly
+    private const string CommitteeRule = KriDefinitionRule; // ConstitutePolicy = RequireAdminOnly
 
     public static IReadOnlyDictionary<string, ReviewedAgentTool> Reviewed { get; } = new[]
     {
@@ -254,6 +255,12 @@ public static class AgentToolInventory
         // /Files/local/chunk (valid user) and POST runs/{runId}/questions/{qid}/evidence (RequireAssessmentAccess). The second
         // tool that reads the disk — one local PDF through the T522 reader — and a creation: always confirmed, one write per attempt.
         new ReviewedAgentTool("attach_assessment_evidence", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        // M88 (T568, S74 O1): the run, structure, answer and evidence reads and POST runs/{runId}/submit
+        // (RequireAssessmentAccess, and POST /Vulnerabilities' rule for a run that raises findings — asked for always here).
+        // It creates findings: always confirmed with two boxes, one write each.
+        new ReviewedAgentTool("submit_assessment_run",
+            AssessmentRule + " and permission vulnerabilities and permission vulnerabilities_create" + NotThirdLine, true,
+            AlwaysConfirms: true),
         // PUT /Entities/{id}: [PermissionAuthorize(entities_manage)].
         new ReviewedAgentTool("update_entity_fields", "permission entities_manage" + NotThirdLine, true),
         // PUT /Hosts/{id}: class hosts + hosts_create.
@@ -448,6 +455,15 @@ public static class AgentToolInventory
         // deletion with boxes. get_finding reads what it counts only for a user who holds this rule.
         new ReviewedAgentTool("delete_finding", "permission vulnerabilities and permission vulnerabilities_delete" + NotThirdLine,
             true, AlwaysConfirms: true),
+        // T636 (O2): GET /Vulnerabilities/Filtered and /{id} (vulnerabilities), /Technologies, /Teams and /Entities/{id} (valid
+        // user), /Hosts for a host named (hosts: the server's refusal) and POST /Vulnerabilities (vulnerabilities_create), the
+        // Findings screen's Add: a creation, so it also spends the write budget. No import marker is ever sent.
+        new ReviewedAgentTool("create_finding", "permission vulnerabilities and permission vulnerabilities_create" + NotThirdLine,
+            true, AlwaysConfirms: true),
+        // T636: the same reads and PUT /Vulnerabilities/{id} (vulnerabilities_create), the screen's Edit without its status,
+        // team, analyst and risks; always confirmed and outside the write budget.
+        new ReviewedAgentTool("update_finding_fields",
+            "permission vulnerabilities and permission vulnerabilities_create" + NotThirdLine, true, AlwaysConfirms: true),
 
         // ---- M100 (S80) an assessment created, and an assessment or a run deleted. Every route is on AssessmentsController
         // or the run's risk-link and evidence controllers, whose class policy is RequireAssessmentAccess (the claim, no role).
@@ -488,6 +504,14 @@ public static class AgentToolInventory
         // (RequireCloseRisk): close_risk's rule. The archive's own review (RequireMgmtReviewAccess) is a sign-off, no tool.
         new ReviewedAgentTool("archive_risk", RiskRule + " and permission close_risks" + NotThirdLine, true, AlwaysConfirms: true),
         new ReviewedAgentTool("reopen_risk_archive", RiskRule + " and permission close_risks" + NotThirdLine, true, AlwaysConfirms: true),
+        // T647, T648 (M103): GET /RiskCommittees, /RiskCommittees/{id} and /RiskCommittees/Decisions (RequireRiskmanagement),
+        // POST /RiskCommittees, PUT /RiskCommittees/{id}, POST …/Retire, PUT and DELETE …/Members/{userId} (RequireAdminOnly).
+        // Opening or withdrawing a decision (RequireMgmtReviewAccess) and voting (a valid user) are no tool (S80 D5, O5).
+        new ReviewedAgentTool("create_committee", CommitteeRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("update_committee", CommitteeRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("retire_committee", CommitteeRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("add_committee_member", CommitteeRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("remove_committee_member", CommitteeRule, true, AlwaysConfirms: true),
 
         // ---- M101 (S80 D4) the Risk Governance workspace, read. Each rule is the read policy of the section's routes, the
         // same audience the workspace shows the section to (Track9WorkspaceAccess); a read, so the third line may run it.

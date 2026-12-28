@@ -30,6 +30,9 @@ public static class AgentItemKinds
     public const string RiskCorrelation = "risk_correlation";
     public const string Kri = "kri";
     public const string ReassessmentEvent = "reassessment_event";
+
+    /// <summary>M103 (S80): a risk committee. A member and a decision are rows of it, never items of their own.</summary>
+    public const string RiskCommittee = "risk_committee";
 }
 
 /// <summary>One item, by kind and id.</summary>
@@ -40,7 +43,7 @@ public sealed record AgentItemRef(string Kind, int Id)
     private static readonly (string Argument, string Kind)[] IdArguments =
     {
         ("kri_id", AgentItemKinds.Kri), ("event_id", AgentItemKinds.ReassessmentEvent),
-        ("correlation_id", AgentItemKinds.RiskCorrelation),
+        ("correlation_id", AgentItemKinds.RiskCorrelation), ("committee_id", AgentItemKinds.RiskCommittee),
         ("risk_id", AgentItemKinds.Risk), ("finding_id", AgentItemKinds.Finding),
         ("incident_id", AgentItemKinds.Incident), ("plan_id", AgentItemKinds.ResponsePlan),
         ("run_id", AgentItemKinds.AssessmentRun), ("assessment_id", AgentItemKinds.Assessment),
@@ -128,20 +131,25 @@ public sealed class AgentEditPlan
     /// </summary>
     /// <param name="movesVersion">M88 (T565): false when the new items hang off <paramref name="itemId"/> without changing its record.</param>
     /// <param name="guardsInFlight">M88 (T565): <see cref="GuardsInFlight"/>.</param>
+    /// <param name="existingItem">M88 (T568): <see cref="ShowsExistingItem"/>; the rows then keep their before values.</param>
+    /// <param name="acknowledgementKeys">M88 (T568): <see cref="AcknowledgementKeys"/>.</param>
+    /// <param name="acknowledgementCounts">M88 (T568): <see cref="AcknowledgementCounts"/>.</param>
     public static AgentEditPlan NewItems(string kind, string itemLabel, IReadOnlyList<AgentFieldChange> changes,
         Func<AgentEditPlan, CancellationToken, Task> create, string? sideEffectsKey = null, int itemId = 0,
-        bool writeBudgetSpent = false, bool movesVersion = true, bool guardsInFlight = false)
+        bool writeBudgetSpent = false, bool movesVersion = true, bool guardsInFlight = false, bool existingItem = false,
+        IReadOnlyList<string>? acknowledgementKeys = null, IReadOnlyDictionary<string, int>? acknowledgementCounts = null)
     {
         AgentEditPlan? plan = null;
         plan = new AgentEditPlan(new AgentItemRef(kind, itemId), itemLabel,
-            changes.Select(c => c with { Before = null }).ToList(), "created", async ct =>
+            existingItem ? changes : changes.Select(c => c with { Before = null }).ToList(), "created", async ct =>
             {
                 await create(plan!, ct).ConfigureAwait(false);
                 return null;
             })
         {
             CreatesItem = true, SideEffectsKey = sideEffectsKey, WriteBudgetSpent = writeBudgetSpent, MovesVersion = movesVersion,
-            GuardsInFlight = guardsInFlight
+            GuardsInFlight = guardsInFlight, ShowsExistingItem = existingItem && itemId > 0,
+            AcknowledgementKeys = acknowledgementKeys ?? Array.Empty<string>(), AcknowledgementCounts = acknowledgementCounts
         };
         return plan;
     }
@@ -157,6 +165,13 @@ public sealed class AgentEditPlan
     /// not a creating one: the dialog then says "new", never "a batch". What landed is reported by <see cref="ReportResult(object, IEnumerable{AgentItemRef}?, string?, IReadOnlyList{string}?)"/>.
     /// </summary>
     public bool ShowsAsNew { get; init; }
+
+    /// <summary>
+    /// M88 (T568): the plan creates items by changing one that exists — a run's submission raises its findings — so the
+    /// dialog names that item by its id, never as "new (not created yet)". It is still a creation: always confirmed, and
+    /// one write of the lease's budget.
+    /// </summary>
+    public bool ShowsExistingItem { get; private init; }
 
     /// <summary>
     /// T356 review: false for an append (a finding note, an incident timeline entry) that leaves the item's own record
@@ -184,6 +199,12 @@ public sealed class AgentEditPlan
     /// appear, so the dispatcher refuses any other mix (<c>tool_failed</c>, nothing written).
     /// </summary>
     public IReadOnlyList<string> AcknowledgementKeys { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// M88 (T568): the number a box states, by its key ("{0} finding(s) will be created"); null when no box has one. Numbers
+    /// only, so no text an agent or an item supplied ever reaches a box.
+    /// </summary>
+    public IReadOnlyDictionary<string, int>? AcknowledgementCounts { get; init; }
 
     /// <summary>What the creation made, once applied; null before, and for every other plan.</summary>
     public AgentCreatedItem? Created { get; private set; }

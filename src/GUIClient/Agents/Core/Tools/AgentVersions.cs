@@ -92,8 +92,13 @@ public static class AgentVersions
             }
             .Concat(dependsOn.Distinct().OrderBy(d => d).Select(d => (object?)d)).ToArray());
 
+    /// <summary>
+    /// A finding's version: every field a tool changes on it and its last detection (T636: update_finding_fields writes the
+    /// whole row, so every field it may write is here). Not the import markers: each tool asks about those on its own.
+    /// </summary>
     public static string Finding(Vulnerability v) => AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Finding, v.Id),
-        v.Status, (int)v.LifecycleStatus, v.FixTeamId, v.AnalystId, v.Comments, v.Title, v.Severity, v.LastDetection);
+        v.Status, (int)v.LifecycleStatus, v.FixTeamId, v.AnalystId, v.Comments, v.Title, v.Severity, v.LastDetection,
+        v.Description, v.Solution, v.Score, v.Technology, (int)v.SourceType, v.HostId, v.EntityId);
 
     public static string Incident(Incident i) => AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.Incident, i.Id),
         i.LastUpdate, i.Status, i.Name, i.Description, i.Impact, i.Cause, i.Solution, i.Recommendations, i.Notes, i.Report,

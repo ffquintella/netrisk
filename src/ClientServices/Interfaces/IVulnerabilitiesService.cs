@@ -115,6 +115,22 @@ public interface IVulnerabilitiesService
     /// <see cref="Model.Exceptions.RestComunicationException"/> (unreachable or 5xx: the deletion may have landed).
     /// </summary>
     public Task DeleteAsync(int vulnerabilityId);
+
+    /// <summary>
+    /// T636 (S80): <c>POST /Vulnerabilities</c>, sent once, never retried — <see cref="CreateAsync"/> for a caller that needs
+    /// to know why it failed. Sends the finding's own columns and nothing linked to it; answers the stored finding. Refusals:
+    /// <see cref="Model.Exceptions.InvalidParameterException"/> naming the field (400),
+    /// <see cref="Model.Exceptions.InvalidHttpRequestException"/> with the status (401, 403),
+    /// <see cref="Model.Exceptions.RestComunicationException"/> (unreachable, 5xx or no readable body: it may have landed).
+    /// </summary>
+    public Task<Vulnerability> CreateFindingAsync(Vulnerability finding);
+
+    /// <summary>
+    /// T636 (S80): <c>PUT /Vulnerabilities/{id}</c>, sent once, never retried — <see cref="UpdateAsync"/> without its second
+    /// request, so the finding's risk links are neither sent nor touched. The whole row is written: pass one read just now.
+    /// Refusals as <see cref="CreateFindingAsync"/>, and <see cref="Model.Exceptions.DataNotFoundException"/> (404).
+    /// </summary>
+    public Task UpdateFindingAsync(Vulnerability finding);
     
     /// <summary>
     /// Update the status of a vulnerability

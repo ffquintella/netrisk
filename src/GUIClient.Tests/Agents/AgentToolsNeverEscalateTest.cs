@@ -148,6 +148,10 @@ public class AgentToolsNeverEscalateTest
         // and POST …/evidence (RequireAssessmentAccess); GET /Files/Types, /Files/{name} and POST /Files/local/chunk (valid user).
         ["answer_assessment_questions"] = u => Holds(u, "assessments") && !ThirdLine(u),
         ["attach_assessment_evidence"] = u => Holds(u, "assessments") && !ThirdLine(u),
+        // M88 (T568): POST runs/{runId}/submit (RequireAssessmentAccess) and, for a run that raises findings, the rule of
+        // POST /Vulnerabilities (AssessmentSubmissionAccess.MayCreateFindings): asked for whatever the run raises.
+        ["submit_assessment_run"] = u => Holds(u, "assessments") && (AdminClaim(u) || Holds(u, "vulnerabilities"))
+                                         && (AdminClaim(u) || Holds(u, "vulnerabilities_create")) && !ThirdLine(u),
         ["update_entity_fields"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
         ["update_host_fields"] = u => (AdminClaim(u) || Holds(u, "hosts")) && (AdminClaim(u) || Holds(u, "hosts_create"))
                                       && !ThirdLine(u),
@@ -308,6 +312,12 @@ public class AgentToolsNeverEscalateTest
         // /Vulnerabilities/{id} ([PermissionAuthorize(vulnerabilities_delete)]).
         ["delete_finding"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_delete"))
                                   && !ThirdLine(u),
+        // M99 (T636): POST /Vulnerabilities and PUT /Vulnerabilities/{id}: class vulnerabilities and, on each action,
+        // [PermissionAuthorize(vulnerabilities_create)] (VulnerabilitiesController.Create and Update).
+        ["create_finding"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_create"))
+                                  && !ThirdLine(u),
+        ["update_finding_fields"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_create"))
+                                         && !ThirdLine(u),
         // M100 (T637–T639): GET and POST /Assessments, the structure, usage, run, answer, evidence and risk-link reads, and
         // DELETE /Assessments/{id} and /{id}/runs/{runId} — every one RequireAssessmentAccess (ThirdLineReadOnlyRequirement).
         ["create_assessment"] = u => Holds(u, "assessments") && !ThirdLine(u),
@@ -342,6 +352,11 @@ public class AgentToolsNeverEscalateTest
         // M102 (T643): GET /Monitoring/Kris (RequireRiskmanagement); POST, PUT and …/Retire are RequireAdminOnly — the Admin claim
         // or the Administrator role, and no permission.
         ["create_kri"] = DefineKri, ["update_kri"] = DefineKri, ["retire_kri"] = DefineKri,
+        // M103 (T647, T648): GET /RiskCommittees, /RiskCommittees/{id} and /RiskCommittees/Decisions (RequireRiskmanagement); POST
+        // /RiskCommittees, PUT /{id}, POST /{id}/Retire, PUT and DELETE /{id}/Members/{userId} (ConstitutePolicy =
+        // RequireAdminOnly): the administrator's rule of the indicators' definition.
+        ["create_committee"] = DefineKri, ["update_committee"] = DefineKri, ["retire_committee"] = DefineKri,
+        ["add_committee_member"] = DefineKri, ["remove_committee_member"] = DefineKri,
         // M102 (T659): GET /RiskArchive/Risks/{id} and the risk reads (RequireRiskmanagement); POST /RiskArchive/Risks/{id} and
         // …/Reopen (RequireCloseRisk), as close_risk.
         ["archive_risk"] = u => RiskRead(u) && (AdminClaim(u) || Holds(u, "close_risks")) && !ThirdLine(u),
@@ -784,6 +799,9 @@ public class AgentToolsNeverEscalateTest
         // M88 (T564, T565): the assessments claim and the third line, for both new run tools.
         { "answer_assessment_questions", "assessments" }, { "answer_assessment_questions", "third-line" },
         { "attach_assessment_evidence", "assessments" }, { "attach_assessment_evidence", "third-line" },
+        // M88 (T568): the claim, each finding permission and the third line.
+        { "submit_assessment_run", "assessments" }, { "submit_assessment_run", "vulnerabilities" },
+        { "submit_assessment_run", "vulnerabilities_create" }, { "submit_assessment_run", "third-line" },
         // M87 (T551–T553): the assessments claim for each structure tool, and the third line for each write.
         { "get_assessment_structure", "assessments" },
         { "update_assessment", "assessments" }, { "update_assessment", "third-line" },
@@ -841,12 +859,17 @@ public class AgentToolsNeverEscalateTest
         { "delete_person", "incident-response-plans" }, { "delete_person", "third-line" },
         // M99 (T635): each piece of the finding deletion's rule.
         { "delete_finding", "vulnerabilities" }, { "delete_finding", "vulnerabilities_delete" }, { "delete_finding", "third-line" },
+        // M99 (T636): each piece of the rule both finding write tools take.
+        { "create_finding", "vulnerabilities" }, { "create_finding", "vulnerabilities_create" }, { "create_finding", "third-line" },
+        { "update_finding_fields", "vulnerabilities" }, { "update_finding_fields", "vulnerabilities_create" },
+        { "update_finding_fields", "third-line" },
         // M100 (T637–T639): each piece of the assessment rule the three tools take.
         { "create_assessment", "assessments" }, { "create_assessment", "third-line" },
         { "delete_assessment", "assessments" }, { "delete_assessment", "third-line" },
         { "delete_assessment_run", "assessments" }, { "delete_assessment_run", "third-line" },
         // M102 (T642, T644–T646, T659): each piece of the register writes' and the archive's rules. The three indicator
-        // definitions ask for the administrator, whom no permission makes: TestAnIndicatorsDefinitionIsAnAdministrators.
+        // definitions and the five committee tools (M103) ask for the administrator, whom no permission makes:
+        // TestAnIndicatorsDefinitionIsAnAdministrators, TestACommitteeAndItsMembersAreAnAdministrators.
         { "save_risk_correlation", "riskmanagement" }, { "save_risk_correlation", "submit_risks" }, { "save_risk_correlation", "third-line" },
         { "delete_risk_correlation", "riskmanagement" }, { "delete_risk_correlation", "submit_risks" },
         { "delete_risk_correlation", "third-line" },
@@ -868,10 +891,27 @@ public class AgentToolsNeverEscalateTest
     [InlineData("create_kri")]
     [InlineData("update_kri")]
     [InlineData("retire_kri")]
-    public async Task TestAnIndicatorsDefinitionIsAnAdministrators(string tool)
+    public Task TestAnIndicatorsDefinitionIsAnAdministrators(string tool) =>
+        // M102 (T643, S80 D8): POST, PUT and …/Retire of /Monitoring/Kris are RequireAdminOnly.
+        AssertOnlyAnAdministratorMayRun(tool);
+
+    [Theory]
+    [InlineData("create_committee")]
+    [InlineData("update_committee")]
+    [InlineData("retire_committee")]
+    [InlineData("add_committee_member")]
+    [InlineData("remove_committee_member")]
+    public Task TestACommitteeAndItsMembersAreAnAdministrators(string tool) =>
+        // M103 (T647, T648, S80 D4, D8): POST, PUT, …/Retire and PUT and DELETE …/Members/{userId} of /RiskCommittees are
+        // RequireAdminOnly (RiskCommitteesController.ConstitutePolicy).
+        AssertOnlyAnAdministratorMayRun(tool);
+
+    /// <summary>
+    /// Every permission of the catalogue does not make an administrator, and the third line is refused whatever its role: the
+    /// tool is not listed and a call is forbidden before any request reaches the API.
+    /// </summary>
+    private static async Task AssertOnlyAnAdministratorMayRun(string tool)
     {
-        // M102 (T643, S80 D8): POST, PUT and …/Retire of /Monitoring/Kris are RequireAdminOnly. Every permission of the catalogue
-        // does not make an administrator, and the third line is refused whatever its role.
         static AuthenticatedUserInfo User(string role, params string[] more)
         {
             var user = AgentRig.DefaultUser(AgentReadRig.AllCatalogKeys().Concat(more).ToArray());

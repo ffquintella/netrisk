@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using DAL.Entities;
@@ -55,6 +57,16 @@ public partial class AssessmentsRestService
     {
         var route = $"/Assessments/{assessmentId}/runs/{runId}";
         await SendRunWriteAsync(new RestRequest(route, Method.Delete), route, "Error deleting the assessment run");
+    }
+
+    public async Task<AssessmentRunSubmission> SubmitRunAsync(int runId, IReadOnlyCollection<int>? expectedOptionIds = null)
+    {
+        const string failure = "Error submitting the assessment run";
+        var route = $"/Assessments/runs/{runId}/submit";
+        var request = new RestRequest(route, Method.Post);
+        request.AddJsonBody(new AssessmentRunSubmissionRequest { ExpectedOptionIds = expectedOptionIds?.ToList() });
+        var response = await SendRunWriteAsync(request, route, failure);
+        return ReadStructure<AssessmentRunSubmission>(response, route, failure);
     }
 
     /// <summary>

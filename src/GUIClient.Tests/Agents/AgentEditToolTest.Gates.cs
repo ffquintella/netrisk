@@ -277,6 +277,11 @@ public partial class AgentEditToolTest
                 governanceWrites.Count(n => n == nameof(IRiskGovernanceService.RequestReviewAsync)));
             Assert.Equal(tool == "cancel_mitigation_task" ? 1 : 0,
                 governanceWrites.Count(n => n == nameof(IRiskGovernanceService.UpdateTaskAsync)));
+            // M103 (S80 D5, O5): a committee's vote is an approval and its decisions are the product owner's to allow; the
+            // archive's review is a sign-off (D9). No tool calls any of them.
+            Assert.DoesNotContain(f.Register.DecisionCycle.ReceivedCalls().Select(c => c.GetMethodInfo().Name), n => n is
+                nameof(IDecisionCycleService.VoteAsync) or nameof(IDecisionCycleService.OpenCommitteeDecisionAsync)
+                or nameof(IDecisionCycleService.WithdrawCommitteeDecisionAsync) or nameof(IDecisionCycleService.ReviewArchiveAsync));
         }
     }
 

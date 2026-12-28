@@ -76,8 +76,35 @@ internal sealed class AgentEditFixtures
         (FindingHistory.GetValueOrDefault(id)?.Count ?? 0) + (FindingTechniques.GetValueOrDefault(id)?.Count ?? 0) +
         (FindingFixRequests.GetValueOrDefault(id)?.Count ?? 0);
 
-    /// <summary>The finding the substitutes hold under <paramref name="id"/>: 1 or 2.</summary>
-    public Vulnerability FindingOf(int id) => id == SecondFinding.Id ? SecondFinding : Finding;
+    /// <summary>T636: GET /Technologies, the list a finding's technology comes from; null leaves the service out.</summary>
+    public ITechnologiesService? Technologies { get; set; } = Substitute.For<ITechnologiesService>();
+    public List<Technology> TechnologyList { get; } = new() { new Technology { Value = 1, Name = "Not Specified" }, new Technology { Value = 2, Name = "Web" } };
+
+    /// <summary>T636: what create_finding made, listed and read back after findings 1 and 2.</summary>
+    public List<Vulnerability> CreatedFindings { get; } = new();
+
+    /// <summary>T636: what reached POST and PUT /Vulnerabilities, a copy each, in order; and the filters the list was asked.</summary>
+    public List<Vulnerability> FindingWrites { get; } = new();
+    public List<string> FindingFilters { get; } = new();
+
+    /// <summary>T636: a read of finding 1 or 2 is a row of its own, so what a tool sets on it reaches NetRisk by the PUT alone.</summary>
+    public bool FindingReadsAreCopies { get; set; }
+
+    /// <summary>T636: what a finding's POST or PUT throws; with <see cref="FindingWriteLands"/> it is saved all the same.</summary>
+    public Exception? FindingWriteFailure { get; set; }
+    public bool? FindingWriteLands { get; set; }
+
+    /// <summary>The finding the substitutes hold under <paramref name="id"/>: 1, 2 or one create_finding made.</summary>
+    public Vulnerability FindingOf(int id) =>
+        CreatedFindings.FirstOrDefault(v => v.Id == id) ?? (id == SecondFinding.Id ? SecondFinding : Finding);
+
+    /// <summary>A row of its own with the same columns and the same linked records, as a read over HTTP gives one.</summary>
+    public static Vulnerability CopyOf(Vulnerability v)
+    {
+        var copy = new Vulnerability();
+        foreach (var column in typeof(Vulnerability).GetProperties().Where(p => p.CanWrite)) column.SetValue(copy, column.GetValue(v));
+        return copy;
+    }
 
     public List<Team> Teams { get; } = new() { new Team { Value = 2, Name = "Blue" }, new Team { Value = 3, Name = "Red" } };
 
@@ -100,6 +127,18 @@ internal sealed class AgentEditFixtures
 
     /// <summary>M88: the creation times out — after the run landed (true) or before (false); null answers normally.</summary>
     public bool? RunCreationTimesOutAfterLanding { get; set; }
+
+    /// <summary>M88 (T568): what reached <c>POST /Assessments/runs/{runId}/submit</c>, in order: the run and the options shown.</summary>
+    public List<(int Run, IReadOnlyCollection<int>? Expected)> Submissions { get; } = new();
+
+    /// <summary>M88 (T568): the submission is refused or fails with this; nothing is written.</summary>
+    public Exception? SubmissionFailure { get; set; }
+
+    /// <summary>M88 (T568): the submission times out — after it landed (true) or before (false); null answers normally.</summary>
+    public bool? SubmissionTimesOutAfterLanding { get; set; }
+
+    /// <summary>M88 (T568): how many of the findings the run had before it was submitted (not created again).</summary>
+    public int FindingsBeforeSubmission { get; set; }
 
     /// <summary>M88: the run's evidence files, read for the answers version's evidence counts (D7).</summary>
     public List<Model.Assessments.AssessmentAnswerEvidence> RunEvidence { get; } = new();
@@ -1109,12 +1148,12 @@ internal sealed class AgentEditFixtures
             return Task.CompletedTask;
         });
 
-        Findings.GetOneAsync(1).Returns(_ => Task.FromResult(Finding));
+        Findings.GetOneAsync(1).Returns(_ => Task.FromResult(FindingReadsAreCopies ? CopyOf(Finding) : Finding));
         Findings.UpdateLifecycleStatusAsync(1, Arg.Any<FindingStatus>(), Arg.Any<string?>(), Arg.Any<int?>())
             .Returns(call => Task.FromResult(new Vulnerability { Id = 1, Title = Finding.Title, LifecycleStatus = call.ArgAt<FindingStatus>(1) }));
         Findings.AddActionAsync(1, Arg.Any<int>(), Arg.Any<NrAction>()).Returns(call => Task.FromResult(call.ArgAt<NrAction>(2)));
         // T667: the second finding, read and written the same way.
-        Findings.GetOneAsync(2).Returns(_ => Task.FromResult(SecondFinding));
+        Findings.GetOneAsync(2).Returns(_ => Task.FromResult(FindingReadsAreCopies ? CopyOf(SecondFinding) : SecondFinding));
         Findings.UpdateLifecycleStatusAsync(2, Arg.Any<FindingStatus>(), Arg.Any<string?>(), Arg.Any<int?>())
             .Returns(call => Task.FromResult(new Vulnerability { Id = 2, Title = SecondFinding.Title, LifecycleStatus = call.ArgAt<FindingStatus>(1) }));
         Findings.AddActionAsync(2, Arg.Any<int>(), Arg.Any<NrAction>()).Returns(call => Task.FromResult(call.ArgAt<NrAction>(2)));
@@ -1125,7 +1164,7 @@ internal sealed class AgentEditFixtures
             Task.FromResult((FindingTechniques.GetValueOrDefault(c.Arg<int>()) ?? new List<AttackTechniqueDto>()).ToList()));
         Findings.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), true).Returns(c =>
         {
-            var rows = new[] { Finding, SecondFinding }.Where(v => c.ArgAt<string>(2) == "id==" + v.Id)
+            var rows = new[] { Finding, SecondFinding }.Concat(CreatedFindings).Where(v => c.ArgAt<string>(2) == "id==" + v.Id)
                 .Select(v => new Vulnerability { Id = v.Id, Title = v.Title, FixRequests = FindingFixRequests.GetValueOrDefault(v.Id) ?? new List<FixRequest>() })
                 .ToList();
             return Task.FromResult(Tuple.Create(rows, rows.Count, true));
@@ -1138,6 +1177,35 @@ internal sealed class AgentEditFixtures
             WriteScopes.Add((nameof(IVulnerabilitiesService.DeleteAsync), ClientServices.Http.AgentCallContext.Current));
             if (FindingDeleteLands ?? FindingDeleteFailure is null) DeletedFindings.Add(c.Arg<int>());
             return FindingDeleteFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
+        });
+        // T636: GET /Technologies, the findings list, and POST and PUT /Vulnerabilities. The list answers every finding whatever
+        // the filter: the tools compare the rows themselves, so one the server would leave out loses nothing here.
+        Technologies.GetAllAsync().Returns(_ => Task.FromResult(TechnologyList.ToList()));
+        Findings.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), false).Returns(c =>
+        {
+            FindingFilters.Add(c.ArgAt<string>(2));
+            var rows = new[] { Finding, SecondFinding }.Concat(CreatedFindings).Where(v => !DeletedFindings.Contains(v.Id)).Select(CopyOf).ToList();
+            return Task.FromResult(Tuple.Create(rows, rows.Count, true));
+        });
+        Findings.GetOneAsync(Arg.Is<int>(id => CreatedFindings.Any(v => v.Id == id) && !DeletedFindings.Contains(id)))
+            .Returns(c => Task.FromResult(CopyOf(FindingOf(c.Arg<int>()))));
+        Findings.CreateFindingAsync(Arg.Any<Vulnerability>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IVulnerabilitiesService.CreateFindingAsync), ClientServices.Http.AgentCallContext.Current));
+            FindingWrites.Add(CopyOf(c.Arg<Vulnerability>()));
+            var created = CopyOf(c.Arg<Vulnerability>());
+            (created.Id, created.EntityId, created.LastDetection) = (201 + CreatedFindings.Count, created.EntityId ?? FiledUnderEntity, new DateTime(2026, 12, 28));
+            if (FindingWriteLands ?? FindingWriteFailure is null) CreatedFindings.Add(created);
+            return FindingWriteFailure is { } failure ? Task.FromException<Vulnerability>(failure) : Task.FromResult(CopyOf(created));
+        });
+        Findings.UpdateFindingAsync(Arg.Any<Vulnerability>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IVulnerabilitiesService.UpdateFindingAsync), ClientServices.Http.AgentCallContext.Current));
+            var sent = c.Arg<Vulnerability>();
+            FindingWrites.Add(CopyOf(sent));
+            if (FindingWriteLands ?? FindingWriteFailure is null)
+                foreach (var column in typeof(Vulnerability).GetProperties().Where(p => p.CanWrite)) column.SetValue(FindingOf(sent.Id), column.GetValue(sent));
+            return FindingWriteFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
         });
         TeamsService.GetAllAsync().Returns(_ => Task.FromResult(Teams));
 
@@ -1194,6 +1262,29 @@ internal sealed class AgentEditFixtures
             CreatedRuns.Add(created);
             if (RunCreationTimesOutAfterLanding == true) throw new TaskCanceledException("The request timed out.");
             return Task.FromResult(created);
+        });
+        // M88 (T568): the one-transaction submission as AssessmentRunSubmissionService answers it: the findings by the shared
+        // rule, compared with the options shown, then the run closed with the caller as its analyst.
+        Assessments.SubmitRunAsync(Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>?>()).Returns(c =>
+        {
+            var expected = c.ArgAt<IReadOnlyCollection<int>?>(1);
+            WriteScopes.Add((nameof(IAssessmentsService.SubmitRunAsync), ClientServices.Http.AgentCallContext.Current));
+            Submissions.Add((c.ArgAt<int>(0), expected));
+            if (SubmissionFailure is { } failure) throw failure;
+            if (SubmissionTimesOutAfterLanding == false) throw new TaskCanceledException("The request timed out.");
+            var questions = Assessments.GetAssessmentQuestions(1)!;
+            var options = Assessments.GetAssessmentAnswers(1)!;
+            var raised = Model.Assessments.AssessmentRunFindings.Raised(DraftAnswers, questions, options).Select(r => r.Option.Id).ToList();
+            if (expected is not null && !raised.ToHashSet().SetEquals(expected))
+                throw new Model.Exceptions.RuleBrokenException("Changed.", Model.Assessments.AssessmentRunSubmissionRules.FindingsChanged);
+            (Run.Status, Run.AnalystId) = (1, AgentRig.UserId);
+            Run.Score = Model.Assessments.AssessmentRunScore.OfRun(DraftAnswers, questions, options);
+            if (SubmissionTimesOutAfterLanding == true) throw new TaskCanceledException("The request timed out.");
+            return Task.FromResult(new Model.Assessments.AssessmentRunSubmission
+            {
+                RunId = Run.Id, Score = Run.Score, ExistingFindings = FindingsBeforeSubmission,
+                FindingIds = Enumerable.Range(500, raised.Count - FindingsBeforeSubmission).ToList()
+            });
         });
         Evidence.GetRunEvidenceAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(RunEvidence.ToList()));
         // M88 (T564): PUT runs/{runId}/questions/{qid}/comment upserts the row's comment, as the server does.
@@ -1445,7 +1536,8 @@ internal sealed class AgentEditFixtures
             Governance)
         {
             Documents = Documents, Intake = Intake, InspectPdf = InspectPdf ?? AgentPdfInspector.Inspect,
-            AssessmentEvidence = new AgentAssessmentEvidenceStore(Evidence, Files), Workspace = Register.Services()
+            AssessmentEvidence = new AgentAssessmentEvidenceStore(Evidence, Files), Workspace = Register.Services(),
+            Technologies = Technologies
         };
 
     /// <summary>The mitigation the server holds for a risk: risk 1's <see cref="Mitigation"/>, risk 2's <see cref="OpenRiskMitigation"/>.</summary>
@@ -1489,6 +1581,11 @@ internal sealed class AgentEditFixtures
         "attach_assessment_evidence" => new JsonObject
         {
             ["assessment_id"] = 1, ["run_id"] = 1, ["question_id"] = 1, ["file"] = AgentTestIntake.FileName
+        },
+        // M88 (T568): run 1 submitted as it stands, at the answers version now.
+        "submit_assessment_run" => new JsonObject
+        {
+            ["assessment_id"] = 1, ["run_id"] = 1, ["version"] = RunAnswersVersion()
         },
         "comment_assessment_run" => new JsonObject
         {
@@ -1656,6 +1753,16 @@ internal sealed class AgentEditFixtures
         "delete_finding" => new JsonObject
         {
             ["finding_id"] = 2, ["version"] = AgentVersions.Finding(SecondFinding), ["expected_dependant_count"] = FindingDependantCount(2)
+        },
+        // T636: a finding by hand on the manual host, and a solution for finding 2, which no import keeps.
+        "create_finding" => new JsonObject
+        {
+            ["title"] = "Directory listing on the portal", ["description"] = "The /files folder lists its content.",
+            ["severity"] = "medium", ["technology"] = "Web", ["fix_team_id"] = 2, ["host_id"] = 2
+        },
+        "update_finding_fields" => new JsonObject
+        {
+            ["finding_id"] = 2, ["version"] = AgentVersions.Finding(SecondFinding), ["solution"] = "Turn TLS 1.0 and 1.1 off."
         },
         // M100 (T637–T639): a new assessment; assessment 1 deleted with its four questions, two options and run 1; and run 1
         // deleted with its legacy answer and its two risk links (the run's own and its answer's).

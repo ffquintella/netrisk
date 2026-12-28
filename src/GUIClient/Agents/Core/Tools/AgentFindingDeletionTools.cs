@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using ClientServices.Interfaces;
 using DAL.Entities;
 using GUIClient.Agents.ReadTools;
-using GUIClient.Tools;
+using Model.Assessments;
 
 namespace GUIClient.Agents.EditTools;
 
@@ -95,11 +95,13 @@ public static class AgentFindingDeletionTools
         yield return AgentDeletionContract.Going(TitleField, finding.Title);
         yield return AgentDeletionContract.Going(LifecycleField, AgentEditNames.Lifecycle(finding.LifecycleStatus));
         // The same title is common on several hosts: the host tells the user which finding this is.
-        if (finding.HostId is { } hostId)
-            yield return AgentDeletionContract.Going(HostField, finding.Host is { } host && Name(host) is { } name
-                ? AgentEntityResponsibleTools.Quoted(name) + " (#" + Number(hostId) + ")"
-                : "#" + Number(hostId));
+        if (finding.HostId is { } hostId) yield return AgentDeletionContract.Going(HostField, HostLabel(finding.Host, hostId));
     }
+
+    /// <summary>“Name” (#id), one clean line, for the user's dialog only (S80 D3); "#id" when the name was not read.</summary>
+    internal static string HostLabel(Host? host, int id) => host is not null && Name(host) is { } name
+        ? AgentEntityResponsibleTools.Quoted(name) + " (#" + Number(id) + ")"
+        : "#" + Number(id);
 
     private static string? Name(Host host) =>
         !string.IsNullOrWhiteSpace(host.HostName) ? host.HostName : string.IsNullOrWhiteSpace(host.Ip) ? null : host.Ip;
@@ -124,13 +126,13 @@ public static class AgentFindingDeletionTools
     /// Whether an import keeps the finding: one recorded it, or has matched it since, so the next run would find it by its
     /// key — or, once deleted, register it anew (<c>FindingIngestionService</c>: the scan that last saw it, and the
     /// deduplication key; the older importers: a source and a hash). A finding a person made carries none of these. One an
-    /// assessment raised names <see cref="AssessmentFindingDraft.ImportSource"/> and a hash of its own that no import looks for, so it is not
+    /// assessment raised names <see cref="AssessmentRunFindings.ImportSource"/> and a hash of its own that no import looks for, so it is not
     /// an import's until one claims it. Any other source fails closed, as delete_host's rule does.
     /// </summary>
     internal static bool KeptByImport(Vulnerability finding)
     {
         if (finding.LastImportId is not null || !string.IsNullOrWhiteSpace(finding.DedupKey)) return true;
-        if (string.Equals(finding.ImportSource, AssessmentFindingDraft.ImportSource, StringComparison.Ordinal)) return false;
+        if (string.Equals(finding.ImportSource, AssessmentRunFindings.ImportSource, StringComparison.Ordinal)) return false;
         return !string.IsNullOrWhiteSpace(finding.ImportSource) || !string.IsNullOrWhiteSpace(finding.ImportHash);
     }
 

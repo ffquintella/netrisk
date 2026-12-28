@@ -24,12 +24,13 @@ namespace GUIClient.Tests.Agents;
 /// </summary>
 public partial class AgentEditToolTest
 {
-    /// <summary>The fourteen tools M102 adds.</summary>
+    /// <summary>The fourteen tools M102 adds, and the five of M103.</summary>
     public static TheoryData<string> RegisterTools() => new()
     {
         "save_risk_correlation", "delete_risk_correlation", "create_kri", "update_kri", "retire_kri", "record_kri_reading",
         "void_kri_reading", "link_kri_risk", "unlink_kri_risk", "declare_reassessment_event", "add_reassessment_event_risks",
-        "assess_incident_backtest", "archive_risk", "reopen_risk_archive"
+        "assess_incident_backtest", "archive_risk", "reopen_risk_archive", "create_committee", "update_committee", "retire_committee",
+        "add_committee_member", "remove_committee_member"
     };
 
     /// <summary>The Risk Governance reads over the same rows the write tools change.</summary>
@@ -64,6 +65,8 @@ public partial class AgentEditToolTest
         var archive = (await ReadAsync(f, "list_risk_archives", new JsonObject()))["items"]![0]!;
         var backtest = await ReadAsync(f, "get_incident_backtest", new JsonObject { ["incident_id"] = 1 });
 
+        var committee = await ReadAsync(f, "get_committee", new JsonObject { ["committee_id"] = 1 });
+
         Assert.Equal((string?)correlation["version"], (string?)f.ArgumentsFor("save_risk_correlation")["version"]);
         Assert.Equal((string?)correlation["version"], (string?)f.ArgumentsFor("delete_risk_correlation")["version"]);
         Assert.Equal((int)correlation["total_dependants"]!, (int)f.ArgumentsFor("delete_risk_correlation")["expected_dependant_count"]!);
@@ -73,21 +76,28 @@ public partial class AgentEditToolTest
         Assert.Equal((string?)reassessment["version"], (string?)f.ArgumentsFor("add_reassessment_event_risks")["version"]);
         Assert.Equal((string?)archive["version"], (string?)f.ArgumentsFor("reopen_risk_archive")["version"]);
         Assert.Equal((string?)backtest["version"], (string?)f.ArgumentsFor("assess_incident_backtest")["version"]);
+        foreach (var tool in new[] { "update_committee", "retire_committee", "add_committee_member", "remove_committee_member" })
+            Assert.Equal((string?)committee["version"], (string?)f.ArgumentsFor(tool)["version"]);
+        Assert.Equal((int)committee["total_dependants"]!, (int)f.ArgumentsFor("retire_committee")["expected_dependant_count"]!);
     }
 
     [Fact]
     public async Task TestTheReadsCountDependantsOnlyForAUserWhoMayDeleteOrRetire()
     {
-        // total_dependants serves delete_risk_correlation (submit_risks) and retire_kri (an administrator): no other user gets it.
+        // total_dependants serves delete_risk_correlation (submit_risks), retire_kri and retire_committee (an administrator): no
+        // other user gets it.
         var f = new AgentEditFixtures();
         var reader = RegisterReads(f, AgentRig.DefaultUser("riskmanagement"));
 
         var correlations = await reader.CallAsync("list_risk_correlations");
         var kri = await reader.CallAsync("get_kri", new JsonObject { ["kri_id"] = 1 });
+        var committee = await reader.CallAsync("get_committee", new JsonObject { ["committee_id"] = 1 });
         var submitter = await RegisterReads(f, AgentRig.DefaultUser("riskmanagement", "submit_risks")).CallAsync("list_risk_correlations");
 
         Assert.Null(correlations.Data!["items"]![0]!["total_dependants"]);
         Assert.Null(kri.Data!["total_dependants"]);
+        Assert.False(committee.IsError, committee.Body);
+        Assert.Null(committee.Data!["total_dependants"]);
         Assert.Equal(2, (int)submitter.Data!["items"]![0]!["total_dependants"]!);
     }
 
@@ -117,6 +127,8 @@ public partial class AgentEditToolTest
         Assert.Equal(archived, f.RiskVersion(f.Risk));
         var reopened = await WroteAsync("reopen_risk_archive", f.ArgumentsFor("reopen_risk_archive"));
         Assert.Equal(reopened, f.RiskVersion(f.ClosedRisk));
+        foreach (var tool in new[] { "update_committee", "add_committee_member", "remove_committee_member" })
+            Assert.Equal(await WroteAsync(tool, f.ArgumentsFor(tool)), f.Register.CommitteeVersion());
     }
 
     // ---- nothing written ---------------------------------------------------------------------------------------------------
@@ -192,7 +204,8 @@ public partial class AgentEditToolTest
 
             Assert.Single(f.Register.Writes);
             // A deletion and a link answer nothing to compare: they are reported as unconfirmed, never as refused.
-            if (tool is "delete_risk_correlation" or "link_kri_risk" or "unlink_kri_risk" or "update_kri")
+            if (tool is "delete_risk_correlation" or "link_kri_risk" or "unlink_kri_risk" or "update_kri" or "update_committee"
+                or "remove_committee_member")
                 Assert.Equal(AgentAssessmentRunTools.WriteUnconfirmed, answer.Status);
             else Assert.False(answer.IsError, answer.Body);
         }
@@ -212,7 +225,8 @@ public partial class AgentEditToolTest
         Assert.NotNull(Assert.Single(prompter.WritePrompts).SideEffectsKey);
         // Ids to the agent, names in the dialog only (S80 D3).
         foreach (var name in new[] { "Ransomware on payroll", "Payroll fraud", "Old payroll risk", "Phishing click rate", "2026-7",
-                     "Same payroll supplier", "Mail gateway report", "Breach notification rule", AgentRegisterFake.ReasonText })
+                     "Same payroll supplier", "Mail gateway report", "Breach notification rule", AgentRegisterFake.ReasonText,
+                     "Payroll risk committee", "Supplier risk committee", "Constituted by the board", "Ana Lima", "Bruno Reis" })
             Assert.DoesNotContain(name, answer.Body, StringComparison.Ordinal);
     }
 
@@ -239,9 +253,9 @@ public partial class AgentEditToolTest
         var values = System.Xml.Linq.XDocument.Load(GUIClient.Tests.Resources.EntityConfigurationSchema.ResourcePath(file)).Root!
             .Elements("data").ToDictionary(d => (string)d.Attribute("name")!, d => (string?)d.Element("value") ?? "");
         var keys = AgentRiskCorrelationTools.DialogKeys.Concat(AgentKriTools.DialogKeys).Concat(AgentReassessmentTools.DialogKeys)
-            .Concat(AgentBacktestTools.DialogKeys).Concat(AgentRiskArchiveTools.DialogKeys).ToList();
+            .Concat(AgentBacktestTools.DialogKeys).Concat(AgentRiskArchiveTools.DialogKeys).Concat(AgentCommitteeTools.DialogKeys).ToList();
 
-        Assert.Equal(22, keys.Count);
+        Assert.Equal(32, keys.Count); // the 22 of M102 and the 10 of M103
         Assert.Equal(keys.Count, keys.Distinct().Count());
         Assert.All(keys, key => Assert.False(string.IsNullOrWhiteSpace(values.GetValueOrDefault(key)), key + " is missing in " + file));
     }
@@ -491,6 +505,7 @@ public partial class AgentEditToolTest
     [Theory]
     [InlineData("declare_reassessment_event")]
     [InlineData("create_kri")]
+    [InlineData("create_committee")]
     public async Task TestARegisterCreationNamingAWithheldRiskOrEntityIsRefusedBeforeTheUserIsAsked(string tool)
     {
         var world = new ClassifiedWorld();
@@ -509,8 +524,8 @@ public partial class AgentEditToolTest
     [MemberData(nameof(RegisterTools))]
     public async Task TestARegisterItemThatBecameWithheldWhileTheDialogWasOpenIsNotWritten(string tool)
     {
-        // The classification is read afresh after the approval, never from the call's cache. create_kri names an entity; the
-        // others name the portal's risk, indicator, incident or archive.
+        // The classification is read afresh after the approval, never from the call's cache. create_kri and create_committee name
+        // an entity; the others name the portal's risk, indicator, incident, archive or committee.
         var world = new ClassifiedWorld();
         var prompter = Approving();
         prompter.OnWrite = (_, _) =>

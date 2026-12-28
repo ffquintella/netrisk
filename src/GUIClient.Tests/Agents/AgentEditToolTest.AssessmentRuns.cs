@@ -300,8 +300,8 @@ public partial class AgentEditToolTest
         Assert.Equal(AgentToolErrors.Withheld, answered.Status);
         answerWorld.AssertNothingWritten();
 
-        // M88 (T564, T565): the batch and the evidence the same way.
-        foreach (var tool in new[] { "answer_assessment_questions", "attach_assessment_evidence" })
+        // M88 (T564, T565, T568): the batch, the evidence and the submission the same way.
+        foreach (var tool in new[] { "answer_assessment_questions", "attach_assessment_evidence", "submit_assessment_run" })
         {
             var world = new ClassifiedWorld();
             var portal = world.Entities.Single(e => e.Id == 12).EntitiesProperties.Single(p => p.Type == "sensitive");
@@ -322,17 +322,19 @@ public partial class AgentEditToolTest
     // ---- shared guarantees ---------------------------------------------------------------------------------------
 
     [Fact]
-    public void TestOnlyRunCreationAndEvidenceAttemptsSpendTheWriteBudget()
+    public void TestOnlyRunCreationSubmissionAndEvidenceAttemptsSpendTheWriteBudget()
     {
-        // S74 D2 / O3: the creation spends one write; an answer — one or a batch — spends none; an evidence attempt spends one
-        // when it reaches the file, before the dialog (the plan says so, so landing spends no second one).
+        // S74 D2 / O3: the creation and the submission spend one write each; an answer — one or a batch — spends none; an
+        // evidence attempt spends one when it reaches the file, before the dialog (the plan says so, so landing spends no
+        // second one).
         var tools = new AgentEditFixtures().Catalog().OfType<IAgentEditTool>().ToDictionary(t => t.Name);
         Assert.True(tools["create_assessment_run"].CountsTowardsWriteBudget);
         Assert.True(tools["attach_assessment_evidence"].CountsTowardsWriteBudget);
+        Assert.True(tools["submit_assessment_run"].CountsTowardsWriteBudget);
         Assert.False(tools["answer_assessment_question"].CountsTowardsWriteBudget);
         Assert.False(tools["answer_assessment_questions"].CountsTowardsWriteBudget);
-        Assert.All(new[] { "answer_assessment_question", "answer_assessment_questions", "create_assessment_run", "attach_assessment_evidence" },
-            n => Assert.True(tools[n].AlwaysConfirms, n));
+        Assert.All(new[] { "answer_assessment_question", "answer_assessment_questions", "create_assessment_run", "attach_assessment_evidence",
+            "submit_assessment_run" }, n => Assert.True(tools[n].AlwaysConfirms, n));
     }
 
     [Fact]
@@ -346,8 +348,10 @@ public partial class AgentEditToolTest
         // M88 (T564, T565): the batch (question 1 now answered, so only its comment is written) and the evidence upload.
         Assert.False((await rig.CallAsync("answer_assessment_questions")).IsError);
         Assert.False((await rig.CallAsync("attach_assessment_evidence")).IsError);
+        // M88 (T568): the submission, last — nothing can be written to the run after it.
+        Assert.False((await rig.CallAsync("submit_assessment_run")).IsError);
 
-        Assert.Equal(new[] { "SaveRunAnswerAsync", "CreateAssessmentRunAsync", "SaveCommentAsync", "UploadAsync" },
+        Assert.Equal(new[] { "SaveRunAnswerAsync", "CreateAssessmentRunAsync", "SaveCommentAsync", "UploadAsync", "SubmitRunAsync" },
             f.WriteScopes.Select(w => w.Call));
         Assert.All(f.WriteScopes, w => Assert.Equal(rig.Agent.Id, w.Agent));
     }
@@ -362,11 +366,13 @@ public partial class AgentEditToolTest
         await rig.CallAsync("create_assessment_run");
         await rig.CallAsync("answer_assessment_questions");
         await rig.CallAsync("attach_assessment_evidence");
+        await rig.CallAsync("submit_assessment_run");
 
         var details = rig.Rig.Audit.Events.Select(e => e.Detail).ToList();
         Assert.Contains(details, d => d.Contains("run 40", StringComparison.Ordinal));
         Assert.Contains(details, d => d.Contains("comment(s) written", StringComparison.Ordinal));
         Assert.Contains(details, d => d.Contains("evidence ev-1", StringComparison.Ordinal));
+        Assert.Contains(details, d => d.Contains("run 1: submitted, ", StringComparison.Ordinal));
         Assert.All(details, d =>
         {
             Assert.DoesNotContain("From the external pentest report", d);

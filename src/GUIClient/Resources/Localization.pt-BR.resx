@@ -10038,7 +10038,7 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
         <value>O NetRisk remove estas pessoas do campo Responsável da entidade, como faz a tela de Entidades, e grava as demais propriedades como estão. Os cadastros das pessoas continuam, e elas podem ser nomeadas de novo. O NetRisk registra esta alteração, com o seu nome e o do agente, no histórico da entidade (ids das pessoas, não nomes). Ninguém ficará responsável por esta entidade.</value>
     </data>
     <data name="AgentAnswerAssessmentQuestionsSideEffectsMSG" xml:space="preserve">
-        <value>O NetRisk grava cada resposta e comentário listados onde o visualizador da execução os lê, na ordem do questionário, como faz o salvamento automático do visualizador. Respostas já dadas não são gravadas de novo, e nada é sobrescrito ou apagado. A execução não é submetida: continua aberta para você revisar e submeter no visualizador, e só então os achados listados seriam criados.</value>
+        <value>O NetRisk grava cada resposta e comentário listados onde o visualizador da execução os lê, na ordem do questionário, como faz o salvamento automático do visualizador. Respostas já dadas não são gravadas de novo, e nada é sobrescrito ou apagado. Isto não submete a execução: ela continua aberta para você revisar, e os achados listados só são criados quando ela for submetida, por você no visualizador ou por um agente cuja submissão você aprove.</value>
     </data>
     <data name="AgentAttachEvidenceSideEffectsMSG" xml:space="preserve">
         <value>O NetRisk envia exatamente o arquivo mostrado, como faz o botão Anexar do visualizador da execução, e o guarda como evidência desta resposta. Quem tem a permissão de avaliações e pode ver a execução pode baixá-lo; depois que a execução for submetida ele não pode mais ser removido. O NetRisk não procura credenciais nem dados pessoais dentro do arquivo.</value>
@@ -10053,7 +10053,34 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
         <value>{0} está gravando nesta execução. Suas alterações são salvas assim que a gravação dele terminar.</value>
     </data>
     <data name="AssessmentRunSubmitReadFailedMSG" xml:space="preserve">
-        <value>O NetRisk não conseguiu ler de novo as respostas desta execução antes de submeter, então nada foi submetido e nenhum achado foi criado. Tente de novo em instantes.</value>
+        <value>O NetRisk não conseguiu gravar todas as respostas desta execução, então nada foi submetido e nenhum achado foi criado. Tente de novo em instantes.</value>
+    </data>
+    <data name="AssessmentRunAlreadySubmittedMSG" xml:space="preserve">
+        <value>Esta execução já está submetida, então nada foi submetido agora e nenhum achado foi criado. As respostas são somente leitura.</value>
+    </data>
+    <data name="AssessmentRunCancelledMSG" xml:space="preserve">
+        <value>Esta execução está cancelada, então não pode ser submetida. Nada foi alterado.</value>
+    </data>
+    <data name="AssessmentRunSubmitOutsideScopeMSG" xml:space="preserve">
+        <value>A entidade desta execução está fora das entidades em que você pode trabalhar, então os achados não podem ser criados. Nada foi submetido.</value>
+    </data>
+    <data name="AssessmentRunSubmitForbiddenMSG" xml:space="preserve">
+        <value>Submeter esta execução cria achados, e o seu usuário não pode criar achados. Nada foi submetido; peça a alguém que possa para submetê-la.</value>
+    </data>
+    <data name="AssessmentRunSubmitNotFoundMSG" xml:space="preserve">
+        <value>O NetRisk não tem mais esta execução, ou você não pode mais vê-la. Nada foi submetido.</value>
+    </data>
+    <data name="AssessmentRunSubmitFailedMSG" xml:space="preserve">
+        <value>O NetRisk não conseguiu confirmar a submissão. A execução e os achados são gravados juntos ou nada é gravado: verifique se a execução aparece como submetida antes de tentar de novo.</value>
+    </data>
+    <data name="AgentSubmitAssessmentRunSideEffectsMSG" xml:space="preserve">
+        <value>O NetRisk grava a execução como submetida, com a pontuação e com você como analista, e cria os achados listados acima em seu nome, tudo junto ou nada. Um achado que esta execução já tem não é criado de novo, e nenhum risco é criado.</value>
+    </data>
+    <data name="AgentAckSubmitRunReadOnlyMSG" xml:space="preserve">
+        <value>Entendo que as respostas desta execução ficam somente leitura depois de submetida: o NetRisk não tem tela que a reabra.</value>
+    </data>
+    <data name="AgentAckSubmitRunFindingsMSG" xml:space="preserve">
+        <value>Entendo que {0} achado(s) serão criados a partir das respostas desta execução.</value>
     </data>
     <data name="AssessmentRunAgentQuestionTip" xml:space="preserve">
         <value>Respondida, comentada ou com evidência anexada por {0}: ainda não marcada como vista.</value>
@@ -11959,4 +11986,18 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="AgentDeleteFindingSideEffectsMSG" xml:space="preserve"><value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. Além dos registros contados acima, o achado leva consigo seus comentários, os comentários das suas solicitações de correção, seus avisos de SLA, seus vínculos com sistemas de chamados, sua presença em aceites de risco e seus vínculos com qualquer risco fora do seu acesso. Uma equipe que recebeu uma solicitação de correção não consegue mais respondê-la, e um achado marcado como duplicata deste fica sem o original. Suas notas saem de todas as telas, mas o texto delas permanece no banco de dados. Os riscos, o host, a entidade e a execução de avaliação em si permanecem.</value></data>
   <data name="AgentAckDeleteFindingPermanentMSG" xml:space="preserve"><value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o achado nem nada do que remove com ele.</value></data>
   <data name="AgentAckDeleteFindingRiskLinksMSG" xml:space="preserve"><value>Entendo que os riscos listados acima perdem este achado: os riscos permanecem, mas deixam de mostrá-lo como evidência.</value></data>
+  <data name="AgentCreateFindingSideEffectsMSG" xml:space="preserve"><value>O NetRisk registra este achado como cadastrado à mão: ele não indica nenhuma importação, e a data de detecção é agora. Ele passa a contar imediatamente nas listas de achados, nos painéis e nos relatórios. Nenhum risco é vinculado a ele: a tela de Achados pede um, portanto vincule-o depois. Sem entidade indicada acima, um usuário cujo acesso se limita a uma entidade tem o achado registrado nela.</value></data>
+  <data name="AgentUpdateFindingSideEffectsMSG" xml:space="preserve"><value>Salvar esta alteração também atualiza a data da última detecção do achado para agora, como a edição da tela de Achados faz. O agente não define essa data: o servidor a define.</value></data>
+  <data name="AgentUpdateFindingSeveritySideEffectsMSG" xml:space="preserve"><value>A nova severidade muda como este achado conta nos painéis, nos relatórios e nos cálculos de risco que o leem. O prazo de SLA permanece como está: esta alteração não o recalcula. Salvar também atualiza a data da última detecção para agora.</value></data>
+  <data name="AgentItemKindRiskCommittee" xml:space="preserve"><value>Comitê de risco</value></data>
+  <data name="AgentCreateCommitteeSideEffectsMSG" xml:space="preserve"><value>O comitê começa sem membro e não decide nada enquanto não tiver ao menos tantos membros quantas aprovações exige. A partir daí, os votos dos membros podem aceitar um risco: da sua entidade, ou qualquer risco quando nenhuma entidade aparece acima.</value></data>
+  <data name="AgentUpdateCommitteeSideEffectsMSG" xml:space="preserve"><value>A alteração vale para o que for submetido ao comitê a partir de agora: uma decisão já aberta mantém o número de aprovações com que foi aberta. Um comitê de uma entidade só é consultado sobre os riscos dessa entidade.</value></data>
+  <data name="AgentRetireCommitteeSideEffectsMSG" xml:space="preserve"><value>A aposentadoria não pode ser desfeita: nenhuma tela torna o comitê ativo de novo. Ele permanece no histórico com seus membros, decisões, votos e atas, não decide mais nada, e o seu secretário não registra mais nada.</value></data>
+  <data name="AgentAddCommitteeMemberSideEffectsMSG" xml:space="preserve"><value>Esta pessoa passa a votar no comitê, também nas decisões abertas agora, exceto sobre um risco que ela submeteu, possui ou gerencia. Votos suficientes para aprovar aceitam o risco.</value></data>
+  <data name="AgentRemoveCommitteeMemberSideEffectsMSG" xml:space="preserve"><value>Esta pessoa deixa de votar no comitê; os votos que ela já deu permanecem. Um comitê com menos membros votantes do que as aprovações que exige não consegue aceitar nada.</value></data>
+  <data name="AgentAckCommitteeFewerApprovalsMSG" xml:space="preserve"><value>Esta alteração permite que menos membros aceitem um risco. Confirmo que ela vem de uma mudança aprovada do comitê.</value></data>
+  <data name="AgentAckRetireCommitteePermanentMSG" xml:space="preserve"><value>Entendo que a aposentadoria é permanente e que o NetRisk não consegue tornar o comitê ativo de novo.</value></data>
+  <data name="AgentAckRetireCommitteeMembersMSG" xml:space="preserve"><value>Entendo que os membros contados acima deixam de votar neste comitê.</value></data>
+  <data name="AgentAckRemoveCommitteeMemberMSG" xml:space="preserve"><value>Entendo que esta pessoa perde o voto neste comitê.</value></data>
+  <data name="AgentAckCommitteeOpenDecisionsMSG" xml:space="preserve"><value>O comitê está decidindo agora sobre os riscos listados acima. Entendo que esta alteração muda quem pode votar sobre eles.</value></data>
 </root>

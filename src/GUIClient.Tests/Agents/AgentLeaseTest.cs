@@ -523,6 +523,7 @@ public class AgentLeaseTest
     [InlineData("create_assessment_run")]
     [InlineData("answer_assessment_questions")]
     [InlineData("attach_assessment_evidence")]
+    [InlineData("submit_assessment_run")]
     public async Task TestEachAssessmentRunToolRunsOnlyUnderAReadWriteLease(string tool)
     {
         // M88 (S74): a read lease (or none) refuses before the tool reads anything; a read-write lease without

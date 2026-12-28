@@ -94,6 +94,29 @@ internal sealed class AgentRegisterFake
         Outcome = BacktestOutcome.NotAssessed
     };
 
+    /// <summary>M103: committee 1, the whole organization's, deciding with two approvals; Ana Lima (4) sits on it.</summary>
+    public List<RiskCommitteeDto> Committees { get; } = new()
+    {
+        new()
+        {
+            Id = 1, Name = "Payroll risk committee", Mandate = "Constituted by the board " + AgentReadFixtures.Vault,
+            RequiredApprovals = 2, CreatedAt = Day(1), Members = new() { new() { UserId = 4, Name = "Ana Lima", AddedAt = Day(1) } }
+        }
+    };
+
+    /// <summary>M103: what the committees decide; none is open unless a test opens one (<see cref="OpenDecision"/>).</summary>
+    public List<RiskCommitteeDecisionDto> Decisions { get; } = new();
+
+    public const string VoteComment = "I approve since the supplier leaves in March.";
+
+    /// <summary>A decision open before a committee, with one vote cast, which no tool may read out or add to.</summary>
+    public void OpenDecision(int id, int riskId, int committeeId = 1) => Decisions.Add(new RiskCommitteeDecisionDto
+    {
+        Id = id, CommitteeId = committeeId, RiskId = riskId, Status = RiskCommitteeDecisionStatus.Open, RequiredApprovals = 2,
+        Name = "Accept until the migration", BusinessJustification = "The supplier leaves.", OpenedAt = Day(20), Approvals = 1,
+        EligibleVoters = 2, Votes = new() { new() { VoterId = 4, VoterName = "Ana Lima", Choice = RiskCommitteeVoteChoice.Approve, Comment = VoteComment } }
+    });
+
     /// <summary>What landed, in order: "SAVE correlation 1-2 0.6", "RETIRE kri 1"...</summary>
     public List<string> Writes { get; } = new();
 
@@ -266,6 +289,74 @@ internal sealed class AgentRegisterFake
                 return Copy(Backtest);
             });
         });
+
+        // M103: /RiskCommittees, as RiskCommitteesService answers it. Voting, opening and withdrawing are left unanswered: no
+        // tool reaches them (TestNoCommitteeToolVotesOrOpensOrWithdrawsADecision).
+        DecisionCycle.GetCommitteesAsync(Arg.Any<bool>()).Returns(c => Task.FromResult(Committees
+            .Where(x => c.Arg<bool>() || x.RetiredAt is null).Select(Copy).ToList()));
+        DecisionCycle.GetCommitteeAsync(Arg.Any<int>()).Returns(c => Task.FromResult(Copy(CommitteeOf(c.Arg<int>()))));
+        DecisionCycle.GetCommitteeDecisionsAsync(Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<bool>()).Returns(c => Task.FromResult(Decisions
+            .Where(d => ((int?)c[0] is not { } committee || d.CommitteeId == committee) && ((int?)c[1] is not { } risk || d.RiskId == risk)
+                        && (!(bool)c[2] || d.Status == RiskCommitteeDecisionStatus.Open)).Select(Copy).ToList()));
+        DecisionCycle.CreateCommitteeAsync(Arg.Any<RiskCommitteeRequest>()).Returns(c =>
+        {
+            var r = c.Arg<RiskCommitteeRequest>();
+            return Write(nameof(IDecisionCycleService.CreateCommitteeAsync), r, "CREATE committee", () =>
+            {
+                var row = Define(new RiskCommitteeDto { Id = _nextId++, CreatedAt = Now() }, r);
+                row.EntityId ??= FileNewItemsUnder;
+                Committees.Add(row);
+                return Copy(row);
+            });
+        });
+        DecisionCycle.UpdateCommitteeAsync(Arg.Any<int>(), Arg.Any<RiskCommitteeRequest>()).Returns(c =>
+        {
+            var (id, r) = (c.Arg<int>(), c.Arg<RiskCommitteeRequest>());
+            return Write(nameof(IDecisionCycleService.UpdateCommitteeAsync), r, $"UPDATE committee {id}", () =>
+            {
+                var row = Define(CommitteeOf(id), r);
+                row.UpdatedAt = Now();
+                return Copy(row);
+            });
+        });
+        DecisionCycle.RetireCommitteeAsync(Arg.Any<int>()).Returns(c =>
+        {
+            var id = c.Arg<int>();
+            return Write(nameof(IDecisionCycleService.RetireCommitteeAsync), null, $"RETIRE committee {id}", () =>
+            {
+                var row = CommitteeOf(id);
+                row.RetiredAt = row.UpdatedAt = Now();
+                foreach (var open in Decisions.Where(d => d.CommitteeId == id && d.Status == RiskCommitteeDecisionStatus.Open))
+                    (open.Status, open.ClosedAt, open.WithdrawalReason) = (RiskCommitteeDecisionStatus.Withdrawn, _clock, "The committee was retired.");
+                return Copy(row);
+            });
+        });
+        DecisionCycle.AddCommitteeMemberAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            var (id, user) = ((int)c[0], (int)c[1]);
+            return Write(nameof(IDecisionCycleService.AddCommitteeMemberAsync), null, $"ADD committee {id} member {user}", () =>
+            {
+                var row = CommitteeOf(id);
+                if (row.Members.All(m => m.UserId != user)) row.Members.Add(new RiskCommitteeMemberDto { UserId = user, Name = "User " + user, AddedAt = Now() });
+                return Copy(row);
+            });
+        });
+        DecisionCycle.RemoveCommitteeMemberAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            var (id, user) = ((int)c[0], (int)c[1]);
+            return Write(nameof(IDecisionCycleService.RemoveCommitteeMemberAsync), null, $"REMOVE committee {id} member {user}",
+                () => CommitteeOf(id).Members.RemoveAll(m => m.UserId == user));
+        });
+    }
+
+    /// <summary>The committee the server holds.</summary>
+    public RiskCommitteeDto CommitteeOf(int id) =>
+        Committees.FirstOrDefault(c => c.Id == id) ?? throw new Model.Exceptions.DataNotFoundException("risk_committees", id.ToString());
+
+    private static RiskCommitteeDto Define(RiskCommitteeDto row, RiskCommitteeRequest r)
+    {
+        (row.Name, row.Mandate, row.EntityId, row.RequiredApprovals) = (r.Name!, r.Mandate, r.EntityId, r.RequiredApprovals!.Value);
+        return row;
     }
 
     // ---- the rows ------------------------------------------------------------------------------------------------------
@@ -291,11 +382,12 @@ internal sealed class AgentRegisterFake
     };
 
     public string KriVersion(int id = 1) => AgentVersions.Kri(KriOf(id));
+    public string CommitteeVersion(int id = 1) => AgentVersions.Committee(CommitteeOf(id));
     public string EventVersion(int id = 1) => AgentVersions.ReassessmentEvent(Events.Single(e => e.Id == id));
     public string ArchiveVersion(int riskId = 3) =>
         AgentVersions.RiskArchive(Archives.Single(a => a.RiskId == riskId && a.State == RiskArchiveState.Live));
 
-    /// <summary>A minimal valid change for each M102 tool, with the version its read tool would hand out now.</summary>
+    /// <summary>A minimal valid change for each M102 and M103 tool, with the version its read tool would hand out now.</summary>
     public JsonObject? ArgumentsFor(string tool) => tool switch
     {
         "save_risk_correlation" => new JsonObject
@@ -343,6 +435,14 @@ internal sealed class AgentRegisterFake
         {
             ["risk_id"] = Archives[0].RiskId, ["version"] = ArchiveVersion(Archives[0].RiskId), ["reason"] = ReasonText
         },
+        "create_committee" => new JsonObject { ["name"] = "Supplier risk committee", ["required_approvals"] = 3 },
+        "update_committee" => new JsonObject
+        {
+            ["committee_id"] = 1, ["version"] = CommitteeVersion(), ["mandate"] = "Accepts the risks of the payroll systems."
+        },
+        "retire_committee" => new JsonObject { ["committee_id"] = 1, ["version"] = CommitteeVersion(), ["expected_dependant_count"] = 1 },
+        "add_committee_member" => new JsonObject { ["committee_id"] = 1, ["user_id"] = 5, ["version"] = CommitteeVersion() },
+        "remove_committee_member" => new JsonObject { ["committee_id"] = 1, ["user_id"] = 4, ["version"] = CommitteeVersion() },
         _ => null
     };
 
@@ -367,6 +467,15 @@ internal sealed class AgentRegisterFake
             case "assess_incident_backtest": Backtest.Note = "Assessed by someone else"; return true;
             case "archive_risk": _riskOf(1).Status = "Mitigation Planned"; return true;
             case "reopen_risk_archive": Archives[0].LastReviewedAt = Day(28); return true;
+            case "create_committee":
+                Committees.Add(new RiskCommitteeDto { Id = 93, Name = "Supplier risk committee", RequiredApprovals = 2, CreatedAt = Day(25) });
+                return true;
+            case "update_committee": CommitteeOf(1).RequiredApprovals = 4; return true;
+            // A decision submitted meanwhile is not in the committee's version, yet the retirement would withdraw it.
+            case "retire_committee" or "add_committee_member": OpenDecision(94, 1); return true;
+            case "remove_committee_member":
+                CommitteeOf(1).Members.Add(new RiskCommitteeMemberDto { UserId = 5, Name = "Bruno Reis", AddedAt = Day(28) });
+                return true;
             default: return false;
         }
     }

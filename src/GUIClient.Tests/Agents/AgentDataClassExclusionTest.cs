@@ -437,6 +437,89 @@ public class AgentDataClassExclusionTest
     }
 
     [Theory]
+    [InlineData("create_finding")]
+    [InlineData("update_finding_fields")]
+    public async Task TestAFindingToolRefusesAnApplicationThatBecameWithheldWhileTheDialogWasOpen(string tool)
+    {
+        // M99 (T636): the portal (22) — the new finding's application, or the one of the finding changed — is reclassified while
+        // the dialog is open; a fresh classification view at the write refuses it.
+        var world = new ClassifiedWorld();
+        var prompter = ReclassifyingThePortal(world);
+
+        var answer = await world.Rig(prompter).CallAsync(tool, world.EditArguments(tool, excluded: false));
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        world.AssertNothingWritten();
+    }
+
+    [Theory]
+    [InlineData("create_finding", "host_id", 2)]            // the clinic's host
+    [InlineData("create_finding", "entity_id", 20)]         // the clinic application
+    [InlineData("update_finding_fields", "host_id", 2)]
+    [InlineData("update_finding_fields", "entity_id", 20)]
+    public async Task TestNoFindingToolNamesAWithheldHostOrApplication(string tool, string argument, int withheld)
+    {
+        // M99 (T636, S80 D3): refused before the dialog, and before the search for a duplicate could say what is filed there.
+        var world = new ClassifiedWorld();
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var arguments = world.EditArguments(tool, excluded: false);
+        arguments[argument] = withheld;
+
+        var answer = await world.Rig(prompter).CallAsync(tool, arguments);
+
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        Assert.Empty(prompter.WritePrompts);
+        world.AssertNothingWritten();
+        await world.FindingsService.DidNotReceive().GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<bool>());
+    }
+
+    [Fact]
+    public async Task TestAFindingTheServerFilesUnderAWithheldEntityReturnsNoIdOrVersion()
+    {
+        // M99 (T636): a user with one entity claim gets a finding with no application filed there: here the clinic's.
+        var world = new ClassifiedWorld { FileNewItemsUnder = 20 };
+        var arguments = world.EditArguments("create_finding", excluded: false);
+        arguments.Remove("entity_id");
+
+        var answer = await world.Rig(new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) }).CallAsync("create_finding", arguments);
+
+        Assert.False(answer.IsError, answer.Body); // it exists: never "nothing was written"
+        Assert.Equal(McpDispatcher.CreatedWithheld, answer.Status);
+        Assert.Null(answer.Structured["item_id"]);
+        Assert.Null(answer.Structured["version"]);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        Assert.Contains(world.Findings, f => f.Id == 50);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TestCreateFindingSaysNothingOfAWithheldFindingWithTheSameTitle(bool noAnswer)
+    {
+        // M99 (T636): the module's finding (3, withheld) has the title the agent sends. NetRisk's titles are not unique, so the
+        // creation goes on — and with no answer from the server, 3 is not taken for the finding this call made.
+        var world = new ClassifiedWorld
+        {
+            FindingCreationFailure = noAnswer ? new Model.Exceptions.RestComunicationException("Error creating vulnerability",
+                new System.Net.Http.HttpRequestException("timed out")) : null
+        };
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var arguments = world.EditArguments("create_finding", excluded: false);
+        arguments.Remove("entity_id");
+        arguments["title"] = world.Findings.First(f => f.Id == 3).Title;
+
+        var answer = await world.Rig(prompter).CallAsync("create_finding", arguments);
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.Equal(noAnswer ? AgentAssessmentRunTools.WriteUnconfirmed : "ok", answer.Status);
+        if (!noAnswer) Assert.Equal(("created", 50), ((string?)answer.Data!["outcome"], (int)answer.Data["item_id"]!));
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("203.0.113.40", null)]
     [InlineData(null, "clinic01.example.com")]
     public async Task TestCreateHostNamesNoWithheldHostThatSharesAnAddress(string? ip, string? fqdn)
@@ -956,6 +1039,10 @@ internal sealed class ClassifiedWorld
     public IEntitiesService EntitiesService { get; } = Substitute.For<IEntitiesService>();
     public IHostsService HostsService { get; } = Substitute.For<IHostsService>();
     public ITeamsService Teams { get; } = Substitute.For<ITeamsService>();
+
+    /// <summary>T636: the technologies a finding may name, and what a creation fails with (none: it is made).</summary>
+    public ITechnologiesService Technologies { get; } = Substitute.For<ITechnologiesService>();
+    public Exception? FindingCreationFailure { get; set; }
     public IRiskIndexService RiskIndex { get; } = Substitute.For<IRiskIndexService>();
     public IDataCatalogueService Catalogue { get; } = Substitute.For<IDataCatalogueService>();
     public IRiskFlagsService Flags { get; } = Substitute.For<IRiskFlagsService>();
@@ -990,13 +1077,16 @@ internal sealed class ClassifiedWorld
         var kri = Register.KriOf(1);
         (kri.EntityId, kri.Name) = excluded ? (30, Marker + " indicator") : (22, "Portal errors");
         (Register.Backtest.EntityId, Register.Backtest.IncidentName) = excluded ? (30, Marker + " incident") : (22, "Portal phishing");
+        var committee = Register.CommitteeOf(1);
+        (committee.EntityId, committee.Name) = excluded ? (30, Marker + " committee") : (22, "Portal committee");
         var subject = excluded ? 2 : 1;
         if (tool == "reopen_risk_archive") (Register.Archives[0].RiskId, Risks.First(r => r.Id == subject).Status) = (subject, "Closed");
         var arguments = Register.ArgumentsFor(tool);
         switch (tool)
         {
             case "save_risk_correlation": arguments!["risk_a_id"] = other; break;
-            case "create_kri": arguments!["entity_id"] = excluded ? 20 : 22; break;
+            case "create_kri" or "create_committee": arguments!["entity_id"] = excluded ? 20 : 22; break;
+            case "add_committee_member": arguments!["user_id"] = 7; break; // this world's one listed person
             case "link_kri_risk": arguments!["risk_id"] = 6; break;
             case "declare_reassessment_event" or "add_reassessment_event_risks": arguments!["risk_ids"] = new JsonArray(other); break;
             case "assess_incident_backtest": arguments!["risk_ids"] = new JsonArray(1); break;
@@ -1171,6 +1261,17 @@ internal sealed class ClassifiedWorld
             Findings.RemoveAll(f => f.Id == c.Arg<int>());
             return Task.CompletedTask;
         });
+        // T636: a finding with no entity is filed under the user's only claim, as a risk is.
+        FindingsService.CreateFindingAsync(Arg.Any<Vulnerability>()).Returns(c =>
+        {
+            if (FindingCreationFailure is { } failure) return Task.FromException<Vulnerability>(failure);
+            var created = AgentEditFixtures.CopyOf(c.Arg<Vulnerability>());
+            (created.Id, created.EntityId) = (50, created.EntityId ?? FileNewItemsUnder);
+            Findings.Add(created);
+            return Task.FromResult(created);
+        });
+        FindingsService.UpdateFindingAsync(Arg.Any<Vulnerability>()).Returns(Task.CompletedTask);
+        Technologies.GetAllAsync().Returns(_ => Task.FromResult(new List<Technology> { new() { Value = 1, Name = "Not Specified" } }));
         Signals.GetVulnerabilityTechniquesAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<Model.ExploitationSignals.AttackTechniqueDto>()));
         FindingsService.GetStatusHistoryAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new List<FindingStatusHistory>
         {
@@ -1247,6 +1348,13 @@ internal sealed class ClassifiedWorld
             }));
         AssessmentsService.SaveRunAnswerAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>())
             .Returns(c => Task.FromResult(new AssessmentRunAnswer { Id = 11, AssessmentRunId = c.ArgAt<int>(0), AssessmentQuestionId = c.ArgAt<int>(1) }));
+        // M88 (T568): a submission closes the run and raises nothing (its only option scores 0).
+        AssessmentsService.SubmitRunAsync(Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>?>()).Returns(c =>
+        {
+            var submitted = Runs.First(r => r.Id == c.ArgAt<int>(0));
+            (submitted.Status, submitted.AnalystId) = (1, AgentRig.UserId);
+            return Task.FromResult(new Model.Assessments.AssessmentRunSubmission { RunId = submitted.Id });
+        });
         AssessmentsService.CreateAssessmentRunAsync(Arg.Any<AssessmentRunDto>()).Returns(c =>
         {
             var created = new AssessmentRun
@@ -1398,7 +1506,8 @@ internal sealed class ClassifiedWorld
                 AssessmentsService, EntitiesService, HostsService, Mitigations, Plans, Users, Flags, Signals, Governance)
             {
                 Documents = DocumentsService, Intake = AgentTestIntake.Shared,
-                AssessmentEvidence = new AgentAssessmentEvidenceStore(Evidence, FilesService), Workspace = Register.Services()
+                AssessmentEvidence = new AgentAssessmentEvidenceStore(Evidence, FilesService), Workspace = Register.Services(),
+                Technologies = Technologies
             }))
             .ToList();
 
@@ -1432,6 +1541,8 @@ internal sealed class ClassifiedWorld
             {
                 ["assessment_id"] = 1, ["run_id"] = run.Id, ["question_id"] = 1, ["file"] = AgentTestIntake.FileName
             },
+            // M88 (T568): the same runs, submitted.
+            "submit_assessment_run" => new JsonObject { ["assessment_id"] = 1, ["run_id"] = run.Id, ["version"] = RunAnswersVersion(run) },
             // M88 (T563): a run of the portal review on the withheld clinic application, or on the public catalogue (the
             // portal itself already has an open run).
             "create_assessment_run" => new JsonObject { ["assessment_id"] = 1, ["entity_id"] = excluded ? 20 : 31 },
@@ -1586,6 +1697,16 @@ internal sealed class ClassifiedWorld
             {
                 ["finding_id"] = finding.Id, ["version"] = AgentVersions.Finding(finding),
                 ["expected_dependant_count"] = 1 + finding.Risks.Count
+            },
+            // M99 (T636): a finding of the withheld clinic application, or of the portal; the clinic's finding 2, or the portal's 1.
+            "create_finding" => new JsonObject
+            {
+                ["title"] = "Portal directory listing", ["description"] = "The folder lists its content.", ["severity"] = "low",
+                ["technology"] = "Not Specified", ["fix_team_id"] = 2, ["entity_id"] = excluded ? 20 : 22
+            },
+            "update_finding_fields" => new JsonObject
+            {
+                ["finding_id"] = finding.Id, ["version"] = AgentVersions.Finding(finding), ["solution"] = "Turn the listing off."
             },
             // M100 (T637–T639): a new assessment by name; the portal review or the withheld assessment 2 deleted; the
             // portal's run 1 or the clinic application's run 2 (withheld) deleted.
@@ -1793,7 +1914,10 @@ internal sealed class ClassifiedWorld
             or nameof(IVulnerabilitiesService.LinkRiskAsync) or nameof(IVulnerabilitiesService.UnlinkRiskAsync)
             or nameof(IVulnerabilitiesService.AssociateRisksAsync)
             // M99 (T635): a finding deletion, awaited or not.
-            or nameof(IVulnerabilitiesService.DeleteAsync) or nameof(IVulnerabilitiesService.Delete)) +
+            or nameof(IVulnerabilitiesService.DeleteAsync) or nameof(IVulnerabilitiesService.Delete)
+            // M99 (T636): a finding created or changed, by the tools' calls or the screen's.
+            or nameof(IVulnerabilitiesService.CreateFindingAsync) or nameof(IVulnerabilitiesService.UpdateFindingAsync)
+            or nameof(IVulnerabilitiesService.CreateAsync)) +
         IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IIncidentsService.UpdateAsync)
             or nameof(IIncidentsService.CreateAsync) or nameof(IIncidentsService.AddTimelineEntryAsync)
             // M98 (T629): an incident deletion.
@@ -1801,7 +1925,8 @@ internal sealed class ClassifiedWorld
         AssessmentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAssessmentsService.CreateRunAnswer)
             or nameof(IAssessmentsService.UpdateAssessmentRun) or nameof(IAssessmentsService.SaveRunAnswerAsync)
             or nameof(IAssessmentsService.SaveDraftAnswerAsync) or nameof(IAssessmentsService.CreateAssessmentRunAsync)
-            or nameof(IAssessmentsService.CreateAssessmentRun) or nameof(IAssessmentsService.LinkRunRiskAsync)
+            or nameof(IAssessmentsService.CreateAssessmentRun) or nameof(IAssessmentsService.SubmitRunAsync)
+            or nameof(IAssessmentsService.LinkRunRiskAsync)
             or nameof(IAssessmentsService.UnlinkRunRiskAsync) or nameof(IAssessmentsService.LinkAnswerRiskAsync)
             or nameof(IAssessmentsService.UnlinkAnswerRiskAsync)
             // M100 (T639): a run deleted, awaited or not; an assessment created or deleted is a structure write (below).

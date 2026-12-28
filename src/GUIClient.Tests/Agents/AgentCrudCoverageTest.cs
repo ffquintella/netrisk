@@ -21,7 +21,7 @@ public class AgentCrudCoverageTest
 
     private const Crud C = Crud.Create, R = Crud.Read, U = Crud.Update, D = Crud.Delete;
 
-    /// <summary>The finding cells the findings work already under way owns (S80 M99, M108 notes): reconciled with it.</summary>
+    /// <summary>The finding notes, which the findings work already under way owns (S80, M108 note): reconciled with it.</summary>
     private const string FindingsInProgress = "findings work in progress, reconcile";
 
     /// <summary>A computed section of the Risk Governance workspace: read is the whole of its CRUD (T640 note).</summary>
@@ -94,8 +94,10 @@ public class AgentCrudCoverageTest
         // M98 (T631): reached through its plan (the contract's parent id); its dependencies go with it.
         [("response_plan_task", D)] = ["delete_response_plan_task"],
 
+        // M99 (T636, S80 O2 answered 2026-12-28): the Findings screen creates findings by hand, so the agent does too.
+        [("finding", C)] = ["create_finding"],
         [("finding", R)] = ["search_findings", "get_finding", "get_finding_lifecycle"],
-        [("finding", U)] = ["update_finding_status", "update_finding_assignment", "update_findings_status",
+        [("finding", U)] = ["update_finding_fields", "update_finding_status", "update_finding_assignment", "update_findings_status",
             "update_findings_assignment", "link_risk_to_finding", "unlink_risk_from_finding", "link_risks_to_findings",
             "unlink_risks_from_findings"],
         // M99 (T635): on the deletion contract; refused for a finding an import keeps, its linked risks listed and kept.
@@ -125,7 +127,7 @@ public class AgentCrudCoverageTest
 
         [("assessment_run", C)] = ["create_assessment_run"],
         [("assessment_run", R)] = ["list_assessment_runs", "get_assessment_run_answers"],
-        [("assessment_run", U)] = ["comment_assessment_run", "answer_assessment_question", "answer_assessment_questions",
+        [("assessment_run", U)] = ["comment_assessment_run", "answer_assessment_question", "answer_assessment_questions", "submit_assessment_run",
             "link_risk_to_assessment_run", "unlink_risk_from_assessment_run", "link_risk_to_assessment_answer",
             "unlink_risk_from_assessment_answer"],
         // M100 (T639): deleted on the contract, with its answers, evidence files and risk links.
@@ -160,7 +162,12 @@ public class AgentCrudCoverageTest
         // M102 (T646): the answer on an existing incident; giving another replaces it.
         [("incident_backtest", R)] = ["list_incident_backtests", "get_incident_backtest"],
         [("incident_backtest", U)] = ["assess_incident_backtest"],
+        // M103 (T647, T648): an administrator's; its members are part of the committee, and the section has no deletion, so
+        // retiring is the delete cell (S80 D8). Its votes and decisions are the exclusions below.
+        [("risk_committee", C)] = ["create_committee"],
         [("risk_committee", R)] = ["list_committees", "get_committee"],
+        [("risk_committee", U)] = ["update_committee", "add_committee_member", "remove_committee_member"],
+        [("risk_committee", D)] = ["retire_committee"],
         // A committee's decisions are read with it: their tallies, never the votes (S80 D5).
         [("committee_decision", R)] = ["get_committee"],
         [("third_party", R)] = ["list_third_parties", "get_third_party"],
@@ -176,7 +183,6 @@ public class AgentCrudCoverageTest
     {
         [("risk_review", U)] = "a risk review is an audit record: requested, then answered by the reviewer, never edited (S80 D7)",
         [("risk_review", D)] = "a risk review is an audit record no service deletes; the agent will not be the first caller (S80 D7)",
-        [("finding", C)] = FindingsInProgress + " (S80 O2, T636)",
 
         // The six computed sections: read by T640, nothing else by nature.
         [("governance_top_risks", C)] = ComputedView, [("governance_top_risks", U)] = ComputedView,
@@ -198,9 +204,6 @@ public class AgentCrudCoverageTest
         [("risk_archive", U)] = "an archive entry changes only by its review, a sign-off that is never a tool (S80 D5, D9)",
         [("incident_backtest", C)] = "the section assesses an existing incident and creates no record (S80: update only)",
         [("incident_backtest", D)] = "the section offers no deletion of an assessment (S80: update only)",
-        [("risk_committee", C)] = "pending M103 (T647 create_committee)",
-        [("risk_committee", U)] = "pending M103 (T647 update_committee)",
-        [("risk_committee", D)] = "pending M103 (T647 retire_committee, S80 D8)",
         [("third_party", C)] = "pending M104 (T649 create_third_party)",
         [("third_party", U)] = "pending M104 (T649 update_third_party)",
         [("third_party", D)] = "pending M104 (T649 delete_third_party)",
@@ -380,8 +383,8 @@ public class AgentCrudCoverageTest
                 Assert.True(pending.IsMatch(reason), $"{Name(cell)}: '{reason}' names no milestone M97–M108 and task");
         }
         Assert.All(OutsideTheMatrix.Values, reason => Assert.False(string.IsNullOrWhiteSpace(reason)));
-        // The findings cells stay with the work already under way until it is reconciled.
-        Assert.All(Exclusions.Where(e => e.Key.Kind == "finding"), e => Assert.StartsWith(FindingsInProgress, e.Value));
+        // M99 (T636): a finding has all four verbs, so no cell of its row may be excluded again.
+        Assert.DoesNotContain(Exclusions.Keys, cell => cell.Kind == "finding");
     }
 
     [Fact]

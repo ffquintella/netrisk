@@ -614,7 +614,7 @@ public partial class AgentEditToolTest
         Assert.False(answer.IsError, answer.Body);
         var changes = Assert.Single(prompter.WritePrompts).Changes;
         var findings = changes.Single(c => c.Field == AgentAssessmentRunTools.FindingsOnSubmitField).After!;
-        Assert.StartsWith("submitting in the run viewer creates 2 finding(s):", findings);
+        Assert.StartsWith("submitting the run creates 2 finding(s):", findings);
         Assert.Contains("'No tested backups', severity 5", findings);
         Assert.Contains("'Não', severity 4", findings);
         Assert.DoesNotContain("Mfa-yes", findings);
@@ -628,6 +628,7 @@ public partial class AgentEditToolTest
     [Theory]
     [InlineData("answer_assessment_questions")]
     [InlineData("attach_assessment_evidence")]
+    [InlineData("submit_assessment_run")]
     public async Task TestTheBatchAndTheEvidenceRefuseASubmittedRunBeforeTheDialogAndAtTheWrite(string tool)
     {
         foreach (var (status, expected) in new[] { (1, AgentAssessmentRunTools.RunSubmitted), (2, AgentToolErrors.RefusedByRule) })

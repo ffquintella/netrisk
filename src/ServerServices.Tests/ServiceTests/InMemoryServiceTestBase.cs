@@ -104,6 +104,7 @@ public abstract class InMemoryServiceTestBase
         services.AddTransient<IAssessmentsService, AssessmentsService>();
         services.AddTransient<IAssessmentRunEvidenceService, AssessmentRunEvidenceService>();
         services.AddTransient<IAssessmentRiskLinksService, AssessmentRiskLinksService>();
+        services.AddTransient<IAssessmentRunSubmissionService, AssessmentRunSubmissionService>();
         services.AddTransient<IStatisticsService, StatisticsService>();
         services.AddTransient<IIrpScheduleService, IrpScheduleService>();
         services.AddTransient<IMitigationsService, MitigationsService>();

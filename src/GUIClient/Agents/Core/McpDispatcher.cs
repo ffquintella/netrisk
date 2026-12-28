@@ -696,8 +696,10 @@ public sealed class McpDispatcher
                 plan.Item, AgentWriteDisplay.Line(plan.ItemLabel),
                 plan.Changes.Select(c => new AgentFieldChange(AgentWriteDisplay.Line(c.Field),
                     c.Before is null ? null : AgentWriteDisplay.Block(c.Before),
-                    c.After is null ? null : AgentWriteDisplay.Block(c.After))).ToList(), 0, plan.CreatesItem || plan.ShowsAsNew,
-                plan.SideEffectsKey, plan.AcknowledgementKeys.Count == 0 ? null : plan.AcknowledgementKeys.ToList()),
+                    c.After is null ? null : AgentWriteDisplay.Block(c.After))).ToList(), 0,
+                (plan.CreatesItem && !plan.ShowsExistingItem) || plan.ShowsAsNew,
+                plan.SideEffectsKey, plan.AcknowledgementKeys.Count == 0 ? null : plan.AcknowledgementKeys.ToList(),
+                plan.AcknowledgementCounts),
                 waiting.Token).ConfigureAwait(false);
         }
         finally

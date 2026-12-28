@@ -66,7 +66,8 @@ public static class AgentReadMap
         Title(v.Cvss3Vector),
         v.CvssBaseScore, v.ExploitAvaliable, v.PatchPublicationDate, v.VulnerabilityPublicationDate,
         AgentEditNames.Lifecycle(v.LifecycleStatus), AgentVersions.Finding(v),
-        AgentCappedList<int>.Of((v.Risks ?? Array.Empty<Risk>()).Select(r => r.Id).Distinct().OrderBy(id => id), id => id));
+        AgentCappedList<int>.Of((v.Risks ?? Array.Empty<Risk>()).Select(r => r.Id).Distinct().OrderBy(id => id), id => id),
+        SourceType: AgentSchema.ChoiceName(v.SourceType));
 
     public static AgentFindingLifecycleEntry LifecycleEntry(FindingStatusHistory h) => new(h.ChangedAt,
         h.FromStatus?.ToString(), h.ToStatus.ToString(), h.Source.ToString(), h.UserId, Text(h.Justification),

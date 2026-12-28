@@ -3,6 +3,7 @@ using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using DAL.Entities;
+using Model.Assessments;
 using Model.DTO;
 using Model.Exceptions;
 using RestSharp;
@@ -108,5 +109,58 @@ public partial class AssessmentsRestServiceTest
         await Assert.ThrowsAsync<ArgumentException>(() => Strict.CreateAssessmentRunAsync(new AssessmentRunDto { AssessmentId = 1 }));
 
         Assert.Empty(_strictBackend.Requests);
+    }
+
+    // --- T567: the submission ---------------------------------------------------------------------------------------
+
+    private const string SubmitRoute = "/Assessments/runs/5/submit";
+
+    [Fact]
+    public async Task TestSubmitRunAsyncNamesTheFindingsShownAndReadsWhatWasCreated()
+    {
+        _strictBackend.OnPost(SubmitRoute, new AssessmentRunSubmission { RunId = 5, Score = 0.25, FindingIds = [71, 72], ExistingFindings = 1 });
+
+        var done = await Strict.SubmitRunAsync(5, new[] { 21, 33 });
+
+        Assert.Equal((5, 0.25, 1), (done.RunId, done.Score, done.ExistingFindings));
+        Assert.Equal(new[] { 71, 72 }, done.FindingIds);
+        var request = Assert.Single(_strictBackend.Requests);
+        Assert.Equal($"POST {SubmitRoute}", request.ToString());
+        Assert.Contains("\"expectedOptionIds\":[21,33]", request.Body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task TestSubmitRunAsyncWithoutExpectationsSendsNone()
+    {
+        _strictBackend.OnPost(SubmitRoute, new AssessmentRunSubmission { RunId = 5 });
+
+        await Strict.SubmitRunAsync(5);
+
+        Assert.DoesNotContain("[", Assert.Single(_strictBackend.Requests).Body);
+    }
+
+    [Fact]
+    public async Task TestSubmitRunAsyncSurfacesTypedRefusalsAndSendsEachOnce()
+    {
+        var rules = new[]
+        {
+            AssessmentRunSubmissionRules.RunSubmitted, AssessmentRunSubmissionRules.RunCancelled,
+            AssessmentRunSubmissionRules.FindingsChanged, AssessmentRunSubmissionRules.EntityOutsideScope
+        };
+        foreach (var rule in rules)
+        {
+            _strictBackend.OnPost(SubmitRoute, new { error = rule, message = "refused" }, HttpStatusCode.Conflict);
+            Assert.Equal(rule, (await Assert.ThrowsAsync<RuleBrokenException>(() => Strict.SubmitRunAsync(5))).RuleName);
+        }
+
+        _strictBackend.OnStatus(Method.Post, SubmitRoute, HttpStatusCode.NotFound);
+        await Assert.ThrowsAsync<DataNotFoundException>(() => Strict.SubmitRunAsync(5));
+        _strictBackend.OnPost(SubmitRoute, new { error = "permission_required" }, HttpStatusCode.Forbidden);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await Assert.ThrowsAsync<InvalidHttpRequestException>(() => Strict.SubmitRunAsync(5))).StatusCode);
+        _strictBackend.OnTransportFailure(Method.Post, SubmitRoute);
+        await Assert.ThrowsAsync<RestComunicationException>(() => Strict.SubmitRunAsync(5));
+
+        Assert.Equal(rules.Length + 3, _strictBackend.Requests.Count(r => r.ToString() == $"POST {SubmitRoute}"));
     }
 }

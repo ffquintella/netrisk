@@ -130,13 +130,14 @@ public sealed record AgentFindingSummary(int Id, string Title, string? Severity,
 
 /// <param name="RiskIds">T579 (S76 D12): the risks linked to it, as the server returns them (within the user's scope).</param>
 /// <param name="TotalDependants">T635: delete_finding's expected_dependant_count, only for a user who may delete findings.</param>
+/// <param name="SourceType">T636: whether it is in a server or an application, which update_finding_fields changes.</param>
 public sealed record AgentFindingDetail(int Id, string Title, string? Severity, double? Score, int StatusId, string? Status,
     DateTime FirstDetection, DateTime LastDetection, int DetectionCount, int? HostId, int? HostServiceId, int? EntityId,
     int? FixTeamId, int? AnalystId, string? Technology, string? Cves, string? Description, string? Solution,
     string? Details, string? Comments, string? ImportSource, int? AssessmentRunId, double? Cvss3BaseScore, string? Cvss3Vector,
     double? CvssBaseScore, bool? ExploitAvailable, DateTime? PatchPublicationDate, DateTime? VulnerabilityPublicationDate,
     string? LifecycleStatus, string Version, AgentCappedList<int>? RiskIds = null, int? TotalDependants = null,
-    AgentFindingDependants? Dependants = null);
+    AgentFindingDependants? Dependants = null, string? SourceType = null);
 
 /// <summary>
 /// T635 (S80 D1, D3): what delete_finding removes with a finding, by count only (the linked risks' ids are its risk_ids),

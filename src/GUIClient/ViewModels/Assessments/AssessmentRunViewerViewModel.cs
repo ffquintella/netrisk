@@ -103,7 +103,6 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     private IAssessmentsService AssessmentsService { get; } = GetService<IAssessmentsService>();
     private IRisksService RisksService { get; } = GetService<IRisksService>();
     private IDialogService DialogService { get; } = GetService<IDialogService>();
-    private IVulnerabilitiesService VulnerabilitiesService { get; } = GetService<IVulnerabilitiesService>();
     private IAssessmentEvidenceService EvidenceService { get; } = GetService<IAssessmentEvidenceService>();
     private IFilesService FilesService { get; } = GetService<IFilesService>();
 
@@ -555,9 +554,8 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     #region SUBMIT
 
     /// <summary>
-    /// Commits the run: persists any pending drafts, creates a vulnerability for every selected
-    /// answer whose risk score is greater than zero, marks the run as Submitted and closes.
-    /// Mirrors the legacy flat-dialog "Enviar" behaviour, but driven by the paged viewer's state.
+    /// Commits the run: saves any pending draft, then the server scores the run, raises its findings and closes it in one
+    /// transaction (M88, T567), and the viewer closes. It raises findings only, never a risk (T574, S72).
     /// </summary>
     private async Task SubmitAsync()
     {
@@ -568,65 +566,76 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
         // Make sure the latest selections are persisted as drafts before committing.
         await FlushPendingAsync();
 
-        // M88 (T566, S74 D14): never while an agent's write to the run is landing, and the findings come from the answers
-        // read now — the viewer's copy may predate an agent's answers. An unreadable run is not submitted.
+        // M88 (T566, S74 D14): never while an agent's write to the run is landing.
         if (_cowork?.WriteInFlight() is { } writing)
         {
             await ShowMessageAsync(string.Format(Localizer[AssessmentRunCowork.AgentWritingKey], writing.AgentName));
             return;
         }
-        var runId = _run.Id;
-        var raised = await AssessmentRunCowork.ReadScoredChoicesAsync(() => AssessmentsService.GetDraftAnswersAsync(runId),
-            _allQuestions, _answersByQuestion.Values.SelectMany(options => options));
-        if (raised is null)
+
+        // The server submits what it holds: a draft it did not take would be left out, and the run is read-only after.
+        if (HasPendingDrafts())
         {
             await ShowErrorAsync(AssessmentRunCowork.SubmitReadFailedKey);
             return;
         }
 
+        var runId = _run.Id;
         try
         {
-            // M85 (S71 D5): only a choice raises a vulnerability, by its option id (T280) or its unique text.
-            // T574 (S72): a submission raises findings only, never a risk, each naming this run as its origin.
-            foreach (var (_, answer) in raised)
-            {
-                var vuln = AssessmentFindingDraft.Build(_run, _assessment?.Name, answer,
-                    AuthenticationService.AuthenticatedUserInfo!.UserId, DateTime.Now);
-
-                var nraction = new NrAction
-                {
-                    DateTime = DateTime.Now,
-                    Id = 0,
-                    Message = "CREATED BY: " + AuthenticationService.AuthenticatedUserInfo!.UserName,
-                    UserId = AuthenticationService.AuthenticatedUserInfo!.UserId,
-                    ObjectType = typeof(Vulnerability).Name,
-                };
-
-                var newVul = await VulnerabilitiesService.CreateAsync(vuln);
-                await VulnerabilitiesService.AddActionAsync(newVul!.Id, nraction.UserId!.Value, nraction);
-                Logger.Information("Vulnerability: {Id} created from assessment run {RunId}", newVul.Id, _run.Id);
-            }
-
+            var submission = await AssessmentsService.SubmitRunAsync(runId);
+            Logger.Information("Assessment run {RunId} submitted: {Created} finding(s) created, {Existing} already there", runId,
+                submission.FindingIds.Count, submission.ExistingFindings);
             _run.Status = (int)AssessmentStatus.Submitted;
-            var runDto = new AssessmentRunDto();
-            await MergeAgentChangesAsync();
-            _run.Adapt(runDto);
-            await Task.Run(() => AssessmentsService.UpdateAssessmentRun(runDto));
-
             Close(new AssessmentRunViewerResult { Action = ResultActions.Submitted, RunChanged = true });
         }
         catch (Exception ex)
         {
-            Logger.Error("Error submitting assessment run: {Error}", ex.Message);
-            await MessageBoxManager
-                .GetMessageBoxStandard(new MessageBoxStandardParams
-                {
-                    ContentTitle = Localizer["Error"],
-                    ContentMessage = Localizer["ErrorCreatingVulnerabilityMSG"] + " : " + ex.Message,
-                    Icon = Icon.Error,
-                    WindowStartupLocation = WindowStartupLocation.CenterScreen
-                }).ShowAsync();
+            Logger.Error("Error submitting assessment run {RunId}: {Error}", runId, ex.GetType().Name);
+            await ShowErrorAsync(AssessmentRunCowork.SubmitFailureKey(ex));
+            // Submitted by someone else, or by this request though its answer was lost: the viewer shows it as it is.
+            await TurnReadOnlyIfSubmittedAsync();
         }
+    }
+
+    private bool HasPendingDrafts()
+    {
+        lock (_pendingLock) return _pendingSaves.Count > 0 || _pendingComments.Count > 0;
+    }
+
+    /// <summary>
+    /// The run was submitted while this viewer was open — an agent's approved submission (T568), another user: its answers
+    /// are read-only, so the drafts not saved are dropped and the viewer becomes the submitted run's.
+    /// </summary>
+    private async Task TurnReadOnlyIfSubmittedAsync()
+    {
+        if (_run is null || IsReadOnly) return;
+        var (assessmentId, runId) = (_run.AssessmentId, _run.Id);
+        AssessmentRun? fresh;
+        try
+        {
+            fresh = await Task.Run(() => AssessmentsService.GetAssessmentRuns(assessmentId)?.FirstOrDefault(r => r.Id == runId));
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("Could not read assessment run {RunId} again: {Error}", runId, ex.GetType().Name);
+            return;
+        }
+        if (fresh?.Status != (int)AssessmentStatus.Submitted) return;
+
+        lock (_pendingLock)
+        {
+            _pendingSaves.Clear();
+            _pendingComments.Clear();
+        }
+        _run.Status = fresh.Status;
+        _run.AnalystId = fresh.AnalystId;
+        _runChanged = true;
+        IsReadOnly = true;
+        IsSubmitVisible = false;
+        // The rows take their editability when they are built.
+        if (_currentIndex >= 0 && _currentIndex < Pages.Count && Pages[_currentIndex] is { IsReview: false } current)
+            await LoadQuestionsForPageAsync(current.PageNumber);
     }
 
     #endregion
@@ -777,6 +786,12 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
                 RecordRunAnswerId(questionId, result.Id);
                 _cowork?.Saved(questionId, AssessmentRunCowork.FromRow(result, EvidenceCount(questionId)));
             }
+            else
+            {
+                // T567: not saved, so still pending — a submission must not go without it.
+                Requeue(new Dictionary<int, (string, int?, int?)> { [questionId] = (content, optionId, entityId) },
+                    new Dictionary<int, string?>());
+            }
         }
 
         var anyCommentSaved = comments.Count > 0 && await FlushCommentsAsync(comments);
@@ -889,6 +904,8 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
             var dto = new AssessmentRunDto();
             await MergeAgentChangesAsync();
             _run.Adapt(dto);
+            // T567: closing the viewer never moves the status — a run submitted meanwhile would be reopened by this copy's.
+            dto.Status = null;
             await Task.Run(() => AssessmentsService.UpdateAssessmentRun(dto));
         }
         catch (Exception ex)
@@ -949,6 +966,7 @@ public class AssessmentRunViewerViewModel : ParameterizedDialogViewModelBaseAsyn
     private async Task OnAgentChangedAsync(int runId)
     {
         if (_run is null || runId != _run.Id || _cowork is null) return;
+        await TurnReadOnlyIfSubmittedAsync();
         int[] answers, comments;
         lock (_pendingLock)
         {
