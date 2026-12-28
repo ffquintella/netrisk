@@ -200,6 +200,9 @@ internal sealed class AgentStructureFake
     public HashSet<string> FailAfter { get; } = new(StringComparer.Ordinal);
     public HashSet<string> Ignored { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>T658: writes that never reach the server and get no answer: nothing lands, and nothing says so.</summary>
+    public HashSet<string> LostBefore { get; } = new(StringComparer.Ordinal);
+
     public bool DeleteStopsAfterOptions { get; set; }
     public bool OptionsStopAfterFirst { get; set; }
     public bool RefusedFilter { get; set; }
@@ -248,6 +251,7 @@ internal sealed class AgentStructureFake
         Writes.Add(line);
         Scopes.Add((line, ClientServices.Http.AgentCallContext.Current));
         if (FailBefore.Contains(line)) throw Failure(line);
+        if (LostBefore.Contains(line)) throw new TaskCanceledException("The request timed out.");
         if (Ignored.Contains(line)) return Task.FromResult(default(T)!);
         var result = land();
         if (FailAfter.Contains(line)) throw new TaskCanceledException("The request timed out.");

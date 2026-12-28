@@ -148,6 +148,19 @@ public class IncidentResponsePlanViewModel
         }
     }
     
+    /// <summary>Whether the user may delete a task of the plan: the rule of <c>DELETE …/Tasks/{taskId}</c>.</summary>
+    public bool CanDeleteTask
+    {
+        get
+        {
+            if(AuthenticationService.AuthenticatedUserInfo == null) return false;
+            if(AuthenticationService.AuthenticatedUserInfo.IsAdmin) return true;
+            if(AuthenticationService.AuthenticatedUserInfo.UserPermissions == null) return false;
+            if(AuthenticationService.AuthenticatedUserInfo.UserPermissions.Contains("irp-delete")) return true;
+            return false;
+        }
+    }
+
     public bool CanApprove
     {
         get
@@ -1238,9 +1251,29 @@ public class IncidentResponsePlanViewModel
         
         if (await ConfirmationDialog.ConfirmDeleteAsync(SelectedTask!.Name))
         {
-            await IncidentResponsePlansService.DeleteTaskAsync(IncidentResponsePlan.Id, SelectedTask!.Id);
-            
-            Tasks.Remove(SelectedTask);
+            var taskToDelete = SelectedTask!;
+            try
+            {
+                await IncidentResponsePlansService.DeleteTaskAsync(IncidentResponsePlan.Id, taskToDelete.Id);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Error deleting task {TaskId} of incident response plan {Id}", taskToDelete.Id,
+                    IncidentResponsePlan.Id);
+
+                await MessageBoxManager
+                    .GetMessageBoxStandard(new MessageBoxStandardParams
+                    {
+                        ContentTitle = Localizer["Error"],
+                        ContentMessage = Localizer["PlanTaskDeleteErrorMSG"],
+                        Icon = Icon.Error,
+                        WindowStartupLocation = WindowStartupLocation.CenterOwner
+                    })
+                    .ShowAsync();
+                return;
+            }
+
+            Tasks.Remove(taskToDelete);
         }
     }
     

@@ -433,13 +433,14 @@ public partial class AgentEditToolTest
         // M79 (T508) delete_entity, M87 (T553) a question and an option of an assessment, M91 (T599) a host and M97 (T627,
         // S80 O1 answered 2026-12-22) a risk, M98 (T629–T631) an incident, a response plan and a plan's task, and M99 (T634)
         // a person's record, T635 a finding no import keeps, M100 (T638, T639) an assessment and a run, M102 (T642) a correlation between two risks, which both
-        // stay, and M104 (T649) a third party that is not in use: each always confirmed with acknowledgement boxes.
+        // stay, M104 (T649) a third party that is not in use, and M105 (T653) a legal requirement nothing cites: each always
+        // confirmed with acknowledgement boxes.
         // delete_risk is the only tool that deletes a risk; the other risk tools close it.
         Assert.Equal(new[]
             {
                 "delete_assessment", "delete_assessment_option", "delete_assessment_question", "delete_assessment_run",
-                "delete_entity", "delete_finding", "delete_host", "delete_incident", "delete_person", "delete_response_plan",
-                "delete_response_plan_task", "delete_risk", "delete_risk_correlation", "delete_third_party"
+                "delete_entity", "delete_finding", "delete_host", "delete_incident", "delete_legal_requirement", "delete_person",
+                "delete_response_plan", "delete_response_plan_task", "delete_risk", "delete_risk_correlation", "delete_third_party"
             },
             names.Where(n => n.Contains("delete", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(new[] { "delete_risk", "delete_risk_correlation" },

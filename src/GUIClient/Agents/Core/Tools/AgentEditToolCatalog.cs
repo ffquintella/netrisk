@@ -276,9 +276,8 @@ public static class AgentWritePermissions
         .And(AgentToolPermission.Granted("irp-delete")).And(AgentToolPermission.NotThirdLine);
 
     // T631 (S80 D4): GET /IncidentResponsePlans/{id}, /{id}/Tasks, /{id}/Dependencies, /{id}/Executions and
-    // /{id}/Tasks/{taskId}/Attachments and DELETE /{id}/Tasks/{taskId}: the class's irp only, the plan window's task delete —
-    // plus irp-delete, stricter than the route: a task delete that skips irp-delete is the open defect T503, and an agent
-    // deletion does not widen it.
+    // /{id}/Tasks/{taskId}/Attachments (irp) and DELETE /{id}/Tasks/{taskId} (irp + irp-delete since T658): the plan
+    // window's task delete, with the route's own rule.
     public static AgentToolPermission DeleteResponsePlanTask { get; } =
         AgentToolPermission.Granted(ReadTools.AgentReadToolCatalog.ResponsePlansPermission)
             .And(AgentToolPermission.Granted("irp-delete")).And(AgentToolPermission.NotThirdLine);
@@ -338,6 +337,13 @@ public static class AgentWritePermissions
     // itself), GET /Entities/{id} and /Users/Listings (valid user), and POST /ThirdParties, PUT and DELETE /{id}, PUT and
     // DELETE /{id}/Links/{entityId} ([PermissionAuthorize(third_party_manage)]).
     public static AgentToolPermission ThirdPartyWrite { get; } = AgentToolPermission.Granted("third_party_manage")
+        .And(AgentToolPermission.NotThirdLine);
+
+    // T652–T654 (S80 D4): the reads of /DataCatalogue (RequireDataCatalogueRead, which this permission opens by itself), GET
+    // /Entities/{id} (valid user) and the writes of its records, requirements and impact reports, approval apart
+    // ([PermissionAuthorize(data_catalogue_manage)]). A call that names a counterparty also reads GET /ThirdParties/{id}
+    // (RequireThirdPartyRead), which this permission does not open: the server refuses that call for who may not read it.
+    public static AgentToolPermission DataCatalogueWrite { get; } = AgentToolPermission.Granted("data_catalogue_manage")
         .And(AgentToolPermission.NotThirdLine);
 
     // T659 (S80 D9): GET /RiskArchive/Risks/{riskId}, POST /RiskArchive/Risks/{riskId} and …/Reopen (RequireCloseRisk): the
@@ -420,6 +426,8 @@ public static class AgentEditToolCatalog
             .Concat(AgentCommitteeTools.Edits(s))
             // M104 (T649, T650, S80): a third party and what it supplies — never its assessments nor its bills of materials.
             .Concat(AgentThirdPartyTools.Edits(s))
+            // M105 (T652–T654, S80): a data-catalogue record, a legal requirement and an impact report — never its approval.
+            .Concat(AgentDataCatalogueTools.Edits(s)).Concat(AgentLegalRequirementTools.Edits(s)).Concat(AgentDpiaTools.Edits(s))
             .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =

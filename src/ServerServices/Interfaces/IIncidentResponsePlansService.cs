@@ -97,12 +97,12 @@ public interface IIncidentResponsePlansService
     public Task<IncidentResponsePlanTask> GetTaskByIdAsync(int id);
     
     /// <summary>
-    /// Deletes an incident response plan task
+    /// Deletes a task of an incident response plan.
     /// </summary>
-    /// <param name="taskId"></param>
-    /// <param name="user"></param>
-    /// <returns></returns>
-    public Task DeleteTaskAsync(int taskId);
+    /// <param name="planId">The plan the task belongs to.</param>
+    /// <param name="taskId">The task to delete.</param>
+    /// <exception cref="Model.Exceptions.DataNotFoundException">No such task, or it belongs to another plan.</exception>
+    public Task DeleteTaskAsync(int planId, int taskId);
     
     
     /// <summary>

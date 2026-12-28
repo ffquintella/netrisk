@@ -6,6 +6,7 @@ using DAL.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace DAL.Auditing;
 
@@ -33,6 +34,9 @@ namespace DAL.Auditing;
 ///
 /// The entity map is in whole since S68 (T510): the hierarchy, the status and every property value, a person's included,
 /// capped and with secret-like keys redacted by <see cref="EntityPropertyTrail"/>.
+///
+/// Five types are in for their removal only (T658, <see cref="DeletionAuditedTypes"/>), and the rows a deletion takes with it
+/// by database cascade are in through <see cref="CascadeDeletionTrail"/>.
 /// </summary>
 public class GovernanceAuditInterceptor : SaveChangesInterceptor
 {
@@ -208,6 +212,50 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
     };
 
     /// <summary>
+    /// T658: the types recorded here only when one is deleted, with the columns that say what was deleted. A finding, an
+    /// assessment, a run, a response plan and its tasks are changed too often (or, for findings, imported by the thousand)
+    /// for a row per field, but their deletion is final and reached only the JSON <c>audit</c> table: 90 days, a user id, and
+    /// no word of the agent that did it. Not a full dump: descriptions, comments, notes and people stay out, since a
+    /// deletion must not leave five years of them behind (LGPD art. 6, III). Read by no route yet: the per-record trail
+    /// serves <see cref="AuditedTypes"/> under the risk permission, which is not the one that reads these.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> DeletionAuditedTypes =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            [nameof(Vulnerability)] =
+            [
+                nameof(Vulnerability.Id), nameof(Vulnerability.Title), nameof(Vulnerability.Severity),
+                nameof(Vulnerability.Status), nameof(Vulnerability.HostId), nameof(Vulnerability.EntityId),
+                nameof(Vulnerability.ImportSource), nameof(Vulnerability.FirstDetection)
+            ],
+            [nameof(Assessment)] =
+            [
+                nameof(Assessment.Id), nameof(Assessment.Name), nameof(Assessment.EntityId), nameof(Assessment.Created)
+            ],
+            [nameof(AssessmentRun)] =
+            [
+                nameof(AssessmentRun.Id), nameof(AssessmentRun.AssessmentId), nameof(AssessmentRun.EntityId),
+                nameof(AssessmentRun.HostId), nameof(AssessmentRun.Status), nameof(AssessmentRun.RunDate),
+                nameof(AssessmentRun.SubmittedAt), nameof(AssessmentRun.Score)
+            ],
+            [nameof(IncidentResponsePlan)] =
+            [
+                nameof(IncidentResponsePlan.Id), nameof(IncidentResponsePlan.Name), nameof(IncidentResponsePlan.Status),
+                nameof(IncidentResponsePlan.HasBeenApproved), nameof(IncidentResponsePlan.ApprovalDate),
+                nameof(IncidentResponsePlan.CreationDate)
+            ],
+            [nameof(IncidentResponsePlanTask)] =
+            [
+                nameof(IncidentResponsePlanTask.Id), nameof(IncidentResponsePlanTask.PlanId),
+                nameof(IncidentResponsePlanTask.Name), nameof(IncidentResponsePlanTask.TaskType),
+                nameof(IncidentResponsePlanTask.ExecutionOrder)
+            ]
+        };
+
+    /// <summary>Whether deleting a row of this type leaves a delete row.</summary>
+    internal static bool RecordsDeletionOf(string type) => AuditedTypes.Contains(type) || DeletionAuditedTypes.ContainsKey(type);
+
+    /// <summary>
     /// The <c>entities_properties</c> columns an Update row never names (S68, T510): <c>OldValue</c> is the row's own copy
     /// of the previous value and <c>Name</c> a label the client builds from the entity's name, so a row for either would
     /// store the same value, a person's included, a second time. The Value row already names old and new.
@@ -357,6 +405,7 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
 
         // A save that failed or was abandoned left nothing to re-key.
         TemporaryKeyed.Remove(context);
+        var cascaded = CascadeDeletionTrail.Take(context);
 
         try
         {
@@ -393,7 +442,8 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
                     continue;
                 }
 
-                if (!AuditedTypes.Contains(entry.Entity.GetType().Name)) continue;
+                var type = entry.Entity.GetType().Name;
+                if (!(entry.State == EntityState.Deleted ? RecordsDeletionOf(type) : AuditedTypes.Contains(type))) continue;
 
                 var written = entry.Entity is EntitiesProperty
                     ? EntityPropertyRowsFor(entry, userId, actor, correlationId, occurredAt).ToList()
@@ -404,6 +454,12 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
                 if (entry.State == EntityState.Added && entry.Entity is Entity or EntitiesProperty && HasTemporaryKey(entry))
                     temporaryKeyed.AddRange(written.Select(row => (row, entry)));
             }
+
+            // T658: what the database removes with a deleted row. One the save also deletes itself is already above.
+            var deleted = rows.Where(r => r.Action == AuditLogAction.Delete).Select(r => (r.EntityType, r.EntityId)).ToHashSet();
+            rows.AddRange(cascaded.Where(c => deleted.Add((c.EntityType, c.EntityId)))
+                .Select(c => New(c.EntityType, c.EntityId, string.Empty, c.Values, null, AuditLogAction.Delete, userId, actor,
+                    correlationId, occurredAt)));
 
             // Added after the loop: adding to a DbSet mutates the change tracker, and mutating it
             // while enumerating is how this kind of interceptor usually breaks.
@@ -635,16 +691,21 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
 
     /// <summary>A compact <c>field=value</c> dump for a create or delete, capped so one wide row
     /// cannot exceed a TEXT column.</summary>
-    private static string Describe(EntityEntry entry)
-    {
-        var parts = entry.Properties
-            .Where(p => !IgnoredFields.Contains(p.Metadata.Name))
-            .Select(p => $"{p.Metadata.Name}={Stringify(
-                entry.State == EntityState.Deleted ? p.OriginalValue : p.CurrentValue)}")
-            .ToList();
+    private static string Describe(EntityEntry entry) => Describe(entry.Metadata.ClrType.Name, entry.Properties.Select(p =>
+        (p.Metadata.Name, entry.State == EntityState.Deleted ? p.OriginalValue : p.CurrentValue)));
 
-        var joined = string.Join("; ", parts);
-        return Truncate(joined, 60000)!;
+    /// <summary>The same dump for a row that is not tracked (<see cref="CascadeDeletionTrail"/>): its mapped properties.</summary>
+    internal static string Describe(IEntityType type, object entity) => Describe(type.ClrType.Name, type.GetProperties()
+        .Where(p => p.PropertyInfo is not null).Select(p => (p.Name, p.PropertyInfo!.GetValue(entity))));
+
+    private static string Describe(string type, IEnumerable<(string Name, object? Value)> values)
+    {
+        var parts = values
+            .Where(v => !IgnoredFields.Contains(v.Name))
+            .Where(v => !DeletionAuditedTypes.TryGetValue(type, out var kept) || kept.Contains(v.Name))
+            .Select(v => $"{v.Name}={Stringify(v.Value)}");
+
+        return Truncate(string.Join("; ", parts), 60000)!;
     }
 
     private static string? Stringify(object? value) => value switch

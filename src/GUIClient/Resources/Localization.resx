@@ -9700,6 +9700,8 @@ Switch agent co-work on?</value>
   <data name="UnlinkPlanLabel" xml:space="preserve"><value>Unlink the plan</value></data>
   <data name="UnlinkPlanConfirmMSG" xml:space="preserve"><value>Unlink the plan "{0}" from this risk? The plan itself is kept.</value></data>
   <data name="PlanLinkErrorMSG" xml:space="preserve"><value>The response plan link could not be changed.</value></data>
+  <data name="PlanDeleteErrorMSG" xml:space="preserve"><value>The response plan was not deleted. A risk you do not have access to may use it.</value></data>
+  <data name="PlanTaskDeleteErrorMSG" xml:space="preserve"><value>The task was not deleted.</value></data>
   <data name="AttackCatalogueVersionMSG" xml:space="preserve"><value>MITRE ATT&amp;CK catalogue, version {0}</value></data>
   <data name="AttackCatalogueMissingMSG" xml:space="preserve"><value>The MITRE ATT&amp;CK catalogue is not loaded. Type the identifier and, if you like, the name: only the identifier's form is checked.</value></data>
   <data name="AttackTechniqueRevokedMSG" xml:space="preserve"><value>Revoked → {0}</value></data>
@@ -10813,13 +10815,13 @@ The override is recorded in the audit trail with your name and justification, an
         <value>NetRisk saves the person's record as the Entities screen does: the values shown replace the current ones and every other field stays as it is. An e-mail or phone the agent sent is written even when it is the one already stored; the agent is told which fields were written, never their values.</value>
     </data>
     <data name="AgentDeletePersonSideEffectsMSG" xml:space="preserve">
-        <value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. The person's record goes with every field and document on it. Risks, hosts, findings, incidents and assessments filed under it stay, without it; assessment runs on it are deleted with it; access granted on this record and API tokens bound to it stop applying. No login account, role or permission is touched.</value>
+        <value>This deletion cannot be undone: the person's record leaves the register with every field and document on it, and NetRisk cannot restore it. It is not a complete removal of their data: the audit trail keeps the changes made to the record, with the values before and after each and who made it, until the audit retention period ends (five years by default). Risks, hosts, findings, incidents and assessments filed under it stay, without it; assessment runs on it are deleted with it; access granted on this record and API tokens bound to it stop applying. No login account, role or permission is touched.</value>
     </data>
     <data name="AgentAckDeletePersonPermanentMSG" xml:space="preserve">
         <value>I understand this deletion is permanent and NetRisk cannot restore the person's record.</value>
     </data>
     <data name="AgentAckDeletePersonPersonalDataMSG" xml:space="preserve">
-        <value>I understand this erases a person's personal data — the name and every other field on the record — and that erasing it is a decision about retention, not only a permission.</value>
+        <value>I understand this removes a person's name and every other field from the register, but not all of their personal data from NetRisk: the audit trail keeps the values of the changes made to the record for its retention period (five years by default). How long they stay is a decision about retention, not only a permission.</value>
     </data>
     <data name="AgentCancelMitigationTaskSideEffectsMSG" xml:space="preserve">
         <value>The task is not deleted: it stays in the mitigation plan, marked Cancelled, with its title, owner, dates and evidence as they are, and is no longer open work. No desktop screen reopens a cancelled task.</value>
@@ -12061,4 +12063,24 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="AgentAckDeleteThirdPartyPermanentMSG" xml:space="preserve"><value>I understand deleting this third party is permanent; ending the relationship with the status terminated would keep the record.</value></data>
   <data name="AgentAckDeleteThirdPartyDeclarationsMSG" xml:space="preserve"><value>I understand the sub-processors and data locations listed above are deleted with it.</value></data>
   <data name="AgentAckUnlinkThirdPartyMSG" xml:space="preserve"><value>I confirm this third party no longer supplies this entity.</value></data>
+  <data name="AgentItemKindDataCatalogueRecord" xml:space="preserve"><value>Data catalogue record</value></data>
+  <data name="AgentItemKindLegalRequirement" xml:space="preserve"><value>Legal requirement</value></data>
+  <data name="AgentItemKindDpia" xml:space="preserve"><value>Impact report (DPIA)</value></data>
+  <data name="AgentSaveDataRecordSideEffectsMSG" xml:space="preserve"><value>The findings on this record, the transfers it implies and the flags of the risks linked to it are computed again. What this window does not list stays as it is.</value></data>
+  <data name="AgentAckDataRecordRemovedMSG" xml:space="preserve"><value>I confirm that every purpose, location or transfer mechanism shown above with nothing after it is removed from the record.</value></data>
+  <data name="AgentAckDataRecordRaisedMSG" xml:space="preserve"><value>I confirm the record holds more sensitive data than it said: the risks linked to it may get the sensitive-data flag, and agents may no longer read it or them.</value></data>
+  <data name="AgentCreateLegalRequirementSideEffectsMSG" xml:space="preserve"><value>The requirement starts cited by nothing. Data records and risks can cite it from now on.</value></data>
+  <data name="AgentUpdateLegalRequirementSideEffectsMSG" xml:space="preserve"><value>Every risk, purpose and retention rule that cites this requirement shows it as changed here.</value></data>
+  <data name="AgentDeleteLegalRequirementSideEffectsMSG" xml:space="preserve"><value>The requirement leaves the register and cannot be recovered; the audit trail keeps who deleted it. NetRisk still refuses if anything cites it, a risk you may not see included.</value></data>
+  <data name="AgentAckLegalRequirementCitedMSG" xml:space="preserve"><value>I confirm this change also applies to the risks, purposes and retention rules that already cite this requirement.</value></data>
+  <data name="AgentAckDeleteLegalRequirementPermanentMSG" xml:space="preserve"><value>I understand deleting this legal requirement is permanent.</value></data>
+  <data name="AgentCreateDpiaSideEffectsMSG" xml:space="preserve"><value>The report starts as a draft that covers nothing. It counts for no data record until it covers it and a person approves it in the Data protection impact assessments section.</value></data>
+  <data name="AgentUpdateDpiaSideEffectsMSG" xml:space="preserve"><value>The report stays a draft: only a person approves it, in the Data protection impact assessments section.</value></data>
+  <data name="AgentLinkDpiaSideEffectsMSG" xml:space="preserve"><value>The draft covers this data record or process from now on. It counts for it only once a person approves the report.</value></data>
+  <data name="AgentUnlinkDpiaSideEffectsMSG" xml:space="preserve"><value>The draft no longer covers this data record or process, which stays as it is. Once approved, the report will not count for it.</value></data>
+  <data name="AgentRetireDpiaSideEffectsMSG" xml:space="preserve"><value>Retiring cannot be undone: no screen makes the report a draft or approved again. It stays as evidence with what it covered, the reason and who retired it, and the findings on the data records it covered are computed again.</value></data>
+  <data name="AgentAckUnlinkDpiaMSG" xml:space="preserve"><value>I confirm this impact report no longer covers this data record or process.</value></data>
+  <data name="AgentAckRetireDpiaPermanentMSG" xml:space="preserve"><value>I understand retiring this impact report is permanent and NetRisk cannot bring it back.</value></data>
+  <data name="AgentAckRetireDpiaApprovedMSG" xml:space="preserve"><value>I understand this report is approved, and its approval stops counting.</value></data>
+  <data name="AgentAckRetireDpiaCoverageMSG" xml:space="preserve"><value>I understand the data records and processes listed above are no longer covered by this report.</value></data>
 </root>

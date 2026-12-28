@@ -183,7 +183,7 @@ public static class AgentHighlightScreens
     // application link (one row per application), since the form's multi-select lights nothing. T573: nor a responsible
     // person (one row each), nor the "responsible now" row that only shows who holds the field before the change. T575: nor
     // create_person's "same name" row, which only lists who else is registered under the name. T633: a person's e-mail and
-    // phone light their own fields. T634: delete_person's count of the fields it erases is named in the notice.
+    // phone light their own fields. T634: delete_person's count of the fields it removes is named in the notice.
     public static AgentHighlightScreen EntityForm { get; } = new("entity_form", AgentItemKinds.Entity, Map(
         ("name", "name"), ("description", "description"), ("objective", "objective"), ("technology", "technology"),
         ("email", "email"), ("phoneNumber", "phoneNumber")),
@@ -248,10 +248,22 @@ public static class AgentHighlightScreens
         new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentThirdPartyTools.Fields,
         EditTools.AgentThirdPartyTools.FieldPrefixes);
 
+    /// <summary>M105 (S80): the Data catalogue, Legal requirements and Impact reports sections, which bind none either.</summary>
+    public static AgentHighlightScreen DataCatalogue { get; } = new("data_catalogue", AgentItemKinds.DataCatalogueRecord,
+        new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentDataCatalogueTools.Fields,
+        EditTools.AgentDataCatalogueTools.FieldPrefixes);
+
+    public static AgentHighlightScreen LegalRequirements { get; } = new("legal_requirements", AgentItemKinds.LegalRequirement,
+        new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentLegalRequirementTools.Fields);
+
+    public static AgentHighlightScreen ImpactReports { get; } = new("impact_reports", AgentItemKinds.Dpia,
+        new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentDpiaTools.Fields, EditTools.AgentDpiaTools.FieldPrefixes);
+
     public static IReadOnlyList<AgentHighlightScreen> All { get; } = new[]
     {
         Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans, EntityDocuments, AssessmentBuilder,
-        RiskCorrelations, Kris, ReassessmentEvents, RiskCommittees, ThirdParties
+        RiskCorrelations, Kris, ReassessmentEvents, RiskCommittees, ThirdParties, DataCatalogue, LegalRequirements,
+        ImpactReports
     };
 
     /// <summary>The screen a watcher of <paramref name="kind"/> highlights on (the list screens and the entity form).</summary>
@@ -271,6 +283,9 @@ public static class AgentHighlightScreens
         AgentItemKinds.ReassessmentEvent => ReassessmentEvents,
         AgentItemKinds.RiskCommittee => RiskCommittees,
         AgentItemKinds.ThirdParty => ThirdParties,
+        AgentItemKinds.DataCatalogueRecord => DataCatalogue,
+        AgentItemKinds.LegalRequirement => LegalRequirements,
+        AgentItemKinds.Dpia => ImpactReports,
         _ => null
     };
 }

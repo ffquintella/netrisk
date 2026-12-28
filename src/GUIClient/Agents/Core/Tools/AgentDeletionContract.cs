@@ -65,6 +65,12 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
     /// <summary>The parent in the singular, for the schema: "response plan".</summary>
     public string? ParentNoun { get; init; }
 
+    /// <summary>
+    /// T658: with a parent, the item's own kind ("response_plan_task"): the audit and the answer name the item that went, not
+    /// only the parent it is shown as (<see cref="AgentEditPlan.Child"/>).
+    /// </summary>
+    public string? ChildKind { get; init; }
+
     /// <summary>With a parent: the item read through it (parent id, item id); an item of another parent is <c>not_found</c>.</summary>
     public Func<int, int, CancellationToken, Task<TItem>>? ReadInParentAsync { get; init; }
 
@@ -141,10 +147,25 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
     // ---- the write --------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// The screen's delete, awaited and sent once, so a refusal reaches the agent as one. Exactly one of this and
-    /// <see cref="DeleteInParentAsync"/> (T631).
+    /// The screen's delete, awaited and sent once, so a refusal reaches the agent as one; the contract reads the item again to
+    /// tell whether it landed (T658). Exactly one of this and <see cref="DeleteInParentAsync"/> (T631).
     /// </summary>
     public Func<int, CancellationToken, Task>? DeleteAsync { get; init; }
+
+    /// <summary>
+    /// M105 (T654): the longest reason the screen's route records; null when it takes none. With one, the tool requires a
+    /// <c>reason</c>, the dialog shows it, and <see cref="DeleteWithReasonAsync"/> takes the place of <see cref="DeleteAsync"/>.
+    /// </summary>
+    public int? ReasonMaxLength { get; init; }
+
+    /// <summary>
+    /// T658: what a rule of the server refusing the deletion (409, 422) means for this kind, in a fixed sentence without the
+    /// server's words; null for a general one.
+    /// </summary>
+    public string? RuleRefusal { get; init; }
+
+    /// <summary>With <see cref="ReasonMaxLength"/>: the screen's delete or retirement with the reason the user approved.</summary>
+    public Func<int, string, CancellationToken, Task>? DeleteWithReasonAsync { get; init; }
 
     /// <summary>T631: whether the item is reached through a parent, checked whole: a half-declared kind never becomes a tool.</summary>
     internal bool HasParent
@@ -152,12 +173,17 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
         get
         {
             var parented = ParentIdArgument is not null;
+            var reasoned = ReasonMaxLength is not null;
             if (parented
-                    ? ParentNoun is null || ReadInParentAsync is null || DeleteInParentAsync is null || ReadAsync is not null
-                      || DeleteAsync is not null
-                    : ReadAsync is null || DeleteAsync is null || ReadInParentAsync is not null || DeleteInParentAsync is not null)
+                    ? ParentNoun is null || ChildKind is null || ReadInParentAsync is null || DeleteInParentAsync is null
+                      || ReadAsync is not null || DeleteAsync is not null || reasoned
+                    : ReadAsync is null || (DeleteAsync is null) != reasoned || ReadInParentAsync is not null
+                      || DeleteInParentAsync is not null || ChildKind is not null)
                 throw new InvalidOperationException(
-                    $"{ToolName}: declare ReadAsync and DeleteAsync, or a parent with ReadInParentAsync and DeleteInParentAsync.");
+                    $"{ToolName}: declare ReadAsync and DeleteAsync, or a parent with its noun, ChildKind, ReadInParentAsync and " +
+                    "DeleteInParentAsync.");
+            if ((DeleteWithReasonAsync is not null) != reasoned)
+                throw new InvalidOperationException($"{ToolName}: declare ReasonMaxLength and DeleteWithReasonAsync together.");
             return parented;
         }
     }
@@ -165,8 +191,9 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
     internal Task<TItem> Read(int? parentId, int id, CancellationToken ct) =>
         parentId is { } parent ? ReadInParentAsync!(parent, id, ct) : ReadAsync!(id, ct);
 
-    internal Task Delete(int? parentId, int id, CancellationToken ct) =>
-        parentId is { } parent ? DeleteInParentAsync!(parent, id, ct) : DeleteAsync!(id, ct);
+    internal Task Delete(int? parentId, int id, string? reason, CancellationToken ct) =>
+        parentId is { } parent ? DeleteInParentAsync!(parent, id, ct)
+        : reason is not null ? DeleteWithReasonAsync!(id, reason, ct) : DeleteAsync!(id, ct);
 }
 
 /// <summary>
@@ -174,7 +201,8 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
 /// The id, the <c>version</c> and the expected count of what goes with the item are required; the tool always confirms
 /// and spends no write budget; the dialog lists the item and every dependant, the permanence box first; after the approval
 /// everything is read again under a fresh classification view, and anything other than what the user saw is <c>stale</c>.
-/// The agent gets ids and field names, the user the names (D3).
+/// The deletion is sent once and the item read a last time: only one NetRisk no longer has is reported and audited as
+/// deleted, whatever the DELETE answered (T658). The agent gets ids and field names, the user the names (D3).
 /// </summary>
 public static class AgentDeletionContract
 {
@@ -183,6 +211,9 @@ public static class AgentDeletionContract
 
     /// <summary>What a landed retirement reports (<see cref="AgentDeletionKind{TItem,TDependants}.Retires"/>).</summary>
     public const string RetiredOutcome = "retired";
+
+    /// <summary>M105 (T654): the argument and the dialog row of a reason (<see cref="AgentDeletionKind{TItem,TDependants}.ReasonMaxLength"/>).</summary>
+    public const string ReasonArgument = "reason";
 
     /// <summary>The delete tool of <paramref name="kind"/>: always confirmed, never a creation, outside the write budget.</summary>
     public static IAgentTool Tool<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind)
@@ -193,7 +224,10 @@ public static class AgentDeletionContract
             (call, args, ct) => PrepareAsync(kind, parented, call, args, ct), alwaysConfirms: true);
     }
 
-    /// <summary>The id (after its parent's, when it has one), the version and the expected count, all required, and nothing else.</summary>
+    /// <summary>
+    /// The id (after its parent's, when it has one), the version and the expected count, and the reason of a kind that records
+    /// one: all required, and nothing else.
+    /// </summary>
     public static JsonObject Schema<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind)
         where TDependants : IEquatable<TDependants>
     {
@@ -209,6 +243,10 @@ public static class AgentDeletionContract
         properties.Add(AgentSchema.Int(kind.ExpectedCountArgument, 0, int.MaxValue, kind.ExpectedCountDescription
             ?? $"Required: the {kind.Noun}'s {kind.CountField} from {kind.ReadTool}, every one of which is deleted with it.")
             with { Item3 = true });
+        if (kind.ReasonMaxLength is { } max)
+            properties.Add(AgentWorkspaceWrites.Text(ReasonArgument, max,
+                $"Why the {kind.Noun} is {(kind.Retires ? "retired" : "deleted")}, kept with it.", required: true,
+                min: AgentWorkspaceWrites.ReasonMinLength));
         return AgentSchema.Object(properties.ToArray());
     }
 
@@ -230,6 +268,7 @@ public static class AgentDeletionContract
                        ?? throw new AgentToolException(AgentToolErrors.Invalid,
                            $"Argument '{kind.ExpectedCountArgument}' is required: pass {kind.ReadTool}'s {kind.CountField}. " +
                            "Nothing was written.");
+        var reason = kind.ReasonMaxLength is { } max ? AgentWorkspaceWrites.Reason(args, ReasonArgument, max) : null;
 
         var item = await kind.Read(parentId, id, ct);
         await call.Classification.EnsureVisibleAsync(kind.Links(item), edit: true, ct);
@@ -251,6 +290,7 @@ public static class AgentDeletionContract
             throw new AgentToolException(AgentToolErrors.ToolFailed,
                 "This tool could not list what goes with the item, so the user cannot be asked. Nothing was written.");
         var changes = kind.ItemRows(item).Concat(dependantRows).ToList();
+        if (reason is not null) changes.Add(new AgentFieldChange(ReasonArgument, null, reason));
         var acknowledgements = new List<string> { kind.PermanentAcknowledgementKey };
         acknowledgements.AddRange(kind.DependantAcknowledgements(shown));
 
@@ -274,11 +314,79 @@ public static class AgentDeletionContract
                 if (!now.Equals(shown) || kind.RefuseDependants(now) is not null)
                     throw AgentEditArgs.ChangedSincePrepared(kind.ReadTool);
 
-                await kind.Delete(parentId, id, cancellation);
+                await DeleteAndReadBackAsync(kind, parentId, id, reason, cancellation);
                 return null;
             }, version)
         {
-            Deletes = !kind.Retires, SideEffectsKey = kind.SideEffectsKey, AcknowledgementKeys = acknowledgements
+            Deletes = !kind.Retires, SideEffectsKey = kind.SideEffectsKey, AcknowledgementKeys = acknowledgements,
+            Child = parentId is null ? null : new AgentItemRef(kind.ChildKind!, id)
         };
+    }
+
+    // ---- the write, and what NetRisk holds after it (T658) --------------------------------------------------------------
+
+    /// <summary>
+    /// The deletion, sent once, then the item read again as before it: only an item NetRisk no longer has is deleted. A clear
+    /// refusal (401, 403, 404, 400, a rule's 409 or 422) is reported as one, nothing deleted; a server error with the item
+    /// still there is that error. Anything else — no answer, a claimed success that left it, a read back that fails — cannot
+    /// tell, and says so (<see cref="AgentAssessmentRunTools.WriteUnconfirmed"/>), never "nothing changed": a lost answer used
+    /// to read as an outage and, had the deletion landed, no deletion was audited. A retirement deletes no row: its own write
+    /// reads back what it wrote.
+    /// </summary>
+    private static async Task DeleteAndReadBackAsync<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind,
+        int? parentId, int id, string? reason, CancellationToken ct) where TDependants : IEquatable<TDependants>
+    {
+        if (kind.Retires)
+        {
+            await kind.Delete(parentId, id, reason, ct);
+            return;
+        }
+
+        Exception? failure = null;
+        try
+        {
+            await kind.Delete(parentId, id, reason, ct);
+        }
+        catch (Exception ex) when (AgentWorkspaceWrites.IsRuleRefusal(ex))
+        {
+            // The server's own sentence may name an item the policy withholds: never passed on.
+            throw AgentWorkspaceWrites.RefusedByRule(kind.RuleRefusal ?? $"A rule of NetRisk's server keeps this {kind.Noun}.");
+        }
+        catch (Exception ex) when (!IsClearRefusal(ex))
+        {
+            failure = ex;
+        }
+
+        var held = await StillHeldAsync(kind, parentId, id, ct);
+        if (held == false) return;
+        if (held == true && failure is not null && AgentToolErrors.From(failure).Status == AgentToolErrors.ServerError)
+            throw failure;
+        throw new AgentToolException(AgentAssessmentRunTools.WriteUnconfirmed,
+            $"NetRisk did not confirm this deletion, so it cannot tell whether the {kind.Noun} was deleted. Do not assume " +
+            $"nothing changed and do not send it again: read it with {kind.ReadTool} first, and tell the user.")
+            { MayHaveLanded = true };
+    }
+
+    /// <summary>
+    /// An answer that says nothing was deleted: a refusal by status, or one the kind's own write named after telling it from
+    /// a lost answer (<see cref="AgentToolException.MayHaveLanded"/>).
+    /// </summary>
+    private static bool IsClearRefusal(Exception ex) => ex is AgentToolException { MayHaveLanded: false }
+        || AgentToolErrors.From(ex).Status is AgentToolErrors.Refused or AgentToolErrors.NotFound or AgentToolErrors.Invalid;
+
+    /// <summary>False only when NetRisk says it has no such item; null when the read back could not tell.</summary>
+    private static async Task<bool?> StillHeldAsync<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind,
+        int? parentId, int id, CancellationToken ct) where TDependants : IEquatable<TDependants>
+    {
+        try
+        {
+            return await kind.Read(parentId, id, ct) is null ? null : true;
+        }
+        catch (Exception ex)
+        {
+            if (AgentToolErrors.From(ex).Status == AgentToolErrors.NotFound) return false;
+            Serilog.Log.Warning("{Tool}: the read back could not be done ({Error})", kind.ToolName, ex.GetType().Name);
+            return null;
+        }
     }
 }

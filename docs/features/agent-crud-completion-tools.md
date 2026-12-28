@@ -3,7 +3,7 @@
 > spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and, on 2026-12-28, its `delete_finding`, `create_finding` and `update_finding_fields` (T635, T636), M100 (T637–T639) and M101 (T640, T641), and, on 2026-12-28, M102 (T642–T646, T659), M103 (T647, T648) and M104 (T649–T651), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and, on 2026-12-28, its `delete_finding`, `create_finding` and `update_finding_fields` (T635, T636), M100 (T637–T639) and M101 (T640, T641), and, on 2026-12-28, M102 (T642–T646, T659), M103 (T647, T648), M104 (T649–T651) and M105 (T652–T654, not committed), not seen running; the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -100,7 +100,7 @@ milestone adds it first, with the API action and its permission.
 | M102 (built) | `save_risk_correlation`, `delete_risk_correlation`; `create_kri`, `update_kri`, `retire_kri`, `record_kri_reading`, `void_kri_reading`, `link_kri_risk`, `unlink_kri_risk`; `declare_reassessment_event`, `add_reassessment_event_risks`; `assess_incident_backtest`; `archive_risk`, `reopen_risk_archive` | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
 | M103 (built) | `create_committee`, `update_committee`, `retire_committee`, `add_committee_member`, `remove_committee_member` | `IDecisionCycleService` (exist) |
 | M104 (built) | `create_third_party`, `update_third_party`, `delete_third_party`, `link_third_party`, `unlink_third_party` | `IThirdPartiesService` (exist); an entity only, since the register links no third party to a risk |
-| M105 | `save_data_catalogue_record`; `create_`, `update_`, `delete_legal_requirement`; `create_dpia`, `update_dpia`, `retire_dpia`, `link_dpia`, `unlink_dpia` | `IDataCatalogueService` (exist) |
+| M105 (built) | `save_data_catalogue_record`; `create_`, `update_`, `delete_legal_requirement`; `create_dpia`, `update_dpia`, `retire_dpia`, `link_dpia`, `unlink_dpia` | `IDataCatalogueService` (exist); a record already catalogued only, and never one that says less of its data |
 | M106 | `create_ai_model`, `update_ai_model`, `retire_ai_model`, `set_ai_model_data`, `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk`, `unlink_ai_model_risk` | `IAiGovernanceService` (exist) |
 | M108 | `list_entity_documents`, `delete_entity_document`; `delete_assessment_evidence`; `update_`, `delete_incident_timeline_entry`; `retract_risk_flag` | `IEntityDocumentsService`, `IAssessmentEvidenceService` (exist); the timeline entry methods are **new**; finding notes are left to the findings work already in progress |
 
@@ -135,6 +135,8 @@ carries them as they are; the other sections use named policies, which the inven
   they are on the exclusion list.
 - The third party's assessments, their answers and its bills of materials (T651, O5), and the sub-processors and data locations it
   declares: they are recorded in the Third parties section only.
+- Cataloguing a data record for the first time, and lowering what a record says of its data (M105): both decide what an agent may
+  read, so they stay in the Data catalogue section. So does citing a requirement from a risk, which S80 does not list.
 
 ## Open questions
 
@@ -174,8 +176,9 @@ carries them as they are; the other sections use named policies, which the inven
 - **O4** — The agent deletion of risks, incidents and people awaits the security team and DPO, as S78 does for hosts: deleting personal data is a
   decision about retention and the right to erasure, not only a permission. `delete_risk` (T627), `delete_incident` (T629), `delete_person` (T634), `delete_finding` (T635), `delete_assessment` (T638) and
   `delete_assessment_run` (T639) — answers can hold personal data — are built and still await it, as do `delete_risk_correlation`
-  (T642), `retire_kri` (T643), `retire_committee` (T647) and `delete_third_party` (T649), which delete or end a register's record: the
-  first two hold no personal data, a retired committee keeps its members' names, and a third party's tax id may identify a person. `get_person` withholds every
+  (T642), `retire_kri` (T643), `retire_committee` (T647), `delete_third_party` (T649), `delete_legal_requirement` (T653) and `retire_dpia` (T654), which delete
+  or end a register's record: the first two hold no personal data, a retired committee keeps its members' names, a third party's tax
+  id may identify a person, and a retired impact report stays as evidence. `get_person` withholds every
   contact field while `EntityPropertyPolicy.WithholdPersonalContactData` is on; `update_person` writes contact data it never returns.
 
 ## Code
@@ -209,20 +212,32 @@ a parent id (`plan_id`) with `ReadInParentAsync` and `DeleteInParentAsync`, the 
 naming the parent as the item; a kind that declares only half of either form throws instead of becoming a tool. The refusals are
 the ones the server or the roadmap imposes: attachments, which a restricting foreign key keeps (an execution's attachment is not
 read first, and the server's deletion fails whole); and, for a plan, a risk or a running execution pointing to it, naming ids only. Confirmed 2026-12-22 by the product owner: this refusal stays, although the Risks screen deletes a plan a risk points to.
-The risk refusal is stricter than the server, which only clears the risk's link, and stricter than the O1 policy; it stays as the
-roadmap wrote it until the product owner decides. Timeline entries, plan-to-incident links, finding-issue links, back-tests and task
+The risk refusal is stricter than the server for a risk the user sees, whose link the server only clears, and stricter than the O1
+policy; it stays as the roadmap wrote it until the product owner decides. A risk **outside the user's scope** is in no register the
+tool reads, so the server itself refuses that plan (`409`, T658) and the agent reports `refused_by_rule` without naming the risk. Timeline entries, plan-to-incident links, finding-issue links, back-tests and task
 executions go with the item and are named in the dialog's side-effect line, not counted: no route lists them for the agent. The
 three client deletes now keep the server's status when it answers with an empty body, so a bare 404 is reported as not found.
-`delete_response_plan_task` also asks for `irp-delete`, which its route lacks (the open defect T503): the agent does not widen it.
+`delete_response_plan_task` asks for `irp-delete`, as its route does since T658.
 Tests: `AgentEditToolTest.IncidentDeletion.cs` (the three tools), `AgentDeletionContractTest` (the parent form),
 `IncidentAndPlanDeleteRestServiceTest` (the clients).
+
+T658's security review changed the contract for every delete tool. It now **reads the item back** after the call: a lost answer
+(a time-out, a `5xx`) over an item that is gone is a success with its audit event, over one still there it is the failure, and one
+nobody can read back is `write_unconfirmed`. A `409` or `422` is `refused_by_rule`, in the kind's own sentence and never the
+server's. A kind reached through a parent declares its `ChildKind`, so the audit event, the answer and the failure name the task or
+the run (`child_type`, `child_id`) and not only its plan or assessment. `cancel_mitigation_task` re-classifies the risk after the
+approval, as the deletions do. On the server, `audit_logs` keeps a delete row, with the agent in its actor, for a finding, an
+assessment, a run, a response plan and a plan's task (`GovernanceAuditInterceptor.DeletionAuditedTypes`: what names the item, never
+its free text) and for every audited row the database removes with a risk or a plan (`CascadeDeletionTrail`). Tests:
+`AgentDeletionContractTest`, `DeletionAuditTrailInMemoryTest`, `IncidentResponsePlanDeletionInMemoryTest`,
+`IncidentResponsePlanDeletionTest`, `DeleteRoutesAuthorizationTest`.
 
 M99's people tools (T632–T634) are `Tools/AgentPersonTools.cs`. A person is the entity of type `person` that `create_person` makes;
 `search_people` and `get_person` read the entity map with this session under the Entities screen's module rule, and `get_person`
 returns the name and version only, every other field withheld and counted. `update_person` writes the name, e-mail and phone through
 the screen's save, re-reading the whole property set after the approval; a contact value is always written, even when equal, so
 the outcome says nothing about what is stored. `delete_person` is the contract's sixth adapter: its count is the record's fields
-other than its name, erased with it (`PersonDependants`, compared by id after the approval), with a box for the personal data. It is
+other than its name, deleted with it (`PersonDependants`, compared by id after the approval), with a box for the personal data. It is
 refused, naming ids only, while a record would be deleted with the person or left pointing at nobody: an entity under the record
 (`fk_parent` cascades) or naming the person in a property the configuration types `Definition(person)` (a string, left dangling); a
 response plan task assigned to them (`fk_irpt_task_assigned_to` cascades); an incident reported by or impacting them, or a plan
@@ -230,7 +245,8 @@ approved, tested, exercised or reviewed by them, a plan task last tested by them
 server would fail). A task execution's executor is not read (no route lists it), so the server's deletion fails whole. What the
 database clears or cascades without a refusal — risks, hosts, findings, incidents and assessments filed under the record (set null),
 assessment runs on it, access granted on it and the entity binding of API tokens — is named in the dialog's side-effect line, not
-counted. Rule: `entities_manage` with `incident_management` and `incident-response-plans` for the reads that establish the refusals,
+counted. The dialog says that the audit trail keeps the changes made to the record, with their values, until the retention period
+ends (T658): the deletion is not an erasure. Rule: `entities_manage` with `incident_management` and `incident-response-plans` for the reads that establish the refusals,
 not third line. Tests: `AgentEditToolTest.People.cs`, plus the shared inventory, matrix, escalation, exclusion and screen-guard tests.
 
 M99's `delete_finding` (T635) is `Tools/AgentFindingDeletionTools.cs`, on the contract unchanged. **A finding an import keeps** is
@@ -389,3 +405,52 @@ the third line is refused only after the approval, because `list_risk_assignees`
 link takes are restated in the client (`AgentThirdPartyTools.KindOf`), so a kind the server adds is refused by the tool until it is
 added there. Tests: `AgentEditToolTest.ThirdParties.cs` and `.Registers.cs`, over `AgentRegisterTestSupport.ThirdParties.cs`, plus the
 shared inventory, matrix, escalation, exclusion, stale-world, arguments and screen-guard tests.
+
+M105 (T652–T654) is `Tools/AgentDataCatalogueTools.cs`, `Tools/AgentLegalRequirementTools.cs` and `Tools/AgentDpiaTools.cs` with its
+`.Links.cs` partial, over the `IDataCatalogueService` methods the three sections use. All nine tools ask what the write routes ask,
+`data_catalogue_manage`, never the third line; that permission also grants the reads. All nine always confirm; the two that create
+spend the write budget. Tests: `TestAReviewToolLackingAnyPermissionOfItsRuleIsHiddenAndRefusedBeforeTheApi` and
+`TestTheRegisterToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes`.
+
+- **No tool approves an impact report** (D5, D8). The approval route is under the same permission as the drafts, so the permission does
+  not keep an agent from it: no tool calls it, takes a status, or changes a report that is approved or retired. Tests:
+  `TestNoToolApprovesAnImpactReport`, `TestCreateDpiaRefusesABadValueAndAnyState`, `TestAnApprovedOrRetiredReportTakesNoChange`.
+- **Retiring is the deletion of an impact report**, on the M96 contract with `total_dependants` of `get_dpia`. The dialog names each
+  data record and process it stops covering and the reason, and asks a box more for an approved report and for one that covers
+  something. The route records a reason, so the contract gained an optional one, required before anything is read. Tests:
+  `TestRetireDpiaShowsWhatItStopsCoveringAndItsReason`, `TestAReasonIsRequiredShownLastAndPassedToTheDeleteTheUserApproved`,
+  `TestAHalfDeclaredKindNeverBecomesATool`.
+- **An agent never says less of a record's data than the record says.** What a record says it holds (kind of personal data, minors,
+  volume, strategic research) decides whether an agent may read it and the risks linked to it (T362, S52 D4), so lowering it would
+  open what the policy withholds. It is refused before the user is asked; saying more asks a box. The alternative, a box for lowering
+  too, was rejected: the user would tick away a control on one line of a long dialog. Tests:
+  `TestSaveDataRecordNeverSaysLessThanTheRecordSays`, `TestARecordIsLoweredWhenAnyClassItHeldIsGone`,
+  `TestSayingTheRecordHoldsMoreSensitiveDataAsksItsBox`.
+- **The save is an upsert, but the agent only gets the update.** A record nobody catalogued is withheld from every agent (S52 D4), so
+  its first cataloguing stays with the user. The alternative, letting the tool past that rule with a box, was rejected as the same
+  hole. For the same reason an agent cannot link a withheld record to an impact report. Tests:
+  `TestARecordNobodyCataloguedYetStaysWithTheUser`, `TestAWithheldEntityIsAnsweredTheSameWhetherOrNotTheReportCoversIt`.
+- **A list sent replaces the list.** The route replaces the purposes and locations, so the dialog shows each one added, changed and
+  removed and asks a box for what goes; one that stays keeps what its item leaves out. Tests:
+  `TestAListSentReplacesItKeepsWhatAnItemLeavesOutAndAsksForWhatGoes`, `TestAPlaceLeftOutOfTheListIsShownGoingAndAsksItsBox`.
+- **A requirement in use is not deleted.** The server refuses one a risk, a purpose or a retention rule cites, so the tool refuses
+  first, with how many of each: no route lists which. A citation by a risk this user may not see is found only by the server, after the
+  approval, in fixed words. Changing a cited requirement asks a box. Tests:
+  `TestARequirementInUseIsNotDeletedAndTheRefusalCountsWhatCitesIt`,
+  `TestACitationOnlyTheServerKnowsRefusesTheRequirementsDeletionInFixedWords`,
+  `TestUpdateRequirementSendsTheWholeRecordAndAsksBecauseItIsCited`.
+- **A hidden counterparty is never erased.** The register says when a contract names a third party this user may not see; saving the
+  whole requirement would clear it, so the change and the deletion are refused. Tests:
+  `TestUpdateRequirementRefusesNothingToChangeAStaleVersionAnUnknownOneATakenCodeAndAHiddenCounterparty`,
+  `TestDeleteRequirementRefusesAWrongOrMissingCountAStaleVersionAnUnknownOneAndAHiddenCounterparty`.
+- **Requirements and impact reports are not classified**, since they belong to no entity (M101); a counterparty, and each record or
+  process a report covers, is. The dates `retention_reviewed_at` and `next_review_due_at` are facts of the record, as
+  `exit_plan_reviewed_at` is in M104, never a sign-off.
+
+Residuals: the routes take no version, so a change made in the instant between the last read and the write is overwritten;
+`data_catalogue_manage` alone does not open the third-party register, so naming a counterparty is refused by the server for a user who
+holds only that permission (`TestACounterpartyThisUserMayNotReadIsRefusedByTheServer`); a user limited to some entities is refused by
+the server only after the approval; and a report's summary is held to the 20 lines every agent text is. Tests:
+`AgentEditToolTest.DataCatalogue.cs`, `.LegalRequirements.cs`, `.Dpias.cs` and `.Registers.cs`, over
+`AgentRegisterTestSupport.DataCatalogue.cs`, plus the shared inventory, matrix, escalation, exclusion, stale-world, arguments and
+screen-guard tests.

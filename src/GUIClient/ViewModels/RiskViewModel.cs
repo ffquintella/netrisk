@@ -1797,11 +1797,13 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
         await RefreshSelectedRiskPlanAsync(riskId);
     }
 
-    private static Task ShowPlanLinkErrorAsync() => MessageBoxManager
+    private static Task ShowPlanLinkErrorAsync() => ShowPlanErrorAsync(Localizer["PlanLinkErrorMSG"]);
+
+    private static Task ShowPlanErrorAsync(string message) => MessageBoxManager
         .GetMessageBoxStandard(new MessageBoxStandardParams
         {
             ContentTitle = Localizer["Error"],
-            ContentMessage = Localizer["PlanLinkErrorMSG"],
+            ContentMessage = message,
             Icon = Icon.Error,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         })
@@ -1809,20 +1811,26 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
 
     private async Task ExecuteDeleteIncidentResponsePlanAsync()
     {
-        if (await ConfirmationDialog.ConfirmDeleteAsync(SelectedRiskIncidentResponsePlan?.Name,
-                Localizer["IRPDeleteConfirmationMSG"]))
+        if (SelectedRiskIncidentResponsePlan is not { } plan) return;
+
+        if (await ConfirmationDialog.ConfirmDeleteAsync(plan.Name, Localizer["IRPDeleteConfirmationMSG"]))
         {
             try
             {
-                _= _incidentResponsePlansService.DeleteAsync(SelectedRiskIncidentResponsePlan!.Id);
-                _readablePlans = null;
-                SelectedRiskIncidentResponsePlan = null;
-                SelectedRiskHasIncidentResponsePlan = false;
+                // Awaited: the server refuses a plan a risk outside the user's scope uses, and the screen must keep it then.
+                await _incidentResponsePlansService.DeleteAsync(plan.Id);
             }
             catch (Exception ex)
             {
-                Log.Error("Error deleting IRP with id:{Id} details: {Details}", SelectedRiskIncidentResponsePlan!.Id, ex.Message);
+                Log.Error("Error deleting IRP with id:{Id} details: {Details}", plan.Id, ex.Message);
+                await ShowPlanErrorAsync(Localizer["PlanDeleteErrorMSG"]);
+                return;
             }
+
+            _readablePlans = null;
+            if (SelectedRiskIncidentResponsePlan?.Id != plan.Id) return; // another risk was selected meanwhile
+            SelectedRiskIncidentResponsePlan = null;
+            SelectedRiskHasIncidentResponsePlan = false;
         }
     }
 

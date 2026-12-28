@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using Mapster;
 using DAL;
+using DAL.Auditing;
 using DAL.Entities;
 using Model.Exceptions;
 using Serilog;
@@ -820,6 +821,8 @@ public class RisksService(
             // condition refuses it like it refuses an acceptance or a closure.
             AsyncHelper.RunSync(() => workflow.EnsureGateAAllowsAsync(id, Model.RiskFlags.GateAAction.Delete));
 
+            // T658: what the database removes with the risk gets its delete rows too, in this save.
+            CascadeDeletionTrail.RecordRiskDeletion(context, id);
             context.Risks.Remove(dbRisk);
             context.SaveChanges();
         }

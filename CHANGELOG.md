@@ -12,6 +12,28 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.102.0] - 2026-12-28
+
+### Added
+
+- Add the `save_data_catalogue_record` agent tool under the data catalogue management permission, always confirmed on screen, which changes a data record already catalogued, shows every purpose and location it adds or removes, and never says less of the record's data than the record says (T652, S80)
+- Add the `create_legal_requirement`, `update_legal_requirement` and `delete_legal_requirement` agent tools, always confirmed, where a requirement cited by a risk, a purpose or a retention rule is refused with how many of each cite it, and `list_legal_requirements` returns the `total_dependants` the deletion takes to a user who may delete (T653, S80)
+- Add the `create_dpia`, `update_dpia`, `link_dpia`, `unlink_dpia` and `retire_dpia` agent tools, always confirmed, which draft an impact report, say what it covers and retire it with a reason, where `get_dpia` returns the `total_dependants` the retirement takes to a user who may retire, and approving one stays with the user in NetRisk (T654, S80)
+
+### Fixed
+
+- Report an agent's deletion whose answer was lost as done, with its audit event, when the item is gone, and as failed when it is still there, for every delete tool instead of only `delete_finding` (T658)
+- Show an error, and keep the item on screen, when the server refuses to delete a response plan from the Risks screen or a task from the plan window (T658)
+
+### Security
+
+- State in the `delete_person` dialog that the audit trail keeps the changes made to the record, with their values, until the retention period ends, instead of claiming that no copy is kept (T658)
+- Name the response plan task or the assessment run, and not only its plan or assessment, in the audit event, the answer and the failure of an agent's deletion (T658)
+- Refuse to delete a response plan that a risk outside the user's scope still uses, instead of silently removing the plan from that risk (T658)
+- Require the `irp-delete` permission to delete a response plan task, and refuse a task that does not belong to the plan named in the request (T658, T503)
+- Keep a durable audit row, naming the user and the agent, when a finding, an assessment, an assessment run, a response plan or a plan task is deleted, and for each audited record removed together with a risk or a response plan (T658)
+- Check again, after the user approves, that the agent may see the risk before `cancel_mitigation_task` writes (T658)
+
 ## [2.101.0] - 2026-12-28
 
 ### Added

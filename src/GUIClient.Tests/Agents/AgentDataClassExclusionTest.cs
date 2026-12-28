@@ -159,13 +159,16 @@ public class AgentDataClassExclusionTest
     /// <summary>
     /// Every edit tool that works on an existing item: all but the creating ones (tested below), and update_response_plan —
     /// a response plan has no classification source (T362), so nothing it names can be withheld (M78; its tasks are
-    /// withheld with their assignees, below).
+    /// withheld with their assignees, below). M105: nor have a legal requirement and an impact report, which belong to no
+    /// entity (M101), so deleting the one and changing the other name nothing that can be withheld
+    /// (TestTheRegisterToolsWithNothingClassifiedNameNoItemThatIs).
     /// </summary>
     public static TheoryData<string> ExistingItemEditTools()
     {
         var data = new TheoryData<string>();
         foreach (var tool in new AgentEditFixtures().Catalog().OfType<IAgentEditTool>()
-                     .Where(t => !t.CreatesItems && t.Name != "update_response_plan")) data.Add(tool.Name);
+                     .Where(t => !t.CreatesItems && t.Name is not ("update_response_plan" or "delete_legal_requirement" or "update_dpia")))
+            data.Add(tool.Name);
         return data;
     }
 
@@ -406,6 +409,23 @@ public class AgentDataClassExclusionTest
         var prompter = ReclassifyingThePortal(world);
 
         var answer = await world.Rig(prompter).CallAsync("delete_finding", world.EditArguments("delete_finding", excluded: false));
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        world.AssertNothingWritten();
+    }
+
+    [Fact]
+    public async Task TestCancelMitigationTaskRefusesATaskWhoseRiskBecameWithheldWhileTheDialogWasOpen()
+    {
+        // T658: the portal (22), the entity of the task's risk, is reclassified while the dialog is open; the task and the risk
+        // read as before, so only a fresh classification view at the write refuses it.
+        var world = new ClassifiedWorld();
+        var prompter = ReclassifyingThePortal(world);
+
+        var answer = await world.Rig(prompter).CallAsync("cancel_mitigation_task",
+            world.EditArguments("cancel_mitigation_task", excluded: false));
 
         Assert.Single(prompter.WritePrompts);
         Assert.Equal(AgentToolErrors.Withheld, answer.Status);
@@ -854,16 +874,29 @@ public class AgentDataClassExclusionTest
     {
         // No reviewed tool names the policy, and an argument naming it is never read: the policy is the runtime's.
         // M72 (T464): update_risk_classification — the name the approved spec gives it — changes a risk's own
-        // classification (category, source, entity, people, score), not the data-classification policy. It is the one name
-        // let through, and none of its arguments may name the policy either.
+        // classification (category, source, entity, people, score), not the data-classification policy. M105 (T652):
+        // save_data_catalogue_record — the spec's name too — changes what one record says of its data. These are the two names
+        // let through, and none of their arguments may name the policy either.
         const string policyWords = "classif|exclu|polic|setting|catalogue";
-        const string riskClassification = "update_risk_classification";
-        Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys.Where(n => n != riskClassification), name =>
+        var letThrough = new[] { "update_risk_classification", AgentDataCatalogueTools.SaveToolName };
+        Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys.Except(letThrough), name =>
             System.Text.RegularExpressions.Regex.IsMatch(name, policyWords));
 
         var world = new ClassifiedWorld();
-        var arguments = world.Tools().Single(t => t.Name == riskClassification).InputSchema()["properties"]!.AsObject();
-        Assert.DoesNotContain(arguments.Select(p => p.Key), name => System.Text.RegularExpressions.Regex.IsMatch(name, policyWords));
+        foreach (var tool in letThrough)
+        {
+            var arguments = world.Tools().Single(t => t.Name == tool).InputSchema()["properties"]!.AsObject();
+            Assert.DoesNotContain(arguments.Select(p => p.Key), name => System.Text.RegularExpressions.Regex.IsMatch(name, policyWords));
+        }
+
+        // A record's data classes are what the policy withholds by, so the save may only ever add one: saying less would open the
+        // record, and the risks linked to it, to agents (each class: TestSaveDataRecordNeverSaysLessThanTheRecordSays).
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var lowering = world.EditArguments(AgentDataCatalogueTools.SaveToolName, excluded: false);
+        lowering["personal_data"] = "not_personal";
+        Assert.Equal(AgentToolErrors.RefusedByRule, (await world.Rig(prompter).CallAsync(AgentDataCatalogueTools.SaveToolName, lowering)).Status);
+        Assert.Empty(prompter.WritePrompts);
+        world.AssertNothingWritten();
 
         var rig = world.Rig();
         var answer = await rig.CallAsync("get_risk", new JsonObject
@@ -1084,11 +1117,29 @@ internal sealed class ClassifiedWorld
             (party.EntityId, party.Name) = excluded ? (30, $"{Marker} supplier {party.Id}") : (22, $"Portal supplier {party.Id}");
             foreach (var link in party.Links) (link.EntityId, link.EntityName) = (31, "Public catalogue");
         }
+        // M105: a data record of the portal's, personal data, or the health records; the reports cover the same one.
+        if (Entities.All(e => e.Id != 34))
+        {
+            Entities.Add(AgentDataClassExclusionTest.Entity(34, "organizationData", "Portal contacts", 22));
+            Records.Add(new() { EntityId = 34, Catalogued = true, PersonalData = PersonalDataCategory.Personal, InvolvesMinors = false, LargeVolume = false, StrategicResearch = false });
+        }
+        var record = Register.Records[0];
+        (record.EntityId, record.Name) = excluded ? (30, Marker + " health records") : (34, "Portal contacts");
+        foreach (var link in Register.Dpias.SelectMany(d => d.Links))
+            (link.EntityId, link.Kind, link.EntityName) = tool == "link_dpia"
+                ? (31, DpiaLinkKind.DataRecord, "Public catalogue")
+                : (record.EntityId, DpiaLinkKind.DataRecord, record.Name);
         var subject = excluded ? 2 : 1;
         if (tool == "reopen_risk_archive") (Register.Archives[0].RiskId, Risks.First(r => r.Id == subject).Status) = (subject, "Closed");
-        var arguments = Register.ArgumentsFor(tool);
+        var arguments = tool == "save_data_catalogue_record"
+            ? new JsonObject { ["entity_id"] = record.EntityId, ["version"] = Register.RecordVersion(record.EntityId), ["retention_period_months"] = 72 }
+            : Register.ArgumentsFor(tool);
         switch (tool)
         {
+            case "link_dpia" or "unlink_dpia": arguments!["entity_id"] = record.EntityId; break;
+            case "create_legal_requirement" or "update_legal_requirement": // a contract with the portal's or the withheld supplier
+                (arguments!["kind"], arguments["third_party_id"]) = ("contract", 2);
+                break;
             case "save_risk_correlation": arguments!["risk_a_id"] = other; break;
             case "create_kri" or "create_committee" or "create_third_party": arguments!["entity_id"] = excluded ? 20 : 22; break;
             case "link_third_party" or "unlink_third_party": arguments!["entity_id"] = 31; break; // a data record anybody may see
@@ -1198,12 +1249,27 @@ internal sealed class ClassifiedWorld
         RisksService.GetProbabilitiesAsync().Returns(_ => Task.FromResult<List<Likelihood>?>(new List<Likelihood> { new() { Value = 1, Name = "Rare" } }));
         RisksService.GetImpactsAsync().Returns(_ => Task.FromResult<List<Impact>?>(new List<Impact> { new() { Value = 1, Name = "Minor" } }));
         Flags.GetRiskFlagsAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new RiskFlagsStateDto { RiskId = c.Arg<int>() }));
-        Plans.GetByIdAsync(Arg.Any<int>(), Arg.Any<bool>()).Returns(c => Task.FromResult(new IncidentResponsePlan { Id = c.ArgAt<int>(0), Name = "Portal playbook" }));
+        // T658: a deletion reads the item back, so each one below lands in the lists it reads: a deleted plan answers 404.
+        var gonePlans = new HashSet<int>();
+        var goneTasks = new HashSet<int>();
+        Plans.GetByIdAsync(Arg.Any<int>(), Arg.Any<bool>()).Returns(c => gonePlans.Contains(c.ArgAt<int>(0))
+            ? throw new HttpRequestException("Not found", null, System.Net.HttpStatusCode.NotFound)
+            : Task.FromResult(new IncidentResponsePlan { Id = c.ArgAt<int>(0), Name = "Portal playbook" }));
+        Plans.DeleteAsync(Arg.Any<int>()).Returns(c =>
+        {
+            gonePlans.Add(c.Arg<int>());
+            return Task.CompletedTask;
+        });
+        Plans.DeleteTaskAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            goneTasks.Add(c.ArgAt<int>(1));
+            return Task.CompletedTask;
+        });
         // M78: plan 1's tasks — one assigned to a visible person, one to the withheld clinic application — and plan 2, an
         // approved plan with no tasks that may be started for an incident; and the plan, task and incident-link writes.
         Plans.GetTasksByPlanIdAsync(Arg.Any<int>()).Returns(c => Task.FromResult(c.Arg<int>() != 1
             ? new List<IncidentResponsePlanTask>()
-            : PlanOneTasks()));
+            : PlanOneTasks().Where(t => !goneTasks.Contains(t.Id)).ToList()));
         Plans.GetDependenciesAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<Model.IncidentResponsePlan.IrpTaskDependency>()));
         Plans.GetAllApprovedAsync().Returns(_ => Task.FromResult(new List<IncidentResponsePlan>
         {
@@ -1248,7 +1314,11 @@ internal sealed class ClassifiedWorld
         Flags.GetDecisionsAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<RiskDecisionDto>()));
         RisksService.GetVulnerabilitiesAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
             Findings.Where(f => (f.Risks ?? new List<Risk>()).Any(r => r.Id == c.Arg<int>())).ToList()));
-        RisksService.DeleteRiskAsync(Arg.Any<int>()).Returns(Task.CompletedTask);
+        RisksService.DeleteRiskAsync(Arg.Any<int>()).Returns(c =>
+        {
+            Risks.RemoveAll(r => r.Id == c.Arg<int>());
+            return Task.CompletedTask;
+        });
         Governance.UpdateTaskAsync(Arg.Any<Model.Governance.MitigationTaskRequest>()).Returns(c => Task.FromResult(
             TaskFor(c.Arg<Model.Governance.MitigationTaskRequest>().MitigationId)));
         // M77: the lists the mitigation tools take ids from, and the creation.
@@ -1289,6 +1359,11 @@ internal sealed class ClassifiedWorld
         Teams.GetAllAsync().Returns(_ => Task.FromResult(new List<Team> { new() { Value = 2, Name = "Blue" }, new() { Value = 3, Name = "Red" } }));
 
         IncidentsService.GetAllAsync().Returns(_ => Task.FromResult(Incidents.ToList()));
+        IncidentsService.DeleteAsync(Arg.Any<int>()).Returns(c =>
+        {
+            Incidents.RemoveAll(i => i.Id == c.Arg<int>());
+            return Task.CompletedTask;
+        });
         IncidentsService.GetIncidentResponsPlanIdsByIdAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<int>()));
         IncidentsService.UpdateAsync(Arg.Any<Incident>()).Returns(c => Task.FromResult(c.Arg<Incident>()));
         // M98 (T629–T631): no attachment and no execution anywhere, so a visible incident, plan or task can be deleted.
@@ -1325,6 +1400,11 @@ internal sealed class ClassifiedWorld
             .Concat(Structure.Assessments.Values.Where(a => Assessments.All(x => x.Id != a.Id)).Select(AgentStructureFake.Copy))
             .ToList()));
         AssessmentsService.GetAssessmentRuns(Arg.Any<int>()).Returns(c => Runs.Where(r => r.AssessmentId == c.Arg<int>()).ToList());
+        AssessmentsService.DeleteRunAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            Runs.RemoveAll(r => r.Id == c.ArgAt<int>(1));
+            return Task.CompletedTask;
+        });
         AssessmentsService.GetAssessmentRunAnsers(Arg.Any<int>(), Arg.Any<int>()).Returns(c => c.ArgAt<int>(1) == 1
             ? new List<AssessmentRunsAnswer>()
             : new List<AssessmentRunsAnswer> { new() { Id = 9, QuestionId = 2, Question = new AssessmentQuestion { Question = Marker } } });
@@ -1411,6 +1491,11 @@ internal sealed class ClassifiedWorld
 
         HostsService.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<string?>())
             .Returns(c => (HostsFor(c.ArgAt<string?>(2)), Hosts.Count));
+        HostsService.DeleteHostAsync(Arg.Any<int>()).Returns(c =>
+        {
+            Hosts.RemoveAll(h => h.Id == c.Arg<int>());
+            return Task.CompletedTask;
+        });
         HostsService.GetAllHostServiceAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<HostsService>()));
         HostsService.GetVulnerabilitySummaryAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new HostVulnerabilitySummaryDto()));
         // M91 (T597): the server files a host with no entity under the user's only claim, as it does a risk.

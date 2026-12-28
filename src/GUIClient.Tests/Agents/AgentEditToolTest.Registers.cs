@@ -31,8 +31,23 @@ public partial class AgentEditToolTest
         "void_kri_reading", "link_kri_risk", "unlink_kri_risk", "declare_reassessment_event", "add_reassessment_event_risks",
         "assess_incident_backtest", "archive_risk", "reopen_risk_archive", "create_committee", "update_committee", "retire_committee",
         "add_committee_member", "remove_committee_member", "create_third_party", "update_third_party", "delete_third_party",
-        "link_third_party", "unlink_third_party"
+        "link_third_party", "unlink_third_party", "save_data_catalogue_record", "create_legal_requirement", "update_legal_requirement",
+        "delete_legal_requirement", "create_dpia", "update_dpia", "link_dpia", "unlink_dpia", "retire_dpia"
     };
+
+    /// <summary>
+    /// The register tools that name something classified (T362). An impact report and a legal requirement belong to no entity
+    /// (M101), so drafting or changing a report and deleting a requirement name nothing that can be withheld:
+    /// <see cref="TestTheRegisterToolsWithNothingClassifiedNameNoItemThatIs"/> pins that.
+    /// </summary>
+    public static TheoryData<string> ClassifiedRegisterTools()
+    {
+        var data = new TheoryData<string>();
+        foreach (var tool in RegisterTools().Select(row => row.Data).Except(UnclassifiedRegisterTools)) data.Add(tool);
+        return data;
+    }
+
+    private static readonly string[] UnclassifiedRegisterTools = { "delete_legal_requirement", "create_dpia", "update_dpia" };
 
     /// <summary>The Risk Governance reads over the same rows the write tools change.</summary>
     private static AgentReadRig RegisterReads(AgentEditFixtures f, Model.Authentication.AuthenticatedUserInfo? user = null)
@@ -87,13 +102,26 @@ public partial class AgentEditToolTest
         foreach (var tool in new[] { "delete_third_party", "link_third_party" })
             Assert.Equal((string?)candidate["version"], (string?)f.ArgumentsFor(tool)["version"]);
         Assert.Equal((int)candidate["total_dependants"]!, (int)f.ArgumentsFor("delete_third_party")["expected_dependant_count"]!);
+
+        var record = await ReadAsync(f, "get_data_record", new JsonObject { ["entity_id"] = AgentRegisterFake.RecordEntityId });
+        var requirements = (await ReadAsync(f, "list_legal_requirements", new JsonObject()))["items"]!.AsArray();
+        var report = await ReadAsync(f, "get_dpia", new JsonObject { ["dpia_id"] = 1 });
+        Assert.Equal((string?)record["version"], (string?)f.ArgumentsFor("save_data_catalogue_record")["version"]);
+        Assert.Equal((string?)requirements.Single(r => (int)r!["id"]! == 1)!["version"], (string?)f.ArgumentsFor("update_legal_requirement")["version"]);
+        var uncited = requirements.Single(r => (int)r!["id"]! == 2)!;
+        Assert.Equal((string?)uncited["version"], (string?)f.ArgumentsFor("delete_legal_requirement")["version"]);
+        Assert.Equal((int)uncited["total_dependants"]!, (int)f.ArgumentsFor("delete_legal_requirement")["expected_dependant_count"]!);
+        foreach (var tool in new[] { "update_dpia", "link_dpia", "unlink_dpia", "retire_dpia" })
+            Assert.Equal((string?)report["version"], (string?)f.ArgumentsFor(tool)["version"]);
+        Assert.Equal((int)report["total_dependants"]!, (int)f.ArgumentsFor("retire_dpia")["expected_dependant_count"]!);
     }
 
     [Fact]
     public async Task TestTheReadsCountDependantsOnlyForAUserWhoMayDeleteOrRetire()
     {
         // total_dependants serves delete_risk_correlation (submit_risks), retire_kri and retire_committee (an administrator) and
-        // delete_third_party (third_party_manage): no other user gets it.
+        // delete_third_party (third_party_manage), and delete_legal_requirement and retire_dpia (data_catalogue_manage): no other
+        // user gets it.
         var f = new AgentEditFixtures();
         var reader = RegisterReads(f, AgentRig.DefaultUser("riskmanagement"));
 
@@ -115,6 +143,20 @@ public partial class AgentEditToolTest
         Assert.False(supplier.IsError, supplier.Body);
         Assert.Null(supplier.Data!["total_dependants"]);
         Assert.Equal(3, (int)managed.Data!["total_dependants"]!); // its link, its assessment and its bill of materials
+
+        var catalogue = RegisterReads(f, AgentRig.DefaultUser("data_catalogue_manage"));
+        var dpia = new JsonObject { ["dpia_id"] = 1 };
+        foreach (var other in new[] { reader, RegisterReads(f, AgentRig.DefaultUser("data_catalogue_manage",
+                     Model.DecisionCycle.ThirdLineAssurance.PermissionKey)) })
+        {
+            var (requirements, report) = (await other.CallAsync("list_legal_requirements"), await other.CallAsync("get_dpia", dpia));
+            Assert.False(requirements.IsError || report.IsError, requirements.Body + report.Body);
+            Assert.All(requirements.Data!["items"]!.AsArray(), r => Assert.Null(r!["total_dependants"]));
+            Assert.Null(report.Data!["total_dependants"]);
+        }
+        Assert.Equal(new[] { 3, 0 }, (await catalogue.CallAsync("list_legal_requirements")).Data!["items"]!.AsArray()
+            .OrderBy(r => (int)r!["id"]!).Select(r => (int)r!["total_dependants"]!)); // a risk, a purpose and a retention rule; nothing
+        Assert.Equal(1, (int)(await catalogue.CallAsync("get_dpia", dpia)).Data!["total_dependants"]!);
     }
 
     [Fact]
@@ -147,6 +189,10 @@ public partial class AgentEditToolTest
             Assert.Equal(await WroteAsync(tool, f.ArgumentsFor(tool)), f.Register.CommitteeVersion());
         foreach (var (tool, party) in new[] { ("update_third_party", 1), ("unlink_third_party", 1), ("link_third_party", 2) })
             Assert.Equal(await WroteAsync(tool, f.ArgumentsFor(tool)), f.Register.ThirdPartyVersion(party));
+        Assert.Equal(await WroteAsync("save_data_catalogue_record", f.ArgumentsFor("save_data_catalogue_record")), f.Register.RecordVersion());
+        Assert.Equal(await WroteAsync("update_legal_requirement", f.ArgumentsFor("update_legal_requirement")), f.Register.RequirementVersion());
+        foreach (var tool in new[] { "update_dpia", "link_dpia", "unlink_dpia" })
+            Assert.Equal(await WroteAsync(tool, f.ArgumentsFor(tool)), f.Register.DpiaVersion());
     }
 
     // ---- nothing written ---------------------------------------------------------------------------------------------------
@@ -184,7 +230,11 @@ public partial class AgentEditToolTest
             Assert.Single(f.WriteScopes);                      // the write was sent, once
             Assert.Equal(AgentToolErrors.RefusedByRule, answer.Status);
             Assert.DoesNotContain("server text", answer.Body, StringComparison.Ordinal);
-            Assert.Equal(2, answer.Structured.Count);
+            // The status and the sentence; a deletion also names the item the agent asked about, by kind and id (T658).
+            Assert.Equal(tool.StartsWith("delete_", StringComparison.Ordinal)
+                    ? new[] { "item_id", "item_type", "message", "status" }
+                    : new[] { "message", "status" },
+                answer.Structured.AsObject().Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal));
             Assert.Empty(f.Register.Writes);
         }
     }
@@ -221,9 +271,11 @@ public partial class AgentEditToolTest
             var answer = await rig.CallAsync(tool, f.ArgumentsFor(tool));
 
             Assert.Single(f.Register.Writes);
-            // A deletion and a link answer nothing to compare: they are reported as unconfirmed, never as refused.
-            if (tool is "delete_risk_correlation" or "link_kri_risk" or "unlink_kri_risk" or "update_kri" or "update_committee"
-                or "remove_committee_member" or "update_third_party" or "delete_third_party" or "unlink_third_party")
+            // A link answers nothing to compare: it is reported as unconfirmed, never as refused. A deletion answers nothing
+            // either, but reads the item again and finds it gone (T658).
+            if (tool is "link_kri_risk" or "unlink_kri_risk" or "update_kri" or "update_committee"
+                or "remove_committee_member" or "update_third_party" or "unlink_third_party"
+                or "save_data_catalogue_record" or "update_legal_requirement" or "update_dpia" or "unlink_dpia")
                 Assert.Equal(AgentAssessmentRunTools.WriteUnconfirmed, answer.Status);
             else Assert.False(answer.IsError, answer.Body);
         }
@@ -245,7 +297,9 @@ public partial class AgentEditToolTest
         foreach (var name in new[] { "Ransomware on payroll", "Payroll fraud", "Old payroll risk", "Phishing click rate", "2026-7",
                      "Same payroll supplier", "Mail gateway report", "Breach notification rule", AgentRegisterFake.ReasonText,
                      "Payroll risk committee", "Supplier risk committee", "Constituted by the board", "Ana Lima", "Bruno Reis",
-                     "Supplier A", "Supplier B", "Supplier C", "Supplier D", "Month-end close", AgentRegisterFake.TaxId })
+                     "Supplier A", "Supplier B", "Supplier C", "Supplier D", "Month-end close", AgentRegisterFake.TaxId,
+                     "Payroll records", "Pay salaries", "Employees", "REQ-1", "REQ-9", "CON-7", "Keep the payroll", "Payroll hosting contract",
+                     "Payroll impact report", "Mail impact report", "Document 12" })
             Assert.DoesNotContain(name, answer.Body, StringComparison.Ordinal);
     }
 
@@ -273,9 +327,10 @@ public partial class AgentEditToolTest
             .Elements("data").ToDictionary(d => (string)d.Attribute("name")!, d => (string?)d.Element("value") ?? "");
         var keys = AgentRiskCorrelationTools.DialogKeys.Concat(AgentKriTools.DialogKeys).Concat(AgentReassessmentTools.DialogKeys)
             .Concat(AgentBacktestTools.DialogKeys).Concat(AgentRiskArchiveTools.DialogKeys).Concat(AgentCommitteeTools.DialogKeys)
-            .Concat(AgentThirdPartyTools.DialogKeys).ToList();
+            .Concat(AgentThirdPartyTools.DialogKeys).Concat(AgentDataCatalogueTools.DialogKeys).Concat(AgentLegalRequirementTools.DialogKeys)
+            .Concat(AgentDpiaTools.DialogKeys).ToList();
 
-        Assert.Equal(42, keys.Count); // the 22 of M102, the 10 of M103 and the 10 of M104
+        Assert.Equal(59, keys.Count); // the 22 of M102, the 10 of M103, the 10 of M104 and the 17 of M105
         Assert.Equal(keys.Count, keys.Distinct().Count());
         Assert.All(keys, key => Assert.False(string.IsNullOrWhiteSpace(values.GetValueOrDefault(key)), key + " is missing in " + file));
     }
@@ -527,6 +582,7 @@ public partial class AgentEditToolTest
     [InlineData("create_kri")]
     [InlineData("create_committee")]
     [InlineData("create_third_party")]
+    [InlineData("create_legal_requirement")] // the counterparty of a contract, a supplier of the health records
     public async Task TestARegisterCreationNamingAWithheldRiskOrEntityIsRefusedBeforeTheUserIsAsked(string tool)
     {
         var world = new ClassifiedWorld();
@@ -542,11 +598,12 @@ public partial class AgentEditToolTest
     }
 
     [Theory]
-    [MemberData(nameof(RegisterTools))]
+    [MemberData(nameof(ClassifiedRegisterTools))]
     public async Task TestARegisterItemThatBecameWithheldWhileTheDialogWasOpenIsNotWritten(string tool)
     {
         // The classification is read afresh after the approval, never from the call's cache. create_kri, create_committee and
-        // create_third_party name an entity; the others name the portal's risk, indicator, incident, archive, committee or supplier.
+        // create_third_party name an entity; the others name the portal's risk, indicator, incident, archive, committee or supplier
+        // (a legal requirement by its counterparty), or a data record of the portal, the one an impact report covers included.
         var world = new ClassifiedWorld();
         var prompter = Approving();
         prompter.OnWrite = (_, _) =>
@@ -560,6 +617,19 @@ public partial class AgentEditToolTest
         Assert.Single(prompter.WritePrompts);
         Assert.Equal(AgentToolErrors.Withheld, answer.Status);
         Assert.Empty(world.RegisterWrites);
+    }
+
+    [Fact]
+    public void TestTheRegisterToolsWithNothingClassifiedNameNoItemThatIs()
+    {
+        // The three left out above, and why it is safe: an argument naming a risk, an entity or a third party would need a check.
+        foreach (var name in UnclassifiedRegisterTools)
+        {
+            var arguments = new AgentEditFixtures().Catalog().Single(t => t.Name == name).InputSchema()["properties"]!.AsObject()
+                .Select(p => p.Key).Where(k => k.EndsWith("_id", StringComparison.Ordinal) || k.EndsWith("_ids", StringComparison.Ordinal));
+            Assert.Equal((name, name switch { "create_dpia" => "", "update_dpia" => "dpia_id", _ => "requirement_id" }),
+                (name, string.Join(",", arguments)));
+        }
     }
 
     [Fact]

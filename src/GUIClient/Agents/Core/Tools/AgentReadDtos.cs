@@ -285,8 +285,8 @@ public sealed record AgentPersonDetail(int Id, string? Name, string? Status, int
     int WithheldFields, string Version, int? TotalDependants = null, AgentPersonDependants? Dependants = null);
 
 /// <summary>
-/// T634 (S80 D1, D3): what delete_person erases with a person's record and what refuses the deletion, by count and id only.
-/// <see cref="Total"/> is delete_person's expected_dependant_count (the record's fields other than its name, erased with
+/// T634 (S80 D1, D3): what delete_person removes with a person's record and what refuses the deletion, by count and id only.
+/// <see cref="Total"/> is delete_person's expected_dependant_count (the record's fields other than its name, removed with
 /// it). Any id in the other lists refuses the deletion (<see cref="DeletionRefused"/>): those records would be deleted with
 /// the person or left pointing at nobody. Withheld entities and incidents are neither counted nor listed.
 /// </summary>

@@ -241,7 +241,8 @@ public static partial class AgentAssessmentRunTools
                 "and evidence go and that the run was submitted.",
             Permission = AgentWritePermissions.DeleteAssessmentRun,
             ItemKind = AgentItemKinds.Assessment, Noun = "assessment run", IdArgument = "run_id",
-            ParentIdArgument = "assessment_id", ParentNoun = "assessment", ReadTool = AnswersReadTool,
+            ParentIdArgument = "assessment_id", ParentNoun = "assessment", ChildKind = AgentItemKinds.AssessmentRun,
+            ReadTool = AnswersReadTool,
             ReadInParentAsync = async (assessmentId, runId, _) =>
             {
                 var assessment = (await s.Assessments.GetAssessmentsAsync() ?? throw AgentToolErrors.NoAnswerError())

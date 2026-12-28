@@ -462,6 +462,21 @@ public static class AgentEntityClassifier
         return classes;
     }
 
+    /// <summary>
+    /// M105 (T652): whether the record holds less after a change than before it — a class taken away, or a record that said
+    /// nothing usable (which counts as every class) saying something. NetRisk derives a risk's flag 5 from these marks, and the
+    /// flag withholds the risk (T362), so a write that lowers them would unlock items an agent may not read. Sensitive personal
+    /// data is personal data too, so declaring "personal" as "sensitive" lowers nothing.
+    /// </summary>
+    internal static bool Lowers(DataRecordSummaryDto before, DataRecordSummaryDto after) => !Held(after).IsSupersetOf(Held(before));
+
+    private static IReadOnlySet<AgentDataClass> Held(DataRecordSummaryDto record)
+    {
+        if (Record(record) is not { } classes) return AgentDataClasses.All;
+        if (classes.Contains(AgentDataClass.SensitivePersonalData)) classes.Add(AgentDataClass.PersonalData);
+        return classes;
+    }
+
     /// <summary>The level's <c>sensitive</c> mark: absent or blank is false (S46, the property's default), unreadable null.</summary>
     private static bool? SensitiveMark(Entity level)
     {

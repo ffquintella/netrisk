@@ -197,9 +197,9 @@ public partial class AgentEditToolTest
     [Fact]
     public async Task TestDeleteFindingThatDoesNotExistOrIsOutOfTheUsersScopeGetsOneAnswer()
     {
-        // The server answers 404 for both; nothing says which.
+        // The server answers 404 for both; nothing says which. (An answer with no finding in it is no answer: T658.)
         var (rig, f, prompter) = Approved();
-        f.Findings.GetOneAsync(98).Returns<Task<Vulnerability>>(_ => throw new RestComunicationException("Error getting vulnerability",
+        f.Findings.GetOneAsync(Arg.Is<int>(id => id == 98 || id == 99)).Returns<Task<Vulnerability>>(_ => throw new RestComunicationException("Error getting vulnerability",
             new HttpRequestException("Not found", null, HttpStatusCode.NotFound)));
 
         foreach (var id in new[] { 98, 99 })

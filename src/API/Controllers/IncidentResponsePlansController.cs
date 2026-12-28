@@ -431,9 +431,12 @@ public class IncidentResponsePlansController(
     }
     
     [HttpDelete]
+    [PermissionAuthorize("irp-delete")]
     [Route("{id}/Tasks/{taskId}")]
-    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<IncidentResponsePlan>))]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> DeleteTaskAsync(int id, int taskId)
     {
 
@@ -441,7 +444,7 @@ public class IncidentResponsePlansController(
         
         try
         {
-            await IncidentResponsePlansService.DeleteTaskAsync(taskId);
+            await IncidentResponsePlansService.DeleteTaskAsync(id, taskId);
             
             Logger.Information("User:{User} delete a incident response plan {planId} task:{id}", user.Value, id, taskId);
             return Ok();
@@ -721,7 +724,11 @@ public class IncidentResponsePlansController(
     [HttpDelete]
     [PermissionAuthorize("irp-delete")]
     [Route("{id}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> DeleteAsync(int id)
     {
         var user = await GetUserAsync();
@@ -733,9 +740,22 @@ public class IncidentResponsePlansController(
             return Ok();
         }
         
+        catch (DataNotFoundException ex)
+        {
+            Logger.Warning("Data not found while deleting incidentResponsePlan {Id}: {Message}", id, ex.Message);
+            return NotFound();
+        }
+
+        catch (RuleBrokenException ex)
+        {
+            // No detail: the risk that uses the plan is outside the caller's scope, so its id stays in no answer.
+            Logger.Warning("User:{User} was refused the deletion of incidentResponsePlan {Id}: {Rule}", user.Value, id, ex.RuleName);
+            return Conflict();
+        }
+        
         catch (Exception ex)
         {
-            Logger.Warning("Unknown error while updating incidentResponsePlan: {Message} inner: {inner}", ex.Message, ex.InnerException!.Message);
+            Logger.Warning("Unknown error while deleting incidentResponsePlan: {Message} inner: {inner}", ex.Message, ex.InnerException?.Message);
             return this.StatusCode(StatusCodes.Status500InternalServerError);
         }
     }

@@ -237,18 +237,20 @@ public sealed record AgentDataRecordDpia(int Id, DpiaStatus Status, DpiaResidual
     DateTime? NextReviewDueAt);
 
 /// <summary>A legal requirement (GET /DataCatalogue/Requirements); the third party it names by id.</summary>
+/// <param name="TotalDependants">M105 (T653): what delete_legal_requirement counts; only for a user who may delete one.</param>
 public sealed record AgentLegalRequirement(int Id, string? Code, string? Title, LegalRequirementKind Kind, string? Description,
     string? Reference, int? ThirdPartyId, bool ThirdPartyHidden, int RiskLinkCount, int PurposeCount, int RetentionCount,
-    DateTime CreatedAt, DateTime? UpdatedAt, string Version);
+    DateTime CreatedAt, DateTime? UpdatedAt, string Version, int? TotalDependants);
 
 public sealed record AgentDpiaSummary(int Id, string? Title, DpiaStatus Status, DpiaResidualRisk? ResidualRisk,
     DateTime? ApprovedAt, DateTime? NextReviewDueAt, bool ReviewOverdue, int DataRecordCount, int ProcessCount);
 
 /// <summary>One impact report (GET /DataCatalogue/Dpias/{id}): the records and processes it covers, by entity id.</summary>
+/// <param name="TotalDependants">M105 (T654): what retire_dpia counts; only for a user who may retire one.</param>
 public sealed record AgentDpia(int Id, string? Title, DpiaStatus Status, string? Summary, string? DocumentReference,
     DpiaResidualRisk? ResidualRisk, DateTime? PerformedAt, DateTime? NextReviewDueAt, bool ReviewOverdue, DateTime? ApprovedAt,
     int? ApprovedById, DateTime? RetiredAt, int? RetiredById, string? RetireReason, AgentCappedList<AgentDpiaLink> Links,
-    DateTime CreatedAt, DateTime? UpdatedAt, string Version);
+    DateTime CreatedAt, DateTime? UpdatedAt, string Version, int? TotalDependants);
 
 public sealed record AgentDpiaLink(int EntityId, DpiaLinkKind Kind);
 

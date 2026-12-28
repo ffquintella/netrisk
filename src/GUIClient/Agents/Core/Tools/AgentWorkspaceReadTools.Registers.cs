@@ -165,18 +165,22 @@ public static partial class AgentWorkspaceReadTools
     private static IAgentTool LegalRequirements(AgentWorkspaceServices w) =>
         new AgentReadTool<AgentPage<AgentLegalRequirement>>("list_legal_requirements",
             "The Legal requirements section: each requirement's code, title, kind, description and reference, the third " +
-            "party it binds (by id, or hidden), how many risks, purposes and retention rules cite it, and its version.",
+            "party it binds (by id, or hidden), how many risks, purposes and retention rules cite it, and its version. For a user " +
+            "who may delete requirements, also total_dependants (those three counts together), which delete_legal_requirement " +
+            "takes as expected_dependant_count.",
             DataCatalogueRead,
             AgentSchema.Object(AgentSchema.Paging()),
-            async (_, args, _) =>
+            async (call, args, _) =>
             {
                 var (page, pageSize) = args.Paging();
+                var mayDelete = EditTools.AgentWritePermissions.DataCatalogueWrite.IsHeldBy(call.User);
                 var all = await w.DataCatalogue.GetRequirementsAsync() ?? throw AgentToolErrors.NoAnswerError();
                 return AgentPage<AgentLegalRequirement>.Of(all.OrderBy(r => r.Id), page, pageSize, r =>
                     new AgentLegalRequirement(r.Id, AgentReadMap.Title(r.Code), AgentReadMap.Title(r.Title), r.Kind,
                         AgentReadMap.Text(r.Description), AgentReadMap.Title(r.Reference),
                         r.ThirdPartyHidden ? null : r.ThirdPartyId, r.ThirdPartyHidden, r.RiskLinkCount, r.PurposeCount,
-                        r.RetentionCount, r.CreatedAt, r.UpdatedAt, AgentVersions.LegalRequirement(r)));
+                        r.RetentionCount, r.CreatedAt, r.UpdatedAt, AgentVersions.LegalRequirement(r),
+                        mayDelete ? r.RiskLinkCount + r.PurposeCount + r.RetentionCount : null));
             });
 
     // ---- list_dpias, get_dpia ------------------------------------------------------------------------------------------------
@@ -205,7 +209,8 @@ public static partial class AgentWorkspaceReadTools
         new AgentReadTool<AgentDpia>("get_dpia",
             "One impact report (DPIA): title, status, summary, document reference, residual risk, when performed, next " +
             "review due and whether overdue, when and by whom (user id) approved, when, by whom and why retired, the data " +
-            "records and processes it covers (by entity id), and its version.",
+            "records and processes it covers (by entity id), and its version. For a user who may retire impact reports, also " +
+            "total_dependants (how many records and processes it covers), which retire_dpia takes as expected_dependant_count.",
             DataCatalogueRead,
             AgentSchema.Object(AgentSchema.Id("dpia_id", "The impact report id.")),
             async (call, args, ct) =>
@@ -217,7 +222,8 @@ public static partial class AgentWorkspaceReadTools
                     AgentReadMap.Title(d.DocumentReference), d.ResidualRisk, d.PerformedAt, d.NextReviewDueAt, d.ReviewOverdue,
                     d.ApprovedAt, d.ApprovedById, d.RetiredAt, d.RetiredById, AgentReadMap.Text(d.RetireReason),
                     AgentCappedList<AgentDpiaLink>.Of(links, l => new AgentDpiaLink(l.EntityId, l.Kind)),
-                    d.CreatedAt, d.UpdatedAt, AgentVersions.Dpia(d));
+                    d.CreatedAt, d.UpdatedAt, AgentVersions.Dpia(d),
+                    EditTools.AgentWritePermissions.DataCatalogueWrite.IsHeldBy(call.User) ? links.Count : null);
             });
 
     // ---- list_ai_models, get_ai_model ----------------------------------------------------------------------------------------

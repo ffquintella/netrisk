@@ -14,8 +14,8 @@ namespace GUIClient.Agents.EditTools;
 /// T635 (S80 D1–D4): <c>delete_finding</c>, on the deletion contract, over the Findings screen's delete
 /// (<see cref="IVulnerabilitiesService.DeleteAsync"/>). A finding an import keeps (<see cref="KeptByImport"/>) is refused:
 /// the import would register it again. The linked risks do not refuse it: they stay, are listed for the user by name (capped,
-/// with the total) and get a box. "Deleted" is what NetRisk no longer holds, read back, never the status alone. Awaits the
-/// security team and DPO (O4).
+/// with the total) and get a box. "Deleted" is what NetRisk no longer holds, read back by the contract, never the status
+/// alone. Awaits the security team and DPO (O4).
 /// </summary>
 public static class AgentFindingDeletionTools
 {
@@ -66,7 +66,8 @@ public static class AgentFindingDeletionTools
                 "screen, every time, shown the linked risks, and ticks that it is permanent.",
             Permission = AgentWritePermissions.DeleteFinding,
             ItemKind = AgentItemKinds.Finding, Noun = "finding", IdArgument = "finding_id", ReadTool = "get_finding",
-            ReadAsync = (id, _) => AgentFindingBatchTools.FreshFinding(s, id),
+            // A missing finding is a 404; an empty answer is no answer, so after the deletion it never reads as "gone" (T658).
+            ReadAsync = async (id, _) => await s.Findings.GetOneAsync(id) ?? throw AgentToolErrors.NoAnswerError(),
             // Its linked risks and their entities included (T362): a finding linked to a withheld risk is itself withheld.
             Links = AgentItemLinks.ForFinding, Version = AgentVersions.Finding,
             Label = v => AgentRiskReviewTools.Label(v.Title),
@@ -87,7 +88,8 @@ public static class AgentFindingDeletionTools
             PermanentAcknowledgementKey = AckPermanentKey,
             DependantAcknowledgements = d => d.Risks.Count > 0 ? [AckRiskLinksKey] : [],
             SideEffectsKey = SideEffectsKey,
-            DeleteAsync = (id, _) => DeleteAndReadBackAsync(s, id)
+            // Awaited, sent once; the contract reads the finding again to tell whether it went.
+            DeleteAsync = (id, _) => s.Findings.DeleteAsync(id)
         });
 
     private static IEnumerable<AgentFieldChange> ItemRows(Vulnerability finding)
@@ -134,51 +136,6 @@ public static class AgentFindingDeletionTools
         if (finding.LastImportId is not null || !string.IsNullOrWhiteSpace(finding.DedupKey)) return true;
         if (string.Equals(finding.ImportSource, AssessmentRunFindings.ImportSource, StringComparison.Ordinal)) return false;
         return !string.IsNullOrWhiteSpace(finding.ImportSource) || !string.IsNullOrWhiteSpace(finding.ImportHash);
-    }
-
-    // ---- the write -----------------------------------------------------------------------------------------------------
-
-    /// <summary>
-    /// The deletion, sent once, then the finding read again: only a finding NetRisk no longer has (404) is deleted. A clear
-    /// refusal (401, 403, 404, 400, 409, 422) is reported as one, nothing deleted; a server error with the finding still
-    /// there is that error. Anything else — no answer, a claimed success that left it, a read back that fails — cannot tell,
-    /// and says so (<see cref="AgentAssessmentRunTools.WriteUnconfirmed"/>), never "nothing changed".
-    /// </summary>
-    private static async Task DeleteAndReadBackAsync(AgentEditServices s, int id)
-    {
-        Exception? failure = null;
-        try
-        {
-            await s.Findings.DeleteAsync(id);
-        }
-        catch (Exception ex) when (AgentToolErrors.From(ex).Status is not (AgentToolErrors.Refused or AgentToolErrors.NotFound
-                                       or AgentToolErrors.Invalid))
-        {
-            failure = ex;
-        }
-
-        var held = await StillHeldAsync(s, id);
-        if (held == false) return;
-        if (held == true && failure is not null && AgentToolErrors.From(failure).Status == AgentToolErrors.ServerError)
-            throw failure;
-        throw new AgentToolException(AgentAssessmentRunTools.WriteUnconfirmed,
-            "NetRisk did not confirm this deletion, so it cannot tell whether the finding was deleted. Do not assume nothing " +
-            "changed and do not send it again: read it with get_finding first, and tell the user.") { MayHaveLanded = true };
-    }
-
-    /// <summary>False only when the server says there is no such finding; null when the read back could not tell.</summary>
-    private static async Task<bool?> StillHeldAsync(AgentEditServices s, int id)
-    {
-        try
-        {
-            return await s.Findings.GetOneAsync(id) is null ? null : true;
-        }
-        catch (Exception ex)
-        {
-            if (AgentToolErrors.From(ex).Status == AgentToolErrors.NotFound) return false;
-            Serilog.Log.Warning("delete_finding: the read back could not be done ({Error})", ex.GetType().Name);
-            return null;
-        }
     }
 
     private static string Number(int id) => id.ToString(CultureInfo.InvariantCulture);

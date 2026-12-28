@@ -134,6 +134,9 @@ votes in one, or opens or withdraws what it decides ([S80 M103](agent-crud-compl
 S80 M104 lets a third-party manager's agent register, change and delete a third party and link it to what it supplies, always
 confirmed; one with links, assessments or bills of materials is not deleted, its tax id is neither returned nor taken, and no tool
 records an assessment or a bill of materials ([S80 M104](agent-crud-completion-tools.md)).
+S80 M105 lets a data-catalogue manager's agent change a data record already catalogued, keep the legal requirements, and draft, link
+and retire an impact report, always confirmed; none says less of a record's data than the record says, deletes a requirement in use,
+or approves an impact report ([S80 M105](agent-crud-completion-tools.md)).
 T521 added the first tool that makes NetRisk **read a file from the user's disk**; since the owner's decision of 2026-12-14
 (T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
 ([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)). Reading any other kind
@@ -144,8 +147,8 @@ stale write fails and the agent must re-read.
 ### Tool inventory (every registered tool)
 
 The reviewed list `AgentToolInventory.Reviewed` (`src/GUIClient/Agents/Core/AgentToolAccess.cs`) is the source of truth, and
-`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **155 business tools: 59 read
-(`whoami` included) and 96 edit, of which 87 always wait for the user** (marked `*` below); the other nine follow the
+`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **169 business tools: 59 read
+(`whoami` included) and 110 edit, of which 101 always wait for the user** (marked `*` below); the other nine follow the
 lease's confirm-each-write option and the 20-write budget (`update_risk`, `update_finding_status`,
 `update_finding_assignment`, `add_finding_note`, `update_incident`, `add_incident_timeline_entry`,
 `comment_assessment_run`, `update_entity_fields`, `update_host_fields`). Three bootstrap tools sit outside the lease gate
@@ -171,11 +174,11 @@ section named in the last column.
 | Cyber Risk Overview | `get_risk_overview`, `list_risk_overview_children` | — | M62 |
 | Risk Governance (computed) | `get_top_risks`, `list_flagged_risks`, `get_treatment_portfolio`, `get_portfolio_exposure`, `get_methodology_metrics`, `get_supplier_concentration` | — | [S80 M101](agent-crud-completion-tools.md) (T640) |
 | Risk Governance (risk registers) | `list_risk_correlations`, `list_kris`, `get_kri`, `list_reassessment_events`, `list_reassessment_triggers`, `list_risk_archives`, `list_incident_backtests`, `get_incident_backtest`, `list_committees`, `get_committee` | `save_risk_correlation`*, `delete_risk_correlation`*, `create_kri`*, `update_kri`*, `retire_kri`*, `record_kri_reading`*, `void_kri_reading`*, `link_kri_risk`*, `unlink_kri_risk`*, `declare_reassessment_event`*, `add_reassessment_event_risks`*, `assess_incident_backtest`*, `archive_risk`*, `reopen_risk_archive`*, `create_committee`*, `update_committee`*, `retire_committee`*, `add_committee_member`*, `remove_committee_member`* | [S80 M101–M103](agent-crud-completion-tools.md) (T641–T648, T659) |
-| Risk Governance (compliance registers) | `list_third_parties`, `get_third_party`, `list_data_records`, `get_data_record`, `list_legal_requirements`, `list_dpias`, `get_dpia`, `list_ai_models`, `get_ai_model` | `create_third_party`*, `update_third_party`*, `delete_third_party`*, `link_third_party`*, `unlink_third_party`* | [S80 M101, M104](agent-crud-completion-tools.md) (T641, T649, T650) |
+| Risk Governance (compliance registers) | `list_third_parties`, `get_third_party`, `list_data_records`, `get_data_record`, `list_legal_requirements`, `list_dpias`, `get_dpia`, `list_ai_models`, `get_ai_model` | `create_third_party`*, `update_third_party`*, `delete_third_party`*, `link_third_party`*, `unlink_third_party`*, `save_data_catalogue_record`*, `create_legal_requirement`*, `update_legal_requirement`*, `delete_legal_requirement`*, `create_dpia`*, `update_dpia`*, `link_dpia`*, `unlink_dpia`*, `retire_dpia`* | [S80 M101, M104, M105](agent-crud-completion-tools.md) (T641, T649, T650, T652–T654) |
 
 A new tool is on this list when `AgentToolInventoryTest` says so; a tool the code registers and this table lacks is a
 documentation defect, not a feature. Planned tools that are **not** registered yet (the delete, retire and register tools
-of S80 M105–M108) are listed in
+of S80 M106–M108) are listed in
 [agent-crud-completion-tools.md](agent-crud-completion-tools.md) and are not counted here.
 
 ## One-click registration on installed agents
@@ -1726,9 +1729,9 @@ Rules that bind every tool:
   nothing sets a plan execution `Active`, `CreateExecutionAsync`/`CreateTaskExecutionAsync` expect `201` against `200`,
   `POST /{id}/Executions` picks its own incident, and `GET /{id}` ignores `includeTasks`.
 - **T503** — security: `PUT /IncidentResponsePlans/{id}` copies the whole body with no `irp-approve`, `irp-review`, `irp-test` or
-  `irp-exercise` check, so `incident-response-plans` alone can mark a plan approved; `DELETE /{id}/Tasks/{taskId}` and
-  `DELETE /{id}/Executions/{execId}` need no `irp-delete`. The agent tools never send those flags; `delete_response_plan_task`
-  (S80, T631) reaches the task delete only for a user who also holds `irp-delete`, and no tool reaches an execution delete.
+  `irp-exercise` check, so `incident-response-plans` alone can mark a plan approved; `DELETE /{id}/Executions/{execId}` needs no
+  `irp-delete` (`DELETE /{id}/Tasks/{taskId}` does since T658, and refuses a task of another plan). The agent tools never send
+  those flags, and no tool reaches an execution delete.
 - **Residual.** The server e-mails each assignee inside one loop without a transaction: a failure after the pre-checks (the
   mail server, a concurrent edit) leaves some assignees e-mailed. The dialog says so.
 

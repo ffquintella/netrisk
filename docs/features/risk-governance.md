@@ -93,6 +93,12 @@ It covers an **allowlist** of nine types — `Risk`, `RiskScoring`, `Mitigation`
 everything: a trail over a vulnerability import would write millions of rows nobody reads, and a
 table that large stops being queryable, which defeats the purpose.
 
+Five more types are recorded **only when one is deleted** (T658): a finding, an assessment, an assessment run, an incident
+response plan and a plan's task. The row keeps what names the item (id, title, owner entity, status, dates), never its
+descriptions, comments or notes. The rows the database removes by cascade with a risk or a response plan never pass through the
+change tracker; [`CascadeDeletionTrail`](../../src/DAL/Auditing/CascadeDeletionTrail.cs) reads them just before the save, so each
+audited one gets its delete row under the same actor and correlation id.
+
 Attribution is end to end. `AuditableContext.AuditActor` carries the API user; background jobs write
 as the `system` actor rather than as nobody. Retention defaults to 1 825 days
 (`audit_log_retention_days`) and is **applied** by a nightly job — a documented retention policy that

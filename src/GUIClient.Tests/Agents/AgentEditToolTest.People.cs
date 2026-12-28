@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using DAL.Entities;
 using GUIClient.Agents;
 using GUIClient.Agents.EditTools;
 using GUIClient.Agents.ReadTools;
+using GUIClient.Tests.Resources;
 using Model.Entities;
 using Model.Exceptions;
 using Model.IncidentResponsePlan;
@@ -341,6 +343,45 @@ public partial class AgentEditToolTest
     }
 
     // ---- delete_person (T634) -------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// T658 (S80 O4): deleting a person's entity leaves the values the record held in <c>audit_logs</c> until the audit
+    /// retention pass removes them (docs/features/entity-history.md §5), so neither the dialog nor the tool may claim that
+    /// the personal data is erased or that no copy is kept: the user would approve an erasure that does not happen.
+    /// </summary>
+    [Theory]
+    [InlineData("Localization.resx", "audit trail keeps", "five years by default", new[] { "no copy", "erases", "erasing" })]
+    [InlineData("Localization.en-US.resx", "audit trail keeps", "five years by default", new[] { "no copy", "erases", "erasing" })]
+    [InlineData("Localization.pt-BR.resx", "trilha de auditoria guarda", "cinco anos por padrão",
+        new[] { "não guarda cópia", "apaga dados", "apagá-los" })]
+    public void TestDeletePersonsDialogSaysTheAuditTrailKeepsTheValuesAndClaimsNoErasureIn(string file, string keeps,
+        string period, string[] claims)
+    {
+        var texts = XDocument.Load(EntityConfigurationSchema.ResourcePath(file)).Root!.Elements("data")
+            .ToDictionary(d => (string)d.Attribute("name")!, d => (string)d.Element("value")!, StringComparer.Ordinal);
+
+        foreach (var key in AgentPersonTools.DialogKeys.Where(k => k.Contains("Delete", StringComparison.Ordinal)))
+            foreach (var claim in claims)
+                Assert.DoesNotContain(claim, texts[key], StringComparison.OrdinalIgnoreCase);
+        // Both the line every deletion shows and the box the user ticks say what stays, and for how long.
+        foreach (var key in new[] { AgentPersonTools.DeleteSideEffectsKey, AgentPersonTools.AckDeletePersonalDataKey })
+        {
+            Assert.Contains(keeps, texts[key], StringComparison.Ordinal);
+            Assert.Contains(period, texts[key], StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TestDeletePersonTellsTheAgentWhatStaysAndClaimsNoErasure()
+    {
+        var tools = AgentAllTools.Catalog().Where(t => t.Name is "delete_person" or "get_person").ToList();
+        Assert.Equal(2, tools.Count);
+
+        foreach (var tool in tools)
+            Assert.DoesNotContain("erase", tool.Description + tool.InputSchema().ToJsonString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("audit trail keeps", tools.Single(t => t.Name == DeletePerson).Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("erase", AgentPersonTools.PersonalFieldsField, StringComparison.OrdinalIgnoreCase); // the dialog's row
+    }
 
     [Fact]
     public async Task TestDeletePersonListsTheRecordAsksBothBoxesAndDeletesThroughTheEntitiesScreensCall()

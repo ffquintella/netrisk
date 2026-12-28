@@ -186,6 +186,7 @@ public static class AgentToolInventory
     private const string KriDefinitionRule = RiskRule + " and role Admin or Administrator" + NotThirdLine; // + RequireAdminOnly
     private const string CommitteeRule = KriDefinitionRule; // ConstitutePolicy = RequireAdminOnly
     private const string ThirdPartyWriteRule = "permission third_party_manage" + NotThirdLine; // [PermissionAuthorize]
+    private const string DataCatalogueWriteRule = "permission data_catalogue_manage" + NotThirdLine; // [PermissionAuthorize]
 
     public static IReadOnlyDictionary<string, ReviewedAgentTool> Reviewed { get; } = new[]
     {
@@ -439,8 +440,7 @@ public static class AgentToolInventory
             RiskRule + " and permission " + PlanPermission + " and permission irp-delete" + NotThirdLine, true,
             AlwaysConfirms: true),
         // T631: GET /IncidentResponsePlans/{id}, /Tasks, /Dependencies, /Executions and the task's attachments and DELETE
-        // /{id}/Tasks/{taskId}: the class's irp, the plan window's task delete, plus irp-delete — stricter than the route,
-        // which lacks it (T503).
+        // /{id}/Tasks/{taskId} (irp + [PermissionAuthorize(irp-delete)], T658): the plan window's task delete.
         new ReviewedAgentTool("delete_response_plan_task",
             "permission " + PlanPermission + " and permission irp-delete" + NotThirdLine, true, AlwaysConfirms: true),
         // T633: GET /Entities and /Entities/Configuration (valid user) and PUT /Entities/{id} (entities_manage): the
@@ -521,6 +521,21 @@ public static class AgentToolInventory
         new ReviewedAgentTool("delete_third_party", ThirdPartyWriteRule, true, AlwaysConfirms: true),
         new ReviewedAgentTool("link_third_party", ThirdPartyWriteRule, true, AlwaysConfirms: true),
         new ReviewedAgentTool("unlink_third_party", ThirdPartyWriteRule, true, AlwaysConfirms: true),
+        // T652–T654 (M105): GET /DataCatalogue/Records/{entityId}, /Requirements, /Dpias and /Dpias/{id}
+        // (RequireDataCatalogueRead, which the permission below opens); PUT /DataCatalogue/Records/{entityId}, POST, PUT and
+        // DELETE /DataCatalogue/Requirements[/{id}], POST and PUT /DataCatalogue/Dpias[/{id}], PUT and DELETE
+        // /DataCatalogue/Dpias/{id}/Links/{entityId} and POST /DataCatalogue/Dpias/{id}/Retire
+        // ([PermissionAuthorize("data_catalogue_manage")]). POST /DataCatalogue/Dpias/{id}/Approve, under the same permission, is
+        // a sign-off and no tool (S80 D5, D8).
+        new ReviewedAgentTool("save_data_catalogue_record", DataCatalogueWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("create_legal_requirement", DataCatalogueWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("update_legal_requirement", DataCatalogueWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("delete_legal_requirement", DataCatalogueWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("create_dpia", DataCatalogueWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("update_dpia", DataCatalogueWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("link_dpia", DataCatalogueWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_dpia", DataCatalogueWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("retire_dpia", DataCatalogueWriteRule, true, AlwaysConfirms: true),
 
         // ---- M101 (S80 D4) the Risk Governance workspace, read. Each rule is the read policy of the section's routes, the
         // same audience the workspace shows the section to (Track9WorkspaceAccess); a read, so the third line may run it.

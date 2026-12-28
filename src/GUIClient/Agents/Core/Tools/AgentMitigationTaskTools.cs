@@ -65,12 +65,15 @@ public static class AgentMitigationTaskTools
             };
             return new AgentEditPlan(new AgentItemRef(AgentItemKinds.Risk, riskId),
                 AgentRiskReviewTools.Label(risk.Subject) + " — " + AgentRiskReviewTools.Label(task.Title), changes, "updated",
-                async _ =>
+                async cancellation =>
                 {
-                    // Only what the user saw: the risk still open, the task unchanged; the PUT carries the whole task, so
-                    // it is built from the copy read now, every other field as it is (null criterion and evidence keep theirs).
+                    // Only what the user saw: the risk still open and still visible under a classification view of its own
+                    // (T658), the task unchanged; the PUT carries the whole task, so it is built from the copy read now,
+                    // every other field as it is (null criterion and evidence keep theirs).
                     var register = await s.Risks.GetAllRisksAsync(includeClosed: true) ?? throw AgentToolErrors.NoAnswerError();
                     var riskNow = register.FirstOrDefault(r => r.Id == riskId) ?? throw AgentToolErrors.NotFoundError("risk");
+                    await AgentEntityTools.FreshClassification(call)
+                        .EnsureVisibleAsync(AgentItemLinks.ForRisk(riskNow), edit: true, cancellation);
                     if (string.Equals(riskNow.Status, AgentRiskReviewTools.ClosedStatus, StringComparison.Ordinal))
                         throw AgentEditArgs.ChangedSincePrepared("get_risk");
                     var fresh = await TaskAsync(s, riskId, taskId);

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using GUIClient.Agents;
@@ -8,6 +10,7 @@ using GUIClient.Agents.EditTools;
 using GUIClient.Agents.ReadTools;
 using JetBrains.Annotations;
 using Model.DTO;
+using Model.Exceptions;
 using Xunit;
 
 namespace GUIClient.Tests.Agents;
@@ -41,6 +44,25 @@ public class AgentDeletionContractTest
         public int NoteReads { get; set; }
         public List<int> Deleted { get; } = new();
 
+        /// <summary>T658: what the DELETE answers, whether it lands all the same, and what the read after it fails with.</summary>
+        public Exception? DeleteAnswer { get; set; }
+        public bool DeleteLands { get; set; } = true;
+        public Exception? ReadBackFailure { get; set; }
+
+        public Widget Read(int id)
+        {
+            if (Deleted.Count > 0 && ReadBackFailure is { } failure) throw failure;
+            return Widgets.TryGetValue(id, out var w) ? w : throw AgentToolErrors.NotFoundError("widget");
+        }
+
+        /// <summary>The DELETE as sent: recorded, landed or not, and answered.</summary>
+        public Task Delete(int id)
+        {
+            Deleted.Add(id);
+            if (DeleteLands) Widgets.Remove(id);
+            return DeleteAnswer is { } answer ? Task.FromException(answer) : Task.CompletedTask;
+        }
+
         public string VersionOf(int id) => Version(Widgets[id]);
     }
 
@@ -51,7 +73,7 @@ public class AgentDeletionContractTest
     {
         ToolName = Tool, Description = "Delete one widget.", Permission = AgentToolPermission.AnyOf(StubTool.StubPermission),
         ItemKind = "widget", Noun = "widget", IdArgument = "widget_id", ReadTool = "get_widget",
-        ReadAsync = (id, _) => Task.FromResult(store.Widgets.TryGetValue(id, out var w) ? w : throw AgentToolErrors.NotFoundError("widget")),
+        ReadAsync = (id, _) => Task.FromResult(store.Read(id)),
         Links = _ => AgentItemLinks.Nothing, Version = Version, Label = w => w.Name,
         RefuseItem = w => w.Imported
             ? new AgentToolException(AgentToolErrors.RefusedByRule, "An import keeps this widget. Nothing was written.")
@@ -78,12 +100,7 @@ public class AgentDeletionContractTest
         PermanentAcknowledgementKey = Permanent,
         DependantAcknowledgements = p => p.Total > 0 ? [PartsBox] : [],
         SideEffectsKey = SideEffects,
-        DeleteAsync = (id, _) =>
-        {
-            store.Deleted.Add(id);
-            store.Widgets.Remove(id);
-            return Task.CompletedTask;
-        }
+        DeleteAsync = (id, _) => store.Delete(id)
     };
 
     private static AgentReadRig Rig(Store store, ScriptedPrompter prompter, AgentClassificationOptions? classification = null,
@@ -288,6 +305,118 @@ public class AgentDeletionContractTest
         Assert.Empty(store.Deleted);
     }
 
+    // ---- T658: the answer is what NetRisk holds afterwards, not what the DELETE said --------------------------------------
+
+    private static Exception Lost() => new RestComunicationException("Error deleting", new HttpRequestException("timed out"));
+
+    private static Exception Answered(HttpStatusCode status) =>
+        new RestComunicationException("Error deleting", new HttpRequestException("server text", null, status));
+
+    [Theory]
+    // The deletion landed, whatever came back: it is reported and audited as one.
+    [InlineData("ok", true, null)]
+    [InlineData("lost", true, null)]
+    [InlineData("500", true, null)]
+    // It did not: a 500 is that failure, and anything else cannot tell — never "nothing changed", never "deleted".
+    [InlineData("500", false, AgentToolErrors.ServerError)]
+    [InlineData("lost", false, AgentAssessmentRunTools.WriteUnconfirmed)]
+    [InlineData("ok", false, AgentAssessmentRunTools.WriteUnconfirmed)]
+    // A clear refusal is reported as one.
+    [InlineData("403", false, AgentToolErrors.Refused)]
+    [InlineData("404", false, AgentToolErrors.NotFound)]
+    [InlineData("400", false, AgentToolErrors.Invalid)]
+    [InlineData("409", false, AgentToolErrors.RefusedByRule)]
+    [InlineData("rule", false, AgentToolErrors.RefusedByRule)]
+    public async Task TestADeletionAnswersWhatNetRiskHoldsAfterwardsAndIsAuditedWhenTheItemIsGone(string answered, bool lands,
+        string? refusal)
+    {
+        var store = new Store
+        {
+            DeleteLands = lands,
+            DeleteAnswer = answered switch
+            {
+                "ok" => null,
+                "lost" => Lost(),
+                "rule" => new RuleBrokenException("server text", "a_rule"),
+                _ => Answered((HttpStatusCode)int.Parse(answered, System.Globalization.CultureInfo.InvariantCulture))
+            }
+        };
+        var rig = Rig(store, Approving());
+
+        var answer = await rig.CallAsync(Tool, Arguments(store));
+
+        Assert.Equal(new[] { 4 }, store.Deleted); // sent once, never repeated
+        Assert.Equal(refusal is not null, answer.IsError);
+        if (refusal is null) Assert.Equal(AgentDeletionContract.Outcome, (string?)answer.Data!["outcome"]);
+        else Assert.Equal(refusal, answer.Status);
+        Assert.Equal(refusal is null ? 1 : 0, rig.Rig.Audit.Events.Count(e => e.Kind == AgentAuditKind.ToolDeleted));
+        Assert.DoesNotContain("server text", answer.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TestADeletionWhoseReadBackFailsCannotTellAndSaysWhatToReadInstead()
+    {
+        var store = new Store { DeleteAnswer = Lost(), ReadBackFailure = Lost() };
+        var rig = Rig(store, Approving());
+
+        var answer = await rig.CallAsync(Tool, Arguments(store));
+
+        Assert.Equal(AgentAssessmentRunTools.WriteUnconfirmed, answer.Status);
+        var message = (string?)answer.Structured["message"];
+        Assert.Contains("do not send it again", message, StringComparison.Ordinal);
+        Assert.Contains("get_widget", message, StringComparison.Ordinal);
+        Assert.DoesNotContain(rig.Rig.Audit.Events, e => e.Kind == AgentAuditKind.ToolDeleted);
+    }
+
+    /// <summary>The delete tools with a write path of their own: an entity tree (T508) and an assessment's structure (T552).</summary>
+    private static readonly string[] OffTheContract = ["delete_entity", "delete_assessment_question", "delete_assessment_option"];
+
+    /// <summary>Every tool of the catalogue that deletes on this contract, with its answer lost: landed, and not.</summary>
+    public static TheoryData<string, bool> DeleteToolsLosingTheirAnswer()
+    {
+        var data = new TheoryData<string, bool>();
+        foreach (var tool in new AgentEditFixtures().Catalog().Select(t => t.Name).Where(n =>
+                     n.StartsWith("delete_", StringComparison.Ordinal) && !OffTheContract.Contains(n)))
+        {
+            data.Add(tool, true);
+            data.Add(tool, false);
+        }
+        return data;
+    }
+
+    [Fact]
+    public void TestTheLostAnswerTheoryCoversTheDeletersThatReportedAnOutage() =>
+        Assert.Superset(new HashSet<string>
+        {
+            "delete_risk", "delete_incident", "delete_response_plan", "delete_response_plan_task", "delete_person",
+            "delete_assessment", "delete_assessment_run", "delete_host", "delete_finding"
+        }, DeleteToolsLosingTheirAnswer().Select(row => row.Data.Item1).ToHashSet());
+
+    [Theory]
+    [MemberData(nameof(DeleteToolsLosingTheirAnswer))]
+    public async Task TestADeleteToolThatLosesItsAnswerReportsAndAuditsTheDeletionOnlyWhenTheItemIsGone(string tool, bool lands)
+    {
+        var f = new AgentEditFixtures();
+        var arguments = f.ArgumentsFor(tool);
+        f.LoseEveryDeleteAnswer(lands);
+        var rig = AgentReadRig.OverAllFixtures(edits: f, prompter: Approving());
+
+        var answer = await rig.CallAsync(tool, arguments);
+
+        var audited = rig.Rig.Audit.Events.Count(e => e.Kind == AgentAuditKind.ToolDeleted);
+        if (lands)
+        {
+            Assert.False(answer.IsError, answer.Body);
+            Assert.Equal(AgentDeletionContract.Outcome, (string?)answer.Data!["outcome"]);
+            Assert.Equal(1, audited);
+        }
+        else
+        {
+            Assert.Equal(AgentAssessmentRunTools.WriteUnconfirmed, answer.Status);
+            Assert.Equal(0, audited);
+        }
+    }
+
     // ---- T631: an item reached through its parent (a response plan's task) -----------------------------------------------
 
     /// <summary>The stand-in kind with widget 4 reached through board 7 only, every read and the delete recorded.</summary>
@@ -295,7 +424,7 @@ public class AgentDeletionContractTest
     {
         ToolName = Tool, Description = "Delete one widget of a board.", Permission = AgentToolPermission.AnyOf(StubTool.StubPermission),
         ItemKind = "board", Noun = "widget", IdArgument = "widget_id", ReadTool = "list_board_widgets",
-        ParentIdArgument = "board_id", ParentNoun = "board",
+        ParentIdArgument = "board_id", ParentNoun = "board", ChildKind = "widget",
         ReadInParentAsync = (board, id, _) =>
         {
             calls.Add($"read {board}/{id}");
@@ -313,8 +442,7 @@ public class AgentDeletionContractTest
         DeleteInParentAsync = (board, id, _) =>
         {
             calls.Add($"delete {board}/{id}");
-            store.Deleted.Add(id);
-            return Task.CompletedTask;
+            return store.Delete(id);
         }
     };
 
@@ -339,10 +467,48 @@ public class AgentDeletionContractTest
             schema["required"]!.AsArray().Select(n => (string)n!).OrderBy(k => k, StringComparer.Ordinal));
         Assert.Equal("The board the widget belongs to.", (string?)schema["properties"]!["board_id"]!["description"]);
         Assert.False(answer.IsError, answer.Body);
-        // Read before the dialog and again after it, then deleted once — every call through the parent.
-        Assert.Equal(new[] { "read 7/4", "read 7/4", "delete 7/4" }, calls);
+        // Read before the dialog and again after it, deleted once, then read a last time — every call through the parent.
+        Assert.Equal(new[] { "read 7/4", "read 7/4", "delete 7/4", "read 7/4" }, calls);
         Assert.Equal(new AgentItemRef("board", 7), Assert.Single(prompter.WritePrompts).Item);
-        Assert.Equal(7, (int)answer.Data!["item_id"]!); // shown, logged and audited as its parent's, as its other tools are
+        // Shown as its parent's, as its other tools are; the answer and the audit name the widget that went too (T658).
+        Assert.Equal(("board", 7), ((string?)answer.Data!["item_type"], (int)answer.Data["item_id"]!));
+        Assert.Equal(("widget", 4), ((string?)answer.Data["child_type"], (int)answer.Data["child_id"]!));
+        foreach (var kind in new[] { AgentAuditKind.WriteConfirmed, AgentAuditKind.ToolDeleted })
+            Assert.Contains("board 7 widget 4", Assert.Single(rig.Rig.Audit.Events, e => e.Kind == kind).Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("declined", AgentToolErrors.WriteDenied, AgentAuditKind.WriteDeclined)]
+    [InlineData("refused", AgentToolErrors.Refused, AgentAuditKind.ToolFailed)]
+    [InlineData("lost", AgentAssessmentRunTools.WriteUnconfirmed, AgentAuditKind.ToolFailed)]
+    public async Task TestADeletionThatDidNotLandNamesTheItemOfTheParentItWasAbout(string what, string status, AgentAuditKind audited)
+    {
+        var store = new Store { DeleteLands = false, DeleteAnswer = what == "refused" ? Answered(HttpStatusCode.Forbidden) : Lost() };
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(what != "declined") };
+        var rig = AgentReadRig.OverTools(new[] { AgentDeletionContract.Tool(InBoard(store, new List<string>())) },
+            AgentClassificationOptions.Off, AgentRig.DefaultUser(), prompter: prompter);
+
+        var answer = await rig.CallAsync(Tool, new JsonObject
+        {
+            ["board_id"] = 7, ["widget_id"] = 4, ["version"] = store.VersionOf(4), ["expected_part_count"] = 2
+        });
+
+        Assert.Equal(status, answer.Status);
+        Assert.Contains("board 7 widget 4", Assert.Single(rig.Rig.Audit.Events, e => e.Kind == audited).Detail, StringComparison.Ordinal);
+        if (what == "declined") return;
+        Assert.Equal(("board", 7), ((string?)answer.Structured["item_type"], (int)answer.Structured["item_id"]!));
+        Assert.Equal(("widget", 4), ((string?)answer.Structured["child_type"], (int)answer.Structured["child_id"]!));
+    }
+
+    [Fact]
+    public async Task TestAnItemItsOwnIdReachesNamesNoChild()
+    {
+        var store = new Store();
+        var rig = Rig(store, Approving());
+
+        var answer = await rig.CallAsync(Tool, Arguments(store));
+
+        Assert.DoesNotContain(answer.Data!.AsObject(), p => p.Key.StartsWith("child_", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -374,7 +540,13 @@ public class AgentDeletionContractTest
     [InlineData("parent without its delete")]
     [InlineData("parent and an own read")]
     [InlineData("parent without its noun")]
+    [InlineData("parent without the item's kind")]
+    [InlineData("an item's kind without a parent")]
     [InlineData("no read at all")]
+    [InlineData("reason without its delete")]
+    [InlineData("reason and a plain delete")]
+    [InlineData("a delete with a reason nobody asks for")]
+    [InlineData("reason under a parent")]
     public void TestAHalfDeclaredKindNeverBecomesATool(string flaw)
     {
         var store = new Store();
@@ -386,25 +558,36 @@ public class AgentDeletionContractTest
             "parent without its delete" => Rebuilt(parented, deleteInParent: null),
             "parent and an own read" => Rebuilt(parented, read: plain.ReadAsync),
             "parent without its noun" => Rebuilt(parented, parentNoun: null),
+            "parent without the item's kind" => Rebuilt(parented, childKind: null),
+            "an item's kind without a parent" => Rebuilt(plain, childKind: "widget"),
+            "reason without its delete" => Rebuilt(plain, reasonMax: 100, delete: null),
+            "reason and a plain delete" => Rebuilt(plain, reasonMax: 100, deleteWithReason: (_, _, _) => Task.CompletedTask),
+            "a delete with a reason nobody asks for" => Rebuilt(plain, deleteWithReason: (_, _, _) => Task.CompletedTask),
+            "reason under a parent" => Rebuilt(parented, reasonMax: 100, deleteWithReason: (_, _, _) => Task.CompletedTask),
             _ => Rebuilt(plain, read: null)
         };
 
         Assert.Throws<InvalidOperationException>(() => AgentDeletionContract.Tool(kind));
     }
 
-    /// <summary>A copy of <paramref name="k"/> with its read, its parent's noun or its delete through the parent replaced.</summary>
+    /// <summary>A copy of <paramref name="k"/> with its read, its parent's noun, one of its deletes or its reason replaced.</summary>
     private static AgentDeletionKind<Widget, Parts> Rebuilt(AgentDeletionKind<Widget, Parts> k,
         Optional<Func<int, System.Threading.CancellationToken, Task<Widget>>?> read = default,
-        Optional<string?> parentNoun = default,
-        Optional<Func<int, int, System.Threading.CancellationToken, Task>?> deleteInParent = default) => new()
+        Optional<string?> parentNoun = default, Optional<string?> childKind = default,
+        Optional<Func<int, int, System.Threading.CancellationToken, Task>?> deleteInParent = default,
+        Optional<Func<int, System.Threading.CancellationToken, Task>?> delete = default, int? reasonMax = null,
+        Func<int, string, System.Threading.CancellationToken, Task>? deleteWithReason = null) => new()
     {
         ToolName = k.ToolName, Description = k.Description, Permission = k.Permission, ItemKind = k.ItemKind, Noun = k.Noun,
         IdArgument = k.IdArgument, ReadTool = k.ReadTool, ReadAsync = read.Or(k.ReadAsync),
-        ParentIdArgument = k.ParentIdArgument, ParentNoun = parentNoun.Or(k.ParentNoun), ReadInParentAsync = k.ReadInParentAsync,
+        ParentIdArgument = k.ParentIdArgument, ParentNoun = parentNoun.Or(k.ParentNoun), ChildKind = childKind.Or(k.ChildKind),
+        ReadInParentAsync = k.ReadInParentAsync,
         DeleteInParentAsync = deleteInParent.Or(k.DeleteInParentAsync), Links = k.Links, Version = k.Version, Label = k.Label,
         ExpectedCountArgument = k.ExpectedCountArgument, CountedNoun = k.CountedNoun, CountField = k.CountField,
         ReadDependantsAsync = k.ReadDependantsAsync, Count = k.Count, ItemRows = k.ItemRows, DependantRows = k.DependantRows,
-        PermanentAcknowledgementKey = k.PermanentAcknowledgementKey, DeleteAsync = k.DeleteAsync
+        DependantAcknowledgements = k.DependantAcknowledgements, SideEffectsKey = k.SideEffectsKey,
+        PermanentAcknowledgementKey = k.PermanentAcknowledgementKey, DeleteAsync = delete.Or(k.DeleteAsync),
+        ReasonMaxLength = reasonMax, DeleteWithReasonAsync = deleteWithReason
     };
 
     /// <summary>A value given or left as it was (null is a value: it removes the delegate).</summary>
@@ -413,6 +596,84 @@ public class AgentDeletionContractTest
         public static implicit operator Optional<T>(T value) => new(value, true);
 
         public T Or(T current) => IsSet ? Value : current;
+    }
+
+    // ---- M105 (T654): a deletion the screen records a reason for ------------------------------------------------------------
+
+    private const string Reason = "Replaced by the newer widget.";
+
+    /// <summary>The test's kind, deleted with a reason of at most 40 characters; every reason that reaches the delete is recorded.</summary>
+    private static AgentDeletionKind<Widget, Parts> Reasoned(Store store, List<string> reasons)
+    {
+        var plain = Kind(store);
+        return Rebuilt(plain, delete: null, reasonMax: 40, deleteWithReason: (id, reason, ct) =>
+        {
+            reasons.Add(reason);
+            return plain.DeleteAsync!(id, ct);
+        });
+    }
+
+    [Fact]
+    public async Task TestAReasonIsRequiredShownLastAndPassedToTheDeleteTheUserApproved()
+    {
+        var store = new Store();
+        var reasons = new List<string>();
+        var prompter = Approving();
+        var tool = AgentDeletionContract.Tool(Reasoned(store, reasons));
+        var rig = AgentReadRig.OverTools(new[] { tool }, AgentClassificationOptions.Off, AgentRig.DefaultUser(), prompter: prompter);
+        var arguments = Arguments(store);
+        arguments["reason"] = Reason;
+
+        var answer = await rig.CallAsync(Tool, arguments);
+
+        Assert.False(answer.IsError, answer.Body);
+        var schema = tool.InputSchema();
+        Assert.Equal(new[] { "widget_id", "version", "expected_part_count", "reason" }, schema["required"]!.AsArray().Select(n => (string)n!));
+        Assert.Equal(40, (int)schema["properties"]!["reason"]!["maxLength"]!);
+        var prompt = Assert.Single(prompter.WritePrompts);
+        Assert.Equal(("reason", null, Reason), (prompt.Changes[^1].Field, prompt.Changes[^1].Before, prompt.Changes[^1].After));
+        Assert.Equal(new[] { Permanent, PartsBox }, prompt.Acknowledgements); // the boxes stay what they were
+        Assert.Equal(new[] { Reason }, reasons);
+        Assert.Equal(new[] { 4 }, store.Deleted);
+        Assert.DoesNotContain(Reason, answer.Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Too short")]
+    [InlineData("A reason that is longer than the forty characters the route keeps")]
+    public async Task TestAMissingShortOrLongReasonIsRefusedBeforeAnythingIsRead(string? reason)
+    {
+        var store = new Store();
+        var reasons = new List<string>();
+        var prompter = Approving();
+        var rig = AgentReadRig.OverTools(new[] { AgentDeletionContract.Tool(Reasoned(store, reasons)) }, AgentClassificationOptions.Off,
+            AgentRig.DefaultUser(), prompter: prompter);
+        var arguments = Arguments(store);
+        arguments["widget_id"] = 99; // not found, had it been read
+        if (reason is not null) arguments["reason"] = reason;
+
+        var answer = await rig.CallAsync(Tool, arguments);
+
+        Assert.Equal(AgentToolErrors.Invalid, answer.Status);
+        Assert.Empty(prompter.WritePrompts);
+        Assert.Empty(reasons);
+        Assert.Empty(store.Deleted);
+    }
+
+    [Fact]
+    public async Task TestAKindWithoutAReasonTakesNone()
+    {
+        var store = new Store();
+        var prompter = Approving();
+        var arguments = Arguments(store);
+        arguments["reason"] = Reason;
+
+        var answer = await Rig(store, prompter).CallAsync(Tool, arguments);
+
+        Assert.Equal(AgentToolErrors.Invalid, answer.Status);
+        Assert.Empty(prompter.WritePrompts);
+        Assert.Empty(store.Deleted);
     }
 
     // ---- delete_host on the contract: what it says and asks is what it said and asked before (T625, no behaviour change) ----

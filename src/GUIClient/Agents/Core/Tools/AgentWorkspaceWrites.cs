@@ -221,10 +221,13 @@ internal static class AgentWorkspaceWrites
         }
     }
 
-    private static bool IsRuleRefusal(Exception ex) => ex switch
+    internal static bool IsRuleRefusal(Exception ex) => ex switch
     {
         RuleBrokenException => true,
         InvalidHttpRequestException { StatusCode: { } status } => (int)status is 409 or 422,
+        // T658: the clients that wrap the transport's exception keep the status there.
+        RestComunicationException { InnerException: System.Net.Http.HttpRequestException { StatusCode: { } status } } =>
+            (int)status is 409 or 422,
         _ => false
     };
 

@@ -15,7 +15,8 @@ namespace GUIClient.Agents.EditTools;
 /// T630, T631 (S80 D1–D4): <c>delete_response_plan</c> and <c>delete_response_plan_task</c>, on the deletion contract, over
 /// the Risks screen's plan delete and the plan window's task delete. What goes with them — a plan's tasks and executions, a
 /// task's dependencies — is counted for the agent (ids, never names) and listed for the user with a box each (the M97
-/// policy). A plan a risk points to or an execution is still running on is refused, naming ids only (T630); an attachment
+/// policy). A plan a risk points to or an execution is still running on is refused, naming ids only (T630); a risk outside
+/// the user's scope is in no register they read, so the server refuses that one after the approval (T658); an attachment
 /// NetRisk keeps (a restricting key) refuses either deletion, which would fail. Await the security team and DPO (O4).
 /// </summary>
 public static class AgentResponsePlanDeletionTools
@@ -119,6 +120,9 @@ public static class AgentResponsePlanDeletionTools
                 return boxes;
             },
             SideEffectsKey = PlanSideEffectsKey,
+            // T658: the register read above is scoped to the user; only the server sees the other risks (409).
+            RuleRefusal = "NetRisk refused the deletion: a risk this user has no access to points to this response plan and " +
+                          "would lose it. Someone who can see that risk changes its plan first.",
             // Awaited, sent once on the mutating client: a refusal keeps its status.
             DeleteAsync = (id, _) => s.ResponsePlans.DeleteAsync(id)
         });
@@ -161,13 +165,13 @@ public static class AgentResponsePlanDeletionTools
                 "the plan is approved.",
             Permission = AgentWritePermissions.DeleteResponsePlanTask,
             ItemKind = AgentItemKinds.ResponsePlan, Noun = "response plan task", IdArgument = "task_id",
-            ParentIdArgument = "plan_id", ParentNoun = "response plan", ReadTool = "list_response_plan_tasks",
+            ParentIdArgument = "plan_id", ParentNoun = "response plan", ChildKind = AgentItemKinds.ResponsePlanTask,
+            ReadTool = "list_response_plan_tasks",
             ReadInParentAsync = async (planId, taskId, _) =>
             {
                 var plan = await AgentResponsePlanTools.PlanAsync(s.ResponsePlans, planId);
                 var (tasks, edges) = await AgentResponsePlanTools.TasksAsync(s.ResponsePlans, planId);
-                // The delete route ignores the plan id (DELETE /{id}/Tasks/{taskId} deletes the task wherever it is), so
-                // the task is found in this plan's own list or it is not found.
+                // The task is found in this plan's own list or it is not found, as the delete route answers it (T658).
                 var task = tasks.FirstOrDefault(t => t.Id == taskId) ?? throw AgentToolErrors.NotFoundError("task of this plan");
                 return new TaskItem(plan, task, tasks, edges,
                     AgentVersions.ResponsePlanTask(task, AgentResponsePlanTools.DependsOn(edges, taskId)));

@@ -464,6 +464,33 @@ internal sealed class AgentEditFixtures
     public Dictionary<int, List<RiskAcceptance>> RiskAcceptances { get; } = new();
     public Dictionary<int, List<Model.RiskFlags.RiskDecisionDto>> RiskDecisions { get; } = new();
 
+    /// <summary>
+    /// T658: every DELETE's answer is lost on the way back (a dropped connection) when set — true: the deletion landed all the
+    /// same, false: it never reached the server. Null: every one is answered.
+    /// </summary>
+    public bool? LostDeleteLands { get; set; }
+
+    /// <summary>T658: <see cref="LostDeleteLands"/> for every fake that answers a DELETE, whichever tool sends it.</summary>
+    public void LoseEveryDeleteAnswer(bool lands)
+    {
+        LostDeleteLands = lands;
+        var lost = new RestComunicationException("Error deleting", new System.Net.Http.HttpRequestException("timed out"));
+        (FindingDeleteLands, FindingDeleteFailure) = (lands, lost);
+        (lands ? Structure.FailAfter : Structure.LostBefore).Add("DELETE assessment 1");
+        if (lands) Register.LostAnswer = lost;
+        else Register.Refusal = lost;
+    }
+
+    /// <summary>A DELETE that answers <paramref name="failure"/> with nothing deleted, or lands as <see cref="LostDeleteLands"/> says.</summary>
+    private Task AnswerDelete(Exception? failure, Action land)
+    {
+        if (failure is not null) return Task.FromException(failure);
+        if (LostDeleteLands != false) land();
+        return LostDeleteLands is null
+            ? Task.CompletedTask
+            : Task.FromException(new RestComunicationException("Error deleting", new System.Net.Http.HttpRequestException("timed out")));
+    }
+
     /// <summary>The risks DELETE /Risks/{id} removed, in order: gone from the register afterwards.</summary>
     public List<int> DeletedRisks { get; } = new();
 
@@ -571,6 +598,9 @@ internal sealed class AgentEditFixtures
 
     /// <summary>What DELETE /Assessments/{id}/runs/{runId} removed, in order (the assessment deletions are Structure.Writes).</summary>
     public List<(int Assessment, int Run)> DeletedRuns { get; } = new();
+
+    /// <summary>T658: the runs a landed DELETE took off the assessment's list; a test that needs one again clears it.</summary>
+    public HashSet<int> GoneRuns { get; } = new();
 
     /// <summary>When set, the run DELETE fails with it (a 403, a 404 for a run another assessment holds, a dropped connection).</summary>
     public Exception? RunDeleteFailure { get; set; }
@@ -927,9 +957,7 @@ internal sealed class AgentEditFixtures
         Risks.DeleteRiskAsync(Arg.Any<int>()).Returns(c =>
         {
             WriteScopes.Add((nameof(IRisksService.DeleteRiskAsync), ClientServices.Http.AgentCallContext.Current));
-            if (RiskDeleteFailure is { } failure) return Task.FromException(failure);
-            DeletedRisks.Add(c.Arg<int>());
-            return Task.CompletedTask;
+            return AnswerDelete(RiskDeleteFailure, () => DeletedRisks.Add(c.Arg<int>()));
         });
         // PUT /MitigationTasks/{id} as MitigationTasksService.UpdateAsync applies it: null criterion and evidence keep theirs.
         Governance.UpdateTaskAsync(Arg.Any<Model.Governance.MitigationTaskRequest>()).Returns(c =>
@@ -1043,33 +1071,36 @@ internal sealed class AgentEditFixtures
         Incidents.DeleteAsync(Arg.Any<int>()).Returns(c =>
         {
             WriteScopes.Add((nameof(IIncidentsService.DeleteAsync), ClientServices.Http.AgentCallContext.Current));
-            if (IncidentDeleteFailure is { } failure) return Task.FromException(failure);
-            DeletedIncidents.Add(c.Arg<int>());
-            return Task.CompletedTask;
+            return AnswerDelete(IncidentDeleteFailure, () => DeletedIncidents.Add(c.Arg<int>()));
         });
         Plans.DeleteAsync(Arg.Any<int>()).Returns(c =>
         {
             WriteScopes.Add((nameof(IIncidentResponsePlansService.DeleteAsync), ClientServices.Http.AgentCallContext.Current));
-            if (PlanDeleteFailure is { } failure) return Task.FromException(failure);
-            DeletedPlans.Add(c.Arg<int>());
-            PlansList.RemoveAll(p => p.Id == c.Arg<int>());
-            return Task.CompletedTask;
+            return AnswerDelete(PlanDeleteFailure, () =>
+            {
+                DeletedPlans.Add(c.Arg<int>());
+                PlansList.RemoveAll(p => p.Id == c.Arg<int>());
+            });
         });
         Plans.DeleteTaskAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
         {
             WriteScopes.Add((nameof(IIncidentResponsePlansService.DeleteTaskAsync), ClientServices.Http.AgentCallContext.Current));
-            DeletedPlanTasks.Add((c.ArgAt<int>(0), c.ArgAt<int>(1)));
-            foreach (var tasks in PlanTasks.Values) tasks.RemoveAll(t => t.Id == c.ArgAt<int>(1));
-            Edges.RemoveAll(e => e.TaskId == c.ArgAt<int>(1) || e.DependsOnTaskId == c.ArgAt<int>(1));
-            return Task.CompletedTask;
+            return AnswerDelete(null, () =>
+            {
+                DeletedPlanTasks.Add((c.ArgAt<int>(0), c.ArgAt<int>(1)));
+                foreach (var tasks in PlanTasks.Values) tasks.RemoveAll(t => t.Id == c.ArgAt<int>(1));
+                Edges.RemoveAll(e => e.TaskId == c.ArgAt<int>(1) || e.DependsOnTaskId == c.ArgAt<int>(1));
+            });
         });
         // T639: DELETE /Assessments/{id}/runs/{runId} as the awaited client meets it (a 404 for a run of another assessment).
         Assessments.DeleteRunAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
         {
             WriteScopes.Add((nameof(IAssessmentsService.DeleteRunAsync), ClientServices.Http.AgentCallContext.Current));
-            if (RunDeleteFailure is { } failure) return Task.FromException(failure);
-            DeletedRuns.Add((c.ArgAt<int>(0), c.ArgAt<int>(1)));
-            return Task.CompletedTask;
+            return AnswerDelete(RunDeleteFailure, () =>
+            {
+                DeletedRuns.Add((c.ArgAt<int>(0), c.ArgAt<int>(1)));
+                GoneRuns.Add(c.ArgAt<int>(1));
+            });
         });
         Incidents.GetIncidentResponsPlanIdsByIdAsync(Arg.Any<int>()).Returns(c =>
             Task.FromResult((IncidentPlans.GetValueOrDefault(c.Arg<int>()) ?? new List<int>()).ToList()));
@@ -1209,7 +1240,8 @@ internal sealed class AgentEditFixtures
         });
         TeamsService.GetAllAsync().Returns(_ => Task.FromResult(Teams));
 
-        Incidents.GetAllAsync().Returns(_ => Task.FromResult(new List<Incident> { Incident }.Concat(CreatedIncidents).ToList()));
+        Incidents.GetAllAsync().Returns(_ => Task.FromResult(new List<Incident> { Incident }.Concat(CreatedIncidents)
+            .Where(i => !DeletedIncidents.Contains(i.Id)).ToList()));
         Incidents.UpdateAsync(Arg.Any<Incident>()).Returns(call => Task.FromResult(call.Arg<Incident>()));
         Incidents.GetNextSequenceAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(NextIncidentSequence));
         Incidents.CreateAsync(Arg.Any<Incident>()).Returns(call =>
@@ -1228,7 +1260,8 @@ internal sealed class AgentEditFixtures
         Incidents.AddTimelineEntryAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(call => Task.FromResult(
             new IncidentTimelineEntryDto { Id = 9, IncidentId = call.ArgAt<int>(0), Text = call.ArgAt<string>(1), UserId = AgentRig.UserId }));
 
-        Assessments.GetAssessmentRuns(1).Returns(_ => new List<AssessmentRun> { Run }.Concat(CreatedRuns).ToList());
+        Assessments.GetAssessmentRuns(1).Returns(_ => new List<AssessmentRun> { Run }.Concat(CreatedRuns)
+            .Where(r => !GoneRuns.Contains(r.Id)).ToList());
         // M88 (T562): the viewer's answer rows and the PATCH that upserts one, as AssessmentsService.SaveDraftAnswerAsync does.
         Assessments.GetDraftAnswersAsync(Arg.Any<int>()).Returns(c => Task.FromResult<List<AssessmentRunAnswer>?>(
             DraftAnswers.Where(a => a.AssessmentRunId == c.Arg<int>()).ToList()));
@@ -1418,8 +1451,7 @@ internal sealed class AgentEditFixtures
             if (FailingEntityDeletes.Contains(id))
                 throw new RestComunicationException("Error deleting entities",
                     new System.Net.Http.HttpRequestException("refused", null, System.Net.HttpStatusCode.InternalServerError));
-            EntityMap.RemoveAll(e => e.Id == id);
-            return Task.CompletedTask;
+            return AnswerDelete(null, () => EntityMap.RemoveAll(e => e.Id == id));
         });
         Entities.SaveEntityAsync(Arg.Any<EntityDto>()).Returns(_ => Task.FromResult<Entity?>(Entity));
 
@@ -1457,8 +1489,7 @@ internal sealed class AgentEditFixtures
         Hosts.DeleteHostAsync(Arg.Any<int>()).Returns(c =>
         {
             WriteScopes.Add((nameof(IHostsService.DeleteHostAsync), ClientServices.Http.AgentCallContext.Current));
-            HostMap.RemoveAll(h => h.Id == c.Arg<int>());
-            return Task.CompletedTask;
+            return AnswerDelete(null, () => HostMap.RemoveAll(h => h.Id == c.Arg<int>()));
         });
 
         // M72: the techniques routes and the catalogue, as the server answers them (a link gets the catalogue's name).
@@ -1851,7 +1882,8 @@ internal sealed class AgentEditFixtures
         },
         "link_risks_to_findings" => LinkBatch((1, 1), (2, 1)),
         "unlink_risks_from_findings" => FindingsUnlinkBatchArguments(),
-        // M102 (T642–T646, T659): the risk-level registers.
+        "link_dpia" => DpiaLinkArguments(),
+        // M102 to M105 (S80): the registers.
         _ => Register.ArgumentsFor(tool)
              ?? throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };
@@ -1859,7 +1891,18 @@ internal sealed class AgentEditFixtures
     /// <summary>T634: a person's record under the Finance unit that nothing names — the one delete_person may remove.</summary>
     public const int SparePersonId = 95;
 
+    /// <summary>M105: the data record the register fake catalogues, put on the map only by the tests that need its entity.</summary>
+    public Entity PayrollRecords() => EntityMap.FirstOrDefault(e => e.Id == AgentRegisterFake.RecordEntityId)
+                                      ?? AddEntity(AgentRegisterFake.RecordEntityId, "organizationData", "Payroll records", 4);
+
     public Entity SparePerson() => EntityMap.FirstOrDefault(e => e.Id == SparePersonId) ?? AddEntity(SparePersonId, "person", "Rui Costa", 4);
+
+    /// <summary>T654: report 1 and the payroll records, put on the map first.</summary>
+    private JsonObject DpiaLinkArguments()
+    {
+        PayrollRecords();
+        return Register.ArgumentsFor("link_dpia")!;
+    }
 
     /// <summary>T577: question 2 of run 1, answered first, and <paramref name="riskId"/>.</summary>
     public JsonObject AnswerLinkArguments(int riskId)

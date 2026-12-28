@@ -501,7 +501,7 @@ public class IncidentResponsePlansControllerExtendedTest : BaseControllerTest
     [Fact]
     public async Task TestDeleteTaskAsyncReturnsNotFound()
     {
-        _plansService.DeleteTaskAsync(999).Returns(_ => throw new DataNotFoundException("task", "999"));
+        _plansService.DeleteTaskAsync(1, 999).Returns(_ => throw new DataNotFoundException("task", "999"));
 
         var result = await _controller.DeleteTaskAsync(1, 999);
 
@@ -511,7 +511,7 @@ public class IncidentResponsePlansControllerExtendedTest : BaseControllerTest
     [Fact]
     public async Task TestDeleteTaskAsyncReturnsInternalServerErrorOnFailure()
     {
-        _plansService.DeleteTaskAsync(3).Returns(_ => throw new Exception("nope"));
+        _plansService.DeleteTaskAsync(1, 3).Returns(_ => throw new Exception("nope"));
 
         var result = await _controller.DeleteTaskAsync(1, 3);
 

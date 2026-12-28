@@ -9707,6 +9707,8 @@ Ligar o co-trabalho com agentes?</value>
   <data name="UnlinkPlanLabel" xml:space="preserve"><value>Desvincular plano</value></data>
   <data name="UnlinkPlanConfirmMSG" xml:space="preserve"><value>Desvincular o plano "{0}" deste risco? O plano em si é mantido.</value></data>
   <data name="PlanLinkErrorMSG" xml:space="preserve"><value>Não foi possível alterar o vínculo do plano de resposta.</value></data>
+  <data name="PlanDeleteErrorMSG" xml:space="preserve"><value>O plano de resposta não foi excluído. Um risco ao qual você não tem acesso pode usá-lo.</value></data>
+  <data name="PlanTaskDeleteErrorMSG" xml:space="preserve"><value>A tarefa não foi excluída.</value></data>
   <data name="AttackCatalogueVersionMSG" xml:space="preserve"><value>Catálogo MITRE ATT&amp;CK, versão {0}</value></data>
   <data name="AttackCatalogueMissingMSG" xml:space="preserve"><value>O catálogo MITRE ATT&amp;CK não está carregado. Digite o identificador e, se quiser, o nome: só a forma do identificador é verificada.</value></data>
   <data name="AttackTechniqueRevokedMSG" xml:space="preserve"><value>Revogada → {0}</value></data>
@@ -10820,13 +10822,13 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
         <value>O NetRisk salva o registro da pessoa como a tela de Entidades faz: os valores mostrados substituem os atuais e todos os outros campos ficam como estão. Um e-mail ou telefone enviado pelo agente é gravado mesmo quando é o que já está armazenado; o agente é informado de quais campos foram gravados, nunca de seus valores.</value>
     </data>
     <data name="AgentDeletePersonSideEffectsMSG" xml:space="preserve">
-        <value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. O registro da pessoa sai com todos os campos e documentos dele. Riscos, hosts, achados, incidentes e avaliações registrados sob ele permanecem, sem ele; as execuções de avaliação sobre ele são excluídas junto; acessos concedidos sobre este registro e tokens de API vinculados a ele deixam de valer. Nenhuma conta de login, papel ou permissão é alterada.</value>
+        <value>Esta exclusão não pode ser desfeita: o registro da pessoa sai do cadastro com todos os campos e documentos dele, e o NetRisk não consegue restaurá-lo. Ela não remove todos os dados da pessoa: a trilha de auditoria guarda as alterações feitas no registro, com os valores antes e depois de cada uma e quem a fez, até o fim do prazo de retenção da auditoria (cinco anos por padrão). Riscos, hosts, achados, incidentes e avaliações registrados sob ele permanecem, sem ele; as execuções de avaliação sobre ele são excluídas junto; acessos concedidos sobre este registro e tokens de API vinculados a ele deixam de valer. Nenhuma conta de login, papel ou permissão é alterada.</value>
     </data>
     <data name="AgentAckDeletePersonPermanentMSG" xml:space="preserve">
         <value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o registro da pessoa.</value>
     </data>
     <data name="AgentAckDeletePersonPersonalDataMSG" xml:space="preserve">
-        <value>Entendo que isto apaga dados pessoais de uma pessoa — o nome e todos os outros campos do registro — e que apagá-los é uma decisão de retenção, não apenas de permissão.</value>
+        <value>Entendo que isto remove do cadastro o nome da pessoa e todos os outros campos do registro, mas não todos os dados pessoais dela do NetRisk: a trilha de auditoria guarda os valores das alterações feitas no registro durante o prazo de retenção (cinco anos por padrão). Por quanto tempo eles ficam é uma decisão de retenção, não apenas de permissão.</value>
     </data>
     <data name="AgentCancelMitigationTaskSideEffectsMSG" xml:space="preserve">
         <value>A tarefa não é excluída: permanece no plano de mitigação, marcada como Cancelada, com título, responsável, datas e evidências como estão, e deixa de ser trabalho em aberto. Nenhuma tela do desktop reabre uma tarefa cancelada.</value>
@@ -12068,4 +12070,24 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="AgentAckDeleteThirdPartyPermanentMSG" xml:space="preserve"><value>Entendo que excluir este terceiro é permanente; encerrar a relação com o status encerrado manteria o registro.</value></data>
   <data name="AgentAckDeleteThirdPartyDeclarationsMSG" xml:space="preserve"><value>Entendo que os suboperadores e locais de dados listados acima são excluídos com ele.</value></data>
   <data name="AgentAckUnlinkThirdPartyMSG" xml:space="preserve"><value>Confirmo que este terceiro não fornece mais para esta entidade.</value></data>
+  <data name="AgentItemKindDataCatalogueRecord" xml:space="preserve"><value>Registro do catálogo de dados</value></data>
+  <data name="AgentItemKindLegalRequirement" xml:space="preserve"><value>Requisito legal</value></data>
+  <data name="AgentItemKindDpia" xml:space="preserve"><value>Relatório de impacto (RIPD)</value></data>
+  <data name="AgentSaveDataRecordSideEffectsMSG" xml:space="preserve"><value>Os achados sobre este registro, as transferências que ele implica e as marcações dos riscos vinculados a ele são recalculados. O que esta janela não lista permanece como está.</value></data>
+  <data name="AgentAckDataRecordRemovedMSG" xml:space="preserve"><value>Confirmo que cada finalidade, local ou mecanismo de transferência mostrado acima sem nada depois é removido do registro.</value></data>
+  <data name="AgentAckDataRecordRaisedMSG" xml:space="preserve"><value>Confirmo que o registro contém dados mais sensíveis do que dizia: os riscos vinculados a ele podem receber a marcação de dados sensíveis, e os agentes podem deixar de lê-lo e de ler esses riscos.</value></data>
+  <data name="AgentCreateLegalRequirementSideEffectsMSG" xml:space="preserve"><value>O requisito começa sem nenhuma citação. Registros de dados e riscos podem citá-lo a partir de agora.</value></data>
+  <data name="AgentUpdateLegalRequirementSideEffectsMSG" xml:space="preserve"><value>Todo risco, finalidade e regra de retenção que cita este requisito passa a mostrá-lo como alterado aqui.</value></data>
+  <data name="AgentDeleteLegalRequirementSideEffectsMSG" xml:space="preserve"><value>O requisito sai do cadastro e não pode ser recuperado; a trilha de auditoria guarda quem o excluiu. O NetRisk ainda recusa se algo o cita, inclusive um risco que você não pode ver.</value></data>
+  <data name="AgentAckLegalRequirementCitedMSG" xml:space="preserve"><value>Confirmo que esta alteração também vale para os riscos, finalidades e regras de retenção que já citam este requisito.</value></data>
+  <data name="AgentAckDeleteLegalRequirementPermanentMSG" xml:space="preserve"><value>Entendo que excluir este requisito legal é permanente.</value></data>
+  <data name="AgentCreateDpiaSideEffectsMSG" xml:space="preserve"><value>O relatório começa como rascunho e não cobre nada. Ele não conta para nenhum registro de dados até cobri-lo e ser aprovado por uma pessoa na seção Relatórios de impacto à proteção de dados.</value></data>
+  <data name="AgentUpdateDpiaSideEffectsMSG" xml:space="preserve"><value>O relatório continua rascunho: só uma pessoa o aprova, na seção Relatórios de impacto à proteção de dados.</value></data>
+  <data name="AgentLinkDpiaSideEffectsMSG" xml:space="preserve"><value>O rascunho passa a cobrir este registro de dados ou processo. Ele só conta para isso depois que uma pessoa aprovar o relatório.</value></data>
+  <data name="AgentUnlinkDpiaSideEffectsMSG" xml:space="preserve"><value>O rascunho deixa de cobrir este registro de dados ou processo, que permanece como está. Depois de aprovado, o relatório não contará para ele.</value></data>
+  <data name="AgentRetireDpiaSideEffectsMSG" xml:space="preserve"><value>A aposentadoria não pode ser desfeita: nenhuma tela torna o relatório rascunho ou aprovado de novo. Ele permanece como evidência com o que cobria, o motivo e quem o aposentou, e os achados sobre os registros de dados que ele cobria são recalculados.</value></data>
+  <data name="AgentAckUnlinkDpiaMSG" xml:space="preserve"><value>Confirmo que este relatório de impacto deixa de cobrir este registro de dados ou processo.</value></data>
+  <data name="AgentAckRetireDpiaPermanentMSG" xml:space="preserve"><value>Entendo que aposentar este relatório de impacto é permanente e que o NetRisk não consegue trazê-lo de volta.</value></data>
+  <data name="AgentAckRetireDpiaApprovedMSG" xml:space="preserve"><value>Entendo que este relatório está aprovado e que a aprovação dele deixa de contar.</value></data>
+  <data name="AgentAckRetireDpiaCoverageMSG" xml:space="preserve"><value>Entendo que os registros de dados e processos listados acima deixam de ser cobertos por este relatório.</value></data>
 </root>

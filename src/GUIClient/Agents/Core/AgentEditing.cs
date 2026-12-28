@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,6 +19,9 @@ public static class AgentItemKinds
     public const string Finding = "finding";
     public const string Incident = "incident";
     public const string ResponsePlan = "response_plan";
+
+    /// <summary>T658: a task of a response plan. Only ever a plan's child: its tools show, and presence follows, the plan.</summary>
+    public const string ResponsePlanTask = "response_plan_task";
     public const string Assessment = "assessment";
     public const string AssessmentRun = "assessment_run";
     public const string Entity = "entity";
@@ -36,6 +40,14 @@ public static class AgentItemKinds
 
     /// <summary>M104 (S80): a third party. A link and what it declared are rows of it, never items of their own.</summary>
     public const string ThirdParty = "third_party";
+
+    /// <summary>
+    /// M105 (S80): a data-catalogue record (the item id is its entity's), a legal requirement and an impact report. A purpose, a
+    /// location and what a report covers are rows of them, never items of their own.
+    /// </summary>
+    public const string DataCatalogueRecord = "data_catalogue_record";
+    public const string LegalRequirement = "legal_requirement";
+    public const string Dpia = "dpia";
 }
 
 /// <summary>One item, by kind and id.</summary>
@@ -43,11 +55,12 @@ public sealed record AgentItemRef(string Kind, int Id)
 {
     // The id arguments the tools declare, most specific first: a run inside an assessment is the run.
     // M102: an indicator, an event or a correlation named beside a risk is the item its tool works on; M104: so is a third
-    // party named beside the entity it is linked to.
+    // party named beside the entity it is linked to; M105: a requirement beside its counterparty, a report beside what it covers.
     private static readonly (string Argument, string Kind)[] IdArguments =
     {
         ("kri_id", AgentItemKinds.Kri), ("event_id", AgentItemKinds.ReassessmentEvent),
         ("correlation_id", AgentItemKinds.RiskCorrelation), ("committee_id", AgentItemKinds.RiskCommittee),
+        ("requirement_id", AgentItemKinds.LegalRequirement), ("dpia_id", AgentItemKinds.Dpia),
         ("third_party_id", AgentItemKinds.ThirdParty),
         ("risk_id", AgentItemKinds.Risk), ("finding_id", AgentItemKinds.Finding),
         ("incident_id", AgentItemKinds.Incident), ("plan_id", AgentItemKinds.ResponsePlan),
@@ -74,9 +87,15 @@ public sealed record AgentItemRef(string Kind, int Id)
 /// <summary>One field an edit changes, before and after, as the write dialog shows it. Never logged.</summary>
 public sealed record AgentFieldChange(string Field, string? Before, string? After);
 
-/// <summary>The result shape of every edit tool: what changed, by name, and the item's new version. No value is echoed.</summary>
+/// <summary>
+/// The result shape of every edit tool: what changed, by name, and the item's new version. No value is echoed.
+/// <see cref="ChildType"/> and <see cref="ChildId"/> are there only when the change was to an item reached through
+/// <see cref="ItemId"/> (T658: the task or the run a deletion removed, <see cref="AgentEditPlan.Child"/>).
+/// </summary>
 public sealed record AgentEditResult(string Outcome, string ItemType, int ItemId, string? Version,
-    IReadOnlyList<string> ChangedFields);
+    IReadOnlyList<string> ChangedFields,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChildType = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ChildId = null);
 
 /// <summary>
 /// What a creation made (T354): the new item's id and version; <see cref="Withheld"/> when the server filed it where the
@@ -282,6 +301,15 @@ public sealed class AgentEditPlan
     public bool Deletes { get; init; }
 
     public AgentItemRef Item { get; }
+
+    /// <summary>
+    /// T658: the item the plan is really about when the dialog, presence and the activity panel show its parent as
+    /// <see cref="Item"/> (a plan's task, an assessment's run): the audit and the answer name both. Null when it is the item.
+    /// </summary>
+    public AgentItemRef? Child { get; init; }
+
+    /// <summary>What the audit calls the plan's item: "response_plan 1", or "response_plan 1 response_plan_task 11".</summary>
+    public string AuditName => Child is null ? Item.ToString() : Item + " " + Child;
 
     /// <summary>The item's title as NetRisk holds it, clipped. Item text: shown to the user, never to the agent.</summary>
     public string ItemLabel { get; }

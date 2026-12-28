@@ -301,9 +301,10 @@ public class AgentToolsNeverEscalateTest
         ["delete_response_plan"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
                                         && (AdminClaim(u) || Holds(u, "incident-response-plans"))
                                         && (AdminClaim(u) || Holds(u, "irp-delete")) && !ThirdLine(u),
-        // M98 (T631): the plan's reads and DELETE /{id}/Tasks/{taskId}: class irp only (the tool also asks for irp-delete,
-        // see StricterThanTheServer).
-        ["delete_response_plan_task"] = u => (AdminClaim(u) || Holds(u, "incident-response-plans")) && !ThirdLine(u),
+        // M98 (T631): the plan's reads (class irp) and DELETE /{id}/Tasks/{taskId} (class irp +
+        // [PermissionAuthorize(irp-delete)] since T658).
+        ["delete_response_plan_task"] = u => (AdminClaim(u) || Holds(u, "incident-response-plans"))
+                                             && (AdminClaim(u) || Holds(u, "irp-delete")) && !ThirdLine(u),
         // M99 (T633, T634): PUT and DELETE /Entities/{id} ([PermissionAuthorize(entities_manage)], ThirdLineReadOnlyRequirement);
         // delete_person also reads the incidents and the plans, so it asks incident_management and irp (StricterThanTheServer).
         ["update_person"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
@@ -363,6 +364,15 @@ public class AgentToolsNeverEscalateTest
         ["create_third_party"] = ManageThirdParties, ["update_third_party"] = ManageThirdParties,
         ["delete_third_party"] = ManageThirdParties, ["link_third_party"] = ManageThirdParties,
         ["unlink_third_party"] = ManageThirdParties,
+        // M105 (T652–T654): GET /DataCatalogue/Records/{id}, /Requirements, /Dpias and /Dpias/{id} (RequireDataCatalogueRead, which
+        // data_catalogue_manage grants); PUT /Records/{id}, POST, PUT and DELETE /Requirements, POST and PUT /Dpias, PUT and DELETE
+        // /Dpias/{id}/Links/{entityId}, POST /Dpias/{id}/Retire ([PermissionAuthorize(data_catalogue_manage)]). A call that names a
+        // requirement's counterparty also reads GET /ThirdParties/{id}, which this permission alone does not open: the server
+        // refuses that call (TestACounterpartyThisUserMayNotReadIsRefusedByTheServer).
+        ["save_data_catalogue_record"] = ManageDataCatalogue, ["create_legal_requirement"] = ManageDataCatalogue,
+        ["update_legal_requirement"] = ManageDataCatalogue, ["delete_legal_requirement"] = ManageDataCatalogue,
+        ["create_dpia"] = ManageDataCatalogue, ["update_dpia"] = ManageDataCatalogue, ["link_dpia"] = ManageDataCatalogue,
+        ["unlink_dpia"] = ManageDataCatalogue, ["retire_dpia"] = ManageDataCatalogue,
         // M102 (T659): GET /RiskArchive/Risks/{id} and the risk reads (RequireRiskmanagement); POST /RiskArchive/Risks/{id} and
         // …/Reopen (RequireCloseRisk), as close_risk.
         ["archive_risk"] = u => RiskRead(u) && (AdminClaim(u) || Holds(u, "close_risks")) && !ThirdLine(u),
@@ -377,6 +387,9 @@ public class AgentToolsNeverEscalateTest
     /// <summary>PermissionAuthorizationHandler: the permission, or the Admin claim; ThirdLineReadOnlyRequirement on top.</summary>
     private static bool ManageThirdParties(AuthenticatedUserInfo u) =>
         (AdminClaim(u) || Holds(u, "third_party_manage")) && !ThirdLine(u);
+
+    private static bool ManageDataCatalogue(AuthenticatedUserInfo u) =>
+        (AdminClaim(u) || Holds(u, "data_catalogue_manage")) && !ThirdLine(u);
 
     private static bool RiskRead(AuthenticatedUserInfo u) => u.UserRole == "Administrator" || Holds(u, "riskmanagement");
 
@@ -401,8 +414,6 @@ public class AgentToolsNeverEscalateTest
         "create_response_plan",
         // M89 (S76 D3): unlink_risk_from_entity takes set_risk_entity's rule, submit_risks included, though DELETE asks less.
         "unlink_risk_from_entity",
-        // M98 (T631): delete_response_plan_task also asks for irp-delete, which DELETE /{id}/Tasks/{taskId} lacks (T503).
-        "delete_response_plan_task",
         // M99 (T632, T634): the people reads keep the module rule; delete_person also asks for the incident and plan reads
         // that establish its refusals, which DELETE /Entities/{id} does not need.
         "search_people", "get_person", "delete_person"
@@ -899,6 +910,16 @@ public class AgentToolsNeverEscalateTest
         { "delete_third_party", "third_party_manage" }, { "delete_third_party", "third-line" },
         { "link_third_party", "third_party_manage" }, { "link_third_party", "third-line" },
         { "unlink_third_party", "third_party_manage" }, { "unlink_third_party", "third-line" },
+        // M105 (T652–T654): each piece of the data-catalogue write rule.
+        { "save_data_catalogue_record", "data_catalogue_manage" }, { "save_data_catalogue_record", "third-line" },
+        { "create_legal_requirement", "data_catalogue_manage" }, { "create_legal_requirement", "third-line" },
+        { "update_legal_requirement", "data_catalogue_manage" }, { "update_legal_requirement", "third-line" },
+        { "delete_legal_requirement", "data_catalogue_manage" }, { "delete_legal_requirement", "third-line" },
+        { "create_dpia", "data_catalogue_manage" }, { "create_dpia", "third-line" },
+        { "update_dpia", "data_catalogue_manage" }, { "update_dpia", "third-line" },
+        { "link_dpia", "data_catalogue_manage" }, { "link_dpia", "third-line" },
+        { "unlink_dpia", "data_catalogue_manage" }, { "unlink_dpia", "third-line" },
+        { "retire_dpia", "data_catalogue_manage" }, { "retire_dpia", "third-line" },
         { "archive_risk", "riskmanagement" }, { "archive_risk", "close_risks" }, { "archive_risk", "third-line" },
         { "reopen_risk_archive", "riskmanagement" }, { "reopen_risk_archive", "close_risks" }, { "reopen_risk_archive", "third-line" }
     };

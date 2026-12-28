@@ -522,6 +522,11 @@ public partial class AgentEditToolTest
         Assert.Equal("Pentest - external — run #1", prompt.ItemLabel);
         await f.Assessments.Received(1).DeleteRunAsync(1, 1);
         Assert.Equal(new[] { (1, 1) }, f.DeletedRuns);
+        // T658: the answer and the audit name the run that went, not only the assessment it was shown under.
+        Assert.Equal(("assessment", 1), ((string?)answer.Data!["item_type"], (int)answer.Data["item_id"]!));
+        Assert.Equal(("assessment_run", 1), ((string?)answer.Data["child_type"], (int)answer.Data["child_id"]!));
+        Assert.Contains("assessment 1 assessment_run 1",
+            Assert.Single(rig.Rig.Audit.Events, e => e.Kind == AgentAuditKind.ToolDeleted).Detail, StringComparison.Ordinal);
         Assert.Equal("deleted", (string?)answer.Data!["outcome"]);
         Assert.DoesNotContain("Pentest", answer.Body, StringComparison.Ordinal);
     }
@@ -536,6 +541,7 @@ public partial class AgentEditToolTest
         var (rig, _, prompter) = Approved(f);
 
         var submitted = await rig.CallAsync(DeleteAssessmentRun, RunDeletionArguments(f));
+        f.GoneRuns.Clear(); // the same run again, open and empty
         f.RunAnswers.Clear();
         f.RunEvidence.Clear();
         f.RiskLinks.Clear();

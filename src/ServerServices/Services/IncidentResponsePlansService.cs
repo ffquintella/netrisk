@@ -1,4 +1,6 @@
 ﻿using System.Text.Json;
+using DAL.Auditing;
+using DAL.Context;
 using Mapster;
 using DAL.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +29,9 @@ public class IncidentResponsePlansService(
     ILinksService linksService
     ):LocalizableService(logger, dalService, localizationService), IIncidentResponsePlansService
 {
+
+    /// <summary>The rule a plan deletion breaks when a risk outside the caller's scope points to the plan.</summary>
+    public const string PlanUsedOutsideScopeRule = "incident_response_plan_used_outside_scope";
 
     private IMessagesService MessagesService { get; } = messagesService;
     private IEmailService EmailService { get; } = emailService;
@@ -168,12 +173,34 @@ public class IncidentResponsePlansService(
             throw new DataNotFoundException("incidentResponsePlan",$"{id}");
         }
         
+        await RefuseIfUsedOutsideScopeAsync(dbContext, id);
+
         Log.Information("User:{User} deleted incidentResponsePlan:{IncidentResponsePlan}", user.Value, irp.Id);        
         
+        // T658: the plan's tasks go by database cascade; the durable trail names them with the plan.
+        CascadeDeletionTrail.RecordResponsePlanDeletion(dbContext, irp.Id);
         dbContext.IncidentResponsePlans.Remove(irp);
         
         await dbContext.SaveChangesAsync();
         
+    }
+
+    /// <summary>
+    /// Refuses the deletion of a plan a risk outside the caller's scope points to: the foreign key is SetNull, so that
+    /// risk would lose its plan with nobody who may see it being told. A plan has no entity of its own, so its scope
+    /// cannot stop this; the register the clients check first is scoped, so they cannot see it either. The risks in
+    /// scope do not refuse: the Risks screen deletes the plan of the risk it shows.
+    /// </summary>
+    private static async Task RefuseIfUsedOutsideScopeAsync(NRDbContext dbContext, int planId)
+    {
+        var used = await dbContext.Risks.IgnoreQueryFilters().CountAsync(r => r.IncidentResponsePlanId == planId);
+        if (used == 0) return;
+
+        var visible = await dbContext.Risks.CountAsync(r => r.IncidentResponsePlanId == planId);
+        if (used == visible) return;
+
+        throw new RuleBrokenException(
+            $"Incident response plan {planId} is in use by a risk outside the caller's scope.", PlanUsedOutsideScopeRule);
     }
 
     public async Task<IncidentResponsePlanTask> CreateTaskAsync(IncidentResponsePlanTask incidentResponsePlanTask, User user)
@@ -261,11 +288,13 @@ public class IncidentResponsePlansService(
         return irpt;
     }
 
-    public async Task DeleteTaskAsync(int taskId)
+    public async Task DeleteTaskAsync(int planId, int taskId)
     {
         await using var dbContext = DalService.GetContext();
         
-        var irpt = await dbContext.IncidentResponsePlanTasks.FirstOrDefaultAsync(x => x.Id == taskId);
+        // A task of another plan reads as missing: the caller named a plan, and only that plan's tasks are deletable by it.
+        var irpt = await dbContext.IncidentResponsePlanTasks
+            .FirstOrDefaultAsync(x => x.Id == taskId && x.PlanId == planId);
         
         if (irpt == null)
         {

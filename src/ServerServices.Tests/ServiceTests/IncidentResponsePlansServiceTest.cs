@@ -292,10 +292,10 @@ public class IncidentResponsePlansServiceTest: BaseServiceTest
         Assert.NotNull(existingIrpt);
         
         await Assert.ThrowsAsync<DataNotFoundException>( async () =>
-            await _incidentResponsePlansService.DeleteTaskAsync(100)
+            await _incidentResponsePlansService.DeleteTaskAsync(2, 100)
         );
         
-        await _incidentResponsePlansService.DeleteTaskAsync(existingIrpt.Tasks.First().Id);
+        await _incidentResponsePlansService.DeleteTaskAsync(2, existingIrpt.Tasks.First().Id);
         
         await Assert.ThrowsAsync<DataNotFoundException>( async () =>
             await _incidentResponsePlansService.GetTaskByIdAsync(existingIrpt.Tasks.First().Id)

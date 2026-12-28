@@ -440,6 +440,25 @@ public partial class AgentEditToolTest
     }
 
     [Fact]
+    public async Task TestDeleteResponsePlanUsedByARiskTheUserCannotSeeIsRefusedByTheServerAndSaysSoWithoutNamingIt()
+    {
+        // T658: the risks the tool reads are scoped, so a risk of another entity shows up only as the server's 409.
+        var (rig, f, prompter) = Approved();
+        f.PlanDeleteFailure = new RestComunicationException("Error deleting incident response plan",
+            new HttpRequestException("Risk 4242 uses the plan", null, HttpStatusCode.Conflict));
+
+        var answer = await rig.CallAsync(DeletePlan, f.ArgumentsFor(DeletePlan));
+
+        Assert.Equal(AgentToolErrors.RefusedByRule, answer.Status);
+        Assert.Contains("a risk this user has no access to points to this response plan", answer.Body, StringComparison.Ordinal);
+        Assert.Contains("Nothing was written.", answer.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("4242", answer.Body, StringComparison.Ordinal);
+        Assert.Single(prompter.WritePrompts);
+        Assert.Empty(f.DeletedPlans);
+        Assert.DoesNotContain(rig.Rig.Audit.Events, e => e.Kind == AgentAuditKind.ToolDeleted);
+    }
+
+    [Fact]
     public async Task TestDeleteResponsePlanNeedsTheRisksTheResponsePlansAndTheIrpDeletePermissionAndNotTheThirdLine()
     {
         // DELETE /IncidentResponsePlans/{id}: irp + irp-delete; GET /Risks (who points to the plan): RequireRiskmanagement.
@@ -520,6 +539,11 @@ public partial class AgentEditToolTest
         await f.Plans.Received(1).DeleteTaskAsync(1, 11);
         Assert.Equal(new[] { (1, 11) }, f.DeletedPlanTasks);
         Assert.DoesNotContain("Isolate the hosts", answer.Body, StringComparison.Ordinal);
+        // T658: the answer and the audit name the task that went, not only the plan it was shown under.
+        Assert.Equal(("response_plan", 1), ((string?)answer.Data!["item_type"], (int)answer.Data["item_id"]!));
+        Assert.Equal(("response_plan_task", 11), ((string?)answer.Data["child_type"], (int)answer.Data["child_id"]!));
+        Assert.Contains("response_plan 1 response_plan_task 11",
+            Assert.Single(rig.Rig.Audit.Events, e => e.Kind == AgentAuditKind.ToolDeleted).Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -656,7 +680,7 @@ public partial class AgentEditToolTest
     [Fact]
     public async Task TestDeleteResponsePlanTaskNeedsTheResponsePlansAndTheIrpDeletePermissionAndNotTheThirdLine()
     {
-        // DELETE /{id}/Tasks/{taskId} asks irp only; the tool also asks irp-delete, which the route lacks (T503).
+        // DELETE /{id}/Tasks/{taskId}: irp + irp-delete (the route asks both since T658).
         foreach (var user in new[] { Lacking(AgentReadToolCatalog.ResponsePlansPermission), Lacking("irp-delete"), ThirdLineUser() })
         {
             var f = new AgentEditFixtures();

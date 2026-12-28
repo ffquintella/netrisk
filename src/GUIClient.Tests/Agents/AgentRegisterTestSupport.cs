@@ -40,7 +40,7 @@ internal sealed partial class AgentRegisterFake
     public IDecisionCycleService DecisionCycle { get; } = Substitute.For<IDecisionCycleService>();
 
     public AgentWorkspaceServices Services() => new(Substitute.For<ITreatmentEconomicsService>(), TailRisk, Monitoring, DecisionCycle,
-        ThirdParties, Substitute.For<IDataCatalogueService>(), Substitute.For<IAiGovernanceService>());
+        ThirdParties, DataCatalogue, Substitute.For<IAiGovernanceService>());
 
     /// <summary>Risks 1 and 2, declared to move together at 0.4.</summary>
     public List<RiskCorrelationDto> Correlations { get; } = new()
@@ -348,6 +348,7 @@ internal sealed partial class AgentRegisterFake
                 () => CommitteeOf(id).Members.RemoveAll(m => m.UserId == user));
         });
         ServeThirdParties();
+        ServeDataCatalogue();
     }
 
     /// <summary>The committee the server holds.</summary>
@@ -388,7 +389,7 @@ internal sealed partial class AgentRegisterFake
     public string ArchiveVersion(int riskId = 3) =>
         AgentVersions.RiskArchive(Archives.Single(a => a.RiskId == riskId && a.State == RiskArchiveState.Live));
 
-    /// <summary>A minimal valid change for each M102 to M104 tool, with the version its read tool would hand out now.</summary>
+    /// <summary>A minimal valid change for each M102 to M105 tool, with the version its read tool would hand out now.</summary>
     public JsonObject? ArgumentsFor(string tool) => tool switch
     {
         "save_risk_correlation" => new JsonObject
@@ -444,7 +445,7 @@ internal sealed partial class AgentRegisterFake
         "retire_committee" => new JsonObject { ["committee_id"] = 1, ["version"] = CommitteeVersion(), ["expected_dependant_count"] = 1 },
         "add_committee_member" => new JsonObject { ["committee_id"] = 1, ["user_id"] = 5, ["version"] = CommitteeVersion() },
         "remove_committee_member" => new JsonObject { ["committee_id"] = 1, ["user_id"] = 4, ["version"] = CommitteeVersion() },
-        _ => ThirdPartyArguments(tool)
+        _ => ThirdPartyArguments(tool) ?? DataCatalogueArguments(tool)
     };
 
     /// <summary>What another user changes on each item while the dialog is open; false for a tool of another milestone.</summary>
@@ -477,7 +478,7 @@ internal sealed partial class AgentRegisterFake
             case "remove_committee_member":
                 CommitteeOf(1).Members.Add(new RiskCommitteeMemberDto { UserId = 5, Name = "Bruno Reis", AddedAt = Day(28) });
                 return true;
-            default: return SomeoneElseChangesAThirdParty(tool);
+            default: return SomeoneElseChangesAThirdParty(tool) || SomeoneElseChangesTheDataCatalogue(tool);
         }
     }
 

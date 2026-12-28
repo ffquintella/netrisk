@@ -116,12 +116,14 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
 - **Read**: the agent can search and read risks, mitigations and their planning options, reviews and the choices a review
   offers, the people a risk can be assigned to (ids and display names only), a risk's ATT&CK techniques and flags,
   findings and their lifecycle, incidents, response plans and their tasks, assessments and their structure, runs, answers
-  and evidence lists, entities and hosts, and the Cyber Risk Overview — only what **you** can read. 32 read tools in all.
-- **Read and edit**: in addition, 63 edit tools change items, one at a time unless this page says otherwise. Nine of
+  and evidence lists, entities and hosts, the Cyber Risk Overview and the Risk Governance registers — only what **you** can
+  read. 59 read tools in all.
+- **Read and edit**: in addition, 110 edit tools change items, one at a time unless this page says otherwise. Nine of
   them change a few descriptive fields and follow your **Confirm each change** choice: risk text, a
   finding's open-work status, fix team or a note, incident text or a new incident timeline entry, an unanswered
-  assessment question or a run's comments, an entity's descriptive fields, a host's comment or OS. The other 54 **always
-  ask you**, whatever you chose (each is described below). Each of the nine uses the
+  assessment question or a run's comments, an entity's descriptive fields, a host's comment or OS. The other 101 **always
+  ask you**, whatever you chose (the main ones are described below; the
+  [tool inventory](../features/agent-mcp-server.md#tool-inventory-every-registered-tool) lists them all). Each of the nine uses the
   item's `version`; if the item changed since the agent read it, the change is refused and nothing is written. The agent
   can also **create a risk or an incident** with descriptive text only: you become its owner or reporter, it starts as
   New, and every person, entity, status and score stays for you to set. **A new risk or incident always waits for your
@@ -206,6 +208,15 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   host with open findings is never deleted by the agent either. A **deletion is permanent** (NetRisk keeps no copy): the
   dialog lists the findings and network services that go with the host, and you tick that you understand before
   **Approve** arms. Moving a host to another entity changes who can see it.
+- **Data catalogue, legal requirements and impact reports** (with **Read and edit**, if you hold `data_catalogue_manage`,
+  unless you are in the third line): the agent can change a data record you have already catalogued, register, change and
+  delete a legal requirement, and draft an impact report, change the draft, say which data records and processes it covers,
+  and retire it. **Every one of these always asks you**, field by field. A list of purposes or places the agent sends
+  replaces the one there, so the dialog shows what goes and you tick a box for it. The agent can say that a record holds
+  **more** sensitive data (you tick a box) but never less, and it cannot catalogue a record for the first time: both decide
+  what agents may read, so they are yours. A requirement that a risk or a data record cites is not deleted. Retiring an
+  impact report cannot be undone: the dialog shows the reason and everything the report stops covering. **Approving an
+  impact report is always yours**: no tool does it, and an approved report takes no change from an agent.
 
 The agent sees the edit tools you are allowed to use even before you grant anything, because AI clients read the tool
 list once when they connect and do not ask again. Seeing them gives it nothing: under a read grant, or with no grant, an
@@ -267,7 +278,8 @@ it open, the viewer becomes read-only.
 ## What an agent can never do
 
 - Anything **you** cannot do: every call goes through your own session and the server decides.
-- Delete anything but an entity, an assessment question, an assessment option or a host you approve deleting (above), approve, sign off, accept a risk, vote, decide a gate, change roles, permissions, settings, plugins,
+- Delete or retire anything you did not approve on screen.
+- Approve, sign off, accept a risk, vote, decide a gate, change roles, permissions, settings, plugins,
   integrations or backups — the agent can prepare, you decide.
 - Read a stored credential: credential fields, vault references and keys are not part of any tool's answer.
 - Use your session token **through NetRisk**: it holds its own key, which is useless without access you granted.

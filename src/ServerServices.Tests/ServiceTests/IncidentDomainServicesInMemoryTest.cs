@@ -96,7 +96,7 @@ public class IncidentResponsePlansServiceInMemoryTest : InMemoryServiceTestBase
         await _svc.UpdateTaskAsync(taskUpdate, Admin);
         Assert.Equal("Updated", (await _svc.GetTaskByIdAsync(task.Id)).Name);
 
-        await _svc.DeleteTaskAsync(task.Id);
+        await _svc.DeleteTaskAsync(1, task.Id);
         await Assert.ThrowsAsync<DataNotFoundException>(() => _svc.GetTaskByIdAsync(task.Id));
     }
 

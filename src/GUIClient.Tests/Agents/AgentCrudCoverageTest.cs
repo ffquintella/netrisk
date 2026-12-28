@@ -179,9 +179,18 @@ public class AgentCrudCoverageTest
         [("third_party", R)] = ["list_third_parties", "get_third_party"],
         [("third_party", U)] = ["update_third_party", "link_third_party", "unlink_third_party"],
         [("third_party", D)] = ["delete_third_party"],
+        // M105 (T652–T654): a record's first cataloguing and its deletion are exclusions below; retiring a report is its delete
+        // cell (S80 D8), and approving one is impact_report_approval.
         [("data_catalogue_record", R)] = ["list_data_records", "get_data_record"],
+        [("data_catalogue_record", U)] = ["save_data_catalogue_record"],
+        [("legal_requirement", C)] = ["create_legal_requirement"],
         [("legal_requirement", R)] = ["list_legal_requirements"],
+        [("legal_requirement", U)] = ["update_legal_requirement"],
+        [("legal_requirement", D)] = ["delete_legal_requirement"],
+        [("impact_report", C)] = ["create_dpia"],
         [("impact_report", R)] = ["list_dpias", "get_dpia"],
+        [("impact_report", U)] = ["update_dpia", "link_dpia", "unlink_dpia"],
+        [("impact_report", D)] = ["retire_dpia"],
         [("ai_model", R)] = ["list_ai_models", "get_ai_model"]
     };
 
@@ -212,15 +221,9 @@ public class AgentCrudCoverageTest
         [("risk_archive", U)] = "an archive entry changes only by its review, a sign-off that is never a tool (S80 D5, D9)",
         [("incident_backtest", C)] = "the section assesses an existing incident and creates no record (S80: update only)",
         [("incident_backtest", D)] = "the section offers no deletion of an assessment (S80: update only)",
-        [("data_catalogue_record", C)] = "pending M105 (T652 save_data_catalogue_record)",
-        [("data_catalogue_record", U)] = "pending M105 (T652 save_data_catalogue_record)",
+        [("data_catalogue_record", C)] =
+            "a record not catalogued yet is withheld from every agent (S52 D4), so its first cataloguing stays with the user (T652)",
         [("data_catalogue_record", D)] = "the section saves a record (an upsert) and offers no deletion (S80, T652)",
-        [("legal_requirement", C)] = "pending M105 (T653 create_legal_requirement)",
-        [("legal_requirement", U)] = "pending M105 (T653 update_legal_requirement)",
-        [("legal_requirement", D)] = "pending M105 (T653 delete_legal_requirement)",
-        [("impact_report", C)] = "pending M105 (T654 create_dpia)",
-        [("impact_report", U)] = "pending M105 (T654 update_dpia)",
-        [("impact_report", D)] = "pending M105 (T654 retire_dpia, S80 D8)",
         [("ai_model", C)] = "pending M106 (T655 create_ai_model)",
         [("ai_model", U)] = "pending M106 (T655 update_ai_model)",
         [("ai_model", D)] = "pending M106 (T655 retire_ai_model, S80 D8)",

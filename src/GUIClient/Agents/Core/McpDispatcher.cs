@@ -440,7 +440,7 @@ public sealed class McpDispatcher
                 // Nobody can be asked (the approval queue is stopped): never a silent write, never a false "declined".
                 if (!_approvals.IsRunning)
                 {
-                    RecordTool(AgentAuditKind.WriteDeclined, agent, tool, plan.Item + " no approval queue");
+                    RecordTool(AgentAuditKind.WriteDeclined, agent, tool, plan.AuditName + " no approval queue");
                     return (ToolResult(true, Status(AgentToolErrors.NotConfirmed,
                         "NetRisk cannot ask the user to confirm this change now. Nothing was written.")), null);
                 }
@@ -485,7 +485,7 @@ public sealed class McpDispatcher
             // so a screen's copy read before it is refused like after a landed write; a clean failure records nothing.
             if (writing is not null && ex is AgentToolException { MayHaveLanded: true })
                 OutsideAgentScope(() => _presence.RecordChange(plan.Item, agent.Name, fields, _time.GetUtcNow(), plan.MovesVersion));
-            return (Failed(agent, tool, ex), null);
+            return (Failed(agent, tool, ex, plan), null);
         }
 
         // T506: a batch answers with its own record — every item made, skipped or not reached — after the one approval.
@@ -514,6 +514,7 @@ public sealed class McpDispatcher
         // A creation names the item it made; a field a later step of it could not save did not land.
         var created = plan.Created;
         var item = created is null ? plan.Item : plan.Item with { Id = created.Id };
+        var audited = created is null ? plan.AuditName : item.ToString(); // T658: a child's id too, whichever way it ends
         // M72: an update made in several calls reports what did not land the same way (written_partially, below).
         var notWritten = created?.NotWritten ?? plan.NotWritten;
         fields = fields.Where(f => !notWritten.Contains(f, StringComparer.Ordinal)).ToList();
@@ -524,13 +525,13 @@ public sealed class McpDispatcher
         if (tool.CountsTowardsWriteBudget || !tool.AlwaysConfirms) lock (landed) landed.Value++;
         OutsideAgentScope(() => _presence.RecordChange(item, agent.Name, fields, _time.GetUtcNow(), plan.MovesVersion));
         RecordTool(plan.Deletes ? AgentAuditKind.ToolDeleted : AgentAuditKind.ToolEdited, agent, tool,
-            item + (plan.Deletes ? " deleted " : " fields ") + string.Join(",", fields));
+            audited + (plan.Deletes ? " deleted " : " fields ") + string.Join(",", fields));
 
         // Review M63 #5: access ending after the write must not read as "nothing happened". The change is reported as
         // landed — field names and the new version only — under its own status, and logged as a landed write.
         if (!GateHolds(agent, tool, call.Lease, _currentUser()))
         {
-            RecordTool(AgentAuditKind.ToolEdited, agent, tool, item + " landed; access ended before the answer");
+            RecordTool(AgentAuditKind.ToolEdited, agent, tool, audited + " landed; access ended before the answer");
             return (ToolResult(false, new JsonObject
             {
                 ["status"] = WrittenAccessEnded,
@@ -589,7 +590,7 @@ public sealed class McpDispatcher
         }
 
         return (Checked(agent, tool, AgentJson.ToObject(new AgentEditResult(plan.Outcome, item.Kind, item.Id,
-            version, fields), typeof(AgentEditResult)), call.Withheld), created is null ? null : item);
+            version, fields, plan.Child?.Kind, plan.Child?.Id), typeof(AgentEditResult)), call.Withheld), created is null ? null : item);
     }
 
     /// <summary>T506: the one field presence records for each item a batch created (the screen names it in its notice).</summary>
@@ -710,12 +711,12 @@ public sealed class McpDispatcher
         cancellationToken.ThrowIfCancellationRequested();
         if (approval.Outcome == WriteApprovalOutcome.Approved)
         {
-            RecordTool(AgentAuditKind.WriteConfirmed, agent, tool, plan.Item.ToString());
+            RecordTool(AgentAuditKind.WriteConfirmed, agent, tool, plan.AuditName);
             return null;
         }
 
         var timedOut = approval.Outcome == WriteApprovalOutcome.Withdrawn && timeout.IsCancellationRequested;
-        RecordTool(AgentAuditKind.WriteDeclined, agent, tool, plan.Item + approval.Outcome switch
+        RecordTool(AgentAuditKind.WriteDeclined, agent, tool, plan.AuditName + approval.Outcome switch
         {
             WriteApprovalOutcome.QueueStopped => " approval queue stopped",
             WriteApprovalOutcome.DialogFailed => " approval dialog failed",
@@ -744,12 +745,22 @@ public sealed class McpDispatcher
         };
     }
 
-    private JsonObject Failed(AgentRegistration agent, IAgentTool tool, Exception ex)
+    /// <param name="deletion">
+    /// T658: the approved plan whose write failed. A deletion that failed — or may have landed — is audited and answered with
+    /// the ids it was about, which are the ones the agent asked for: nothing in them is new to it.
+    /// </param>
+    private JsonObject Failed(AgentRegistration agent, IAgentTool tool, Exception ex, AgentEditPlan? deletion = null)
     {
         // A refusal through ClientServices, a timeout or a broken tool: a clean error, no data (S55).
         var error = AgentToolErrors.From(ex);
-        RecordTool(AgentAuditKind.ToolFailed, agent, tool, error.Status + " (" + ex.GetType().Name + ")");
-        return ToolResult(true, error.ToJson());
+        var about = deletion is { Deletes: true } ? deletion : null;
+        RecordTool(AgentAuditKind.ToolFailed, agent, tool, (about is null ? "" : about.AuditName + " ") + error.Status +
+                                                           " (" + ex.GetType().Name + ")");
+        var answer = error.ToJson();
+        if (about is null) return ToolResult(true, answer);
+        (answer["item_type"], answer["item_id"]) = (about.Item.Kind, about.Item.Id);
+        if (about.Child is { } child) (answer["child_type"], answer["child_id"]) = (child.Kind, child.Id);
+        return ToolResult(true, answer);
     }
 
     /// <summary>T352: the result must be something the tool's declared allowlist type could have produced.</summary>

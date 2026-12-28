@@ -256,6 +256,44 @@ public class AgentScreenGuardTest
             }
         }
         if (tool == "link_third_party") arguments["description"] = "Agent text for description";
+        if (tool == "save_data_catalogue_record")
+        {
+            // M105 (T652): the whole of a record, one purpose and one place kept, one of each new, the second purpose removed.
+            foreach (var (name, value) in new (string, JsonNode)[]
+                     {
+                         ("personal_data", "sensitive_personal"), ("involves_minors", true), ("large_volume", true), ("strategic_research", true),
+                         ("data_subjects", "Employees and their children"), ("data_categories", "Name, salary and health"),
+                         ("retention_period_months", 72), ("retention_trigger", "Agent text for retention_trigger"),
+                         ("retention_basis", "Agent text for retention_basis"), ("retention_requirement_id", 2),
+                         ("retention_review_due_at", "2027-01-10"), ("retention_reviewed_at", "2026-01-10"), ("international_transfer", true),
+                         ("transfer_mechanism", "standard_contractual_clauses"), ("notes", "Agent text for notes"),
+                         ("purposes", new JsonArray(new JsonObject { ["purpose"] = "Pay salaries", ["basis_reference"] = "Clause 5" },
+                             new JsonObject { ["purpose"] = "Report to the authority", ["legal_basis"] = "art7_legal_obligation" })),
+                         ("locations", new JsonArray(new JsonObject { ["country"] = "BR", ["purpose"] = "storage", ["region"] = "Data centre 2" },
+                             new JsonObject { ["country"] = "PT", ["purpose"] = "backup" }))
+                     })
+                arguments[name] = value;
+        }
+        if (tool is "create_legal_requirement" or "update_legal_requirement")
+        {
+            // M105 (T653): the whole of a requirement, here a contract with its counterparty.
+            foreach (var (name, value) in new (string, JsonNode)[]
+                     {
+                         ("code", "CON-9"), ("title", "Mail hosting contract"), ("kind", "contract"), ("description", "Agent text for description"),
+                         ("reference", "Clause 11"), ("third_party_id", 2)
+                     })
+                arguments[name] = value;
+        }
+        if (tool is "create_dpia" or "update_dpia")
+        {
+            // M105 (T654): the whole of a draft.
+            foreach (var (name, value) in new (string, JsonNode)[]
+                     {
+                         ("title", "Mail and calendar impact report"), ("summary", "Agent text for summary"), ("document_reference", "Document 14"),
+                         ("residual_risk", "high"), ("performed_at", "2026-01-12"), ("next_review_due_at", "2027-01-12")
+                     })
+                arguments[name] = value;
+        }
         // M103 (T648): a member change while a decision is open names the decision too.
         if (tool is "add_committee_member" or "remove_committee_member") f.Register.OpenDecision(94, 1);
         return arguments;
@@ -342,6 +380,13 @@ public class AgentScreenGuardTest
             // M104 (T650): the kind and the description describe the link; presence names the link itself.
             Assert.Equal(new[] { prompt.Changes[0].Field }, rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
             Assert.Equal(3, prompt.Changes.Count);
+            return;
+        }
+        if (tool is AgentDpiaTools.LinkToolName or AgentDpiaTools.UnlinkToolName)
+        {
+            // M105 (T654): the kind describes the link; presence names the link itself.
+            Assert.Equal(new[] { prompt.Changes[0].Field }, rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            Assert.Equal(2, prompt.Changes.Count);
             return;
         }
         if (AgentFindingBatchTools.ToolNames.Contains(tool) || AgentRiskLinkTools.BatchToolNames.Contains(tool))

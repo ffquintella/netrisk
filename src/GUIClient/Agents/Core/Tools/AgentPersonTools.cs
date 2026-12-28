@@ -34,8 +34,8 @@ public static class AgentPersonTools
     public static IReadOnlyList<(string Argument, string Property)> ContactFields { get; } =
         new[] { ("email", "email"), ("phone_number", "phoneNumber") };
 
-    /// <summary>delete_person's dialog row: the record's fields other than its name, erased with it (a count, never a value).</summary>
-    public const string PersonalFieldsField = "personal_fields_erased";
+    /// <summary>delete_person's dialog row: the record's fields other than its name, removed with it (a count, never a value).</summary>
+    public const string PersonalFieldsField = "personal_fields_deleted";
 
     /// <summary>Dialog lines and boxes (three <c>Localization*.resx</c>).</summary>
     public const string UpdateSideEffectsKey = "AgentUpdatePersonSideEffectsMSG";
@@ -114,7 +114,7 @@ public static class AgentPersonTools
         "One person's record — never a login account: the name, the status, the unit it sits under and the 'version' " +
         "update_person and delete_person take. Contact data (e-mail, phone) and employment data are never returned: they " +
         "are withheld and counted (withheld_fields). For a user who may delete people, also total_dependants — the " +
-        "record's other fields, erased with it, which delete_person takes as expected_dependant_count — and, by id, the " +
+        "record's other fields, removed with it, which delete_person takes as expected_dependant_count — and, by id, the " +
         "records that refuse its deletion (entities under it or naming the person, response plan tasks assigned to them, " +
         "incidents and response plans that name them).",
         ReadPermission,
@@ -335,13 +335,14 @@ public static class AgentPersonTools
             Description =
                 "Delete one person's record — never a login account: NetRisk's users, roles and access stay with role " +
                 "administration. NetRisk deletes the record physically — it cannot be restored — with every field and " +
-                "document on it, as the Entities screen's delete does. Refused, naming ids only, while the person still " +
+                "document on it, as the Entities screen's delete does; the audit trail keeps the values of its changes for " +
+                "its retention period (five years by default), so never tell the user the personal data is gone. Refused, naming ids only, while the person still " +
                 "holds records that would be deleted with them or left pointing at nobody: an entity under the record or " +
                 "naming them (responsible, leader, members, technical owner), a response plan task assigned to them, an " +
                 "incident reported by or impacting them, or a response plan approved, tested, exercised, reviewed or " +
                 "executed by them — those are reassigned first. Takes the person's 'version' and its total_dependants " +
                 "(expected_dependant_count) from get_person. The user approves every deletion on screen, every time, and " +
-                "ticks that it is permanent and erases personal data.",
+                "ticks that it is permanent and that the audit trail keeps the personal data.",
             Permission = AgentWritePermissions.DeletePerson,
             ItemKind = AgentItemKinds.Entity, Noun = "person", IdArgument = PersonIdArgument, ReadTool = GetToolName,
             ReadAsync = (id, _) => AgentPersonRecord.ReadAsync(s.Entities, id),
@@ -350,7 +351,7 @@ public static class AgentPersonTools
             ExpectedCountArgument = "expected_dependant_count", CountedNoun = "dependant", CountField = "total_dependants",
             ExpectedCountDescription =
                 "Required: the person's total_dependants from get_person — the record's fields other than its name, every " +
-                "one of which is erased with it.",
+                "one of which is removed with it.",
             ReadDependantsAsync = (_, record, _) => PersonDependants.ReadAsync(record, s.Incidents, s.ResponsePlans),
             // T362: an entity or an incident the agent cannot see is neither counted nor named: the call is withheld.
             DependantLinks = d => d.ChildEntityIds.Concat(d.NamedOnEntityIds).Select(e => AgentItemLinks.ForEntity(e))
@@ -365,7 +366,8 @@ public static class AgentPersonTools
             ],
             DependantRows = d => [AgentDeletionContract.Deleted(PersonalFieldsField, d.PersonalFields)],
             PermanentAcknowledgementKey = AckDeletePermanentKey,
-            // Every deletion of a person erases personal data — the name at least — whatever else the record holds.
+            // Every deletion of a person removes personal data from the register — the name at least — whatever else the record
+            // holds, and leaves it in audit_logs until the retention pass (entity-history.md §5): the box says both (T658).
             DependantAcknowledgements = _ => [AckDeletePersonalDataKey],
             SideEffectsKey = DeleteSideEffectsKey,
             // DELETE /Entities/{id}, awaited and sent once: a refusal keeps its status. Never IUsersService (D5).
@@ -422,7 +424,7 @@ public sealed record AgentPersonRecord(Entity Person, IReadOnlyList<Entity> All,
 }
 
 /// <summary>
-/// T634: what goes with a person's record (its other fields, erased) and every record that refuses its deletion — one the
+/// T634: what goes with a person's record (its other fields) and every record that refuses its deletion — one the
 /// database would delete with the person or that would be left pointing at nobody — compared whole by id after the
 /// approval (<see cref="Key"/>). Which keys cascade or restrict, and what is named but not counted: S80, "Code".
 /// </summary>
@@ -444,7 +446,7 @@ public sealed class PersonDependants : IEquatable<PersonDependants>
             AgentDependantIds.Join(IncidentIds), AgentDependantIds.Join(responsePlanIds));
     }
 
-    /// <summary>The record's fields other than its name (contact, employment): erased with it, counted, never named.</summary>
+    /// <summary>The record's fields other than its name (contact, employment): removed with it, counted, never named.</summary>
     public int PersonalFields { get; }
 
     /// <summary>Entities whose parent is the record (fk_parent cascades): a person takes no children, but one stored would go.</summary>
