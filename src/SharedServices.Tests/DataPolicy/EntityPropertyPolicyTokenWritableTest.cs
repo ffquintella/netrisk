@@ -8,8 +8,8 @@ namespace SharedServices.Tests.DataPolicy;
 
 /// <summary>
 /// T684 (S82 D3): the set of properties a token writes is built from the entity configuration, never from a list in code,
-/// and the policy keeps a floor under it at run time: a person's record and a property the loader would refuse stay out
-/// even when a definition built without the loader flags them. Every definition here is invented.
+/// and the policy keeps a floor under it at run time: a property the loader would refuse stays out even when a definition
+/// built without the loader flags it. Every definition here is invented.
 /// </summary>
 [TestSubject(typeof(EntityPropertyPolicy))]
 public class EntityPropertyPolicyTokenWritableTest
@@ -38,17 +38,25 @@ public class EntityPropertyPolicyTokenWritableTest
                 new TokenWritableProperty("environment", EntityPropertyPolicy.TextKind, 64),
                 new TokenWritableProperty("name", EntityPropertyPolicy.TextKind, 250)
             ],
-            EntityPropertyPolicy.TokenWritableProperties("application", definition));
+            EntityPropertyPolicy.TokenWritableProperties(definition));
         Assert.Equal(("text", "boolean"), (EntityPropertyPolicy.TextKind, EntityPropertyPolicy.BooleanKind));
     }
 
+    /// <summary>
+    /// T702: a person's type follows the rules of every other type — a property is writable when flagged and no general rule
+    /// refuses it, so a flagged name is and a flagged contact field, on this type as on any, is not.
+    /// </summary>
     [Fact]
-    public void TestAPersonsRecordHasNoTokenWritableProperty()
+    public void TestAPersonsTypeFollowsTheSameRulesAsAnyOther()
     {
-        var person = new EntityDefinition { Properties = new Dictionary<string, EntityType> { ["name"] = Text(250) } };
+        var person = new EntityDefinition
+        {
+            Properties = new Dictionary<string, EntityType>
+                { ["name"] = Text(250), ["description"] = Text(250, writable: false), ["email"] = Text(250), ["phoneNumber"] = Text(250) }
+        };
 
-        Assert.Empty(EntityPropertyPolicy.TokenWritableProperties("person", person));
-        Assert.NotNull(EntityPropertyPolicy.TokenWritableRefusal("person", "name", person.Properties["name"]));
+        Assert.Equal([new TokenWritableProperty("name", EntityPropertyPolicy.TextKind, 250)],
+            EntityPropertyPolicy.TokenWritableProperties(person));
     }
 
     /// <summary>A refused property stays out of the set even when flagged, so a configuration that skipped the loader writes nothing more.</summary>
@@ -65,16 +73,16 @@ public class EntityPropertyPolicyTokenWritableTest
             }
         };
 
-        Assert.Empty(EntityPropertyPolicy.TokenWritableProperties("application", definition));
+        Assert.Empty(EntityPropertyPolicy.TokenWritableProperties(definition));
         Assert.All(definition.Properties,
-            p => Assert.NotNull(EntityPropertyPolicy.TokenWritableRefusal("application", p.Key, p.Value)));
+            p => Assert.NotNull(EntityPropertyPolicy.TokenWritableRefusal(p.Key, p.Value)));
     }
 
     [Fact]
     public void TestAnAllowedPropertyHasNoRefusal()
     {
-        Assert.Null(EntityPropertyPolicy.TokenWritableRefusal("application", "environment", Text(64)));
-        Assert.Null(EntityPropertyPolicy.TokenWritableRefusal("application", "active", Flag()));
+        Assert.Null(EntityPropertyPolicy.TokenWritableRefusal("environment", Text(64)));
+        Assert.Null(EntityPropertyPolicy.TokenWritableRefusal("active", Flag()));
     }
 
     // ---- T692 (S82 D3, N5): URLs and single-line text --------------------------------------------------------------
@@ -106,7 +114,7 @@ public class EntityPropertyPolicyTokenWritableTest
                 new TokenWritableProperty("usesAI", EntityPropertyPolicy.BooleanKind, null),
                 new TokenWritableProperty("version", EntityPropertyPolicy.TextKind, 64, SingleLine: true)
             ],
-            EntityPropertyPolicy.TokenWritableProperties("application", definition));
+            EntityPropertyPolicy.TokenWritableProperties(definition));
         Assert.Equal(("url", "Url"), (EntityPropertyPolicy.UrlKind, EntityPropertyTypes.UrlFormat));
     }
 
@@ -128,7 +136,7 @@ public class EntityPropertyPolicyTokenWritableTest
         Assert.False(EntityPropertyPolicy.IsPersonalContactName(key));
         Assert.Contains(key, EntityPropertyPolicy.SafeEntityProperties);
         Assert.Null(EntityPropertyPolicy.Screen(key, null));
-        Assert.Null(EntityPropertyPolicy.TokenWritableRefusal("application", key,
+        Assert.Null(EntityPropertyPolicy.TokenWritableRefusal(key,
             key == "usesAI" ? Flag() : key is "url" or "repository" ? Url(2000) : Text(64)));
     }
 
@@ -141,8 +149,8 @@ public class EntityPropertyPolicyTokenWritableTest
     {
         var property = new EntityType { Type = type, Format = format, MaxSize = 64, Nullable = true, TokenWritable = true };
 
-        Assert.Contains($"format '{format}'", EntityPropertyPolicy.TokenWritableRefusal("application", "origin", property));
-        Assert.Empty(EntityPropertyPolicy.TokenWritableProperties("application",
+        Assert.Contains($"format '{format}'", EntityPropertyPolicy.TokenWritableRefusal("origin", property));
+        Assert.Empty(EntityPropertyPolicy.TokenWritableProperties(
             new EntityDefinition { Properties = new Dictionary<string, EntityType> { ["origin"] = property } }));
     }
 
@@ -152,6 +160,6 @@ public class EntityPropertyPolicyTokenWritableTest
     [InlineData(4001)]
     public void TestAUrlWithoutALimitIsRefused(int maxSize)
     {
-        Assert.Contains("maxSize", EntityPropertyPolicy.TokenWritableRefusal("application", "url", Url(maxSize)));
+        Assert.Contains("maxSize", EntityPropertyPolicy.TokenWritableRefusal("url", Url(maxSize)));
     }
 }

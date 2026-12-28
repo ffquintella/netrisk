@@ -38,7 +38,7 @@ links in step with an external register — idempotently, with optimistic concur
 bounded blast radius.
 
 Non-goals (unchanged from S77 unless stated): **no deletion**; no write of criticality, internet exposure or
-classification; **no creation or edit of `person`** (D2); no certificate, database/schema, load-balancer service,
+classification; **no creation or edit of `person`** (D2; both allowed since T702); no certificate, database/schema, load-balancer service,
 application-to-application integration or change-record modelling (N9: product decision, recommendation below);
 no retirement beyond `active=false` on entities and `status=Retired` on hosts (N7, already possible once D3 lands).
 
@@ -102,13 +102,25 @@ person assigns it. The alternative — making it nullable for everyone — chang
 `person` stays **not creatable and not editable by tokens**. The collector's rule that would create people (and assign
 them as responsible) stays disabled; the DPO's decision is recorded as pending (see *Gates*).
 
+**Amended by T702 (2026-12-28), by the product owner's decision.** `person`, `organization` and
+`securityClassificationLevel` are created by a token like any other type. The floor that refused the three whatever the
+configuration said is removed, from the loader and from the routes; configuration 2.13 marks them `tokenCreatable`, with
+`tokenWritable` on a person's `name` and `derivedFromParent` on a level's `mainOrganization`. The general rules apply
+unchanged: scope before existence, `isRoot`/`allowedChildren` (so an organization, a root only, needs global scope),
+writable properties, external identity, audit. By a second decision of the same day a token also **edits** a person as it
+does any other entity: the 403 `entity_protected` is gone from `PATCH`, the by-external `PUT` (a repeat is 428, then 200,
+as D1 says), the batch and the link routes, where a person now answers 400 `links_not_supported` as any type without the
+link does. Of a person's properties only `name` is writable, and a person is still answered by id and name only. Tests:
+`SystemicEntityTokenCreationTest`, `SystemicBatchTest.TestAPersonIsCreatedAndEditedInABatch`,
+`EntityTokenCreationConfigurationTest`.
+
 **Delivered (T683).** Q2 was approved as recommended. Where the delivery differs from or adds to the text above:
 
 - 2.11 also declares `tokenCreatable` on the three types a token already created (`application`, `applicationModule`,
   `organizationData`), so the code rule "every required property is token-writable" and the hard-coded exclusion list are
   gone; `creatable` in `Types` is the configuration's, never below a floor of `person`, `organization` and
-  `securityClassificationLevel`.
-- The loader refuses `tokenCreatable` on those three (and any protected type), on a type with a required property a token
+  `securityClassificationLevel` (the floor was removed by T702).
+- The loader refuses `tokenCreatable` on those three (and any protected type; until T702), on a type with a required property a token
   create could not fill, `derivedFromParent` on a property that is not an entity reference or that a token writes, and a
   required derived property on a root type. With no API start-up check yet (D3, T684), a refused configuration fails every
   entity read and write.
@@ -152,7 +164,7 @@ renders them by configuration, and older clients ignore them. Withheld-property 
 
 - The configuration is **2.12**, not 2.11 (2.11 shipped with T683). `environment` and `active` already existed on
   `application`, so only `tokenWritable` was added: on them and on `name`, `description`, `objective` and `technology`
-  wherever a token wrote them before (every type but `person`).
+  wherever a token wrote them before (every type but `person`, whose `name` T702 added).
 - The limit is the property's `maxSize`. For the four existing properties that is 250 on every type — the limit a token
   already met, as the service took the tighter of the old 300/4000 and `maxSize` — so nothing a token could write is now
   refused. A text property declared `tokenWritable` must have a `maxSize` from 1 to 4000.
@@ -226,7 +238,7 @@ to the text above:
   `property` and, for each id named (once, in the order named), `id`, `name` (null when withheld), `status`
   (`added`, `already_linked`, `removed`, `not_linked`) and `homonymHint` when it applies. The hint is the namesake's own
   unit, only when that unit is in the caller's scope.
-- Checks run in this order: 404, 403 `entity_protected` (a person's record), 400 `links_not_supported` (409
+- Checks run in this order: 404, 403 `entity_protected` (a person's record; removed by T702), 400 `links_not_supported` (409
   `type_not_configured` for a type no longer configured), 428/412, 403 per target, 400 `wrong_type` (also an id that
   names nothing, under a global scope), then 409 `limit_exceeded` or `required_property` (removing the last value of a
   required property). An entity naming itself among its applications is refused before anything is read.
@@ -320,7 +332,8 @@ intended tag is `no-front-in-cmdb`-style labels chosen by the integrator (the co
   count and the insert are not serialised), and tags created by a request whose entity save then fails remain as orphans
   and count against it.
 - **People.** A `person` is never tagged: its writes are 403 `entity_protected` as before, and one that carries a tag
-  written elsewhere reads `[]`, hashes none and is left out of `?tag=`.
+  written elsewhere reads `[]`, hashes none and is left out of `?tag=`. *Amended by T702:* the writes are accepted and
+  stored like any entity's; the reading is unchanged.
 - **ETag.** Tags are hashed only when there are any, so an entity without them keeps its tag.
 - **Residual.** When the cap is reached, the 409 tells a caller that a guessed name does not exist yet, and
   `tag_conflict` says an accent variant does. Two writers adding the same new link to one entity at the same moment: the
@@ -456,7 +469,7 @@ tools delegating to the shared rules; `Packaging.Tests` untouched. UI tests are 
   `entities:links` scope, the batch endpoint, the `provider_reserved` list, the review of the two basic security
   components changed — the token authentication handler (T596) and `AuditableContext` (T688) — and the security
   verification before production. If Q3 is answered "widen", that authorization change comes back here.
-- **DPO:** creation or assignment of people from an external register, and any personal data the register brings,
+- **DPO:** creation or edit (technically possible since T702) or assignment of people from an external register, and any personal data the register brings,
   including the host's free-text `owner`, which may name a person. This spec delivers the `Responsible` endpoint but the
   integrator keeps it disabled until the DPO decides; no new personal data is returned by any route.
 - **Product owner:** Q1 and Q3 below (Q2 was approved). Q3 — widening host visibility through application links — is

@@ -61,8 +61,9 @@ public static class EntityPropertyPolicy
     };
 
     /// <summary>
-    /// Entity definitions no generic tool or token creates, edits or reads the properties of: a person's record is
-    /// personal data (LGPD). The systemic API returns only its id, type and name (Q13).
+    /// Entity definitions no generic agent tool creates or edits, and whose properties no tool or token reads: a person's
+    /// record is personal data (LGPD). The systemic API returns only its id, type and name (Q13), while a token creates and
+    /// edits one as it does any other type (T702).
     /// </summary>
     public static readonly IReadOnlySet<string> ProtectedDefinitions = new HashSet<string>(StringComparer.Ordinal) { "person" };
 
@@ -70,7 +71,7 @@ public static class EntityPropertyPolicy
     /// The entity properties an agent tool may write, with their length limits: descriptive text only (T354). A token's are
     /// no longer these: since configuration 2.12 (T684) they are the ones the configuration declares
     /// <see cref="Model.Entities.EntityType.TokenWritable"/> (<see cref="TokenWritableProperties"/>), which flags these four
-    /// on every type that has them and a person's record on none.
+    /// on every type that has them.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, int> EditableEntityProperties =
         new Dictionary<string, int>(StringComparer.Ordinal)
@@ -127,9 +128,9 @@ public static class EntityPropertyPolicy
     /// declares <see cref="EntityType.SingleLine"/>). The floor holds at run time too: a property
     /// <see cref="TokenWritableRefusal"/> refuses is left out.
     /// </summary>
-    public static IReadOnlyList<TokenWritableProperty> TokenWritableProperties(string definitionName, EntityDefinition definition) =>
+    public static IReadOnlyList<TokenWritableProperty> TokenWritableProperties(EntityDefinition definition) =>
         definition.Properties
-            .Where(p => p.Value.TokenWritable && TokenWritableRefusal(definitionName, p.Key, p.Value) is null)
+            .Where(p => p.Value.TokenWritable && TokenWritableRefusal(p.Key, p.Value) is null)
             .OrderBy(p => p.Key, StringComparer.Ordinal)
             .Select(p =>
             {
@@ -140,16 +141,14 @@ public static class EntityPropertyPolicy
             .ToList();
 
     /// <summary>
-    /// Why a token may never write <paramref name="key"/> of <paramref name="definitionName"/>, or null when it may. Refused:
-    /// a person's record or a reference to one; a classification, criticality, exposure or responsibility property; a name
+    /// Why a token may never write <paramref name="key"/>, on any type, or null when it may. Refused: a reference to a
+    /// person; a classification, criticality, exposure or responsibility property; a name
     /// <see cref="Screen"/> withholds (what a token writes it must read back, so the tag covers it); the parent mirror; a type
     /// other than text, URL (T692) and boolean, or a format the policy does not know; text or a URL without a limit from 1
     /// to <see cref="EntityEditLimits.TextLength"/>.
     /// </summary>
-    public static string? TokenWritableRefusal(string definitionName, string key, EntityType property)
+    public static string? TokenWritableRefusal(string key, EntityType property)
     {
-        if (ProtectedDefinitions.Contains(definitionName))
-            return "belongs to a person's record, which a token never writes";
         var type = property.Type?.Trim() ?? "";
         if (ProtectedDefinitions.Any(p => type == $"Definition({p})"))
             return "is a reference to a person, which a token never sets";

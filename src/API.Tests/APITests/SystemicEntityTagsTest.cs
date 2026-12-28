@@ -476,21 +476,25 @@ public class SystemicEntityTagsTest : BaseControllerTest
         Assert.Equal(before, Counts(dal));
     }
 
-    /// <summary>The person floor: a person's record is never tagged, by <c>PATCH</c> or by the upsert that finds it.</summary>
+    /// <summary>
+    /// T702: a person's tags are written by <c>PATCH</c> and by the upsert as any entity's are — replaced, and left alone when
+    /// they are already the ones named — while a person is still answered by id and name only, so they read back empty.
+    /// </summary>
     [Fact]
-    public async Task TestAPersonsRecordIsNeverTagged()
+    public async Task TestAPersonsTagsAreWrittenAndStillReadEmpty()
     {
-        var dal = Seed(nameof(TestAPersonsRecordIsNeverTagged));
-        var before = Counts(dal);
+        var dal = Seed(nameof(TestAPersonsTagsAreWrittenAndStillReadEmpty));
         var etag = (await Detail(dal, Person)).Etag;
 
-        var patch = Read<SystemicError>(await Controller(dal, etag).Update(Person, Body("""{"tags":["vip"]}""")));
-        var put = Read<SystemicError>(await Controller(dal, etag).UpsertByExternal(Provider, "person-0001",
-            Body("""{"tags":["vip"]}""")));
+        var (patched, detail) = Read<SystemicEntityDetail>(await Controller(dal, etag).Update(Person, Body("""{"tags":["pci"]}""")));
+        var afterPatch = Counts(dal);
+        var (repeated, _) = Read<SystemicEntityDetail>(await Controller(dal, detail.Etag)
+            .UpsertByExternal(Provider, "person-0001", Body("""{"tags":["pci"]}""")));
 
-        Assert.Equal((403, "entity_protected"), (patch.Status, patch.Value.Error));
-        Assert.Equal((403, "entity_protected"), (put.Status, put.Value.Error));
-        Assert.Equal(before, Counts(dal));
+        Assert.Equal((200, 200), (patched, repeated));
+        Assert.Empty(detail.Summary.Tags);
+        Assert.Equal(["pci"], Stored(dal, Person));
+        Assert.Equal(afterPatch, Counts(dal));
     }
 
     // ---- upsert ------------------------------------------------------------------------------------------------------------

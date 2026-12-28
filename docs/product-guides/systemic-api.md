@@ -131,8 +131,8 @@ service, whose header carries the host's new ETag), so a chain of writes needs n
 
 | Write | Body fields | Notes |
 |---|---|---|
-| `POST /Systemic/v1/Entities` | `type`, `parentId`, the type's writable properties (§3.4: `name`, `description`, `objective`, `technology`, and an application's `environment`, `active`, `url`, `repository`, `version`, `origin`, `cloud` and `usesAI`), `tags` (§3.7), `externalProvider` with `externalId` | Only the types `Types` marks `creatable` (today `application`, `applicationModule`, `organizationData`, `organizationUnit`, `subOrganizationUnit`, `itService`), under a parent whose type allows them (§3.3); each property within the type and limit `Types` reports. 201 with the detail |
-| `PATCH /Systemic/v1/Entities/{id}` | the type's writable properties (§3.4), `tags` (§3.7) | `If-Match` required. A `person` entity is 403 `entity_protected`. `externalProvider`/`externalId` bind a pair once, to an entity that has none (§3.1); afterwards only the same pair (a no-op) is accepted, any other is 400 `identity_immutable` |
+| `POST /Systemic/v1/Entities` | `type`, `parentId`, the type's writable properties (§3.4: `name`, `description`, `objective`, `technology`, and an application's `environment`, `active`, `url`, `repository`, `version`, `origin`, `cloud` and `usesAI`), `tags` (§3.7), `externalProvider` with `externalId` | Only the types `Types` marks `creatable` (today `application`, `applicationModule`, `organizationData`, `organizationUnit`, `subOrganizationUnit`, `itService`, `person`, `organization`, `securityClassificationLevel`), under a parent whose type allows them (§3.3); each property within the type and limit `Types` reports. 201 with the detail |
+| `PATCH /Systemic/v1/Entities/{id}` | the type's writable properties (§3.4), `tags` (§3.7) | `If-Match` required. `externalProvider`/`externalId` bind a pair once, to an entity that has none (§3.1); afterwards only the same pair (a no-op) is accepted, any other is 400 `identity_immutable` |
 | `PUT /Systemic/v1/Entities/by-external/{provider}/{id}` | the `POST` fields | The upsert of §3.1 |
 | `POST /Systemic/v1/Hosts` | `hostName` (required), `ip`, `fqdn`, `os`, `macAddress`, `comment`, `status`, `environment` and `owner` (§3.8), `entityId`, `entityIds` (§3.6), `externalProvider` with `externalId` | `source` is set to `systemic-api`; the MAC is normalised to `00-00-5E-00-53-01` form; without `entityId` the host is filed under the token's only entity when it has exactly one. A host in your scope with the same MAC, FQDN, host name (when one host has it) or IP is 409 `host_exists` (§3.2). 201 with the detail |
 | `PATCH /Systemic/v1/Hosts/{id}` | the same fields | `If-Match` required. Clearing `entityId` needs global scope. `externalProvider`/`externalId` bind a pair once, to a host that has none (§3.2); afterwards only the same pair (a no-op) is accepted, any other is 400 `identity_immutable` |
@@ -224,7 +224,7 @@ A host that already carries an importer's identity (a scanner's or the Jira impo
 yours: its pair is not empty. Such a host answers your creates with 409 `host_exists` on every run
 until a person decides which record it is.
 
-### 3.3 Units, sub-units and IT services
+### 3.3 Units, sub-units, IT services, people, organizations and classification levels
 
 The entity configuration says which types a token creates (`tokenCreatable`, reported as `creatable`
 by `GET /Systemic/v1/Entities/Types`) and where each may go: a new entity's parent must be of a type
@@ -236,13 +236,29 @@ whose `allowedChildren` lists it, and an entity without `parentId` must be of a 
 | `organizationUnit` | an `organization` | `mainOrganization`, the parent's id |
 | `subOrganizationUnit` | an `organizationUnit` or another `subOrganizationUnit` | `parentOrganizationUnit`, the parent's id |
 | `itService` | an `organization`, `organizationUnit` or `subOrganizationUnit`, or none (a root) | `isActive` set to `True`; `technicalOwner` left empty |
+| `person` | an `organization`, `organizationUnit`, `subOrganizationUnit` or `team`, or none (a root) | nothing |
+| `organization` | none (always a root, so a token with global scope) | `isMainOrganization` set to `False` |
+| `securityClassificationLevel` | an `organization` | `mainOrganization`, the parent's id |
 
 The property that mirrors the parent is never sent: a body naming it (or `technicalOwner`, or any
 other field the route does not list) is 400 `unknown_field`. An IT service needs a technical owner,
 who is a person, and a token never sets a person: one you create has none, and its detail answers
 `"ownerPending": true` until someone assigns the owner in NetRisk. `ownerPending` is computed, so it
-is never sent either. People, the organization itself and its classification levels are never created
-through this API (400 `type_not_creatable`).
+is never sent either.
+
+A person is created and edited like any other entity, by `PATCH`, by a repeated upsert (§3.1) or in a
+batch, and `name` is the one property a token writes: `email`, `phoneNumber` and the other fields of the
+record are 400 `unknown_field`, and people fill them in NetRisk. The answer, and every read, gives a
+person's id and name and none of its properties. The name and the `externalId` are shown to every token
+that reads the entity, so send an opaque key as `externalId`, never an e-mail address or a document
+number.
+
+A classification level needs both `name` and `description` (400 `invalid_field` without one).
+Whether the level is `sensitive` is set by a person in NetRisk; until then a level you created reads as
+not sensitive.
+
+A type whose definition does not say `tokenCreatable: True` is 400 `type_not_creatable`. To stop tokens
+creating one of the types above, remove the mark from it in `EntitiesConfiguration.yaml` and restart the API.
 
 ```bash
 curl -s -X PUT "$NETRISK_URL/Systemic/v1/Entities/by-external/ExampleCmdb/ou-0001" \
@@ -285,8 +301,8 @@ abridged):
   `unknown_field`. One another type writes but this type does not declare (an `environment` or a
   `url` on an `organizationUnit`) is 400 `invalid_field`.
 
-Today: `name`, `description`, `objective` and `technology` on every type that has them, except a
-person's record; and on an application:
+Today: `name`, `description`, `objective` and `technology` on every type that has them (on a person,
+only `name`); and on an application:
 
 | Property | Type | Limit |
 |---|---|---|
@@ -324,8 +340,8 @@ people is a decision about personal data; check with whoever administers NetRisk
 | `POST /Systemic/v1/Entities/{id}/Applications` | `{ "applicationIds": [ … ] }`, 1 to 20 ids | Only on a type with one application link (`businessProcess`, `itService`, `subProcess` today); any other is 400 `links_not_supported`. No total; an entity never names itself |
 | `DELETE /Systemic/v1/Entities/{id}/Applications?applicationId=…` | 1 to 20 repeated values, no body | |
 
-- `If-Match` is the entity's ETag (428 missing, 412 stale). The entity is 404 outside your scope and
-  403 `entity_protected` when it is a person's record. Every id must be in your scope (403
+- `If-Match` is the entity's ETag (428 missing, 412 stale). The entity is 404 outside your scope,
+  and 400 `links_not_supported` when its type has no such link. Every id must be in your scope (403
   `entity_outside_scope`, decided before it is read) and name a person or an application (400
   `wrong_type`). Removing the last value of a required property is 409 `required_property`.
 - Both verbs are set operations: adding a link that exists, removing one that does not, or naming an id
@@ -398,7 +414,8 @@ the entity's tags**:
 - `[]` removes every tag; `null` is 400. A body without `tags` leaves them as they are, so older
   clients keep working unchanged.
 - Sending the tags the entity already has changes nothing: same ETag, no audit row.
-- A `person` entity is never tagged: writing to it is 403 `entity_protected`, and it reads `[]`.
+- Tags sent for a `person` are stored, but a person is answered by id and name only: it always reads
+  `[]`, its ETag does not cover them and `?tag=` never finds it.
 
 The ETag covers the tags. Read them back sorted from the summary and the detail, and find entities by
 them with `GET /Systemic/v1/Entities?tag=pci&tag=tier.1` — up to 5 `tag` values, every one of which
@@ -570,7 +587,6 @@ Every refusal the systemic API makes itself is `{ "error": "<code>", "message": 
 | 400 | `links_not_supported`, `wrong_type` | The entity's type has no such link; an id names no person (or no application) — §3.5, §3.6 |
 | 400 | `batch_too_large`, `unknown_op` | A batch of more than 200 items; an item whose `op` is not one of the four — §3.9, nothing runs |
 | 403 | `entity_outside_scope` | A create, move or link (a host's `entityIds` included) to an entity outside the token's scope, decided before the entity's existence is read |
-| 403 | `entity_protected` | A `person` entity is edited only by a person |
 | 403 | `insufficient_scope` | The token lacks the route's scope; the body lists `required` and `granted` |
 | 403 | `scope_missing` | A batch item the token may not run; that item only — §3.9 |
 | 404 | `not_found` | Missing, or outside the scope: the same answer |
@@ -646,10 +662,10 @@ general write path, and these are deliberate:
 
 - **No deletion.** Nothing is deleted through `/Systemic/v1` — not an entity, a host, a link a person
   set or a tag row. Retire instead (§4): `active: false` on an application, `status` 27 on a host.
-- **No people.** A token never creates, edits or tags a `person`, never sets a person reference
-  (`technicalOwner`, `responsible` as a field) and names existing people only by id on the
-  `Responsible` route — which stays off until the data-protection decision allows it. People come back
-  as id and name, nothing else.
+- **Of a person, the name only.** A token creates and edits a `person` by its `name` (§3.3), never sets a
+  person reference (`technicalOwner`, `responsible` as a field) and names existing people only by id on
+  the `Responsible` route — which stays off until the data-protection decision allows it. People come
+  back as id and name, nothing else.
 - **No risk-bearing fields.** Criticality, internet exposure and security classification are written
   by people in NetRisk, never by a token (400 `unknown_field`).
 - **No moves or retyping.** `type` and `parentId` are set at creation; a different value later is 400.

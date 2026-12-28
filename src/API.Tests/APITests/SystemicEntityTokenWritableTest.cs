@@ -344,8 +344,7 @@ public class SystemicEntityTokenWritableTest : BaseControllerTest
                 new SystemicWritableProperty("objective", "text", 250)
             ],
             byName["businessProcess"].WritablePropertyDetails);
-        Assert.Empty(byName["person"].WritablePropertyDetails);
-        Assert.Empty(byName["person"].WritableProperties);
+        Assert.Equal([new SystemicWritableProperty("name", "text", 250)], byName["person"].WritablePropertyDetails); // T702
         Assert.All(types, t => Assert.Equal(t.WritableProperties, t.WritablePropertyDetails.Select(p => p.Key)));
     }
 }

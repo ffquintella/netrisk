@@ -275,12 +275,13 @@ public class SystemicEntitiesControllerTest : BaseControllerTest
             byName["application"].WritableProperties);
         Assert.True(byName["organizationData"].Creatable);
         Assert.Contains("criticality", byName["application"].ExposedProperties);
-        Assert.False(byName["organization"].Creatable);
-        Assert.False(byName["securityClassificationLevel"].Creatable);
         Assert.False(byName["businessProcess"].Creatable);
-        Assert.False(byName["person"].Creatable);
+        // T702: created like any other type. A person's properties are still never read back.
+        Assert.True(byName["organization"].Creatable);
+        Assert.True(byName["securityClassificationLevel"].Creatable);
+        Assert.True(byName["person"].Creatable);
+        Assert.Equal(["name"], byName["person"].WritableProperties);
         Assert.Empty(byName["person"].ExposedProperties);
-        Assert.Empty(byName["person"].WritableProperties);
     }
 
     [Fact]
@@ -305,14 +306,14 @@ public class SystemicEntitiesControllerTest : BaseControllerTest
     {
         var dal = Seed(nameof(TestCreateEnforcesTheTypeRules));
 
-        var person = Read<SystemicError>(await Controller(dal).Create(Body("""{"type":"person","parentId":1,"name":"Someone"}""")));
+        var notCreatable = Read<SystemicError>(await Controller(dal).Create(Body("""{"type":"businessProcess","parentId":1,"name":"Process"}""")));
         var misplaced = Read<SystemicError>(await Controller(dal).Create(Body("""{"type":"applicationModule","parentId":1,"name":"Module"}""")));
         var unknown = Read<SystemicError>(await Controller(dal).Create(Body("""{"type":"spaceship","parentId":1,"name":"X"}""")));
         dal.Scope = EntityScope.Unrestricted;
         var notRoot = Read<SystemicError>(await Controller(dal).Create(Body("""{"type":"application","name":"Orphan"}""")));
         var missingParent = Read<SystemicError>(await Controller(dal).Create(Body("""{"type":"application","parentId":999,"name":"X"}""")));
 
-        Assert.Equal((400, "type_not_creatable"), (person.Status, person.Value.Error));
+        Assert.Equal((400, "type_not_creatable"), (notCreatable.Status, notCreatable.Value.Error));
         Assert.Equal((400, "type_not_allowed_here"), (misplaced.Status, misplaced.Value.Error));
         Assert.Equal((400, "invalid_field"), (unknown.Status, unknown.Value.Error));
         Assert.Equal((400, "type_not_allowed_here"), (notRoot.Status, notRoot.Value.Error));
@@ -337,7 +338,7 @@ public class SystemicEntitiesControllerTest : BaseControllerTest
         Assert.Equal($"/Systemic/v1/Entities/{detail.Summary.Id}", controller.Response.Headers.Location.ToString());
         using var check = dal.GetContext();
         var stored = check.Entities.Single(e => e.Id == detail.Summary.Id);
-        Assert.Equal((Actor, Actor, "application", "2.12"), (stored.CreatedBy, stored.UpdatedBy, stored.DefinitionName, stored.DefinitionVersion));
+        Assert.Equal((Actor, Actor, "application", "2.13"), (stored.CreatedBy, stored.UpdatedBy, stored.DefinitionName, stored.DefinitionVersion));
     }
 
     [Fact]
@@ -395,18 +396,15 @@ public class SystemicEntitiesControllerTest : BaseControllerTest
     }
 
     [Fact]
-    public async Task TestAPatchOfAPersonAWithheldOrAMultiValuedValueIsRefused()
+    public async Task TestAPatchOfAWithheldOrAMultiValuedValueIsRefused()
     {
-        var dal = Seed(nameof(TestAPatchOfAPersonAWithheldOrAMultiValuedValueIsRefused));
-        var (_, person) = Read<SystemicEntityDetail>(await Controller(dal).Get(Person));
+        var dal = Seed(nameof(TestAPatchOfAWithheldOrAMultiValuedValueIsRefused));
         var (_, leaky) = Read<SystemicEntityDetail>(await Controller(dal).Get(Leaky));
 
-        var protectedPatch = Read<SystemicError>(await Controller(dal, person.Etag).Update(Person, Body("""{"name":"Renamed"}""")));
         var withheld = Read<SystemicError>(await Controller(dal, leaky.Etag).Update(Leaky, Body("""{"description":"Plain"}""")));
         var several = Read<SystemicError>(await Controller(dal, leaky.Etag).Update(Leaky, Body("""{"name":"Three"}""")));
         var empty = Read<SystemicError>(await Controller(dal, leaky.Etag).Update(Leaky, Body("{}")));
 
-        Assert.Equal((403, "entity_protected"), (protectedPatch.Status, protectedPatch.Value.Error));
         Assert.Equal((400, "value_withheld"), (withheld.Status, withheld.Value.Error));
         Assert.Equal((400, "multi_valued"), (several.Status, several.Value.Error));
         Assert.Equal((400, "invalid_body"), (empty.Status, empty.Value.Error));

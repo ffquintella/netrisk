@@ -12,7 +12,7 @@ namespace ServerServices.Tests.Systemic;
 /// <summary>
 /// T683 (S82 D2): which types a token creates is declared in the entity configuration (2.11, <c>tokenCreatable</c> on a
 /// type, <c>derivedFromParent</c> on the property that mirrors the parent), and the loader refuses a configuration that
-/// would let a token create what it must never create, or create a type whose required properties it could not fill.
+/// would let a token create a type whose required properties it could not fill.
 /// The configurations here are invented; the shipped one is read through <c>EntitiesService</c>.
 /// </summary>
 [TestSubject(typeof(EntitiesService))]
@@ -77,29 +77,29 @@ public class EntityTokenCreationConfigurationTest : InMemoryServiceTestBase
         Assert.False(configuration.Definitions["unitA"].Properties["name"].DerivedFromParent);
     }
 
-    /// <summary>A person's record, the organization itself and its classification levels are never created by a token.</summary>
+    /// <summary>T702: no type is refused by its name — a person, the organization and a classification level load like any other.</summary>
     [Theory]
     [InlineData("person")]
     [InlineData("organization")]
     [InlineData("securityClassificationLevel")]
-    public void TestTokenCreatableOnAForbiddenTypeIsRefused(string forbidden)
+    public void TestTokenCreatableLoadsWhateverTheTypeIsCalled(string type)
     {
-        var yaml = $$"""
+        var configuration = EntitiesService.ParseConfiguration($$"""
             version: "9.0"
             definitions:
-              {{forbidden}}:
+              {{type}}:
                 isRoot: True
                 tokenCreatable: True
                 properties:
                   name:
                     type: String
+                    maxSize: 250
                     nullable: False
-            """;
+                    tokenWritable: True
+            """);
 
-        var refused = Assert.Throws<InvalidOperationException>(() => EntitiesService.ParseConfiguration(yaml));
-
-        Assert.Contains($"'{forbidden}'", refused.Message);
-        Assert.Contains("tokenCreatable", refused.Message);
+        Assert.True(configuration.Definitions[type].TokenCreatable);
+        Assert.True(configuration.Definitions[type].Properties["name"].TokenWritable);
     }
 
     /// <summary>A required property a token cannot write, not derived, without a default and not a person: never filled.</summary>
@@ -142,20 +142,24 @@ public class EntityTokenCreationConfigurationTest : InMemoryServiceTestBase
     }
 
     /// <summary>
-    /// The shipped configuration (2.12, unchanged here since 2.11): the three types an old client already created, and T683's three. Written out by
-    /// hand, so adding a creatable type is a visible change here.
+    /// The shipped configuration (2.13): the three types an old client already created, T683's three and T702's three.
+    /// Written out by hand, so adding a creatable type is a visible change here.
     /// </summary>
     [Fact]
-    public async Task TestTheShippedConfigurationDeclaresTheSixTokenCreatableTypes()
+    public async Task TestTheShippedConfigurationDeclaresTheNineTokenCreatableTypes()
     {
         var configuration = await GetService<IEntitiesService>().GetEntitiesConfigurationAsync();
 
-        Assert.Equal("2.12", configuration.Version);
+        Assert.Equal("2.13", configuration.Version);
         Assert.Equal(
-            ["application", "applicationModule", "itService", "organizationData", "organizationUnit", "subOrganizationUnit"],
+            ["application", "applicationModule", "itService", "organization", "organizationData", "organizationUnit", "person",
+                "securityClassificationLevel", "subOrganizationUnit"],
             configuration.Definitions.Where(d => d.Value.TokenCreatable).Select(d => d.Key).Order(StringComparer.Ordinal));
         Assert.Equal(
-            [("organizationUnit", "mainOrganization"), ("subOrganizationUnit", "parentOrganizationUnit")],
+            [
+                ("organizationUnit", "mainOrganization"), ("securityClassificationLevel", "mainOrganization"),
+                ("subOrganizationUnit", "parentOrganizationUnit")
+            ],
             configuration.Definitions.SelectMany(d => d.Value.Properties.Where(p => p.Value.DerivedFromParent)
                     .Select(p => (d.Key, p.Key)))
                 .Order());

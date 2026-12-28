@@ -101,7 +101,8 @@ Non-goals:
 
 - **Deletion** through the systemic API (entities, hosts, services). Deletion stays with people.
 - Risk-context properties (criticality, internet exposure, classification), the entity parent,
-  status, links and person records through tokens. They move the risk index and personal data.
+  status, links and person records through tokens. They move the risk index and personal data. (S82 and
+  T702 amend this: a token creates a person and edits its name.)
 - A systemic API for risks, incidents or assessments (`risks:read` is discussed only as a gap, Q3).
 - OAuth 2.0 client credentials, mTLS client certificates, or a token exchange. `nrk_` stays the
   credential.
@@ -299,7 +300,7 @@ Common rules:
 | 2 | `/Systemic/v1/Entities/{id:int}` | GET | `entities:read` | `asset` | 404 outside | — | `SystemicEntityDetail` {summary, properties[{key, value}] after `EntityPropertyPolicy`, withheld {personal, secret, undeclared, outOfScopeReference}, etag}; a reference property pointing outside scope is withheld and counted |
 | 3 | `/Systemic/v1/Entities/{id:int}/Children` | GET | `entities:read` | `asset` | children in scope only | `page`, `pageSize` | `Page<SystemicEntitySummary>` |
 | 4 | `/Systemic/v1/Entities/Types` | GET | `entities:read` | `asset` | n/a | — | entity type names and, per type, the property keys the policy exposes and the ones a token may write |
-| 5 | `/Systemic/v1/Entities` | POST | `entities:write` | `asset` + `entities_manage` | parent must be in scope (403 before existence) | — | body {type, parentId, name, description?, objective?, technology?}; type must be creatable by tokens (not `person`, not `organization`, not `securityClassificationLevel`) and allowed under the parent by the entity configuration's `isRoot`/`allowedChildren` — which `AuthorizeEntityWrite` does **not** check today (T518), so T588 enforces it for this route or T518 lands first; 201 + detail |
+| 5 | `/Systemic/v1/Entities` | POST | `entities:write` | `asset` + `entities_manage` | parent must be in scope (403 before existence) | — | body {type, parentId, name, description?, objective?, technology?}; type must be creatable by tokens (not `person`, not `organization`, not `securityClassificationLevel` — amended by T702: the entity configuration's `tokenCreatable` alone decides, and 2.13 marks the three) and allowed under the parent by the entity configuration's `isRoot`/`allowedChildren` — which `AuthorizeEntityWrite` does **not** check today (T518), so T588 enforces it for this route or T518 lands first; 201 + detail |
 | 6 | `/Systemic/v1/Entities/{id:int}` | PATCH | `entities:write` | `asset` + `entities_manage` | 404 outside | `If-Match` | body any of {name, description, objective, technology} where the type has the property — the `update_entity_fields` set; 200 + detail |
 | 7 | `/Systemic/v1/Hosts` | GET | `hosts:read` | `hosts` | DAL host filter | `q` (host name or FQDN contains), `ip` (exact), `fqdn` (exact), `entityId` + `includeDescendants`, `status`, `source`, `verifiedSince`, `sort` = `hostName`\|`id`\|`lastVerificationDate` | `Page<SystemicHostSummary>` {id, hostName, ip, fqdn, os, macAddress, status, source, entityId, registrationDate, lastVerificationDate, etag}; **never** `properties` |
 | 8 | `/Systemic/v1/Hosts/{id:int}` | GET | `hosts:read` | `hosts` | 404 outside | — | `SystemicHostDetail` {summary, comment, services[{id, name, protocol, port}], openFindings {critical, high, medium, low, none} **only when the token also holds `vulnerabilities:read`**, else `null` with `findingsWithheld: true`, etag} |

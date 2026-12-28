@@ -9,7 +9,7 @@ namespace API.Tools;
 
 /// <summary>
 /// T684 (S82 D3): the API does not start on an entity configuration its loader refuses — a property a token must never
-/// write declared <c>tokenWritable</c>, a type it must never create declared <c>tokenCreatable</c> — nor on one it cannot
+/// write declared <c>tokenWritable</c>, a type it could never fill declared <c>tokenCreatable</c> — nor on one it cannot
 /// read. Without it the API started and then failed every entity read and write. Hosted services start before the server
 /// listens, so this throws first. It only reads the file: no database, so a host without one is not affected.
 /// </summary>

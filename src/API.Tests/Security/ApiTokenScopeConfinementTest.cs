@@ -342,6 +342,7 @@ public class ApiTokenScopeConfinementTest
             {
                 "delegated-token" => DelegatedToken(CiScopes),
                 "hosts-reader-token" => DelegatedToken(ApiTokenScopes.HostsRead),
+                "entities-reader-token" => DelegatedToken(ApiTokenScopes.EntitiesRead),
                 "entities-writer-token" => DelegatedToken(ApiTokenScopes.EntitiesRead, ApiTokenScopes.EntitiesWrite),
                 "entities-linker-token" => DelegatedToken(ApiTokenScopes.EntitiesLinks),
                 "hosts-writer-token" => DelegatedToken(ApiTokenScopes.HostsRead, ApiTokenScopes.HostsWrite),
@@ -501,6 +502,23 @@ public class ApiTokenScopeConfinementTest
         var (pipeline, services) = Pipeline();
 
         Assert.Equal(expected, await Send(pipeline, services, method, url, "hosts-reader-token"));
+    }
+
+    /// <summary>
+    /// T702: a token granted only <c>entities:read</c> creates and edits nothing, of any type: every entity write route is
+    /// refused at the middleware, although it holds every permission key.
+    /// </summary>
+    [Theory]
+    [InlineData("GET", "/Systemic/v1/Entities/2", 0)]
+    [InlineData("POST", "/Systemic/v1/Entities", StatusCodes.Status403Forbidden)]
+    [InlineData("PATCH", "/Systemic/v1/Entities/2", StatusCodes.Status403Forbidden)]
+    [InlineData("PUT", "/Systemic/v1/Entities/by-external/ExampleCmdb/person-0001", StatusCodes.Status403Forbidden)]
+    [InlineData("POST", "/Systemic/v1/Batch", StatusCodes.Status403Forbidden)]
+    public async Task TestAnEntitiesReaderTokenWritesNothing(string method, string url, int expected)
+    {
+        var (pipeline, services) = Pipeline();
+
+        Assert.Equal(expected, await Send(pipeline, services, method, url, "entities-reader-token"));
     }
 
     /// <summary>

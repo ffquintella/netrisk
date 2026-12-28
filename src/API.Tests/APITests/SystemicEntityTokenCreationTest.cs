@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Model.Systemic;
 using NSubstitute;
 using Serilog;
+using ServerServices.Interfaces;
 using ServerServices.Services;
 using ServerServices.Systemic;
 using Xunit;
@@ -21,8 +22,8 @@ using Xunit;
 namespace API.Tests.APITests;
 
 /// <summary>
-/// T683 (S82 D2): organisational units, sub-units and IT services created by a token through
-/// <c>/Systemic/v1/Entities</c>, over the real entity configuration (2.12) and an in-memory database. The caller sees
+/// T683 (S82 D2), T702: organisational units, sub-units, IT services, people, organizations and classification levels created
+/// by a token through <c>/Systemic/v1/Entities</c>, over the real entity configuration (2.13) and an in-memory database. The caller sees
 /// the organization (1), its unit (2) and sub-unit (3), the portal application (4), an IT service with an owner (8) and a
 /// person (9); the second organization (5) and its unit (6) exist outside the scope. Every name and id is invented.
 /// </summary>
@@ -61,9 +62,10 @@ public class SystemicEntityTokenCreationTest : BaseControllerTest
         return dal;
     }
 
-    private static SystemicEntitiesController Controller(InMemoryDalService dal, string? ifMatch = null)
+    private static SystemicEntitiesController Controller(InMemoryDalService dal, string? ifMatch = null,
+        IEntitiesService? entities = null)
     {
-        var service = new SystemicEntitiesService(dal, new EntitiesService(Substitute.For<ILogger>(), dal));
+        var service = new SystemicEntitiesService(dal, entities ?? new EntitiesService(Substitute.For<ILogger>(), dal));
         var controller = ResolveController<SystemicEntitiesController>(s => s.AddSingleton<ISystemicEntitiesService>(service));
         var http = new DefaultHttpContext
         {
@@ -119,7 +121,7 @@ public class SystemicEntityTokenCreationTest : BaseControllerTest
         Assert.Equal($"/Systemic/v1/Entities/{detail.Summary.Id}", controller.Response.Headers.Location.ToString());
         using var check = dal.GetContext(bypassEntityScope: true);
         var stored = check.Entities.Single(e => e.Id == detail.Summary.Id);
-        Assert.Equal((type, (int?)parent, Actor, "2.12"), (stored.DefinitionName, stored.Parent, stored.CreatedBy, stored.DefinitionVersion));
+        Assert.Equal((type, (int?)parent, Actor, "2.13"), (stored.DefinitionName, stored.Parent, stored.CreatedBy, stored.DefinitionVersion));
         var rows = check.EntitiesProperties.Where(p => p.Entity == stored.Id).ToList()
             .ToDictionary(p => p.Type, p => p.Value);
         foreach (var pair in expected.Split('|'))
@@ -139,6 +141,9 @@ public class SystemicEntityTokenCreationTest : BaseControllerTest
     [InlineData("subOrganizationUnit", Portal)]
     [InlineData("itService", Portal)]
     [InlineData("itService", Service)]
+    [InlineData("person", Portal)]
+    [InlineData("person", Person)]
+    [InlineData("securityClassificationLevel", Unit)]
     public async Task TestAParentWhoseTypeDoesNotAllowTheChildIsRefusedAndNothingIsWritten(string type, int parent)
     {
         var dal = Seed(nameof(TestAParentWhoseTypeDoesNotAllowTheChildIsRefusedAndNothingIsWritten) + type + parent);
@@ -178,6 +183,8 @@ public class SystemicEntityTokenCreationTest : BaseControllerTest
     [InlineData("organizationUnit", OtherOrg)]
     [InlineData("subOrganizationUnit", OtherUnit)]
     [InlineData("itService", OtherUnit)]
+    [InlineData("person", OtherUnit)]
+    [InlineData("securityClassificationLevel", OtherOrg)]
     public async Task TestAParentOutsideTheScopeIsRefusedBeforeItsExistence(string type, int foreignParent)
     {
         var dal = Seed(nameof(TestAParentOutsideTheScopeIsRefusedBeforeItsExistence) + type);
@@ -262,15 +269,13 @@ public class SystemicEntityTokenCreationTest : BaseControllerTest
         Assert.NotEqual(created.Etag, assigned.Etag);
     }
 
-    /// <summary>The types a token must never create stay refused, under a parent their configuration allows.</summary>
+    /// <summary>A type the configuration does not declare <c>tokenCreatable</c> is refused, under a parent it allows.</summary>
     [Theory]
-    [InlineData("person", Org)]
-    [InlineData("securityClassificationLevel", Org)]
-    [InlineData("organization", null)]
-    public async Task TestAPersonTheOrganizationAndItsClassificationLevelsAreStillNotCreatable(string type, int? parent)
+    [InlineData("businessProcess", Unit)]
+    [InlineData("team", Unit)]
+    public async Task TestATypeTheConfigurationDoesNotDeclareCreatableIsRefused(string type, int parent)
     {
-        var dal = Seed(nameof(TestAPersonTheOrganizationAndItsClassificationLevelsAreStillNotCreatable) + type);
-        dal.Scope = EntityScope.Unrestricted;
+        var dal = Seed(nameof(TestATypeTheConfigurationDoesNotDeclareCreatableIsRefused) + type);
         var before = Counts(dal);
 
         var (status, error) = Read<SystemicError>(await Controller(dal).Create(Body(Create(type, parent))));
@@ -279,7 +284,245 @@ public class SystemicEntityTokenCreationTest : BaseControllerTest
         Assert.Equal(before, Counts(dal));
     }
 
-    /// <summary><c>Types</c> reports <c>creatable</c> from the configuration: the three an old client created, and T683's three.</summary>
+    // ---- T702: people, organizations and classification levels, like any other type ------------------------------------
+
+    /// <summary>
+    /// Each is created by the general rules: in scope under a parent its type allows (an organization, a root, by a global
+    /// caller), audited, holding what the body names, the parent mirror and the literal defaults — and nothing else.
+    /// </summary>
+    [Theory]
+    [InlineData("person", """{"type":"person","parentId":2,"name":"Sam Example"}""", Unit, "name=Sam Example")]
+    [InlineData("securityClassificationLevel",
+        """{"type":"securityClassificationLevel","parentId":1,"name":"Level A","description":"Invented level"}""", Org,
+        "description=Invented level|mainOrganization=1|name=Level A")]
+    [InlineData("organization", """{"type":"organization","name":"Organization C"}""", null, "isMainOrganization=False|name=Organization C")]
+    public async Task TestAPersonAnOrganizationAndAClassificationLevelAreCreated(string type, string body, int? parent, string rows)
+    {
+        var dal = Seed(nameof(TestAPersonAnOrganizationAndAClassificationLevelAreCreated) + type);
+        if (parent is null) dal.Scope = EntityScope.Unrestricted;
+        var before = Counts(dal);
+        var controller = Controller(dal);
+
+        var (status, detail) = Read<SystemicEntityDetail>(await controller.Create(Body(body)));
+
+        Assert.Equal((201, type, parent), (status, detail.Summary.Type, detail.Summary.ParentId));
+        Assert.Equal($"/Systemic/v1/Entities/{detail.Summary.Id}", controller.Response.Headers.Location.ToString());
+        using var check = dal.GetContext(bypassEntityScope: true);
+        var stored = check.Entities.Single(e => e.Id == detail.Summary.Id);
+        Assert.Equal((type, parent, Actor, "2.13"), (stored.DefinitionName, stored.Parent, stored.CreatedBy, stored.DefinitionVersion));
+        Assert.Equal(rows, string.Join('|', check.EntitiesProperties.Where(p => p.Entity == stored.Id).ToList()
+            .OrderBy(p => p.Type, StringComparer.Ordinal).Select(p => $"{p.Type}={p.Value}")));
+        Assert.True(Counts(dal).Audits > before.Audits, "The create is audited");
+    }
+
+    /// <summary>A created person reads as every person does: its id, type and name, and no property.</summary>
+    [Fact]
+    public async Task TestACreatedPersonIsAnsweredByNameOnly()
+    {
+        var dal = Seed(nameof(TestACreatedPersonIsAnsweredByNameOnly));
+
+        var (_, detail) = Read<SystemicEntityDetail>(await Controller(dal).Create(Body(Create("person", Org, "Sam Example"))));
+
+        Assert.Equal("Sam Example", detail.Summary.Name);
+        Assert.Empty(detail.Properties);
+    }
+
+    /// <summary>Without <c>tokenCreatable</c> in the configuration, each is refused as any other type is.</summary>
+    [Theory]
+    [InlineData("person", Org)]
+    [InlineData("securityClassificationLevel", Org)]
+    [InlineData("organization", null)]
+    public async Task TestEachIsRefusedWhenTheConfigurationDoesNotDeclareItCreatable(string type, int? parent)
+    {
+        var dal = Seed(nameof(TestEachIsRefusedWhenTheConfigurationDoesNotDeclareItCreatable) + type);
+        dal.Scope = EntityScope.Unrestricted;
+        var before = Counts(dal);
+        // Read from the file again: the service's own copy is cached for the whole process, and other tests read it.
+        var configuration = EntitiesService.LoadConfiguration(EntitiesService.ConfigurationPath());
+        configuration.Definitions[type].TokenCreatable = false;
+        var entities = Substitute.For<IEntitiesService>();
+        entities.GetEntitiesConfigurationAsync().Returns(configuration);
+
+        var (status, error) = Read<SystemicError>(await Controller(dal, entities: entities).Create(Body(Create(type, parent))));
+
+        Assert.Equal((400, "type_not_creatable"), (status, error.Error));
+        Assert.Equal(before, Counts(dal));
+    }
+
+    /// <summary>A property the configuration does not declare <c>tokenWritable</c> on the type is refused and nothing is written.</summary>
+    [Theory]
+    [InlineData("person", Org, "email", "\"sam@example.com\"", "unknown_field")]
+    [InlineData("person", Org, "phoneNumber", "\"000\"", "unknown_field")]
+    [InlineData("person", Org, "linkType", "\"employee\"", "unknown_field")]
+    [InlineData("person", Org, "description", "\"Free text\"", "invalid_field")]
+    [InlineData("organization", null, "isMainOrganization", "true", "unknown_field")]
+    [InlineData("securityClassificationLevel", Org, "sensitive", "false", "unknown_field")]
+    [InlineData("securityClassificationLevel", Org, "mainOrganization", "\"5\"", "unknown_field")]
+    public async Task TestAPropertyThatIsNotTokenWritableIsRefused(string type, int? parent, string field, string value, string code)
+    {
+        var dal = Seed(nameof(TestAPropertyThatIsNotTokenWritableIsRefused) + type + field);
+        dal.Scope = EntityScope.Unrestricted;
+        var before = Counts(dal);
+        var body = Create(type, parent)[..^1] + $",\"{field}\":{value}}}";
+
+        var (status, error) = Read<SystemicError>(await Controller(dal).Create(Body(body)));
+
+        Assert.Equal((400, code), (status, error.Error));
+        Assert.Contains(field, error.Message);
+        Assert.Equal(before, Counts(dal));
+    }
+
+    /// <summary>A level's <c>description</c> is required and has no default to store, so a body without it is refused.</summary>
+    [Fact]
+    public async Task TestAClassificationLevelWithoutADescriptionIsRefused()
+    {
+        var dal = Seed(nameof(TestAClassificationLevelWithoutADescriptionIsRefused));
+        var before = Counts(dal);
+
+        var (status, error) = Read<SystemicError>(await Controller(dal).Create(Body(Create("securityClassificationLevel", Org))));
+
+        Assert.Equal((400, "invalid_field"), (status, error.Error));
+        Assert.Contains("description", error.Message);
+        Assert.Equal(before, Counts(dal));
+    }
+
+    /// <summary>An organization is a root: a scoped caller is refused before anything is read, and no type takes one as a child.</summary>
+    [Fact]
+    public async Task TestAnOrganizationNeedsGlobalScopeAndNoParent()
+    {
+        var dal = Seed(nameof(TestAnOrganizationNeedsGlobalScopeAndNoParent));
+        var before = Counts(dal);
+
+        var scoped = Read<SystemicError>(await Controller(dal).Create(Body(Create("organization", null))));
+        var nested = Read<SystemicError>(await Controller(dal).Create(Body(Create("organization", Org))));
+
+        Assert.Equal((403, "entity_outside_scope"), (scoped.Status, scoped.Value.Error));
+        Assert.Equal((400, "type_not_allowed_here"), (nested.Status, nested.Value.Error));
+        Assert.Equal(before, Counts(dal));
+    }
+
+    // ---- T702: a person is edited like any other entity -----------------------------------------------------------------
+
+    /// <summary>
+    /// A <c>PATCH</c> by id under the general rules: <c>If-Match</c> (428, 412), then the name replaced, its old value kept,
+    /// stamped with the actor and audited. The rest of the record is neither touched nor answered.
+    /// </summary>
+    [Fact]
+    public async Task TestAPersonIsEditedByIdLikeAnyOtherEntity()
+    {
+        var dal = Seed(nameof(TestAPersonIsEditedByIdLikeAnyOtherEntity));
+        using (var ctx = dal.GetContext(bypassEntityScope: true))
+        {
+            ctx.EntitiesProperties.Add(new EntitiesProperty
+                { Entity = Person, Type = "email", Value = "pat@example.com", OldValue = "", Name = $"email-{Person}" });
+            ctx.SaveChanges();
+        }
+        var (_, stored) = Read<SystemicEntityDetail>(await Controller(dal).Get(Person));
+        var before = Counts(dal);
+        var body = Body("""{"name":"Pat Renamed"}""");
+
+        var bare = Read<SystemicError>(await Controller(dal).Update(Person, body));
+        var stale = Read<SystemicError>(await Controller(dal, "\"stale\"").Update(Person, body));
+        Assert.Equal(before, Counts(dal));
+        var (status, after) = Read<SystemicEntityDetail>(await Controller(dal, stored.Etag).Update(Person, body));
+
+        Assert.Equal((428, "precondition_required"), (bare.Status, bare.Value.Error));
+        Assert.Equal((412, "precondition_failed"), (stale.Status, stale.Value.Error));
+        Assert.Equal((200, "Pat Renamed"), (status, after.Summary.Name));
+        Assert.Empty(after.Properties);
+        Assert.NotEqual(stored.Etag, after.Etag);
+        using var check = dal.GetContext(bypassEntityScope: true);
+        var name = check.EntitiesProperties.Single(p => p.Entity == Person && p.Type == "name");
+        Assert.Equal(("Pat Renamed", "Pat Example"), (name.Value, name.OldValue));
+        Assert.Equal("pat@example.com", check.EntitiesProperties.Single(p => p.Entity == Person && p.Type == "email").Value);
+        Assert.Equal(Actor, check.Entities.Single(e => e.Id == Person).UpdatedBy);
+        Assert.True(Counts(dal).Audits > before.Audits, "The edit is audited");
+    }
+
+    /// <summary>
+    /// A repeated upsert of a person answers as any other type's does, with no <c>If-None-Match</c>: 428 carrying the
+    /// current tag, then 200 under it — writing nothing when nothing changed, and the new name when it did.
+    /// </summary>
+    [Fact]
+    public async Task TestARepeatedPutOfAPersonUpdatesItLikeAnyOtherEntity()
+    {
+        var dal = Seed(nameof(TestARepeatedPutOfAPersonUpdatesItLikeAnyOtherEntity));
+        var body = Create("person", Unit, "Sam Example");
+
+        var (created, first) = Read<SystemicEntityDetail>(await Controller(dal).UpsertByExternal(Provider, "person-0001", Body(body)));
+        var afterFirst = Counts(dal);
+        dal.Scope = EntityScope.ForEntities([Org, Unit, Sub, Portal, Service, Person, first.Summary.Id]);
+        var bare = Read<SystemicError>(await Controller(dal).UpsertByExternal(Provider, "person-0001", Body(body)));
+        var (same, repeat) = Read<SystemicEntityDetail>(
+            await Controller(dal, bare.Value.Etag).UpsertByExternal(Provider, "person-0001", Body(body)));
+        Assert.Equal(afterFirst, Counts(dal));
+        var (changed, renamed) = Read<SystemicEntityDetail>(await Controller(dal, repeat.Etag)
+            .UpsertByExternal(Provider, "person-0001", Body(Create("person", Unit, "Sam Renamed"))));
+
+        Assert.Equal(201, created);
+        Assert.Equal((428, "precondition_required", first.Etag), (bare.Status, bare.Value.Error, bare.Value.Etag));
+        Assert.Equal((200, first.Summary.Id, first.Etag), (same, repeat.Summary.Id, repeat.Etag));
+        Assert.Equal((200, first.Summary.Id, "Sam Renamed"), (changed, renamed.Summary.Id, renamed.Summary.Name));
+        Assert.Equal(afterFirst.Entities, Counts(dal).Entities);
+    }
+
+    /// <summary>An edit of a person takes only what the configuration declares <c>tokenWritable</c>; anything else is refused whole.</summary>
+    [Theory]
+    [InlineData("email", "\"sam@example.com\"", "unknown_field")]
+    [InlineData("phoneNumber", "\"000\"", "unknown_field")]
+    [InlineData("linkType", "\"employee\"", "unknown_field")]
+    [InlineData("linkStatus", "\"left\"", "unknown_field")]
+    [InlineData("description", "\"Free text\"", "invalid_field")]
+    public async Task TestAnEditOfAPersonRefusesAPropertyThatIsNotTokenWritable(string field, string value, string code)
+    {
+        var dal = Seed(nameof(TestAnEditOfAPersonRefusesAPropertyThatIsNotTokenWritable) + field);
+        var (_, stored) = Read<SystemicEntityDetail>(await Controller(dal).Get(Person));
+        var before = Counts(dal);
+
+        var (status, error) = Read<SystemicError>(await Controller(dal, stored.Etag)
+            .Update(Person, Body($$"""{"name":"Pat Renamed","{{field}}":{{value}}}""")));
+
+        Assert.Equal((400, code), (status, error.Error));
+        Assert.Contains(field, error.Message);
+        Assert.Equal(before, Counts(dal));
+        using var check = dal.GetContext(bypassEntityScope: true);
+        Assert.Equal("Pat Example", check.EntitiesProperties.Single(p => p.Entity == Person && p.Type == "name").Value);
+    }
+
+    /// <summary>A person outside the scope is 404 to an edit, by id as a missing one and by its external identity, and stays as it was.</summary>
+    [Fact]
+    public async Task TestAPersonOutsideTheScopeIsNotEdited()
+    {
+        const int foreign = 10;
+        var dal = Seed(nameof(TestAPersonOutsideTheScopeIsNotEdited));
+        using (var ctx = dal.GetContext(bypassEntityScope: true))
+        {
+            ctx.Entities.Add(new Entity
+            {
+                Id = foreign, DefinitionName = "person", DefinitionVersion = "2.13", Status = "active", Parent = OtherUnit,
+                CreatedBy = 1, UpdatedBy = 1, ExternalProvider = Provider, ExternalId = "person-0002"
+            });
+            ctx.EntitiesProperties.Add(new EntitiesProperty
+                { Entity = foreign, Type = "name", Value = "Kim Example", OldValue = "", Name = $"name-{foreign}" });
+            ctx.SaveChanges();
+        }
+        var before = Counts(dal);
+        var body = Body("""{"name":"Kim Renamed"}""");
+
+        var byId = Read<SystemicError>(await Controller(dal, "\"any\"").Update(foreign, body));
+        var missing = Read<SystemicError>(await Controller(dal, "\"any\"").Update(999, body));
+        var byIdentity = Read<SystemicError>(await Controller(dal, "\"any\"")
+            .UpsertByExternal(Provider, "person-0002", Body(Create("person", Unit, "Kim Renamed"))));
+
+        Assert.Equal((404, "not_found"), (byId.Status, byId.Value.Error));
+        Assert.Equal(missing, byId);
+        Assert.Equal((404, "not_found"), (byIdentity.Status, byIdentity.Value.Error));
+        Assert.Equal(before, Counts(dal));
+        using var check = dal.GetContext(bypassEntityScope: true);
+        Assert.Equal("Kim Example", check.EntitiesProperties.Single(p => p.Entity == foreign && p.Type == "name").Value);
+    }
+
+    /// <summary><c>Types</c> reports <c>creatable</c> from the configuration: the three an old client created, T683's three and T702's three.</summary>
     [Fact]
     public async Task TestTypesReportCreatableFromTheConfiguration()
     {
@@ -287,7 +530,8 @@ public class SystemicEntityTokenCreationTest : BaseControllerTest
             await Controller(Seed(nameof(TestTypesReportCreatableFromTheConfiguration))).Types());
 
         Assert.Equal(
-            ["application", "applicationModule", "itService", "organizationData", "organizationUnit", "subOrganizationUnit"],
+            ["application", "applicationModule", "itService", "organization", "organizationData", "organizationUnit", "person",
+                "securityClassificationLevel", "subOrganizationUnit"],
             types.Where(t => t.Creatable).Select(t => t.Name).Order(StringComparer.Ordinal));
         var unit = types.Single(t => t.Name == "organizationUnit");
         Assert.Equal(["name"], unit.WritableProperties);

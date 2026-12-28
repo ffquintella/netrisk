@@ -78,8 +78,8 @@ public sealed partial class SystemicEntitiesService
     }
 
     /// <summary>
-    /// Both verbs, in the order every write of this API checks (S77 D6): the entity (404 outside the scope, 403 for a
-    /// person's record), the type's one link property (400 <c>links_not_supported</c>), <c>If-Match</c> (428, 412), each
+    /// Both verbs, in the order every write of this API checks (S77 D6): the entity (404 outside the scope), the
+    /// type's one link property (400 <c>links_not_supported</c>), <c>If-Match</c> (428, 412), each
     /// target's scope before its existence (403) and its type (400 <c>wrong_type</c>), then the total (409
     /// <c>limit_exceeded</c>) or a required property left empty (409 <c>required_property</c>). Nothing changes: no write.
     /// </summary>
@@ -90,7 +90,6 @@ public sealed partial class SystemicEntitiesService
         var scope = dal.GetCurrentEntityScope();
         await using var db = dal.GetContext();
         var entity = await LoadVisibleAsync(db, scope, id, tracked: true);
-        RefuseProtected(entity);
 
         var property = EntityLinkRules.Resolve(route.Family, configuration, entity.DefinitionName);
         if (property.Status == EntityLinkPropertyStatus.TypeNotConfigured)

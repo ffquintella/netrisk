@@ -10,8 +10,8 @@ public class EntityDefinition
 
     /// <summary>
     /// Configuration 2.11 (T683, S82 D2): an API token with <c>entities:write</c> may create an entity of this type through
-    /// <c>/Systemic/v1/Entities</c>. Declared here, never decided in code; the loader refuses it on a type a token must
-    /// never create (<c>EntityTokenCreationPolicy</c>).
+    /// <c>/Systemic/v1/Entities</c>. Declared here, never decided in code; the loader refuses it on a type
+    /// whose required properties a token create could not fill (<c>EntityTokenCreationPolicy</c>).
     /// </summary>
     public Boolean TokenCreatable { get; set; }
 }

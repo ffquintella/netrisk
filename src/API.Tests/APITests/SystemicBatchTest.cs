@@ -269,6 +269,24 @@ public class SystemicBatchTest : BaseControllerTest
         Assert.Equal(1, ctx.Hosts.Count(h => h.ExternalId == "srv-0100"));
     }
 
+    /// <summary>T702: a person travels in a batch as any entity does: created, updated by its identity, then edited by id.</summary>
+    [Fact]
+    public async Task TestAPersonIsCreatedAndEditedInABatch()
+    {
+        var store = Seed(nameof(TestAPersonIsCreatedAndEditedInABatch));
+        string Put(string name, string? etag = null) =>
+            $$"""{"op":"put-entity","provider":"{{Provider}}","externalId":"person-0001",{{(etag is null ? "" : $"\"ifMatch\":{Quote(etag)},")}}"body":{"type":"person","parentId":{{Unit}},"name":"{{name}}"} }""";
+
+        var created = Assert.Single(await Results(store, Items(Put("Sam Example")), claimed: Org));
+        var updated = Assert.Single(await Results(store, Items(Put("Sam Renamed", created.Etag)), claimed: Org));
+        var edited = Assert.Single(await Results(store, Items(
+            $$"""{"op":"patch-entity","id":{{created.Id}},"ifMatch":{{Quote(updated.Etag!)}},"body":{"name":"Sam Again"} }"""), claimed: Org));
+
+        Assert.Equal((201, 200, 200), (created.Status, updated.Status, edited.Status));
+        Assert.Equal((created.Id, created.Id), (updated.Id, edited.Id));
+        Assert.Equal("Sam Again", Assert.IsType<SystemicEntityDetail>(edited.Body).Summary.Name);
+    }
+
     // ---- order --------------------------------------------------------------------------------------------------------
 
     /// <summary>

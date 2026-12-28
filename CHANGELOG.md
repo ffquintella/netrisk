@@ -12,6 +12,22 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.104.0] - 2026-12-28
+
+### Added
+
+- Let an API token with `entities:write` create `person`, `organization` and `securityClassificationLevel` entities through `/Systemic/v1/Entities`, its by-external upsert and the batch, under the same rules as every other type (T702, S77, S82)
+- Let an API token with `entities:write` edit a person's `name` by id, by a repeated by-external upsert and in the batch, like any other entity, while people are still answered by id and name only (T702, S77, S82)
+
+### Changed
+
+- Move the entity configuration to 2.13, which marks the three types `tokenCreatable` and a person's `name` `tokenWritable`, and let the configuration alone decide which types a token creates (T702, S82)
+- Stop answering 403 `entity_protected` on the systemic API, where a person's record now follows the rules of any other entity and its link routes answer 400 `links_not_supported` (T702, S82)
+
+### Security
+
+- Review the tokens that hold `entities:write` before upgrading, because each can now create people and classification levels and rename any person inside its scope, and create organizations with global scope, and remove `tokenCreatable` from a type, or `tokenWritable` from a person's `name`, in `EntitiesConfiguration.yaml` to refuse it (T702, S77, S82)
+
 ### Abandoned
 
 - Drop measuring the bytes and server time of the entity skeleton and whole-map paths on a masked homologation copy, removed from scope on request (T680, S81)

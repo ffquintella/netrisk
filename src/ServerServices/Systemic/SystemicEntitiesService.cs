@@ -36,7 +36,7 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
     /// <c>unknown_field</c> before its type is read, and one this type does not take is 400 <c>invalid_field</c>.
     /// </summary>
     private static IEnumerable<string> WritableKeys(EntitiesConfiguration configuration) =>
-        configuration.Definitions.SelectMany(d => EntityPropertyPolicy.TokenWritableProperties(d.Key, d.Value))
+        configuration.Definitions.SelectMany(d => EntityPropertyPolicy.TokenWritableProperties(d.Value))
             .Select(p => p.Key).Distinct(StringComparer.Ordinal);
 
     private static string[] CreateFields(EntitiesConfiguration configuration) =>
@@ -175,12 +175,11 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
         {
             var guarded = EntityPropertyPolicy.ProtectedDefinitions.Contains(d.Key);
             var keys = d.Value.Properties.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
-            // A person's record has none: the policy's floor, whatever the configuration flags.
-            var writable = EntityPropertyPolicy.TokenWritableProperties(d.Key, d.Value);
+            var writable = EntityPropertyPolicy.TokenWritableProperties(d.Value);
             return new SystemicEntityType(d.Key, d.Value.IsRoot, d.Value.AllowedChildren ?? [],
                 guarded ? [] : keys.Where(k => EntityPropertyPolicy.Screen(k, null) is null).ToList(),
                 writable.Select(p => p.Key).ToList(),
-                EntityTokenCreationPolicy.IsCreatable(d.Key, d.Value),
+                d.Value.TokenCreatable,
                 writable.Select(p => new SystemicWritableProperty(p.Key, p.Kind, p.MaxLength, p.SingleLine)).ToList());
         }).ToList();
     }
@@ -209,7 +208,7 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
 
         if (!configuration.Definitions.TryGetValue(typeName, out var definition))
             throw SystemicRequestException.InvalidField("type", "names no entity type (see /Systemic/v1/Entities/Types)");
-        if (!EntityTokenCreationPolicy.IsCreatable(typeName, definition))
+        if (!definition.TokenCreatable)
             throw new SystemicRequestException(400, "type_not_creatable",
                 $"An entity of type '{typeName}' is not created through this API. Nothing was written.");
 
@@ -305,8 +304,6 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
         var scope = dal.GetCurrentEntityScope();
         await using var db = dal.GetContext();
         var entity = await LoadVisibleAsync(db, scope, id, tracked: true);
-
-        RefuseProtected(entity);
         var tags = await TagsOfAsync(db, id);
         SystemicEtag.Require(ifMatch, Project(entity, scope, tags).Etag);
         if (fields.Names.Count == 0) throw SystemicRequestException.InvalidBody("The body changes nothing. Nothing was written.");
@@ -361,7 +358,6 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
         scope = ScopeHolding(holder, scope);
         var entity = await LoadVisibleAsync(db, scope, holder, tracked: true);
         if (createOnly) throw AlreadyExists(holder, scope);
-        RefuseProtected(entity);
 
         // 428 carries the current tag, so the caller's next request succeeds without a read in between (Q4).
         var tags = await TagsOfAsync(db, holder);
@@ -391,7 +387,7 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
     }
 
     /// <summary>
-    /// The <c>PATCH</c> rules on a loaded, visible, unprotected entity whose tag was checked: binds <paramref name="binding"/>
+    /// The <c>PATCH</c> rules on a loaded, visible entity whose tag was checked: binds <paramref name="binding"/>
     /// when given (its holders checked), sets only writable properties, replaces the tags when the body names them (T689;
     /// <paramref name="tags"/> is the set read for the check), and writes nothing — no row, no audit, the same tag — when
     /// nothing changes, which is what makes a repeated upsert idempotent (D1.5).
@@ -487,13 +483,6 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE entities SET Updated = CURRENT_TIMESTAMP() WHERE Id = {id}");
     }
 
-    private static void RefuseProtected(Entity entity)
-    {
-        if (EntityPropertyPolicy.ProtectedDefinitions.Contains(entity.DefinitionName))
-            throw new SystemicRequestException(403, "entity_protected",
-                "A person's record is personal data and is edited only by a user. Nothing was written.");
-    }
-
     /// <summary>
     /// An upsert's update takes the <c>POST</c> body the caller sends every time, so <c>type</c> and <c>parentId</c> are
     /// accepted when they say what is stored, and never as a change. A parent outside the scope is 403 before it is
@@ -551,7 +540,7 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
     private static Dictionary<string, PropertyWrite> WritableValues(SystemicBody fields, string typeName,
         EntityDefinition definition)
     {
-        var writable = EntityPropertyPolicy.TokenWritableProperties(typeName, definition)
+        var writable = EntityPropertyPolicy.TokenWritableProperties(definition)
             .ToDictionary(p => p.Key, StringComparer.Ordinal);
         var values = new Dictionary<string, PropertyWrite>(StringComparer.Ordinal);
         foreach (var key in fields.Names.Where(n => !NotProperties.Contains(n)).Order(StringComparer.Ordinal))

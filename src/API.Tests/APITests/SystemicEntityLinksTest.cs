@@ -394,13 +394,14 @@ public class SystemicEntityLinksTest : BaseControllerTest
         Refused(await Unassign(dal, id, Pat), 400, "links_not_supported");
     }
 
-    /// <summary>A person's record is personal data, never changed through this API: 403 <c>entity_protected</c>.</summary>
+    /// <summary>T702: a person is a type without that link like any other, so its record is refused by the same rule.</summary>
     [Fact]
     public async Task TestAPersonsRecordIsNeverLinked()
     {
         var dal = Seed(nameof(TestAPersonsRecordIsNeverLinked));
 
-        Refused(await Assign(dal, Pat, Sam), 403, "entity_protected");
+        Refused(await Assign(dal, Pat, Sam), 400, "links_not_supported");
+        Refused(await Unassign(dal, Pat, Sam), 400, "links_not_supported");
     }
 
     // ---- responsible: removal --------------------------------------------------------------------------------------

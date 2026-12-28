@@ -67,7 +67,7 @@ public class EntitiesConfigurationTokenWritableTest : InMemoryServiceTestBase
                 new TokenWritableProperty("environment", "text", 64),
                 new TokenWritableProperty("name", "text", 250)
             ],
-            EntityPropertyPolicy.TokenWritableProperties("unitA", configuration.Definitions["unitA"]));
+            EntityPropertyPolicy.TokenWritableProperties(configuration.Definitions["unitA"]));
         Assert.True(configuration.Definitions["unitA"].Properties["environment"].TokenWritable);
         Assert.False(configuration.Definitions["person"].Properties["name"].TokenWritable);
     }
@@ -112,7 +112,7 @@ public class EntitiesConfigurationTokenWritableTest : InMemoryServiceTestBase
                 new TokenWritableProperty("url", "url", 2000, SingleLine: true),
                 new TokenWritableProperty("version", "text", 64, SingleLine: true)
             ],
-            EntityPropertyPolicy.TokenWritableProperties("unitA", configuration.Definitions["unitA"]));
+            EntityPropertyPolicy.TokenWritableProperties(configuration.Definitions["unitA"]));
         Assert.Equal("Url", configuration.Definitions["unitA"].Properties["url"].Format);
         Assert.True(configuration.Definitions["unitA"].Properties["version"].SingleLine);
         Assert.Null(configuration.Definitions["unitA"].Properties["name"].Format);
@@ -133,26 +133,34 @@ public class EntitiesConfigurationTokenWritableTest : InMemoryServiceTestBase
         Assert.Contains(reason, refused.Message);
     }
 
-    /// <summary>A person's own record: not even its name is written by a token.</summary>
+    /// <summary>
+    /// T702: a person's properties follow the rules above like any type's — the name may be declared, and a contact field
+    /// is refused as it is on <c>unitA</c>.
+    /// </summary>
     [Fact]
-    public void TestTokenWritableOnAPersonsPropertyIsRefused()
+    public void TestAPersonsPropertiesFollowTheSameRules()
     {
-        var yaml = Yaml("").Replace("""
-                    maxSize: 250
-                    nullable: False
-              unitA:
-            """, """
-                    maxSize: 250
-                    nullable: False
-                    tokenWritable: True
-              unitA:
-            """);
+        var named = EntitiesService.ParseConfiguration(Person("name"));
+        var refused = Assert.Throws<InvalidOperationException>(() => EntitiesService.ParseConfiguration(Person("email")));
 
-        var refused = Assert.Throws<InvalidOperationException>(() => EntitiesService.ParseConfiguration(yaml));
-
-        Assert.Contains("'name' of 'person'", refused.Message);
-        Assert.Contains("person's record", refused.Message);
+        Assert.True(named.Definitions["person"].Properties["name"].TokenWritable);
+        Assert.Contains("'email' of 'person'", refused.Message);
+        Assert.Contains("personal contact", refused.Message);
     }
+
+    /// <summary>A configuration whose <c>person</c> declares <paramref name="key"/>, a text, <c>tokenWritable</c>.</summary>
+    private static string Person(string key) => $$"""
+        version: "9.0"
+        definitions:
+          person:
+            isRoot: True
+            properties:
+              {{key}}:
+                type: String
+                maxSize: 250
+                nullable: False
+                tokenWritable: True
+        """;
 
     /// <summary>The server fills a property that mirrors the parent; a token never names it.</summary>
     [Fact]
@@ -199,16 +207,16 @@ public class EntitiesConfigurationTokenWritableTest : InMemoryServiceTestBase
     }
 
     /// <summary>
-    /// The shipped configuration (2.12): the descriptive four exactly where a token wrote them before, plus the
-    /// application's <c>environment</c> and <c>active</c> (T684) and its descriptive properties (T692). Written out by hand,
-    /// so a new writable property is a visible change.
+    /// The shipped configuration (2.13): the descriptive four exactly where a token wrote them before, plus the
+    /// application's <c>environment</c> and <c>active</c> (T684), its descriptive properties (T692) and a person's name
+    /// (T702). Written out by hand, so a new writable property is a visible change.
     /// </summary>
     [Fact]
     public async Task TestTheShippedConfigurationDeclaresWhatATokenWrites()
     {
         var configuration = await GetService<IEntitiesService>().GetEntitiesConfigurationAsync();
 
-        Assert.Equal("2.12", configuration.Version);
+        Assert.Equal("2.13", configuration.Version);
         Assert.Equal(
             [
                 ("activity", "description"), ("activity", "name"),
@@ -223,6 +231,7 @@ public class EntitiesConfigurationTokenWritableTest : InMemoryServiceTestBase
                 ("organizationData", "description"), ("organizationData", "name"),
                 ("organizationDataGroup", "description"), ("organizationDataGroup", "name"),
                 ("organizationUnit", "name"),
+                ("person", "name"),
                 ("securityClassificationLevel", "description"), ("securityClassificationLevel", "name"),
                 ("strategicObjective", "description"), ("strategicObjective", "name"),
                 ("subOrganizationUnit", "name"),
@@ -246,7 +255,7 @@ public class EntitiesConfigurationTokenWritableTest : InMemoryServiceTestBase
                 new TokenWritableProperty("usesAI", "boolean", null),
                 new TokenWritableProperty("version", "text", 64, SingleLine: true)
             ],
-            EntityPropertyPolicy.TokenWritableProperties("application", configuration.Definitions["application"]));
+            EntityPropertyPolicy.TokenWritableProperties(configuration.Definitions["application"]));
         // Additive (T692): every new property is nullable, so an application saved before reads as it did.
         Assert.All(new[] { "cloud", "description", "origin", "repository", "url", "usesAI", "version" },
             key => Assert.True(configuration.Definitions["application"].Properties[key].Nullable, key));

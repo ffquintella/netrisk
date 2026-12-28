@@ -13,7 +13,8 @@ namespace ServerServices.Systemic;
 /// T689 (S82 D6): an entity's tags, over the shared legacy <c>tags</c> table and <c>tags_taggees</c> rows of type
 /// <see cref="TagsTaggee.EntityTaggee"/>. A write replaces the entity's set; a name no tag row holds becomes one, within a
 /// global cap per 24 hours; a tag row is never deleted (other entities, and other modules, may hold it). A caller reads
-/// only the tags of an entity it sees — there is no route that lists the table — and a person's record never has any.
+/// only the tags of an entity it sees — there is no route that lists the table — and a person's record shows none, although a write
+/// stores them as any entity's (T702): a person is answered by id and name only.
 /// </summary>
 public sealed partial class SystemicEntitiesService
 {

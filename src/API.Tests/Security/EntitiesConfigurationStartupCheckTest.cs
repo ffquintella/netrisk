@@ -17,7 +17,7 @@ namespace API.Tests.Security;
 
 /// <summary>
 /// T684 (S82 D3): the API does not start on an entity configuration its loader refuses — one declaring a property a token
-/// must never write, or a type it must never create — instead of starting and failing every entity read and write. The
+/// must never write, or a type it could never fill — instead of starting and failing every entity read and write. The
 /// configurations written here are invented; the shipped one is the file beside the assembly.
 /// </summary>
 [TestSubject(typeof(EntitiesConfigurationStartupCheck))]
