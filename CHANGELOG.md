@@ -12,6 +12,10 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Abandoned
+
+- Drop measuring the bytes and server time of the entity skeleton and whole-map paths on a masked homologation copy, removed from scope on request (T680, S81)
+
 ## [2.103.0] - 2026-12-28
 
 ### Added

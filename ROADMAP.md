@@ -2150,8 +2150,9 @@ grants, shortens or refuses it. Design, trust model and threat table:
   - note: the edit, people and document tools still read the whole map
   - note: nothing was observed on a running desktop; UI tests not run (S54 §3)
 - [x] T679 Prove the skeleton withholds exactly what the whole-map path withholds, server to tool (S81)
-- [ ] T680 Measure bytes and server time of both paths on a masked homologation copy and record them (S81)
+- [-] T680 Measure bytes and server time of both paths on a masked homologation copy and record them (S81)
   - note: not measured; it needs a masked homologation copy, so the size and time gained are still unknown
+  - note: abandoned 2026-12-28, removed from scope on request; the measurement on a masked homologation copy is no longer scheduled, so the size and time gained stay unknown
   - note: the product owner adopted the recommended defaults of S81 D1–D8 on 2026-12-28 (`docs/features/entities-skeleton-endpoint.md` §7); the security team's and the DPO's sign-off is still required before production
 
 ## Track 12 — Platform Currency
