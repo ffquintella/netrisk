@@ -126,6 +126,9 @@ M87 (built, S73) adds two more reviewed deletions, `delete_assessment_question` 
 always confirmed with acknowledgement boxes and one target per approval ([Assessment structure through an agent (M87)](#assessment-structure-through-an-agent-m87)).
 M91 (S78) adds one more, `delete_host`, always confirmed with acknowledgement boxes, never for a host an import keeps or
 one with open findings ([Host lifecycle through an agent (M91)](#host-lifecycle-through-an-agent-m91)).
+S80 M102 narrows *reopening a closed risk*: `reopen_risk_archive` reopens a risk that has a live archive entry, always confirmed; a
+risk closed without one stays human-only, as does the archive's review
+([S80 M102](agent-crud-completion-tools.md)).
 T521 added the first tool that makes NetRisk **read a file from the user's disk**; since the owner's decision of 2026-12-14
 (T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
 ([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)). Reading any other kind
@@ -136,8 +139,8 @@ stale write fails and the agent must re-read.
 ### Tool inventory (every registered tool)
 
 The reviewed list `AgentToolInventory.Reviewed` (`src/GUIClient/Agents/Core/AgentToolAccess.cs`) is the source of truth, and
-`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **132 business tools: 59 read
-(`whoami` included) and 73 edit, of which 64 always wait for the user** (marked `*` below); the other nine follow the
+`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **147 business tools: 59 read
+(`whoami` included) and 88 edit, of which 79 always wait for the user** (marked `*` below); the other nine follow the
 lease's confirm-each-write option and the 20-write budget (`update_risk`, `update_finding_status`,
 `update_finding_assignment`, `add_finding_note`, `update_incident`, `add_incident_timeline_entry`,
 `comment_assessment_run`, `update_entity_fields`, `update_host_fields`). Three bootstrap tools sit outside the lease gate
@@ -151,7 +154,7 @@ section named in the last column.
 | Risk review and techniques | `get_risk_techniques`, `search_attack_techniques` | `update_risk_classification`*, `close_risk`*, `set_risk_response_plan`*, `add_risk_techniques`*, `unlink_risk_techniques`*, `request_risk_review`* | [M72](#risk-review-through-an-agent-m72) |
 | Mitigation and flags | `get_risk_mitigation`, `list_risk_mitigation_options`, `get_risk_flags` | `plan_risk_mitigation`*, `update_risk_mitigation`*, `declare_risk_flag`*, `cancel_mitigation_task`* | M77, S80 M97 |
 | Risk links | — | `set_risk_entity`*, `unlink_risk_from_entity`*, `link_risk_to_assessment_run`*, `unlink_risk_from_assessment_run`*, `link_risk_to_assessment_answer`*, `unlink_risk_from_assessment_answer`*, `link_risk_to_finding`*, `unlink_risk_from_finding`* | [M89](#risk-links-through-an-agent-m89) |
-| Findings | `search_findings`, `get_finding`, `get_finding_lifecycle` | `update_finding_status`, `update_finding_assignment`, `add_finding_note` | M63 |
+| Findings | `search_findings`, `get_finding`, `get_finding_lifecycle` | `update_finding_status`, `update_finding_assignment`, `add_finding_note`, `delete_finding`* | M63, [S80 M99](agent-crud-completion-tools.md) (T635) |
 | Finding batches | — | `update_findings_status`*, `update_findings_assignment`*, `add_findings_note`*, `link_risks_to_findings`*, `unlink_risks_from_findings`* | [T667, T668](#finding-batches-through-an-agent-t667-t668) |
 | Incidents | `search_incidents`, `get_incident` | `update_incident`, `create_incident`*, `add_incident_timeline_entry`, `delete_incident`* | M63, T354, S80 M98 |
 | Response plans | `search_response_plans`, `get_response_plan`, `list_response_plan_tasks` | `create_response_plan`*, `update_response_plan`*, `add_response_plan_task`*, `update_response_plan_task`*, `start_response_plan_execution`*, `delete_response_plan`*, `delete_response_plan_task`* | [M78](#incident-response-plans-through-an-agent-m78), S80 M98 |
@@ -162,12 +165,12 @@ section named in the last column.
 | Hosts | `search_hosts`, `get_host` | `update_host_fields`, `create_host`*, `update_host`*, `delete_host`* | [M91](#host-lifecycle-through-an-agent-m91) |
 | Cyber Risk Overview | `get_risk_overview`, `list_risk_overview_children` | — | M62 |
 | Risk Governance (computed) | `get_top_risks`, `list_flagged_risks`, `get_treatment_portfolio`, `get_portfolio_exposure`, `get_methodology_metrics`, `get_supplier_concentration` | — | [S80 M101](agent-crud-completion-tools.md) (T640) |
-| Risk Governance (risk registers) | `list_risk_correlations`, `list_kris`, `get_kri`, `list_reassessment_events`, `list_reassessment_triggers`, `list_risk_archives`, `list_incident_backtests`, `get_incident_backtest`, `list_committees`, `get_committee` | — | [S80 M101](agent-crud-completion-tools.md) (T641) |
+| Risk Governance (risk registers) | `list_risk_correlations`, `list_kris`, `get_kri`, `list_reassessment_events`, `list_reassessment_triggers`, `list_risk_archives`, `list_incident_backtests`, `get_incident_backtest`, `list_committees`, `get_committee` | `save_risk_correlation`*, `delete_risk_correlation`*, `create_kri`*, `update_kri`*, `retire_kri`*, `record_kri_reading`*, `void_kri_reading`*, `link_kri_risk`*, `unlink_kri_risk`*, `declare_reassessment_event`*, `add_reassessment_event_risks`*, `assess_incident_backtest`*, `archive_risk`*, `reopen_risk_archive`* | [S80 M101, M102](agent-crud-completion-tools.md) (T641–T646, T659) |
 | Risk Governance (compliance registers) | `list_third_parties`, `get_third_party`, `list_data_records`, `get_data_record`, `list_legal_requirements`, `list_dpias`, `get_dpia`, `list_ai_models`, `get_ai_model` | — | [S80 M101](agent-crud-completion-tools.md) (T641) |
 
 A new tool is on this list when `AgentToolInventoryTest` says so; a tool the code registers and this table lacks is a
 documentation defect, not a feature. Planned tools that are **not** registered yet (the delete, retire and register tools
-of S80 M99–M108) are listed in
+of S80 M99, M103–M108) are listed in
 [agent-crud-completion-tools.md](agent-crud-completion-tools.md) and are not counted here.
 
 ## One-click registration on installed agents
@@ -2404,7 +2407,7 @@ Where the code differs from S73:
 
 ## Assessment runs through an agent (M88)
 
-Status: **built 2026-12-16 (T561–T566), not committed, not yet released; T567/T568 not started (S74 O1: the agent does not
+Status: **built 2026-12-16 (T561–T566), shipped in 2.81.0; T567/T568 not started (S74 O1: the agent does not
 submit).** Specified in [agent-assessment-run-tools.md](agent-assessment-run-tools.md) (S74). Three edit tools join the
 re-pointed `answer_assessment_question` (T562, now writing where the run viewer reads): `create_assessment_run` (T563),
 `answer_assessment_questions` (T564: 1–50 answers of every type but a file, one approval, written in questionnaire order,

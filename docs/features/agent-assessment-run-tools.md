@@ -3,7 +3,7 @@
 > spec S74 · milestone M88 · tasks T561–T566 (T567 server-side submission, not needed by the outcome; T568 waits for the
 > owner, O1) · depends on S55 (agent MCP server), S71
 > (answer types), S44 (comment and evidence per answer), S73 (structure tools — the format and the rules this spec reuses);
-> interacts with S72 (risk links) · status: **T561–T566 implemented and tested** (2026-12-16, not committed, not released);
+> interacts with S72 (risk links) · status: **T561–T566 implemented and tested** (2026-12-16, shipped in 2.81.0);
 > T567/T568 not started (O1). The owner answered O1, O2 and O4; *Delivery notes* below records where the code differs.
 
 ## Problem

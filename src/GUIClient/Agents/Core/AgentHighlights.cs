@@ -120,7 +120,12 @@ public static class AgentHighlightScreens
             // T628 (S80): a mitigation task's status lives in the governance window, not the risk screen.
             EditTools.AgentMitigationTaskTools.StatusField
         }.Concat(EditTools.AgentRiskDeletionTools.Fields).ToArray(), // T627: what a deletion takes, counted in the notice
-        new[] { EditTools.AgentRiskTechniqueTools.AddedFieldPrefix, EditTools.AgentRiskTechniqueTools.RemovedFieldPrefix });
+        // M102 (T644, T645, T659, S80): an indicator's link, a reassessment and an archive entry live in the governance window.
+        new[]
+        {
+            EditTools.AgentRiskTechniqueTools.AddedFieldPrefix, EditTools.AgentRiskTechniqueTools.RemovedFieldPrefix,
+            EditTools.AgentRiskArchiveTools.FieldPrefix
+        });
 
     /// <summary>
     /// The incident detail panel (IncidentsView). It shows no category, no reporting user and no timeline. M78: nor the plan
@@ -131,7 +136,8 @@ public static class AgentHighlightScreens
         ("solution", "Solution"), ("recommendations", "Recommendations"), ("notes", "Notes"), ("status", "Status"),
         ("kind", "Kind"), ("duration", "Duration")),
         new[] { "category", "reported_by", "timeline_entry", "response_plan", "execution", "notified_assignees" }
-            .Concat(EditTools.AgentIncidentDeletionTools.Fields).ToArray()); // T629: the code and the links a deletion removes
+            .Concat(EditTools.AgentIncidentDeletionTools.Fields).ToArray(), // T629: the code and the links a deletion removes
+        new[] { EditTools.AgentBacktestTools.FieldPrefix }); // M102 (T646): its backtest lives in the governance window
 
     /// <summary>
     /// M78 (T501): an incident response plan. Its window binds no agent highlights, so every field the plan tools write —
@@ -146,11 +152,12 @@ public static class AgentHighlightScreens
     /// <summary>
     /// The finding detail panel (VulnerabilitiesView): the lifecycle shows in its timeline, notes in its actions. T578: a
     /// risk link (one row per risk) lights no control there; it is named in the notice. T667, T668: nor a batch's dialog
-    /// rows (item_n.…); presence records each finding's own field names, which the map above covers.
+    /// rows (item_n.…); presence records each finding's own field names, which the map above covers. T635: nor what
+    /// delete_finding removes, a count per kind (its linked risks, one row each, are the unlinked-risk rows).
     /// </summary>
     public static AgentHighlightScreen Findings { get; } = new("findings", AgentItemKinds.Finding, Map(
         ("lifecycle_status", "Timeline"), ("justification", "Timeline"), ("fix_team", "FixTeam"), ("note", "Actions")),
-        Array.Empty<string>(), new[]
+        EditTools.AgentFindingDeletionTools.Fields.ToArray(), new[]
         {
             EditTools.AgentRiskLinkTools.LinkedFieldPrefix, EditTools.AgentRiskLinkTools.UnlinkedFieldPrefix,
             EditTools.AgentFindingBatchTools.ItemFieldPrefix
@@ -214,8 +221,27 @@ public static class AgentHighlightScreens
         new Dictionary<string, string>(StringComparer.Ordinal), new[] { McpDispatcher.BatchCreatedField },
         EditTools.AgentAssessmentStructureTools.FieldPrefixes);
 
-    public static IReadOnlyList<AgentHighlightScreen> All { get; } =
-        new[] { Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans, EntityDocuments, AssessmentBuilder };
+    /// <summary>
+    /// M102 (S80): the Risk Governance workspace's correlations, indicators and reassessment events. Its lists bind no agent
+    /// highlights, so every field their tools write is named in the notice only.
+    /// </summary>
+    public static AgentHighlightScreen RiskCorrelations { get; } = new("risk_correlations", AgentItemKinds.RiskCorrelation,
+        new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentRiskCorrelationTools.Fields,
+        EditTools.AgentRiskCorrelationTools.FieldPrefixes);
+
+    public static AgentHighlightScreen Kris { get; } = new("kris", AgentItemKinds.Kri,
+        new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentKriTools.Fields,
+        EditTools.AgentKriTools.FieldPrefixes);
+
+    public static AgentHighlightScreen ReassessmentEvents { get; } = new("reassessment_events", AgentItemKinds.ReassessmentEvent,
+        new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentReassessmentTools.Fields,
+        EditTools.AgentReassessmentTools.FieldPrefixes);
+
+    public static IReadOnlyList<AgentHighlightScreen> All { get; } = new[]
+    {
+        Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans, EntityDocuments, AssessmentBuilder,
+        RiskCorrelations, Kris, ReassessmentEvents
+    };
 
     /// <summary>The screen a watcher of <paramref name="kind"/> highlights on (the list screens and the entity form).</summary>
     public static AgentHighlightScreen? ForKind(string kind) => kind switch
@@ -229,6 +255,9 @@ public static class AgentHighlightScreens
         AgentItemKinds.AssessmentRun => AssessmentRunDialog,
         AgentItemKinds.EntityDocument => EntityDocuments,
         AgentItemKinds.Assessment => AssessmentBuilder,
+        AgentItemKinds.RiskCorrelation => RiskCorrelations,
+        AgentItemKinds.Kri => Kris,
+        AgentItemKinds.ReassessmentEvent => ReassessmentEvents,
         _ => null
     };
 }

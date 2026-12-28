@@ -123,7 +123,8 @@ internal sealed class RealClientServices
             Intake = AgentTestIntake.Shared,
             // M88 (T564, T565): the run tools' narrow evidence store over the real evidence and files clients.
             AssessmentEvidence = new AgentAssessmentEvidenceStore(
-                new AssessmentEvidenceRestService(rest, new FilesRestService(rest, authentication)), new FilesRestService(rest, authentication))
+                new AssessmentEvidenceRestService(rest, new FilesRestService(rest, authentication)), new FilesRestService(rest, authentication)),
+            Workspace = Read.Workspace // M102: the write tools of the same sections
         };
         EditCatalog = GUIClient.Agents.EditTools.AgentEditToolCatalog.Create(Edit);
     }
@@ -273,7 +274,16 @@ internal sealed class AgentReadRig
         AgentAllTools.Catalog()
             .SelectMany(t => t.Permission.Keys).Distinct(StringComparer.Ordinal).OrderBy(k => k).ToList();
 
-    public static AuthenticatedUserInfo Everything() => AgentRig.DefaultUser(AllCatalogKeys().ToArray());
+    /// <summary>
+    /// The rig's default user, who passes every tool: every permission, and the Administrator role, which M102's indicator
+    /// definitions need and no permission replaces. The role alone opens no more: AgentToolsNeverEscalateTest probes it.
+    /// </summary>
+    public static AuthenticatedUserInfo Everything()
+    {
+        var user = AgentRig.DefaultUser(AllCatalogKeys().ToArray());
+        user.UserRole = "Administrator";
+        return user;
+    }
 }
 
 /// <summary>One tools/call answer: the raw body and the parsed <c>result</c>.</summary>

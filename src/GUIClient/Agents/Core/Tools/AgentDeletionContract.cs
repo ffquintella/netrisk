@@ -26,6 +26,12 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
     /// <summary>The permission the screen's delete route needs (S80 D4), never the agent's own.</summary>
     public required AgentToolPermission Permission { get; init; }
 
+    /// <summary>
+    /// M102 (T643, S80 D8): the screen has no hard delete of this kind and its deletion is the retirement: the same contract,
+    /// reported as <see cref="AgentDeletionContract.RetiredOutcome"/> and audited as an edit, since no row is deleted.
+    /// </summary>
+    public bool Retires { get; init; }
+
     // ---- the item ---------------------------------------------------------------------------------------------------
 
     /// <summary>The kind presence, the activity panel and the write dialog show (<see cref="AgentItemKinds"/>).</summary>
@@ -175,6 +181,9 @@ public static class AgentDeletionContract
     /// <summary>What a landed deletion reports.</summary>
     public const string Outcome = "deleted";
 
+    /// <summary>What a landed retirement reports (<see cref="AgentDeletionKind{TItem,TDependants}.Retires"/>).</summary>
+    public const string RetiredOutcome = "retired";
+
     /// <summary>The delete tool of <paramref name="kind"/>: always confirmed, never a creation, outside the write budget.</summary>
     public static IAgentTool Tool<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind)
         where TDependants : IEquatable<TDependants>
@@ -191,7 +200,7 @@ public static class AgentDeletionContract
         var properties = new List<(string, JsonObject, bool)>();
         if (kind.HasParent)
             properties.Add(AgentSchema.Id(kind.ParentIdArgument!, $"The {kind.ParentNoun} the {kind.Noun} belongs to."));
-        properties.Add(AgentSchema.Id(kind.IdArgument, $"The {kind.Noun} to delete."));
+        properties.Add(AgentSchema.Id(kind.IdArgument, $"The {kind.Noun} to {(kind.Retires ? "retire" : "delete")}."));
         properties.Add((AgentEditArgs.VersionArgument, new JsonObject
         {
             ["type"] = "string", ["maxLength"] = AgentEditLimits.VersionLength,
@@ -233,7 +242,7 @@ public static class AgentDeletionContract
         if (kind.Count(counted) != expected)
             throw new AgentToolException(AgentToolErrors.Stale,
                 $"The {kind.Noun}'s {kind.CountedNoun} count is not {kind.ExpectedCountArgument}. Nothing was written. Read " +
-                $"it again with {kind.ReadTool} ({kind.CountField}) and retry only if the deletion still applies.");
+                $"it again with {kind.ReadTool} ({kind.CountField}) and retry only if the {(kind.Retires ? "retirement" : "deletion")} still applies.");
         if (kind.RefuseDependants(counted) is { } dependantRule) throw dependantRule;
         var shown = await kind.ListAsync(id, item, counted, ct);
 
@@ -246,7 +255,8 @@ public static class AgentDeletionContract
         acknowledgements.AddRange(kind.DependantAcknowledgements(shown));
 
         // T631: an item reached through its parent is shown, logged and audited as its parent's, as its other tools do.
-        return new AgentEditPlan(new AgentItemRef(kind.ItemKind, parentId ?? id), kind.Label(item), changes, Outcome,
+        return new AgentEditPlan(new AgentItemRef(kind.ItemKind, parentId ?? id), kind.Label(item), changes,
+            kind.Retires ? RetiredOutcome : Outcome,
             async cancellation =>
             {
                 // Only what the user saw: the same item, unchanged and still visible under a classification view of its
@@ -268,7 +278,7 @@ public static class AgentDeletionContract
                 return null;
             }, version)
         {
-            Deletes = true, SideEffectsKey = kind.SideEffectsKey, AcknowledgementKeys = acknowledgements
+            Deletes = !kind.Retires, SideEffectsKey = kind.SideEffectsKey, AcknowledgementKeys = acknowledgements
         };
     }
 }

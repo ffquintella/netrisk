@@ -206,6 +206,19 @@ public class AgentScreenGuardTest
             arguments["email"] = "ana.ribeiro@example.org";
             arguments["phone_number"] = "+1 555 0100";
         }
+        if (tool is "create_kri" or "update_kri")
+        {
+            // M102 (T643): the whole of an indicator's definition, the parts the fixtures leave out included.
+            foreach (var (name, value) in new (string, JsonNode)[]
+                     {
+                         ("name", "Phishing clicks, monthly"), ("description", "Agent text for description"), ("category", "data_loss"),
+                         ("source", "Awareness platform, new report"), ("unit", "clicks"), ("direction", "higher_is_worse"),
+                         ("tolerance_threshold", 9), ("warning_threshold", 6), ("tolerance_rationale", "Reviewed this quarter"),
+                         ("max_reading_age_days", 45), ("owner_id", 5), ("entity_id", 1)
+                     })
+                arguments[name] = value;
+            f.Risk.EntityId = 1; // an indicator of an entity governs only that entity's risks
+        }
         return arguments;
     }
 
@@ -247,6 +260,27 @@ public class AgentScreenGuardTest
             // T573: the first row only shows who is responsible before the change; presence names the rows written.
             Assert.Equal(AgentEntityResponsibleTools.CurrentField, prompt.Changes[0].Field);
             Assert.Equal(prompt.Changes.Skip(1).Select(c => c.Field), rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            return;
+        }
+        if (tool == AgentReassessmentTools.DeclareToolName)
+        {
+            // M102 (T645): the event's own rows land on the event; each risk it asks to be reassessed is named on that risk.
+            var declared = rig.Rig.Presence.Unacknowledged(new AgentItemRef(AgentItemKinds.ReassessmentEvent, (int)answer.Data!["event_id"]!));
+            Assert.Equal(prompt.Changes.Select(c => c.Field).Where(AgentReassessmentTools.Fields.Contains), declared!.Fields);
+            foreach (var riskId in new[] { 1, 2 })
+            {
+                var fields = rig.Rig.Presence.Unacknowledged(new AgentItemRef(AgentItemKinds.Risk, riskId))!.Fields;
+                Assert.NotEmpty(fields);
+                Assert.All(fields, field => Assert.True(AgentHighlightScreens.ForKind(AgentItemKinds.Risk)!.Covers(field), field));
+            }
+            return;
+        }
+        if (tool == AgentRiskArchiveTools.ArchiveToolName)
+        {
+            // M102 (T659): the last rows only say what the archive keeps; presence names the rows written.
+            var written = prompt.Changes.Select(c => c.Field).Where(c => !c.StartsWith("archive keeps ", StringComparison.Ordinal)).ToList();
+            Assert.NotEqual(prompt.Changes.Count, written.Count);
+            Assert.Equal(written, rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
             return;
         }
         if (AgentFindingBatchTools.ToolNames.Contains(tool) || AgentRiskLinkTools.BatchToolNames.Contains(tool))

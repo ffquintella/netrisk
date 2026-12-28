@@ -76,16 +76,19 @@ public static class AgentReadToolCatalog
                 services.GetRequiredService<IRiskFlagsService>())
             {
                 Governance = services.GetService<IRiskGovernanceService>(),
-                Workspace = new AgentWorkspaceServices(
-                    services.GetRequiredService<ITreatmentEconomicsService>(),
-                    services.GetRequiredService<ITailRiskService>(),
-                    services.GetRequiredService<IMonitoringService>(),
-                    services.GetRequiredService<IDecisionCycleService>(),
-                    services.GetRequiredService<IThirdPartiesService>(),
-                    services.GetRequiredService<IDataCatalogueService>(),
-                    services.GetRequiredService<IAiGovernanceService>())
+                Workspace = WorkspaceOf(services)
             },
             services.GetServices<IAgentToolSource>().SelectMany(source => source.Tools));
+
+    /// <summary>The workspace's sections from DI: the read tools' (M101) and the write tools' (M102) alike.</summary>
+    internal static AgentWorkspaceServices WorkspaceOf(IServiceProvider services) => new(
+        services.GetRequiredService<ITreatmentEconomicsService>(),
+        services.GetRequiredService<ITailRiskService>(),
+        services.GetRequiredService<IMonitoringService>(),
+        services.GetRequiredService<IDecisionCycleService>(),
+        services.GetRequiredService<IThirdPartiesService>(),
+        services.GetRequiredService<IDataCatalogueService>(),
+        services.GetRequiredService<IAiGovernanceService>());
 
     /// <param name="moduleTools">
     /// Tools a module composes itself — the Cyber Risk Overview's (<c>Tools/RiskIndex/RiskOverviewAgentTools</c>), since
@@ -304,13 +307,17 @@ public static class AgentReadToolCatalog
         yield return new AgentReadTool<AgentFindingDetail>("get_finding",
             "One vulnerability or finding: description, solution, scores, detection dates, host, status, the risks it is " +
             "linked to (risk_ids, those this user can see; link_risk_to_finding and unlink_risk_from_finding change them) " +
-            "and, when an assessment raised it, the assessment run it came from (assessment_run_id).",
+            "and, when an assessment raised it, the assessment run it came from (assessment_run_id). For a user who may delete " +
+            "findings, also what delete_finding would remove with it, by count, and whether an import keeps it, which refuses " +
+            "the deletion (dependants), and total_dependants, which delete_finding takes as expected_dependant_count; null " +
+            "when it could not be read.",
             findings, AgentSchema.Object(AgentSchema.Id("finding_id", "The finding (vulnerability) id.")),
             async (call, args, ct) =>
             {
                 var finding = await s.Findings.GetOneAsync(args.Id("finding_id")) ?? throw AgentToolErrors.NoAnswerError();
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForFinding(finding), cancellationToken: ct);
-                return AgentReadMap.FindingDetail(finding);
+                var dependants = await FindingDependantsAsync(s, call, finding);
+                return AgentReadMap.FindingDetail(finding) with { TotalDependants = dependants?.Total, Dependants = dependants };
             });
 
         yield return new AgentReadTool<AgentFindingLifecycle>("get_finding_lifecycle",
@@ -691,6 +698,25 @@ public static class AgentReadToolCatalog
         legacy is not null && evidence is not null && links is not null
             ? EditTools.AssessmentRunDependants.Of(run, drafts, legacy, evidence, links).ToResult()
             : null;
+
+    /// <summary>
+    /// T635 (S80 D3): what delete_finding counts, read only for a user who holds its rule; null when any read fails — the
+    /// deletion then cannot be prepared from it.
+    /// </summary>
+    private static async Task<AgentFindingDependants?> FindingDependantsAsync(AgentReadServices s, AgentToolCall call,
+        DAL.Entities.Vulnerability finding)
+    {
+        if (!EditTools.AgentWritePermissions.DeleteFinding.IsHeldBy(call.User)) return null;
+        try
+        {
+            return (await EditTools.FindingDependants.ReadAsync(s.Findings, s.Signals, finding))
+                .ToResult(EditTools.AgentFindingDeletionTools.KeptByImport(finding));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
 
     private static async Task<AgentIncidentDependants?> IncidentDependantsAsync(AgentReadServices s, AgentToolCall call, int id)
     {

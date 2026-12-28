@@ -129,12 +129,21 @@ public sealed record AgentFindingSummary(int Id, string Title, string? Severity,
     int? FixTeamId, string? Technology, string? Cves, int? AssessmentRunId = null);
 
 /// <param name="RiskIds">T579 (S76 D12): the risks linked to it, as the server returns them (within the user's scope).</param>
+/// <param name="TotalDependants">T635: delete_finding's expected_dependant_count, only for a user who may delete findings.</param>
 public sealed record AgentFindingDetail(int Id, string Title, string? Severity, double? Score, int StatusId, string? Status,
     DateTime FirstDetection, DateTime LastDetection, int DetectionCount, int? HostId, int? HostServiceId, int? EntityId,
     int? FixTeamId, int? AnalystId, string? Technology, string? Cves, string? Description, string? Solution,
     string? Details, string? Comments, string? ImportSource, int? AssessmentRunId, double? Cvss3BaseScore, string? Cvss3Vector,
     double? CvssBaseScore, bool? ExploitAvailable, DateTime? PatchPublicationDate, DateTime? VulnerabilityPublicationDate,
-    string? LifecycleStatus, string Version, AgentCappedList<int>? RiskIds = null);
+    string? LifecycleStatus, string Version, AgentCappedList<int>? RiskIds = null, int? TotalDependants = null,
+    AgentFindingDependants? Dependants = null);
+
+/// <summary>
+/// T635 (S80 D1, D3): what delete_finding removes with a finding, by count only (the linked risks' ids are its risk_ids),
+/// and whether an import keeps it, which refuses the deletion — for a user who may delete findings, else null.
+/// </summary>
+public sealed record AgentFindingDependants(int Total, int RiskLinks, int Notes, int LifecycleHistoryEntries, int FixRequests,
+    int TechniqueLinks, bool KeptByImport);
 
 public sealed record AgentFindingLifecycleEntry(DateTime ChangedAt, string? FromStatus, string ToStatus, string Source,
     int? UserId, string? Justification, int? DuplicateOfId);

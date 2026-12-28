@@ -397,6 +397,45 @@ public class AgentDataClassExclusionTest
         world.AssertNothingWritten();
     }
 
+    [Fact]
+    public async Task TestDeleteFindingRefusesAFindingThatBecameWithheldWhileTheDialogWasOpen()
+    {
+        // M99 (T635): the portal (22), the finding's entity, is reclassified while the dialog is open; a fresh classification
+        // view at the write refuses it.
+        var world = new ClassifiedWorld();
+        var prompter = ReclassifyingThePortal(world);
+
+        var answer = await world.Rig(prompter).CallAsync("delete_finding", world.EditArguments("delete_finding", excluded: false));
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        world.AssertNothingWritten();
+    }
+
+    [Fact]
+    public async Task TestDeleteFindingLinkedToAWithheldRiskIsWithheldBeforeItIsCountedOrAsked()
+    {
+        // M99 (T635, S80 D3): the portal finding is visible, the risk linked to it is not: the dialog would name the risk and
+        // the count would reveal it, so the deletion is withheld — whatever count the agent passes, and it names nothing.
+        var world = new ClassifiedWorld();
+        var finding = world.Findings.First(f => f.Id == 1);
+        finding.Risks.Add(world.Risks.First(r => r.Id == 2));
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+
+        foreach (var count in new[] { 0, 2 })
+        {
+            var arguments = world.EditArguments("delete_finding", excluded: false);
+            arguments["expected_dependant_count"] = count;
+            var answer = await world.Rig(prompter).CallAsync("delete_finding", arguments);
+
+            Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+            Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        }
+        Assert.Empty(prompter.WritePrompts);
+        world.AssertNothingWritten();
+    }
+
     [Theory]
     [InlineData("203.0.113.40", null)]
     [InlineData(null, "clinic01.example.com")]
@@ -934,6 +973,41 @@ internal sealed class ClassifiedWorld
     /// </summary>
     public AgentStructureFake Structure { get; private set; } = null!;
 
+    /// <summary>M102: the risk-level registers over this world's risks, and every write they were asked for, landed or not.</summary>
+    public AgentRegisterFake Register { get; }
+    public List<(string Call, string? Agent)> RegisterWrites { get; } = new();
+
+    /// <summary>
+    /// M102: arguments of a register tool on a visible item — the portal's risk 1 or a second one (6), an indicator, incident
+    /// or archive of the portal's — or on a withheld one: risk 2, or the same row filed under the health records.
+    /// </summary>
+    private JsonObject? RegisterArguments(string tool, bool excluded)
+    {
+        if (Risks.All(r => r.Id != 6))
+            Risks.Add(new Risk { Id = 6, Subject = "Portal defacement", Status = "New", EntityId = 22, LastUpdate = new DateTime(2026, 2, 6) });
+        var other = excluded ? 2 : 6;
+        Register.Correlations[0].RiskBId = other;
+        var kri = Register.KriOf(1);
+        (kri.EntityId, kri.Name) = excluded ? (30, Marker + " indicator") : (22, "Portal errors");
+        (Register.Backtest.EntityId, Register.Backtest.IncidentName) = excluded ? (30, Marker + " incident") : (22, "Portal phishing");
+        var subject = excluded ? 2 : 1;
+        if (tool == "reopen_risk_archive") (Register.Archives[0].RiskId, Risks.First(r => r.Id == subject).Status) = (subject, "Closed");
+        var arguments = Register.ArgumentsFor(tool);
+        switch (tool)
+        {
+            case "save_risk_correlation": arguments!["risk_a_id"] = other; break;
+            case "create_kri": arguments!["entity_id"] = excluded ? 20 : 22; break;
+            case "link_kri_risk": arguments!["risk_id"] = 6; break;
+            case "declare_reassessment_event" or "add_reassessment_event_risks": arguments!["risk_ids"] = new JsonArray(other); break;
+            case "assess_incident_backtest": arguments!["risk_ids"] = new JsonArray(1); break;
+            case "archive_risk":
+                (arguments!["risk_id"], arguments["version"]) = (subject, AgentVersions.Risk(Risks.First(r => r.Id == subject), null, null));
+                (arguments["close_reason_id"], arguments["accept_open_work"]) = (1, true);
+                break;
+        }
+        return arguments;
+    }
+
     private void SeedStructure()
     {
         Structure = new AgentStructureFake(AssessmentsService, ownsAssessmentList: false);
@@ -1011,6 +1085,7 @@ internal sealed class ClassifiedWorld
     public ClassifiedWorld()
     {
         SeedStructure();
+        Register = new AgentRegisterFake(id => Risks.First(r => r.Id == id), r => AgentVersions.Risk(r, null, null), RegisterWrites);
         // M72: the techniques routes and a loaded catalogue holding both techniques the edit arguments name.
         Signals.GetRiskTechniquesAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
             TechniqueLinks.GetValueOrDefault(c.Arg<int>())?.ToList() ?? new List<Model.ExploitationSignals.AttackTechniqueDto>()));
@@ -1088,7 +1163,15 @@ internal sealed class ClassifiedWorld
 
         FindingsService.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<bool>())
             .Returns(_ => Task.FromResult(Tuple.Create(Findings.ToList(), Findings.Count, true)));
-        FindingsService.GetOneAsync(Arg.Any<int>()).Returns(c => Task.FromResult(Findings.First(f => f.Id == c.Arg<int>())));
+        // T635: a finding that is gone answers 404, which is what delete_finding reads back.
+        FindingsService.GetOneAsync(Arg.Any<int>()).Returns(c => Task.FromResult(Findings.FirstOrDefault(f => f.Id == c.Arg<int>())
+            ?? throw new System.Net.Http.HttpRequestException("Not found", null, System.Net.HttpStatusCode.NotFound)));
+        FindingsService.DeleteAsync(Arg.Any<int>()).Returns(c =>
+        {
+            Findings.RemoveAll(f => f.Id == c.Arg<int>());
+            return Task.CompletedTask;
+        });
+        Signals.GetVulnerabilityTechniquesAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<Model.ExploitationSignals.AttackTechniqueDto>()));
         FindingsService.GetStatusHistoryAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new List<FindingStatusHistory>
         {
             new() { Id = 1, VulnerabilityId = c.Arg<int>(), ToStatus = FindingStatus.Verified, Justification = c.Arg<int>() == 1 ? "ok" : Marker }
@@ -1315,7 +1398,7 @@ internal sealed class ClassifiedWorld
                 AssessmentsService, EntitiesService, HostsService, Mitigations, Plans, Users, Flags, Signals, Governance)
             {
                 Documents = DocumentsService, Intake = AgentTestIntake.Shared,
-                AssessmentEvidence = new AgentAssessmentEvidenceStore(Evidence, FilesService)
+                AssessmentEvidence = new AgentAssessmentEvidenceStore(Evidence, FilesService), Workspace = Register.Services()
             }))
             .ToList();
 
@@ -1498,6 +1581,12 @@ internal sealed class ClassifiedWorld
                 ["person_id"] = excluded ? 51 : 52, ["version"] = AgentVersions.Entity(PersonOf(excluded ? 51 : 52)),
                 ["expected_dependant_count"] = 0
             },
+            // M99 (T635): the portal finding 1, deleted with its one history entry and its linked risks, or the clinic's finding 2.
+            "delete_finding" => new JsonObject
+            {
+                ["finding_id"] = finding.Id, ["version"] = AgentVersions.Finding(finding),
+                ["expected_dependant_count"] = 1 + finding.Risks.Count
+            },
             // M100 (T637–T639): a new assessment by name; the portal review or the withheld assessment 2 deleted; the
             // portal's run 1 or the clinic application's run 2 (withheld) deleted.
             "create_assessment" => new JsonObject { ["name"] = "Portal review 2027" },
@@ -1542,7 +1631,8 @@ internal sealed class ClassifiedWorld
             "update_assessment" or "create_assessment_questions" or "update_assessment_question" or "arrange_assessment_questions"
                 or "delete_assessment_question" or "add_assessment_options" or "update_assessment_option"
                 or "delete_assessment_option" => StructureArguments(tool, excluded),
-            _ => throw new Xunit.Sdk.XunitException("No arguments for " + tool)
+            // M102 (T642–T646, T659): the risk-level registers.
+            _ => RegisterArguments(tool, excluded) ?? throw new Xunit.Sdk.XunitException("No arguments for " + tool)
         };
     }
 
@@ -1701,7 +1791,9 @@ internal sealed class ClassifiedWorld
         FindingsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IVulnerabilitiesService.UpdateLifecycleStatusAsync)
             or nameof(IVulnerabilitiesService.UpdateAsync) or nameof(IVulnerabilitiesService.AddActionAsync)
             or nameof(IVulnerabilitiesService.LinkRiskAsync) or nameof(IVulnerabilitiesService.UnlinkRiskAsync)
-            or nameof(IVulnerabilitiesService.AssociateRisksAsync)) +
+            or nameof(IVulnerabilitiesService.AssociateRisksAsync)
+            // M99 (T635): a finding deletion, awaited or not.
+            or nameof(IVulnerabilitiesService.DeleteAsync) or nameof(IVulnerabilitiesService.Delete)) +
         IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IIncidentsService.UpdateAsync)
             or nameof(IIncidentsService.CreateAsync) or nameof(IIncidentsService.AddTimelineEntryAsync)
             // M98 (T629): an incident deletion.
@@ -1748,7 +1840,9 @@ internal sealed class ClassifiedWorld
         Evidence.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAssessmentEvidenceService.SaveCommentAsync)
             or nameof(IAssessmentEvidenceService.UploadEvidenceAsync) or nameof(IAssessmentEvidenceService.DeleteEvidenceAsync)) +
         // M87: every assessment structure write, landed or not.
-        Structure.Writes.Count;
+        Structure.Writes.Count +
+        // M102: every register write, landed or not.
+        RegisterWrites.Count;
 
     public void AssertNothingWritten() => Assert.Equal(0, Writes());
 

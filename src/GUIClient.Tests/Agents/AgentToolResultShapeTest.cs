@@ -595,6 +595,7 @@ public class AgentToolResultShapeTest
     public async Task TestWhoAmIReturnsTheUserNameAndRoleNamesOnly()
     {
         var user = AgentReadRig.Everything();
+        user.UserRole = "Analyst"; // a named role beside the admin claim (the rig's default user is an Administrator, M102)
         user.IsAdmin = true;
         var answer = await AgentReadRig.OverFixtures(user: user).CallAsync("whoami");
 

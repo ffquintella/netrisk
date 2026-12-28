@@ -25,14 +25,22 @@ public static class AgentItemKinds
 
     /// <summary>T521: the documents of one business process (the item id is the entity's).</summary>
     public const string EntityDocument = "entity_document";
+
+    /// <summary>M102 (S80): a declared correlation between two risks, a key risk indicator and a reassessment event.</summary>
+    public const string RiskCorrelation = "risk_correlation";
+    public const string Kri = "kri";
+    public const string ReassessmentEvent = "reassessment_event";
 }
 
 /// <summary>One item, by kind and id.</summary>
 public sealed record AgentItemRef(string Kind, int Id)
 {
     // The id arguments the tools declare, most specific first: a run inside an assessment is the run.
+    // M102: an indicator, an event or a correlation named beside a risk is the item its tool works on.
     private static readonly (string Argument, string Kind)[] IdArguments =
     {
+        ("kri_id", AgentItemKinds.Kri), ("event_id", AgentItemKinds.ReassessmentEvent),
+        ("correlation_id", AgentItemKinds.RiskCorrelation),
         ("risk_id", AgentItemKinds.Risk), ("finding_id", AgentItemKinds.Finding),
         ("incident_id", AgentItemKinds.Incident), ("plan_id", AgentItemKinds.ResponsePlan),
         ("run_id", AgentItemKinds.AssessmentRun), ("assessment_id", AgentItemKinds.Assessment),
@@ -143,6 +151,12 @@ public sealed class AgentEditPlan
 
     /// <summary>True for a plan that creates a new item (<see cref="NewItem"/>): <see cref="Item"/> has id 0 until then.</summary>
     public bool CreatesItem { get; private init; }
+
+    /// <summary>
+    /// M102 (T642): the row an upsert is about to write does not exist yet (<see cref="Item"/> has id 0), though its tool is
+    /// not a creating one: the dialog then says "new", never "a batch". What landed is reported by <see cref="ReportResult(object, IEnumerable{AgentItemRef}?, string?, IReadOnlyList{string}?)"/>.
+    /// </summary>
+    public bool ShowsAsNew { get; init; }
 
     /// <summary>
     /// T356 review: false for an append (a finding note, an incident timeline entry) that leaves the item's own record
@@ -473,6 +487,48 @@ public sealed class AgentEditArgs
         var value = Integer(name) ?? throw Invalid(name, "must be an integer");
         if (value < min || value > max) throw Invalid(name, $"must be from {min} to {max}");
         return value;
+    }
+
+    /// <summary>
+    /// M102: a number from <paramref name="min"/> to <paramref name="max"/> with at most <paramref name="decimals"/> decimal
+    /// places, or null when absent. More places are refused, never rounded: the user approves the value that is stored.
+    /// </summary>
+    public decimal? OptionalNumber(string name, decimal min, decimal max, int decimals)
+    {
+        if (!Has(name)) return null;
+        if (_arguments[name] is not JsonValue v || v.GetValueKind() != JsonValueKind.Number || !decimal.TryParse(v.ToJsonString(),
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
+                CultureInfo.InvariantCulture, out var value))
+            throw Invalid(name, "must be a number in range");
+        if (value < min || value > max)
+            throw Invalid(name, "must be from " + min.ToString(CultureInfo.InvariantCulture) + " to " +
+                                max.ToString(CultureInfo.InvariantCulture));
+        if (decimal.Round(value, decimals) != value) throw Invalid(name, $"must have at most {decimals} decimal places");
+        return value;
+    }
+
+    /// <summary>
+    /// M102: a moment in UTC written <c>yyyy-MM-dd</c> (its first instant) or <c>yyyy-MM-ddTHH:mm:ssZ</c>, or null when absent;
+    /// refused (never guessed) in any other form, before <paramref name="min"/> or after <paramref name="max"/>.
+    /// </summary>
+    public DateTime? OptionalUtc(string name, DateTime min, DateTime max)
+    {
+        var text = String(name);
+        if (text is null) return null;
+        if (!DateTime.TryParseExact(text, new[] { "yyyy-MM-dd", "yyyy-MM-dd'T'HH:mm:ss'Z'" }, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var moment))
+            throw Invalid(name, "must be written YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ (UTC)");
+        if (moment < min) throw Invalid(name, "is before " + min.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        if (moment > max) throw Invalid(name, "is in the future");
+        return moment;
+    }
+
+    /// <summary>M102: a value of <typeparamref name="TEnum"/> by its snake_case name (<see cref="ReadTools.AgentSchema.Choice{TEnum}"/>), or null.</summary>
+    public TEnum? OptionalChoice<TEnum>(string name) where TEnum : struct, Enum
+    {
+        var values = Enum.GetValues<TEnum>();
+        var chosen = Choice(name, values.Select(ReadTools.AgentSchema.ChoiceName).ToArray());
+        return chosen is null ? null : values.First(v => ReadTools.AgentSchema.ChoiceName(v) == chosen);
     }
 
     /// <summary>

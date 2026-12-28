@@ -15,6 +15,13 @@ follow [SemVer](http://semver.org/).
 ### Added
 
 - Open a connection diagnostics window when the desktop client cannot reach its server — at start-up, after a failed sign-in, from a button on the sign-in window, from Tools > Connection diagnostics or with `--diagnose` — that checks the address, DNS, the port, the certificate and the NetRisk API step by step, says what went wrong and what to do, tests an edited server address and certificate option before saving them, and copies a report without credentials (T700)
+- Add the `save_risk_correlation` and `delete_risk_correlation` agent tools, which declare, change or delete the correlation between two risks under the submit-risk permission, always confirmed on screen with both risks named, and return `total_dependants` in `list_risk_correlations` to a user who may delete (T642, S80)
+- Add the `create_kri`, `update_kri` and `retire_kri` agent tools for an administrator only, each always confirmed, where loosening an indicator asks a box, retiring it lists the risks it stops governing, and no change that would end a breach is accepted (T643, S80)
+- Add the `record_kri_reading`, `void_kri_reading`, `link_kri_risk` and `unlink_kri_risk` agent tools, always confirmed, which name every risk a breach asks to be reassessed or reopens and refuse to end a breach (T644, S80)
+- Add the `declare_reassessment_event` and `add_reassessment_event_risks` agent tools, always confirmed, which show what the event does to each risk and ask a box before it reopens an archived one (T645, S80)
+- Add the `assess_incident_backtest` agent tool, always confirmed, which records the registered risks that describe an incident or that none does, and asks a box before replacing an earlier answer (T646, S80)
+- Add the `archive_risk` and `reopen_risk_archive` agent tools, always confirmed under the close-risk permission with the checks and boxes of `close_risk`, the reopening limited to a risk with a live archive entry and the archive's review left to the user (T659, S80)
+- Add the `delete_finding` agent tool, which deletes one finding after the user approves a dialog that lists its linked risks and counts its notes, lifecycle history, fix requests and technique links and acknowledges losing them, refused for a finding an import recorded, and return the count it takes from `get_finding` (T635, S80)
 
 ### Fixed
 

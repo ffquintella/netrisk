@@ -304,6 +304,10 @@ public class AgentToolsNeverEscalateTest
         // delete_person also reads the incidents and the plans, so it asks incident_management and irp (StricterThanTheServer).
         ["update_person"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
         ["delete_person"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        // M99 (T635): GET /Vulnerabilities/{id}, /history, /Filtered and the finding's techniques (vulnerabilities) and DELETE
+        // /Vulnerabilities/{id} ([PermissionAuthorize(vulnerabilities_delete)]).
+        ["delete_finding"] = u => (AdminClaim(u) || Holds(u, "vulnerabilities")) && (AdminClaim(u) || Holds(u, "vulnerabilities_delete"))
+                                  && !ThirdLine(u),
         // M100 (T637–T639): GET and POST /Assessments, the structure, usage, run, answer, evidence and risk-link reads, and
         // DELETE /Assessments/{id} and /{id}/runs/{runId} — every one RequireAssessmentAccess (ThirdLineReadOnlyRequirement).
         ["create_assessment"] = u => Holds(u, "assessments") && !ThirdLine(u),
@@ -328,8 +332,26 @@ public class AgentToolsNeverEscalateTest
         ["list_dpias"] = u => RegisterRead(u, "data_catalogue_manage"),
         ["get_dpia"] = u => RegisterRead(u, "data_catalogue_manage"),
         ["list_ai_models"] = u => RegisterRead(u, "ai_governance_manage"),
-        ["get_ai_model"] = u => RegisterRead(u, "ai_governance_manage")
+        ["get_ai_model"] = u => RegisterRead(u, "ai_governance_manage"),
+        // M102 (T642, T644–T646): the registers' reads and GET /Risks (RequireRiskmanagement); PUT and DELETE
+        // /TailRisk/Correlations, POST …/Readings, …/Void, PUT and DELETE …/Kris/{id}/Risks/{riskId}, POST
+        // /Monitoring/Reassessment/Events[/{id}/Risks] and PUT /Backtesting/Incidents/{id} (RequireSubmitRisk: the claim alone).
+        ["save_risk_correlation"] = SubmitRisk, ["delete_risk_correlation"] = SubmitRisk, ["record_kri_reading"] = SubmitRisk,
+        ["void_kri_reading"] = SubmitRisk, ["link_kri_risk"] = SubmitRisk, ["unlink_kri_risk"] = SubmitRisk,
+        ["declare_reassessment_event"] = SubmitRisk, ["add_reassessment_event_risks"] = SubmitRisk, ["assess_incident_backtest"] = SubmitRisk,
+        // M102 (T643): GET /Monitoring/Kris (RequireRiskmanagement); POST, PUT and …/Retire are RequireAdminOnly — the Admin claim
+        // or the Administrator role, and no permission.
+        ["create_kri"] = DefineKri, ["update_kri"] = DefineKri, ["retire_kri"] = DefineKri,
+        // M102 (T659): GET /RiskArchive/Risks/{id} and the risk reads (RequireRiskmanagement); POST /RiskArchive/Risks/{id} and
+        // …/Reopen (RequireCloseRisk), as close_risk.
+        ["archive_risk"] = u => RiskRead(u) && (AdminClaim(u) || Holds(u, "close_risks")) && !ThirdLine(u),
+        ["reopen_risk_archive"] = u => RiskRead(u) && (AdminClaim(u) || Holds(u, "close_risks")) && !ThirdLine(u)
     };
+
+    private static bool SubmitRisk(AuthenticatedUserInfo u) => RiskRead(u) && Holds(u, "submit_risks") && !ThirdLine(u);
+
+    private static bool DefineKri(AuthenticatedUserInfo u) =>
+        RiskRead(u) && (AdminClaim(u) || u.UserRole == "Administrator") && !ThirdLine(u);
 
     private static bool RiskRead(AuthenticatedUserInfo u) => u.UserRole == "Administrator" || Holds(u, "riskmanagement");
 
@@ -365,7 +387,8 @@ public class AgentToolsNeverEscalateTest
     public static TheoryData<string> Users()
     {
         var data = new TheoryData<string>
-            { "none", "admin-flag", "role-Admin", "role-Administrator", "all", "all+admin", "all+third-line", "all+admin+third-line" };
+            { "none", "admin-flag", "role-Admin", "role-Administrator", "all", "all+admin", "all+third-line", "all+admin+third-line",
+              "all+role-Administrator+third-line" };
         foreach (var key in AgentReadRig.AllCatalogKeys()) data.Add("only:" + key);
         return data;
     }
@@ -386,6 +409,10 @@ public class AgentToolsNeverEscalateTest
             case "all+admin+third-line":
                 user.UserPermissions = AgentReadRig.AllCatalogKeys().Append(Model.DecisionCycle.ThirdLineAssurance.PermissionKey).ToList();
                 user.IsAdmin = true;
+                break;
+            case "all+role-Administrator+third-line":
+                user.UserPermissions = AgentReadRig.AllCatalogKeys().Append(Model.DecisionCycle.ThirdLineAssurance.PermissionKey).ToList();
+                user.UserRole = "Administrator";
                 break;
             default:
                 if (shape.StartsWith("only:", StringComparison.Ordinal)) user.UserPermissions = new List<string> { shape[5..] };
@@ -605,6 +632,8 @@ public class AgentToolsNeverEscalateTest
     {
         var tool = EditToolNamed(name);
         var holder = AgentRig.DefaultUser(tool.Permission.Keys.ToArray());
+        // M102 (T643): an indicator's definition asks for the administrator beside the permission, and no key names that.
+        if (tool.Permission.RequiresAdministrator) holder.UserRole = "Administrator";
         var noLease = AgentReadRig.OverAllFixtures(user: holder);
         noLease.Rig.Leases.End(noLease.Agent.Id, LeaseEndReason.EndedByUser);
 
@@ -661,8 +690,9 @@ public class AgentToolsNeverEscalateTest
         Assert.False(WroteAnything(api), string.Join(", ", api.Requests));
         Assert.True(answer.IsError, name + " reported success although the server refused it");
         // The assessment reads swallow the status into null (AssessmentsRestService), as in M62 — except the M87 structure
-        // tools, whose awaited calls keep it (T549), so the refusal reads as refused.
-        Assert.Equal(name.Contains("assessment", StringComparison.Ordinal) && !AssessmentStructureTools.Contains(name)
+        // tools, whose awaited calls keep it (T549), so the refusal reads as refused. A reassessment is no assessment (M102).
+        Assert.Equal(name.Contains("assessment", StringComparison.Ordinal) && !name.Contains("reassessment", StringComparison.Ordinal)
+                                                                          && !AssessmentStructureTools.Contains(name)
             ? AgentToolErrors.NoAnswer : AgentToolErrors.Refused, answer.Status);
         Assert.Equal(2, answer.Structured.Count);         // status and message, nothing else
         Assert.DoesNotContain("server text", answer.Body);
@@ -809,11 +839,60 @@ public class AgentToolsNeverEscalateTest
         { "update_person", "entities_manage" }, { "update_person", "third-line" },
         { "delete_person", "entities_manage" }, { "delete_person", "incident_management" },
         { "delete_person", "incident-response-plans" }, { "delete_person", "third-line" },
+        // M99 (T635): each piece of the finding deletion's rule.
+        { "delete_finding", "vulnerabilities" }, { "delete_finding", "vulnerabilities_delete" }, { "delete_finding", "third-line" },
         // M100 (T637–T639): each piece of the assessment rule the three tools take.
         { "create_assessment", "assessments" }, { "create_assessment", "third-line" },
         { "delete_assessment", "assessments" }, { "delete_assessment", "third-line" },
-        { "delete_assessment_run", "assessments" }, { "delete_assessment_run", "third-line" }
+        { "delete_assessment_run", "assessments" }, { "delete_assessment_run", "third-line" },
+        // M102 (T642, T644–T646, T659): each piece of the register writes' and the archive's rules. The three indicator
+        // definitions ask for the administrator, whom no permission makes: TestAnIndicatorsDefinitionIsAnAdministrators.
+        { "save_risk_correlation", "riskmanagement" }, { "save_risk_correlation", "submit_risks" }, { "save_risk_correlation", "third-line" },
+        { "delete_risk_correlation", "riskmanagement" }, { "delete_risk_correlation", "submit_risks" },
+        { "delete_risk_correlation", "third-line" },
+        { "record_kri_reading", "riskmanagement" }, { "record_kri_reading", "submit_risks" }, { "record_kri_reading", "third-line" },
+        { "void_kri_reading", "riskmanagement" }, { "void_kri_reading", "submit_risks" }, { "void_kri_reading", "third-line" },
+        { "link_kri_risk", "riskmanagement" }, { "link_kri_risk", "submit_risks" }, { "link_kri_risk", "third-line" },
+        { "unlink_kri_risk", "riskmanagement" }, { "unlink_kri_risk", "submit_risks" }, { "unlink_kri_risk", "third-line" },
+        { "declare_reassessment_event", "riskmanagement" }, { "declare_reassessment_event", "submit_risks" },
+        { "declare_reassessment_event", "third-line" },
+        { "add_reassessment_event_risks", "riskmanagement" }, { "add_reassessment_event_risks", "submit_risks" },
+        { "add_reassessment_event_risks", "third-line" },
+        { "assess_incident_backtest", "riskmanagement" }, { "assess_incident_backtest", "submit_risks" },
+        { "assess_incident_backtest", "third-line" },
+        { "archive_risk", "riskmanagement" }, { "archive_risk", "close_risks" }, { "archive_risk", "third-line" },
+        { "reopen_risk_archive", "riskmanagement" }, { "reopen_risk_archive", "close_risks" }, { "reopen_risk_archive", "third-line" }
     };
+
+    [Theory]
+    [InlineData("create_kri")]
+    [InlineData("update_kri")]
+    [InlineData("retire_kri")]
+    public async Task TestAnIndicatorsDefinitionIsAnAdministrators(string tool)
+    {
+        // M102 (T643, S80 D8): POST, PUT and …/Retire of /Monitoring/Kris are RequireAdminOnly. Every permission of the catalogue
+        // does not make an administrator, and the third line is refused whatever its role.
+        static AuthenticatedUserInfo User(string role, params string[] more)
+        {
+            var user = AgentRig.DefaultUser(AgentReadRig.AllCatalogKeys().Concat(more).ToArray());
+            user.UserRole = role;
+            return user;
+        }
+        foreach (var refused in new[] { User("Analyst"), User("Administrator", Model.DecisionCycle.ThirdLineAssurance.PermissionKey) })
+        {
+            var api = new RefusingRestService(HttpStatusCode.OK);
+            var rig = AgentReadRig.OverAllRealServices(new RealClientServices(api), refused);
+
+            Assert.DoesNotContain(tool, await rig.ListAsync());
+            var answer = await rig.CallAsync(tool, AgentAllTools.ArgumentsFor(tool));
+
+            Assert.Equal("forbidden", answer.Status);
+            Assert.Null(answer.Data);
+            Assert.Empty(api.Requests);
+        }
+        foreach (var admitted in new[] { "Administrator", "Admin" })
+            Assert.Contains(tool, await AgentReadRig.OverAllFixtures(user: User(admitted)).ListAsync());
+    }
 
     [Fact]
     public async Task TestUpdateRiskMitigationAdmitsEitherMitigationPermissionAndRefusesNeither()

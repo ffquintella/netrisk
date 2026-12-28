@@ -441,6 +441,33 @@ public partial class VulnerabilitiesRestService: RestServiceBase, IVulnerabiliti
         } 
     }
 
+    public async Task DeleteAsync(int vulnerabilityId)
+    {
+        var route = $"/Vulnerabilities/{vulnerabilityId}";
+        const string failure = "Error deleting vulnerability";
+        // A write is sent once: the plain client, reporting error responses so a refusal keeps its status (T635).
+        using var client = MutatingClient(reportErrorResponses: true);
+
+        RestResponse response;
+        try
+        {
+            response = await client.ExecuteAsync(new RestRequest(route, Method.Delete));
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("DELETE {Route} failed: {Error}", route, ex.GetType().Name);
+            throw new RestComunicationException(failure, ex);
+        }
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            Logger.Warning("DELETE {Route} refused: not found", route);
+            throw new DataNotFoundException("vulnerabilities", route);
+        }
+
+        ThrowIfRefused(response, route, "DELETE", failure);
+    }
+
     public async Task<bool> LinkRiskAsync(int vulnerabilityId, int riskId)
     {
         var route = $"/Vulnerabilities/{vulnerabilityId}/Risks/{riskId}";

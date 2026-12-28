@@ -59,6 +59,23 @@ internal sealed class AgentEditFixtures
         LifecycleStatus = FindingStatus.Active, FixTeamId = 3, LastDetection = new DateTime(2026, 3, 2)
     };
 
+    /// <summary>T635: per finding, its triage history, its technique links and its fix requests (the list read alone carries these).</summary>
+    public Dictionary<int, List<FindingStatusHistory>> FindingHistory { get; } = new();
+    public Dictionary<int, List<AttackTechniqueDto>> FindingTechniques { get; } = new();
+    public Dictionary<int, List<FixRequest>> FindingFixRequests { get; } = new();
+
+    /// <summary>T635: the findings DELETE /Vulnerabilities/{id} removed; a read of one answers 404 from then on.</summary>
+    public List<int> DeletedFindings { get; } = new();
+
+    /// <summary>T635: what the delete throws; with <see cref="FindingDeleteLands"/> the finding goes all the same.</summary>
+    public Exception? FindingDeleteFailure { get; set; }
+    public bool? FindingDeleteLands { get; set; }
+
+    /// <summary>T635: what delete_finding must be told: everything that goes with the finding.</summary>
+    public int FindingDependantCount(int id) => FindingOf(id).Risks.Count + FindingOf(id).Actions.Count +
+        (FindingHistory.GetValueOrDefault(id)?.Count ?? 0) + (FindingTechniques.GetValueOrDefault(id)?.Count ?? 0) +
+        (FindingFixRequests.GetValueOrDefault(id)?.Count ?? 0);
+
     /// <summary>The finding the substitutes hold under <paramref name="id"/>: 1 or 2.</summary>
     public Vulnerability FindingOf(int id) => id == SecondFinding.Id ? SecondFinding : Finding;
 
@@ -725,6 +742,9 @@ internal sealed class AgentEditFixtures
     /// </summary>
     public AgentStructureFake Structure { get; private set; } = null!;
 
+    /// <summary>M102 (S80): the risk-level registers — correlations, indicators, reassessment events, archives, backtests.</summary>
+    public AgentRegisterFake Register { get; private set; } = null!;
+
     private void SeedStructure()
     {
         Structure = new AgentStructureFake(Assessments, WriteScopes);
@@ -781,6 +801,8 @@ internal sealed class AgentEditFixtures
     public AgentEditFixtures()
     {
         SeedStructure();
+        Register = new AgentRegisterFake(id => new[] { Risk, OpenRisk, ClosedRisk }.Concat(CreatedRisks).Single(r => r.Id == id),
+            RiskVersion, WriteScopes);
         Risks.GetAllRisksAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(new List<Risk> { Risk, OpenRisk, ClosedRisk }
             .Concat(CreatedRisks).Where(r => !DeletedRisks.Contains(r.Id)).ToList()));
         Risks.GetRiskCloseReasons().Returns(_ => CloseReasons.ToList());
@@ -1096,6 +1118,27 @@ internal sealed class AgentEditFixtures
         Findings.UpdateLifecycleStatusAsync(2, Arg.Any<FindingStatus>(), Arg.Any<string?>(), Arg.Any<int?>())
             .Returns(call => Task.FromResult(new Vulnerability { Id = 2, Title = SecondFinding.Title, LifecycleStatus = call.ArgAt<FindingStatus>(1) }));
         Findings.AddActionAsync(2, Arg.Any<int>(), Arg.Any<NrAction>()).Returns(call => Task.FromResult(call.ArgAt<NrAction>(2)));
+        // T635: what goes with a finding, and DELETE /Vulnerabilities/{id}, as VulnerabilitiesRestService answers them.
+        Findings.GetStatusHistoryAsync(Arg.Any<int>()).Returns(c =>
+            Task.FromResult((FindingHistory.GetValueOrDefault(c.Arg<int>()) ?? new List<FindingStatusHistory>()).ToList()));
+        Signals.GetVulnerabilityTechniquesAsync(Arg.Any<int>()).Returns(c =>
+            Task.FromResult((FindingTechniques.GetValueOrDefault(c.Arg<int>()) ?? new List<AttackTechniqueDto>()).ToList()));
+        Findings.GetFilteredAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), true).Returns(c =>
+        {
+            var rows = new[] { Finding, SecondFinding }.Where(v => c.ArgAt<string>(2) == "id==" + v.Id)
+                .Select(v => new Vulnerability { Id = v.Id, Title = v.Title, FixRequests = FindingFixRequests.GetValueOrDefault(v.Id) ?? new List<FixRequest>() })
+                .ToList();
+            return Task.FromResult(Tuple.Create(rows, rows.Count, true));
+        });
+        Findings.GetOneAsync(Arg.Is<int>(id => DeletedFindings.Contains(id))).Returns<Task<Vulnerability>>(_ =>
+            throw new RestComunicationException("Error getting vulnerability",
+                new System.Net.Http.HttpRequestException("Not found", null, System.Net.HttpStatusCode.NotFound)));
+        Findings.DeleteAsync(Arg.Any<int>()).Returns(c =>
+        {
+            WriteScopes.Add((nameof(IVulnerabilitiesService.DeleteAsync), ClientServices.Http.AgentCallContext.Current));
+            if (FindingDeleteLands ?? FindingDeleteFailure is null) DeletedFindings.Add(c.Arg<int>());
+            return FindingDeleteFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
+        });
         TeamsService.GetAllAsync().Returns(_ => Task.FromResult(Teams));
 
         Incidents.GetAllAsync().Returns(_ => Task.FromResult(new List<Incident> { Incident }.Concat(CreatedIncidents).ToList()));
@@ -1402,7 +1445,7 @@ internal sealed class AgentEditFixtures
             Governance)
         {
             Documents = Documents, Intake = Intake, InspectPdf = InspectPdf ?? AgentPdfInspector.Inspect,
-            AssessmentEvidence = new AgentAssessmentEvidenceStore(Evidence, Files)
+            AssessmentEvidence = new AgentAssessmentEvidenceStore(Evidence, Files), Workspace = Register.Services()
         };
 
     /// <summary>The mitigation the server holds for a risk: risk 1's <see cref="Mitigation"/>, risk 2's <see cref="OpenRiskMitigation"/>.</summary>
@@ -1609,6 +1652,11 @@ internal sealed class AgentEditFixtures
         {
             ["person_id"] = SparePersonId, ["version"] = AgentVersions.Entity(SparePerson()), ["expected_dependant_count"] = 0
         },
+        // T635: finding 2, made by hand (no import marker), deleted with what goes with it now.
+        "delete_finding" => new JsonObject
+        {
+            ["finding_id"] = 2, ["version"] = AgentVersions.Finding(SecondFinding), ["expected_dependant_count"] = FindingDependantCount(2)
+        },
         // M100 (T637–T639): a new assessment; assessment 1 deleted with its four questions, two options and run 1; and run 1
         // deleted with its legacy answer and its two risk links (the run's own and its answer's).
         "create_assessment" => new JsonObject { ["name"] = "Supplier review - 2027" },
@@ -1696,7 +1744,9 @@ internal sealed class AgentEditFixtures
         },
         "link_risks_to_findings" => LinkBatch((1, 1), (2, 1)),
         "unlink_risks_from_findings" => FindingsUnlinkBatchArguments(),
-        _ => throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
+        // M102 (T642–T646, T659): the risk-level registers.
+        _ => Register.ArgumentsFor(tool)
+             ?? throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };
 
     /// <summary>T634: a person's record under the Finance unit that nothing names — the one delete_person may remove.</summary>

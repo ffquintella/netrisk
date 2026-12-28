@@ -98,8 +98,9 @@ public sealed record AgentConcentrationEntry(int ThirdPartyId, string? Name, int
 // ---- T641: the records of the eleven editable sections -------------------------------------------------------------------
 
 /// <summary>A declared correlation between two risks (GET /TailRisk/Correlations); its version is what M102 writes take.</summary>
+/// <remarks>M102 (T642): <c>TotalDependants</c> is additive — for a user who may delete correlations only.</remarks>
 public sealed record AgentRiskCorrelation(int Id, int RiskAId, int RiskBId, decimal Coefficient, string? Rationale,
-    DateTime CreatedAt, DateTime? UpdatedAt, int? UpdatedById, string Version);
+    DateTime CreatedAt, DateTime? UpdatedAt, int? UpdatedById, string Version, int? TotalDependants = null);
 
 public sealed record AgentKriSummary(int Id, string? Name, KriCategory Category, string? Source, string? Unit,
     KriDirection Direction, decimal ToleranceThreshold, decimal? WarningThreshold, int MaxReadingAgeDays, int? OwnerId,
@@ -107,11 +108,12 @@ public sealed record AgentKriSummary(int Id, string? Name, KriCategory Category,
     int? OpenBreachEventId, int LinkedRisks, string Version);
 
 /// <summary>One indicator (GET /Monitoring/Kris/{id}) with its readings and the risks it is linked to, by id.</summary>
+/// <remarks>M102 (T643): <c>TotalDependants</c> is additive — for a user who may retire indicators (an administrator) only.</remarks>
 public sealed record AgentKriDetail(int Id, string? Name, string? Description, KriCategory Category, string? Source,
     string? Unit, KriDirection Direction, decimal ToleranceThreshold, decimal? WarningThreshold, string? ToleranceRationale,
     int MaxReadingAgeDays, int? OwnerId, int? EntityId, DateTime? RetiredAt, DateTime CreatedAt, DateTime? UpdatedAt,
     int? UpdatedById, AgentKriStatus Status, int? OpenBreachEventId, AgentCappedList<AgentKriReading> Readings,
-    bool ReadingsTruncated, AgentCappedList<AgentKriRisk> Risks, string Version);
+    bool ReadingsTruncated, AgentCappedList<AgentKriRisk> Risks, string Version, int? TotalDependants = null);
 
 public sealed record AgentKriStatus(KriState State, int? LatestReadingId, decimal? LatestValue, DateTime? LatestObservedAt,
     int? AgeDays, bool LastReadingBreached, DateTime EvaluatedAt, string? Explanation);

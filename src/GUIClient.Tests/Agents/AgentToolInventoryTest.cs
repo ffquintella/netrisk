@@ -115,9 +115,12 @@ public class AgentToolInventoryTest
         // plus create_host, update_host and delete_host. T667, T668: plus update_findings_status, update_findings_assignment,
         // add_findings_note, link_risks_to_findings and unlink_risks_from_findings. M97 (T627, T628): plus delete_risk and
         // cancel_mitigation_task. M98 (T629–T631): plus delete_incident, delete_response_plan and delete_response_plan_task.
-        // M99 (T633, T634): plus update_person and delete_person. M100 (T637–T639): plus create_assessment,
-        // delete_assessment and delete_assessment_run.
-        Assert.Equal(73, edits.Count);
+        // M99 (T633, T634, T635): plus update_person, delete_person and delete_finding. M100 (T637–T639): plus create_assessment,
+        // delete_assessment and delete_assessment_run. M102 (T642–T646, T659): plus save_risk_correlation,
+        // delete_risk_correlation, create_kri, update_kri, retire_kri, record_kri_reading, void_kri_reading, link_kri_risk,
+        // unlink_kri_risk, declare_reassessment_event, add_reassessment_event_risks, assess_incident_backtest, archive_risk
+        // and reopen_risk_archive.
+        Assert.Equal(88, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -139,9 +142,11 @@ public class AgentToolInventoryTest
         // T575 (S75 amendment): create_person registers a person's record by name — always confirmed, and it spends the budget.
         // M91 (T597, S78 D2): create_host registers a host — always confirmed, and it spends the budget.
         // M100 (T637): create_assessment creates an assessment by name — always confirmed, and it spends the budget.
+        // M102 (T643, T645): create_kri and declare_reassessment_event — always confirmed, and each spends the budget.
         Assert.Equal(new[] { "add_assessment_options", "attach_assessment_evidence", "attach_entity_document",
             "create_assessment", "create_assessment_questions", "create_assessment_run", "create_entities", "create_entity",
-            "create_host", "create_incident", "create_person", "create_response_plan", "create_risk" }, creating);
+            "create_host", "create_incident", "create_kri", "create_person", "create_response_plan", "create_risk",
+            "declare_reassessment_event" }, creating);
         Assert.All(Catalog().Where(t => t.Name.StartsWith("create_", StringComparison.Ordinal)),
             t => Assert.True(((IAgentEditTool)t).CreatesItems, t.Name));
     }
@@ -262,8 +267,27 @@ public class AgentToolInventoryTest
             // M91 (T597, T598, S78 D5): a host's status — one of the seven the Hosts screen's dialog offers (never Retired,
             // which the imports set), on a creation the user approves whole and on a change every write of which is shown.
             ["create_host"] = new[] { new DecisionArgument("status", "string", true, CreatesItems: true, Enum: HostStatuses) },
-            ["update_host"] = new[] { new DecisionArgument("status", "string", true, Enum: HostStatuses) }
+            ["update_host"] = new[] { new DecisionArgument("status", "string", true, Enum: HostStatuses) },
+            // M102 (T643, S80): an indicator's category — one of the section's four — and the person responsible for it, an
+            // integer id checked against list_risk_assignees and shown by name; administrator only, every write approved.
+            ["create_kri"] = new[]
+            {
+                new DecisionArgument("category", "string", true, CreatesItems: true, Enum: KriCategories),
+                new DecisionArgument("owner_id", "integer", true, CreatesItems: true)
+            },
+            ["update_kri"] = new[]
+            {
+                new DecisionArgument("category", "string", true, Enum: KriCategories), new DecisionArgument("owner_id", "integer", true)
+            },
+            // M102 (T659, S80 D9): archiving closes the risk, so it takes close_risk's two arguments, held as they are there.
+            ["archive_risk"] = new[]
+            {
+                new DecisionArgument("close_reason_id", "integer", true), new DecisionArgument("accept_open_work", "boolean", true)
+            }
         };
+
+    /// <summary>M102 (T643): the KRI form's categories, by the names the agent sends.</summary>
+    private static readonly string[] KriCategories = { "unavailability", "data_loss", "data_subjects", "other" };
 
     /// <summary>M91 (S78 D5): EditHostDialogViewModel's statuses, by the names the agent sends.</summary>
     private static readonly string[] HostStatuses =
@@ -302,8 +326,14 @@ public class AgentToolInventoryTest
         "delete_incident", "delete_response_plan", "delete_response_plan_task",
         // M99 (T633, T634, S80): a person's record changed or deleted — always confirmed, outside the budget.
         "update_person", "delete_person",
+        // M99 (T635, S80): a finding's deletion — always confirmed, outside the budget.
+        "delete_finding",
         // M100 (T638, T639, S80): an assessment's and a run's deletion — always confirmed, outside the budget.
-        "delete_assessment", "delete_assessment_run"
+        "delete_assessment", "delete_assessment_run",
+        // M102 (T642–T646, T659, S80): the risk-level registers — always confirmed, outside the budget.
+        "save_risk_correlation", "delete_risk_correlation", "update_kri", "retire_kri", "record_kri_reading", "void_kri_reading",
+        "link_kri_risk", "unlink_kri_risk", "add_reassessment_event_risks", "assess_incident_backtest", "archive_risk",
+        "reopen_risk_archive"
     };
 
     /// <summary>
@@ -531,6 +561,64 @@ public class AgentToolInventoryTest
             Assert.DoesNotContain(names, n => n.Contains(stem, StringComparison.Ordinal));
         Assert.Contains("declare_risk_flag", names);
         Assert.Contains("request_risk_review", names);
+        // M102 (S80 D5, D9): the archive has a tool to make it and one to undo it, and none for its quarterly review.
+        Assert.Equal(new[] { "archive_risk", "list_risk_archives", "reopen_risk_archive" },
+            names.Where(n => n.Contains("archive", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TestTheRegisterToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes()
+    {
+        // M102 (T642–T646, T659, S80 D4, D8, D9): each schema pinned whole, required arguments included, so a state, a sign-off or
+        // the clearing of a field can never be added quietly; each rule the AND of the routes the tool calls.
+        const string submit = "role Administrator or permission riskmanagement and claim submit_risks and not the third line";
+        const string define = "role Administrator or permission riskmanagement and role Admin or Administrator and not the third line";
+        const string close = "role Administrator or permission riskmanagement and permission close_risks and not the third line";
+        const string definition = "category description direction entity_id max_reading_age_days name owner_id source tolerance_rationale " +
+                                  "tolerance_threshold unit warning_threshold";
+        var expected = new (string Tool, string Arguments, string Required, string Rule, Type Result)[]
+        {
+            ("save_risk_correlation", "coefficient rationale risk_a_id risk_b_id version", "risk_a_id risk_b_id", submit, typeof(AgentEditResult)),
+            ("delete_risk_correlation", "correlation_id expected_dependant_count version", "correlation_id expected_dependant_count version",
+                submit, typeof(AgentEditResult)),
+            ("create_kri", definition, "category direction name source tolerance_rationale tolerance_threshold unit", define, typeof(AgentEditResult)),
+            ("update_kri", definition + " kri_id version", "kri_id version", define, typeof(AgentEditResult)),
+            ("retire_kri", "expected_dependant_count kri_id version", "expected_dependant_count kri_id version", define, typeof(AgentEditResult)),
+            ("record_kri_reading", "kri_id note observed_at value version", "kri_id observed_at value version", submit, typeof(AgentKriReadingResult)),
+            ("void_kri_reading", "kri_id reading_id reason version", "kri_id reading_id reason version", submit, typeof(AgentKriReadingResult)),
+            ("link_kri_risk", "kri_id risk_id", "kri_id risk_id", submit, typeof(AgentRiskLinkResult)),
+            ("unlink_kri_risk", "kri_id risk_id", "kri_id risk_id", submit, typeof(AgentRiskLinkResult)),
+            ("declare_reassessment_event", "description incident_id occurred_at risk_ids title trigger_type",
+                "occurred_at risk_ids title trigger_type", submit, typeof(AgentReassessmentResult)),
+            ("add_reassessment_event_risks", "event_id risk_ids version", "event_id risk_ids version", submit, typeof(AgentReassessmentResult)),
+            ("assess_incident_backtest", "incident_id no_corresponding_scenario note risk_ids version", "incident_id version", submit,
+                typeof(AgentEditResult)),
+            ("archive_risk", "accept_open_work close_reason_id conditions justification risk_id version",
+                "close_reason_id conditions justification risk_id version", close, typeof(AgentEditResult)),
+            ("reopen_risk_archive", "reason risk_id version", "reason risk_id version", close, typeof(AgentEditResult))
+        };
+
+        static string[] Names(string text) => text.Split(' ').OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        foreach (var (name, arguments, required, rule, result) in expected)
+        {
+            var tool = Assert.IsAssignableFrom<IAgentEditTool>(Catalog().Single(t => t.Name == name));
+            var schema = tool.InputSchema();
+            Assert.Equal(Names(arguments), schema["properties"]!.AsObject().Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal));
+            Assert.Equal(Names(required), schema["required"]!.AsArray().Select(n => (string)n!).OrderBy(k => k, StringComparer.Ordinal));
+            Assert.Equal((name, rule), (name, tool.Permission.Description));
+            Assert.Equal(result, tool.ResultType);
+            // S80 D8: an indicator's definition is an administrator's, whatever permission a user holds; nothing else here is.
+            Assert.True(tool.Permission.RequiresAdministrator == name is "create_kri" or "update_kri" or "retire_kri", name);
+        }
+        // An archive's reopening conditions: a trigger type of NetRisk's list and a description, 1 to 6 of them.
+        var conditions = Catalog().Single(t => t.Name == "archive_risk").InputSchema()["properties"]!["conditions"]!;
+        Assert.Equal((1, 6), ((int)conditions["minItems"]!, (int)conditions["maxItems"]!));
+        Assert.Equal(new[] { "description", "trigger_type" }, conditions["items"]!["properties"]!.AsObject().Select(p => p.Key).OrderBy(k => k));
+        // The results name ids, states and counts only: no name, subject, reason or note (S80 D3).
+        Assert.Equal(new[] { "KriId", "LastReadingBreached", "LatestValue", "OpenBreachEventId", "Outcome", "ReadingId", "State", "Version" },
+            typeof(AgentKriReadingResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(new[] { "AlreadyTriggeredRiskIds", "EventId", "Outcome", "ReassessedRiskIds", "ReopenedRiskIds", "SkippedClosedRiskIds",
+            "TriggerType", "Version" }, typeof(AgentReassessmentResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
     }
 
     /// <summary>Client calls that remove a row, by the ClientServices method's name.</summary>
@@ -558,9 +646,14 @@ public class AgentToolInventoryTest
         ["delete_response_plan_task"] = nameof(IIncidentResponsePlansService.DeleteTaskAsync),
         // M99 (T634), on the deletion contract: one person's record, through the Entities screen's delete — never IUsersService.
         ["delete_person"] = nameof(IEntitiesService.DeleteAsync),
+        // M99 (T635), on the deletion contract: one finding no import keeps, through the awaited call.
+        ["delete_finding"] = nameof(IVulnerabilitiesService.DeleteAsync),
         // M100 (T638, T639), on the deletion contract: one assessment (one transaction server side) and one run of one.
         ["delete_assessment"] = nameof(IAssessmentsService.DeleteAssessmentAsync),
-        ["delete_assessment_run"] = nameof(IAssessmentsService.DeleteRunAsync)
+        ["delete_assessment_run"] = nameof(IAssessmentsService.DeleteRunAsync),
+        // M102 (T642), on the deletion contract: one correlation; retire_kri deletes no row (D8) and reopen_risk_archive is a
+        // reopening, so neither is here.
+        ["delete_risk_correlation"] = nameof(ITailRiskService.DeleteCorrelationAsync)
     };
 
     [Fact]
@@ -597,7 +690,8 @@ public class AgentToolInventoryTest
             {
                 f.Risks, f.Findings, f.TeamsService, f.Incidents, f.Assessments, f.Entities, f.Hosts, f.Mitigations, f.Plans,
                 f.Users, f.RiskFlags, f.Signals, f.Documents, // T521: a document is never deleted by an agent
-                f.Governance // M97 (T628): a mitigation task is cancelled, never deleted
+                f.Governance, // M97 (T628): a mitigation task is cancelled, never deleted
+                f.Register.TailRisk, f.Register.Monitoring, f.Register.DecisionCycle // M102: the risk-level registers
             };
             removals.AddRange(services.SelectMany(s => s.ReceivedCalls()).Select(c => c.GetMethodInfo().Name)
                 .Where(m => DeletingVerbs.Any(v => m.StartsWith(v, StringComparison.Ordinal)))
@@ -619,6 +713,8 @@ public class AgentToolInventoryTest
             "delete_assessment_run -> " + nameof(IAssessmentsService.DeleteRunAsync),
             // M79 (T508): the one tool that deletes a record, every call shown with each entity it removes and approved.
             "delete_entity -> " + nameof(IEntitiesService.DeleteAsync),
+            // M99 (T635): one finding, shown with its linked risks and what goes with it and approved with the boxes.
+            "delete_finding -> " + nameof(IVulnerabilitiesService.DeleteAsync),
             // M91 (T599): one host, shown with its finding and service counts and approved with the acknowledgement boxes.
             "delete_host -> " + nameof(IHostsService.DeleteHostAsync),
             // M98 (T629–T631): one incident, one response plan, one task of a plan, each shown with what goes with it and
@@ -630,7 +726,13 @@ public class AgentToolInventoryTest
             "delete_response_plan_task -> " + nameof(IIncidentResponsePlansService.DeleteTaskAsync),
             // M97 (T627): one risk, shown with everything that goes with it and approved with the acknowledgement boxes.
             "delete_risk -> " + nameof(IRisksService.DeleteRiskAsync),
+            // M102 (T642): one correlation, shown with its two risks and approved with the permanence box.
+            "delete_risk_correlation -> " + nameof(ITailRiskService.DeleteCorrelationAsync),
+            // M102 (T659): the closure goes with the reopening (the server's), and the archive entry stays, as reopened.
+            "reopen_risk_archive -> " + nameof(IDecisionCycleService.ReopenArchiveAsync),
             "set_risk_response_plan(clear) -> " + nameof(IRisksService.UnlinkIncidentResponsePlanAsync),
+            // M102 (T644): one association — an indicator's link to a risk.
+            "unlink_kri_risk -> " + nameof(IMonitoringService.UnlinkRiskAsync),
             // M89 (T576–T578): one association each — a risk's entity, a run's, an answer's and a finding's link to a risk.
             "unlink_risk_from_assessment_answer -> " + nameof(IAssessmentsService.UnlinkAnswerRiskAsync),
             "unlink_risk_from_assessment_run -> " + nameof(IAssessmentsService.UnlinkRunRiskAsync),
@@ -963,12 +1065,15 @@ public class AgentToolInventoryTest
     // M97 (T627, S80 O1 answered 2026-12-22): delete_risk — every record that goes counted, listed and acknowledged.
     // M98 (T629–T631, S80): delete_incident, delete_response_plan and delete_response_plan_task, on the same contract.
     // M99 (T634, S80 D5): delete_person — a person's record, never a login account, refused while it holds records.
+    // M99 (T635, S80): delete_finding — never one an import keeps; its linked risks listed, never deleted.
     // M100 (T638, T639, S80): delete_assessment and delete_assessment_run — what goes counted, listed and acknowledged.
+    // M102 (T642, S80): delete_risk_correlation — a declared correlation, never the risks it joins.
     private static readonly string[] ReviewedDeletions =
     {
         "delete_assessment", "delete_assessment_option", "delete_assessment_question", "delete_assessment_run",
-        "delete_entity", "delete_host", "delete_incident", "delete_person", "delete_response_plan", "delete_response_plan_task",
-        "delete_risk"
+        "delete_entity", "delete_finding", "delete_host", "delete_incident", "delete_person", "delete_response_plan",
+        "delete_response_plan_task",
+        "delete_risk", "delete_risk_correlation"
     };
 
     [Fact]

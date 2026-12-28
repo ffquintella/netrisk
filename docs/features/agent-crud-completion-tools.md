@@ -3,7 +3,7 @@
 > spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634), M100 (T637–T639) and M101 (T640, T641), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and, on 2026-12-28, its `delete_finding` (T635), M100 (T637–T639) and M101 (T640, T641), and, on 2026-12-28, M102 (T642–T646, T659), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -88,7 +88,7 @@ milestone adds it first, with the API action and its permission.
 | M99 (built) | `search_people`, `get_person` | `IEntitiesService.GetAllFromServerAsync` (exists): the person's record is the entity of type `person`; the name only |
 | M99 (built) | `update_person` | `IEntitiesService.SaveEntityAsync` (exists): the Entities screen's save, name, e-mail and phone only |
 | M99 (built) | `delete_person` | `IEntitiesService.DeleteAsync` (exists), **not** `IUsersService.DeleteUser`: every user row is a login account (D5) |
-| M99 | `delete_finding` | `IVulnerabilitiesService.Delete` (exists); not started in M99 — the findings work in progress, reconciled with it |
+| M99 (built) | `delete_finding` | **new** `IVulnerabilitiesService.DeleteAsync` over the Findings screen's `DELETE /Vulnerabilities/{id}` (exists): awaited, sent once, keeps the server's refusal; refused for a finding an import keeps |
 | M99 (built) | `update_findings_status`, `update_findings_assignment`, `add_findings_note` (T667); `link_risks_to_findings`, `unlink_risks_from_findings` (T668) | the single-item finding tools' calls, up to 50 items per approval, all always confirmed (see [agent-mcp-server.md](agent-mcp-server.md#finding-batches-through-an-agent-t667-t668)) |
 | M99 | `create_finding`, `update_finding_fields` | only if the Findings screen creates findings by hand (O2) |
 | M100 (built) | `create_assessment` | **new** `IAssessmentsService.CreateAssessmentAsync`: the Assessments screen's `POST /Assessments`, awaited, sent once, a name only |
@@ -97,7 +97,7 @@ milestone adds it first, with the API action and its permission.
 | M101 (built) | `get_top_risks`, `list_flagged_risks`, `get_treatment_portfolio`, `get_portfolio_exposure`, `get_methodology_metrics`, `get_supplier_concentration` (T640) | `IRiskFlagsService`, `ITreatmentEconomicsService`, `ITailRiskService`, `IThirdPartiesService` (exist): the six computed sections' reads |
 | M101 (built) | `list_risk_correlations`; `list_kris`, `get_kri`; `list_reassessment_events`, `list_reassessment_triggers`; `list_risk_archives`; `list_incident_backtests`, `get_incident_backtest`; `list_committees`, `get_committee` (T641) | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
 | M101 (built) | `list_third_parties`, `get_third_party`; `list_data_records`, `get_data_record`; `list_legal_requirements`; `list_dpias`, `get_dpia`; `list_ai_models`, `get_ai_model` (T641) | `IThirdPartiesService`, `IDataCatalogueService`, `IAiGovernanceService` (exist) |
-| M102 | `save_risk_correlation`, `delete_risk_correlation`; `create_kri`, `update_kri`, `retire_kri`, `record_kri_reading`, `void_kri_reading`, `link_kri_risk`, `unlink_kri_risk`; `declare_reassessment_event`, `add_reassessment_event_risks`; `assess_incident_backtest`; `archive_risk`, `reopen_risk_archive` | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
+| M102 (built) | `save_risk_correlation`, `delete_risk_correlation`; `create_kri`, `update_kri`, `retire_kri`, `record_kri_reading`, `void_kri_reading`, `link_kri_risk`, `unlink_kri_risk`; `declare_reassessment_event`, `add_reassessment_event_risks`; `assess_incident_backtest`; `archive_risk`, `reopen_risk_archive` | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
 | M103 | `create_committee`, `update_committee`, `retire_committee`, `add_committee_member`, `remove_committee_member` | `IDecisionCycleService` (exist) |
 | M104 | `create_third_party`, `update_third_party`, `delete_third_party`, `link_third_party`, `unlink_third_party` | `IThirdPartiesService` (exist) |
 | M105 | `save_data_catalogue_record`; `create_`, `update_`, `delete_legal_requirement`; `create_dpia`, `update_dpia`, `retire_dpia`, `link_dpia`, `unlink_dpia` | `IDataCatalogueService` (exist) |
@@ -150,10 +150,12 @@ carries them as they are; the other sections use named policies, which the inven
 - **O5 — partly answered.** The product owner decided on 2026-12-18 that an agent **may archive and reopen a risk, always confirmed
   on screen** (D9); it is the same effect as `close_risk`, under the close-risk permission the archive routes need. Still open:
   opening or withdrawing a committee decision, the third-party assessment and bill-of-materials methods, and overriding an AI-model
-  reading. Recommendation: they stay out, because each is a decision or overrides a control.
+  reading. Recommendation: they stay out, because each is a decision or overrides a control. The archive half is built (T659): the
+  review has no tool, and a risk closed without an archive is still reopened only by the user.
 - **O4** — The agent deletion of risks, incidents and people awaits the security team and DPO, as S78 does for hosts: deleting personal data is a
-  decision about retention and the right to erasure, not only a permission. `delete_risk` (T627), `delete_incident` (T629), `delete_person` (T634), `delete_assessment` (T638) and
-  `delete_assessment_run` (T639) — answers can hold personal data — are built and still await it. `get_person` withholds every
+  decision about retention and the right to erasure, not only a permission. `delete_risk` (T627), `delete_incident` (T629), `delete_person` (T634), `delete_finding` (T635), `delete_assessment` (T638) and
+  `delete_assessment_run` (T639) — answers can hold personal data — are built and still await it, as do `delete_risk_correlation`
+  (T642) and `retire_kri` (T643), which delete or end a register's record and hold no personal data. `get_person` withholds every
   contact field while `EntityPropertyPolicy.WithholdPersonalContactData` is on; `update_person` writes contact data it never returns.
 
 ## Code
@@ -211,6 +213,22 @@ assessment runs on it, access granted on it and the entity binding of API tokens
 counted. Rule: `entities_manage` with `incident_management` and `incident-response-plans` for the reads that establish the refusals,
 not third line. Tests: `AgentEditToolTest.People.cs`, plus the shared inventory, matrix, escalation, exclusion and screen-guard tests.
 
+M99's `delete_finding` (T635) is `Tools/AgentFindingDeletionTools.cs`, on the contract unchanged. **A finding an import keeps** is
+refused before the user is asked and again after the approval: one an import run matched (`last_import_id`), one with a
+deduplication key, or one naming an import source or hash, because the importers find a finding by those keys and would register it
+again at the next run. A finding a person made carries none of them; one an assessment raised names the source `assessment` and a
+hash no import looks for, so it is deletable until an import claims it. The refusal is the agent's only: the server route and the
+Findings screen still delete an imported finding. The count is the finding's risk links, notes, lifecycle history entries, fix
+requests and technique links (`FindingDependants`, compared by id after the approval), which `get_finding` returns as
+`total_dependants` with `kept_by_import` to a user who may delete. The dialog names the linked risks, up to 50, and counts the rest;
+two boxes: the permanence and, when there are linked risks, their losing the finding. A finding linked to a withheld risk is itself
+withheld. What no read counts — comments, SLA notices, issue-tracker links, its place in risk acceptances, links to risks outside the
+user's access, a duplicate losing its original — is named in the side-effect line, as is that the notes' text stays in the database
+(the deletion removes only the link to `nr_actions`). The finding is read again after the deletion: only a "not found" is reported as
+deleted, and what cannot be told is `write_unconfirmed`. Rule: `vulnerabilities` and `vulnerabilities_delete`, as the route, not third
+line. Tests: `AgentEditToolTest.FindingDeletion.cs`, `VulnerabilityDeleteRestServiceTest` (the client), plus the shared inventory,
+matrix, escalation and exclusion tests.
+
 M100 (T637–T639) is `Tools/AgentAssessmentLifecycleTools.cs`. `create_assessment` is the Assessments screen's create: a name and
 nothing else, always confirmed as a new item; a name an assessment the agent can see already has answers `already_exists` with its
 structure version and no dialog, and a name only a withheld assessment has is refused without naming it. The list is read again
@@ -230,3 +248,33 @@ partials and `AgentWorkspaceReadDtos.cs`: 25 read tools over the clients the Ris
 (Admin claim, Administrator role, `riskmanagement` or the register's manage permission). Risks and entities are classified (T362),
 ids only (D3); reviews, votes, readings' overrides and tax ids are counted or omitted. Tests: `AgentWorkspaceReadToolTest`,
 `AgentWorkspaceClassificationTest`, plus the shared inventory, matrix, escalation, arguments and worst-case tests.
+
+M102 (T642–T646, T659) writes the risk-level registers through the same clients: `Tools/AgentRiskCorrelationTools.cs`,
+`AgentKriTools.cs` (the definition) with its `.Readings.cs` partial, `AgentReassessmentTools.cs`, `AgentBacktestTools.cs` and
+`AgentRiskArchiveTools.cs`, over what they share in `AgentWorkspaceWrites.cs`. Each write takes the version its M101 read hands out
+(`TestEveryRegisterWriteTakesTheVersionAndTheCountItsReadToolHandsOut`), reads everything the dialog rested on again after the
+approval under a fresh classification, is sent once, answers a rule's refusal with a fixed sentence and never the server's, and
+reports a lost answer as landed when it finds the change, else as `write_unconfirmed`.
+
+- **A tool never ends a breach.** While the latest reading of an active indicator is beyond its tolerance, the server refuses the
+  acceptance of the risks it governs (S49 §4.8, `RiskAcceptancesService.EnsureIndicatorsWithinTolerance`). Retiring it, unlinking a
+  risk, changing its definition so the reading is within tolerance, voiding that reading or recording a newer one within tolerance
+  would each lift that refusal, so the tools refuse them before the user is asked (S66, S67: an agent never lowers a gate), whatever
+  risks the user sees linked, and leave them to the section. The same is checked after the approval. What does not end the breach —
+  a worse or an older reading, a change that keeps it — is allowed. Test: `TestNoIndicatorToolEndsABreach`. The looser alternative,
+  a box, was not taken; the product owner may choose it.
+- **A write that opens a breach, or an event, names what it sets off.** Each open risk is shown as asked to be reassessed, each
+  closed one as reopened (its live archive watches the trigger type) or skipped, and a breach or a reopening asks its own box.
+- **`retire_kri` is on the contract in its retiring form** (`AgentDeletionKind.Retires`): the same count, comparison by id and
+  boxes, reported as `retired` and audited as an edit, because no row is deleted (D8). It is therefore not in `AllowedDeleters`.
+- **An indicator's definition is an administrator's**: `AgentToolPermission.AdministratorOnly` mirrors `RequireAdminOnly`, and no
+  permission stands in for the role.
+- **`archive_risk` is `close_risk` plus the entry**: `AgentRiskReviewTools`' own checks and open-work boxes, called and not copied.
+  `reopen_risk_archive` needs a live entry; it deletes no row, so it fills the matrix's delete cell and is not in `AllowedDeleters`.
+- `save_risk_correlation` may write a new row but is an upsert, not a creating tool: always confirmed, so outside the budget.
+
+Residuals: a backtest is classified by the entity its incident is filed under, the only one the route returns, while `get_incident`
+also reads the impacted and the reporting entity; and the server notifies the people responsible of a breach or a reopening
+whoever caused it, which the dialog's side-effect lines say. Tests: `AgentEditToolTest.Registers.cs` (what the fourteen share, the
+correlations, the backtesting), `.Kris.cs`, `.Reassessment.cs` and `.RiskArchive.cs`, over the stateful `AgentRegisterTestSupport.cs`,
+plus the shared inventory, matrix, escalation, exclusion, stale-world, arguments and screen-guard tests.

@@ -1,0 +1,544 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using DAL.Entities;
+using GUIClient.Agents;
+using GUIClient.Agents.EditTools;
+using GUIClient.Agents.ReadTools;
+using Model.DecisionCycle;
+using Model.Exceptions;
+using Model.Monitoring;
+using Model.TailRisk;
+using Xunit;
+
+namespace GUIClient.Tests.Agents;
+
+/// <summary>
+/// M102 (T642–T646, T659, S80): what every write tool of the risk-level registers has in common — the version its M101 read
+/// hands out is the one it takes, a declined dialog and a refusal write nothing, an answer that never came is told apart from
+/// a refusal, and every dialog line exists in the three languages — then the correlations and the backtesting.
+/// </summary>
+public partial class AgentEditToolTest
+{
+    /// <summary>The fourteen tools M102 adds.</summary>
+    public static TheoryData<string> RegisterTools() => new()
+    {
+        "save_risk_correlation", "delete_risk_correlation", "create_kri", "update_kri", "retire_kri", "record_kri_reading",
+        "void_kri_reading", "link_kri_risk", "unlink_kri_risk", "declare_reassessment_event", "add_reassessment_event_risks",
+        "assess_incident_backtest", "archive_risk", "reopen_risk_archive"
+    };
+
+    /// <summary>The Risk Governance reads over the same rows the write tools change.</summary>
+    private static AgentReadRig RegisterReads(AgentEditFixtures f, Model.Authentication.AuthenticatedUserInfo? user = null)
+    {
+        var services = new AgentReadServices(f.Risks, f.Mitigations, f.Findings, f.Incidents, f.Plans, f.Assessments,
+            f.Evidence, f.Entities, f.Hosts, f.Users, f.Signals, f.RiskFlags) { Workspace = f.Register.Services() };
+        return AgentReadRig.OverTools(AgentReadToolCatalog.Create(services, Array.Empty<IAgentTool>()), user);
+    }
+
+    private static async Task<JsonNode> ReadAsync(AgentEditFixtures f, string tool, JsonObject arguments)
+    {
+        var answer = await RegisterReads(f).CallAsync(tool, arguments);
+        Assert.False(answer.IsError, answer.Body);
+        return answer.Data!;
+    }
+
+    private static Task<JsonNode> KriNowAsync(AgentEditFixtures f, int id = 1) => ReadAsync(f, "get_kri", new JsonObject { ["kri_id"] = id });
+
+    private static (string Field, string? Before, string? After)[] Rows(WritePrompt prompt) =>
+        prompt.Changes.Select(c => (c.Field, c.Before, c.After)).ToArray();
+
+    // ---- the version and the count the reads hand out ------------------------------------------------------------------
+
+    [Fact]
+    public async Task TestEveryRegisterWriteTakesTheVersionAndTheCountItsReadToolHandsOut()
+    {
+        var f = new AgentEditFixtures();
+        var correlation = (await ReadAsync(f, "list_risk_correlations", new JsonObject()))["items"]![0]!;
+        var kri = await KriNowAsync(f);
+        var reassessment = (await ReadAsync(f, "list_reassessment_events", new JsonObject()))["items"]!.AsArray().Single(e => (int)e!["id"]! == 1)!;
+        var archive = (await ReadAsync(f, "list_risk_archives", new JsonObject()))["items"]![0]!;
+        var backtest = await ReadAsync(f, "get_incident_backtest", new JsonObject { ["incident_id"] = 1 });
+
+        Assert.Equal((string?)correlation["version"], (string?)f.ArgumentsFor("save_risk_correlation")["version"]);
+        Assert.Equal((string?)correlation["version"], (string?)f.ArgumentsFor("delete_risk_correlation")["version"]);
+        Assert.Equal((int)correlation["total_dependants"]!, (int)f.ArgumentsFor("delete_risk_correlation")["expected_dependant_count"]!);
+        foreach (var tool in new[] { "update_kri", "retire_kri", "record_kri_reading", "void_kri_reading" })
+            Assert.Equal((string?)kri["version"], (string?)f.ArgumentsFor(tool)["version"]);
+        Assert.Equal((int)kri["total_dependants"]!, (int)f.ArgumentsFor("retire_kri")["expected_dependant_count"]!);
+        Assert.Equal((string?)reassessment["version"], (string?)f.ArgumentsFor("add_reassessment_event_risks")["version"]);
+        Assert.Equal((string?)archive["version"], (string?)f.ArgumentsFor("reopen_risk_archive")["version"]);
+        Assert.Equal((string?)backtest["version"], (string?)f.ArgumentsFor("assess_incident_backtest")["version"]);
+    }
+
+    [Fact]
+    public async Task TestTheReadsCountDependantsOnlyForAUserWhoMayDeleteOrRetire()
+    {
+        // total_dependants serves delete_risk_correlation (submit_risks) and retire_kri (an administrator): no other user gets it.
+        var f = new AgentEditFixtures();
+        var reader = RegisterReads(f, AgentRig.DefaultUser("riskmanagement"));
+
+        var correlations = await reader.CallAsync("list_risk_correlations");
+        var kri = await reader.CallAsync("get_kri", new JsonObject { ["kri_id"] = 1 });
+        var submitter = await RegisterReads(f, AgentRig.DefaultUser("riskmanagement", "submit_risks")).CallAsync("list_risk_correlations");
+
+        Assert.Null(correlations.Data!["items"]![0]!["total_dependants"]);
+        Assert.Null(kri.Data!["total_dependants"]);
+        Assert.Equal(2, (int)submitter.Data!["items"]![0]!["total_dependants"]!);
+    }
+
+    [Fact]
+    public async Task TestTheVersionARegisterWriteAnswersIsTheOneTheNextWriteTakes()
+    {
+        var f = new AgentEditFixtures();
+        var (rig, _, _) = Approved(f);
+        async Task<string?> WroteAsync(string tool, JsonObject arguments)
+        {
+            var answer = await rig.CallAsync(tool, arguments);
+            Assert.False(answer.IsError, tool + ": " + answer.Body);
+            return (string?)answer.Data!["version"];
+        }
+
+        var saved = await WroteAsync("save_risk_correlation", f.ArgumentsFor("save_risk_correlation"));
+        Assert.Equal(saved, (string?)f.ArgumentsFor("delete_risk_correlation")["version"]);
+        var updated = await WroteAsync("update_kri", f.ArgumentsFor("update_kri"));
+        Assert.Equal(updated, (string?)(await KriNowAsync(f))["version"]);
+        var recorded = await WroteAsync("record_kri_reading", f.ArgumentsFor("record_kri_reading"));
+        Assert.Equal(recorded, (string?)(await KriNowAsync(f))["version"]);
+        var applied = await WroteAsync("add_reassessment_event_risks", f.ArgumentsFor("add_reassessment_event_risks"));
+        Assert.Equal(applied, f.Register.EventVersion());
+        var assessed = await WroteAsync("assess_incident_backtest", f.ArgumentsFor("assess_incident_backtest"));
+        Assert.Equal(assessed, AgentVersions.IncidentBacktest(f.Register.Backtest));
+        var archived = await WroteAsync("archive_risk", f.ArgumentsFor("archive_risk"));
+        Assert.Equal(archived, f.RiskVersion(f.Risk));
+        var reopened = await WroteAsync("reopen_risk_archive", f.ArgumentsFor("reopen_risk_archive"));
+        Assert.Equal(reopened, f.RiskVersion(f.ClosedRisk));
+    }
+
+    // ---- nothing written ---------------------------------------------------------------------------------------------------
+
+    [Theory]
+    [MemberData(nameof(RegisterTools))]
+    public async Task TestADeclinedRegisterWriteWritesNothing(string tool)
+    {
+        var f = new AgentEditFixtures();
+        var prompter = new ScriptedPrompter(); // denies
+        var answer = await AgentReadRig.OverAllFixtures(edits: f, prompter: prompter).CallAsync(tool, f.ArgumentsFor(tool));
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.Equal(AgentToolErrors.WriteDenied, answer.Status);
+        AssertNothingWritten(f);
+    }
+
+    [Theory]
+    [MemberData(nameof(RegisterTools))]
+    public async Task TestARegisterWriteTheServersRulesRefuseIsSaidWithoutTheServersOwnText(string tool)
+    {
+        // The rule may name what the policy withholds (a hidden risk, another incident's event): only a fixed sentence travels.
+        foreach (var refusal in new Exception[]
+                 {
+                     new RuleBrokenException("server text about risk 77", "some_rule"),
+                     new InvalidHttpRequestException("server text about risk 77", "/x", "PUT") { StatusCode = HttpStatusCode.Conflict }
+                 })
+        {
+            var (rig, f, prompter) = Approved();
+            f.Register.Refusal = refusal;
+
+            var answer = await rig.CallAsync(tool, f.ArgumentsFor(tool));
+
+            Assert.Single(prompter.WritePrompts);
+            Assert.Single(f.WriteScopes);                      // the write was sent, once
+            Assert.Equal(AgentToolErrors.RefusedByRule, answer.Status);
+            Assert.DoesNotContain("server text", answer.Body, StringComparison.Ordinal);
+            Assert.Equal(2, answer.Structured.Count);
+            Assert.Empty(f.Register.Writes);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RegisterTools))]
+    public async Task TestARegisterWriteWithNoAnswerIsNeverCalledNothingWritten(string tool)
+    {
+        // The call failed on the way out and nothing landed: the client cannot know, so it says so and asks for a read.
+        var (rig, f, _) = Approved();
+        f.Register.Refusal = new HttpRequestException("connection reset");
+
+        var answer = await rig.CallAsync(tool, f.ArgumentsFor(tool));
+
+        Assert.Equal(AgentAssessmentRunTools.WriteUnconfirmed, answer.Status);
+        Assert.Contains("Do not assume nothing changed", (string?)answer.Structured["message"]);
+        Assert.Single(f.WriteScopes); // sent once, never again
+    }
+
+    [Theory]
+    [MemberData(nameof(RegisterTools))]
+    public async Task TestARegisterWriteThatLandedWithItsAnswerLostIsFoundOrSaidToBeUnconfirmed(string tool)
+    {
+        // The server saves a reading and only then evaluates the indicator, so a 500 may hide a write that landed (T644).
+        foreach (var lost in new Exception[]
+                 {
+                     new HttpRequestException("timed out"),
+                     new InvalidHttpRequestException("failed", "/x", "POST") { StatusCode = HttpStatusCode.InternalServerError }
+                 })
+        {
+            var (rig, f, _) = Approved();
+            f.Register.LostAnswer = lost;
+
+            var answer = await rig.CallAsync(tool, f.ArgumentsFor(tool));
+
+            Assert.Single(f.Register.Writes);
+            // A deletion and a link answer nothing to compare: they are reported as unconfirmed, never as refused.
+            if (tool is "delete_risk_correlation" or "link_kri_risk" or "unlink_kri_risk" or "update_kri")
+                Assert.Equal(AgentAssessmentRunTools.WriteUnconfirmed, answer.Status);
+            else Assert.False(answer.IsError, answer.Body);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RegisterTools))]
+    public async Task TestARegisterWriteCarriesTheAgentOnItsHeaderAndSendsItsRequestOnce(string tool)
+    {
+        var (rig, f, prompter) = Approved();
+
+        var answer = await rig.CallAsync(tool, f.ArgumentsFor(tool));
+
+        Assert.False(answer.IsError, answer.Body);
+        Assert.Equal(rig.Agent.Id, Assert.Single(f.WriteScopes).Agent); // T358
+        Assert.Single(f.Register.Writes);
+        Assert.NotNull(Assert.Single(prompter.WritePrompts).SideEffectsKey);
+        // Ids to the agent, names in the dialog only (S80 D3).
+        foreach (var name in new[] { "Ransomware on payroll", "Payroll fraud", "Old payroll risk", "Phishing click rate", "2026-7",
+                     "Same payroll supplier", "Mail gateway report", "Breach notification rule", AgentRegisterFake.ReasonText })
+            Assert.DoesNotContain(name, answer.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TestWithoutTheWorkspaceClientsNoRegisterWriteIsComposed()
+    {
+        // Their reads are not composed either: a write whose version no read hands out would be a guess.
+        var f = new AgentEditFixtures();
+        var names = AgentEditToolCatalog.Create(f.Services() with { Workspace = null }).Select(t => t.Name).ToHashSet();
+
+        Assert.DoesNotContain(names, RegisterTools().Select(row => row.Data).Contains);
+        Assert.Contains("close_risk", names);
+    }
+
+    // ---- the dialog's words ------------------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Localization.resx")]
+    [InlineData("Localization.en-US.resx")]
+    [InlineData("Localization.pt-BR.resx")]
+    public void TestEveryRegisterDialogLineIsInTheResourceFile(string file)
+    {
+        // A key that resolves nowhere renders as its own name: a box the user ticks without being told what it means.
+        var values = System.Xml.Linq.XDocument.Load(GUIClient.Tests.Resources.EntityConfigurationSchema.ResourcePath(file)).Root!
+            .Elements("data").ToDictionary(d => (string)d.Attribute("name")!, d => (string?)d.Element("value") ?? "");
+        var keys = AgentRiskCorrelationTools.DialogKeys.Concat(AgentKriTools.DialogKeys).Concat(AgentReassessmentTools.DialogKeys)
+            .Concat(AgentBacktestTools.DialogKeys).Concat(AgentRiskArchiveTools.DialogKeys).ToList();
+
+        Assert.Equal(22, keys.Count);
+        Assert.Equal(keys.Count, keys.Distinct().Count());
+        Assert.All(keys, key => Assert.False(string.IsNullOrWhiteSpace(values.GetValueOrDefault(key)), key + " is missing in " + file));
+    }
+
+    // ---- save_risk_correlation (T642) ------------------------------------------------------------------------------------
+
+    private const string SaveCorrelation = AgentRiskCorrelationTools.SaveToolName;
+    private const string DeleteCorrelation = AgentRiskCorrelationTools.DeleteToolName;
+
+    [Fact]
+    public async Task TestSaveCorrelationChangesOnlyWhatIsSentAndShowsBothRisksByName()
+    {
+        var (rig, f, prompter) = Approved();
+        var rationale = f.Register.Correlations[0].Rationale;
+
+        var answer = await rig.CallAsync(SaveCorrelation, f.ArgumentsFor(SaveCorrelation)); // the pair named 2, 1
+
+        Assert.False(answer.IsError, answer.Body);
+        var prompt = Assert.Single(prompter.WritePrompts);
+        Assert.Equal(new[] { (AgentRiskCorrelationTools.CoefficientField, (string?)"0.4", (string?)"0.6") }, Rows(prompt));
+        Assert.Contains("Ransomware on payroll", prompt.ItemLabel);
+        Assert.Contains("Payroll fraud", prompt.ItemLabel);
+        var sent = Assert.IsType<RiskCorrelationRequest>(f.Register.LastRequest);
+        Assert.Equal((1, 2, 0.6m, rationale), (sent.RiskAId, sent.RiskBId, sent.Coefficient, sent.Rationale)); // the pair as stored
+        Assert.Equal("updated", (string?)answer.Data!["outcome"]);
+    }
+
+    [Fact]
+    public async Task TestSaveCorrelationDeclaresANewPairOnceBothItsFieldsAreGiven()
+    {
+        var (rig, f, prompter) = Approved();
+        var pair = new JsonObject { ["risk_a_id"] = 3, ["risk_b_id"] = 1 };
+
+        var none = await rig.CallAsync(SaveCorrelation, pair);
+        var noRationale = await rig.CallAsync(SaveCorrelation, With(pair, "coefficient", 0.25));
+        var versioned = await rig.CallAsync(SaveCorrelation, With(f.ArgumentsFor(SaveCorrelation), "risk_a_id", 3));
+        Assert.Equal((AgentToolErrors.Invalid, AgentToolErrors.Invalid, AgentToolErrors.Stale), (none.Status, noRationale.Status, versioned.Status));
+        Assert.Empty(prompter.WritePrompts);
+        AssertNothingWritten(f);
+
+        var answer = await rig.CallAsync(SaveCorrelation, With(With(pair, "coefficient", 0.25), "rationale", "Same office"));
+
+        Assert.False(answer.IsError, answer.Body);
+        var prompt = Assert.Single(prompter.WritePrompts);
+        Assert.True(prompt.NewItem);
+        Assert.Equal(new[] { "risk #1", "risk #3", "coefficient", "rationale" }, prompt.Changes.Select(c => c.Field));
+        Assert.Equal(new[] { "SAVE correlation 1-3" }, f.Register.Writes);
+        var created = f.Register.Correlations.Single(c => c.RiskBId == 3);
+        Assert.Equal(("created", created.Id, AgentVersions.RiskCorrelation(created)),
+            ((string?)answer.Data!["outcome"], (int)answer.Data!["item_id"]!, (string?)answer.Data!["version"]));
+    }
+
+    [Theory]
+    [InlineData("risk_b_id", "2", AgentToolErrors.Invalid)]       // a risk with itself
+    [InlineData("risk_b_id", "99", AgentToolErrors.NotFound)]     // a risk this user is not shown
+    [InlineData("coefficient", "1.2", AgentToolErrors.Invalid)]
+    [InlineData("coefficient", "-0.1", AgentToolErrors.Invalid)]
+    [InlineData("coefficient", "0.1234", AgentToolErrors.Invalid)] // never rounded: the user approves what is stored
+    [InlineData("coefficient", "\"0.5\"", AgentToolErrors.Invalid)]
+    [InlineData("rationale", "\"See vault:v1:3:c2VjcmV0LWlk for it\"", AgentToolErrors.Invalid)]
+    [InlineData("version", "\"rev-0000000000000000\"", AgentToolErrors.Stale)]
+    [InlineData("version", "null", AgentToolErrors.Invalid)]      // the pair has a correlation: its version is required
+    public async Task TestSaveCorrelationRefusesABadPairOrValue(string argument, string value, string status)
+    {
+        var (rig, f, prompter) = Approved();
+        var arguments = f.ArgumentsFor(SaveCorrelation);
+        if (value == "null") arguments.Remove(argument);
+        else arguments[argument] = JsonNode.Parse(value);
+
+        var answer = await rig.CallAsync(SaveCorrelation, arguments);
+
+        Assert.Equal(status, answer.Status);
+        Assert.Empty(prompter.WritePrompts);
+        AssertNothingWritten(f);
+    }
+
+    [Fact]
+    public async Task TestSavingACorrelationAsItIsWritesNothingAndAsksNobody()
+    {
+        var (rig, f, prompter) = Approved();
+
+        var answer = await rig.CallAsync(SaveCorrelation, With(f.ArgumentsFor(SaveCorrelation), "coefficient", 0.4));
+
+        Assert.False(answer.IsError, answer.Body);
+        Assert.Equal("unchanged", (string?)answer.Data!["outcome"]);
+        Assert.Empty(prompter.WritePrompts);
+        AssertNothingWritten(f);
+    }
+
+    [Fact]
+    public async Task TestACorrelationDeclaredOnAPairWhileTheDialogWasOpenIsNotOverwritten()
+    {
+        var (rig, f, prompter) = Approved();
+        prompter.OnWrite = (_, _) =>
+        {
+            f.Register.Correlations.Add(new RiskCorrelationDto { Id = 9, RiskAId = 1, RiskBId = 3, Coefficient = 0.9m, Rationale = "Declared meanwhile" });
+            return Task.FromResult(true);
+        };
+
+        var answer = await rig.CallAsync(SaveCorrelation, new JsonObject
+        {
+            ["risk_a_id"] = 1, ["risk_b_id"] = 3, ["coefficient"] = 0.2, ["rationale"] = "Same office"
+        });
+
+        Assert.Equal(AgentToolErrors.Stale, answer.Status);
+        AssertNothingWritten(f);
+    }
+
+    // ---- delete_risk_correlation (T642) ----------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task TestDeleteCorrelationShowsTheValueAndBothRisksAndKeepsTheRisks()
+    {
+        var (rig, f, prompter) = Approved();
+
+        var answer = await rig.CallAsync(DeleteCorrelation, f.ArgumentsFor(DeleteCorrelation));
+
+        Assert.False(answer.IsError, answer.Body);
+        var prompt = Assert.Single(prompter.WritePrompts);
+        Assert.Equal(new[] { "coefficient", "rationale", "risk #1", "risk #2" }, prompt.Changes.Select(c => c.Field));
+        Assert.All(prompt.Changes, c => Assert.Null(c.After));
+        Assert.Equal(new[] { AgentRiskCorrelationTools.AckDeletePermanentKey }, prompt.Acknowledgements);
+        Assert.Equal(new[] { "DELETE correlation 1" }, f.Register.Writes);
+        Assert.Empty(f.Register.Correlations);
+        Assert.Equal("deleted", (string?)answer.Data!["outcome"]);
+        Assert.Empty(f.DeletedRisks); // the two risks stay
+    }
+
+    [Fact]
+    public async Task TestDeleteCorrelationRefusesAWrongCountAStaleVersionAndOneThatIsGone()
+    {
+        var (rig, f, prompter) = Approved();
+        var arguments = f.ArgumentsFor(DeleteCorrelation);
+
+        var count = await rig.CallAsync(DeleteCorrelation, With(arguments, "expected_dependant_count", 1));
+        var stale = await rig.CallAsync(DeleteCorrelation, With(arguments, "version", "rev-0000000000000000"));
+        var gone = await rig.CallAsync(DeleteCorrelation, With(arguments, "correlation_id", 77));
+
+        Assert.Equal((AgentToolErrors.Stale, AgentToolErrors.Stale, AgentToolErrors.NotFound), (count.Status, stale.Status, gone.Status));
+        Assert.Empty(prompter.WritePrompts);
+        AssertNothingWritten(f);
+    }
+
+    // ---- assess_incident_backtest (T646) ---------------------------------------------------------------------------------
+
+    private const string Assess = AgentBacktestTools.AssessToolName;
+
+    [Fact]
+    public async Task TestAssessBacktestMatchesTheRisksByNameInTheDialogAndLeavesTheIncidentAsItIs()
+    {
+        var (rig, f, prompter) = Approved();
+        var incidentVersion = AgentVersions.Incident(f.Incident);
+
+        var answer = await rig.CallAsync(Assess, f.ArgumentsFor(Assess));
+
+        Assert.False(answer.IsError, answer.Body);
+        var prompt = Assert.Single(prompter.WritePrompts);
+        Assert.Equal(new[] { ("backtest risk #2", (string?)null, (string?)"“Payroll fraud” (#2)"), ("backtest note", null, "Same fraud pattern") }, Rows(prompt));
+        Assert.Empty(prompt.Acknowledgements ?? Array.Empty<string>()); // nothing was answered before: nothing is replaced
+        var sent = Assert.IsType<BacktestAssessmentRequest>(f.Register.LastRequest);
+        Assert.Equal((new[] { 2 }, false, "Same fraud pattern"), (sent.RiskIds!.ToArray(), sent.NoCorrespondingScenario, sent.Note), new RequestComparer());
+        Assert.Equal(AgentBacktestTools.Assessed, (string?)answer.Data!["outcome"]);
+        Assert.Equal(incidentVersion, AgentVersions.Incident(f.Incident));
+    }
+
+    private sealed class RequestComparer : IEqualityComparer<(int[], bool, string?)>
+    {
+        public bool Equals((int[], bool, string?) x, (int[], bool, string?) y) =>
+            x.Item1.SequenceEqual(y.Item1) && x.Item2 == y.Item2 && x.Item3 == y.Item3;
+        public int GetHashCode((int[], bool, string?) x) => x.Item1.Length;
+    }
+
+    [Fact]
+    public async Task TestAssessBacktestAgainAsksForTheReplacementAndNamesWhatItDropsAndWhatStaysHidden()
+    {
+        var (rig, f, prompter) = Approved();
+        var b = f.Register.Backtest;
+        (b.Outcome, b.Note, b.AssessedAt, b.HiddenRiskCount) = (BacktestOutcome.ForeseenTreated, "First look", AgentRegisterFake.Day(20), 2);
+        b.Risks = new() { new() { RiskId = 1 }, new() { RiskId = 2 } };
+
+        // The note is left out: it stays. Risk 2 stays matched, risk 1 is dropped, and the two hidden matches are kept.
+        var answer = await rig.CallAsync(Assess, new JsonObject
+        {
+            ["incident_id"] = 1, ["version"] = AgentVersions.IncidentBacktest(b), ["risk_ids"] = new JsonArray(2)
+        });
+
+        Assert.False(answer.IsError, answer.Body);
+        var prompt = Assert.Single(prompter.WritePrompts);
+        Assert.Equal(new[]
+        {
+            ("backtest risk #1", (string?)"“Ransomware on payroll” (#1)", (string?)null), (AgentBacktestTools.HiddenField, "2", "2, kept")
+        }, Rows(prompt));
+        Assert.Equal(new[] { AgentBacktestTools.AckReplacesKey }, prompt.Acknowledgements);
+        Assert.Equal("First look", Assert.IsType<BacktestAssessmentRequest>(f.Register.LastRequest).Note);
+        Assert.DoesNotContain(AgentBacktestTools.HiddenField, answer.Body, StringComparison.Ordinal); // it is not a change
+    }
+
+    [Fact]
+    public async Task TestAssessBacktestRecordsThatNoRiskDescribesItAndClearsTheNoteWhenAsked()
+    {
+        var (rig, f, prompter) = Approved();
+        f.Register.Backtest.Note = "Draft";
+
+        var answer = await rig.CallAsync(Assess, new JsonObject
+        {
+            ["incident_id"] = 1, ["version"] = AgentVersions.IncidentBacktest(f.Register.Backtest), ["no_corresponding_scenario"] = true,
+            ["note"] = ""
+        });
+
+        Assert.False(answer.IsError, answer.Body);
+        Assert.Equal(new[] { (AgentBacktestTools.NoScenarioField, (string?)null, (string?)"yes"), (AgentBacktestTools.NoteField, "Draft", null) },
+            Rows(Assert.Single(prompter.WritePrompts)));
+        var sent = Assert.IsType<BacktestAssessmentRequest>(f.Register.LastRequest);
+        Assert.True(sent.NoCorrespondingScenario);
+        Assert.Empty(sent.RiskIds!);
+        Assert.Null(sent.Note);
+    }
+
+    [Theory]
+    [InlineData("neither", AgentToolErrors.Invalid)]
+    [InlineData("both", AgentToolErrors.Invalid)]
+    [InlineData("unknown_risk", AgentToolErrors.NotFound)]
+    [InlineData("unknown_incident", AgentToolErrors.NotFound)]
+    [InlineData("stale", AgentToolErrors.Stale)]
+    public async Task TestAssessBacktestRefusesAnAnswerThatIsNeitherOrBothAndAnItemItCannotSee(string what, string status)
+    {
+        var (rig, f, prompter) = Approved();
+        var arguments = f.ArgumentsFor(Assess);
+        switch (what)
+        {
+            case "neither": arguments.Remove("risk_ids"); break;
+            case "both": arguments["no_corresponding_scenario"] = true; break;
+            case "unknown_risk": arguments["risk_ids"] = new JsonArray(99); break;
+            case "unknown_incident": arguments["incident_id"] = 99; break;
+            default: arguments["version"] = "rev-0000000000000000"; break;
+        }
+
+        var answer = await rig.CallAsync(Assess, arguments);
+
+        Assert.Equal(status, answer.Status);
+        Assert.Empty(prompter.WritePrompts);
+        AssertNothingWritten(f);
+    }
+
+    // ---- T362: the registers in a classified world -------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("declare_reassessment_event")]
+    [InlineData("create_kri")]
+    public async Task TestARegisterCreationNamingAWithheldRiskOrEntityIsRefusedBeforeTheUserIsAsked(string tool)
+    {
+        var world = new ClassifiedWorld();
+        var prompter = Approving();
+
+        var answer = await world.Rig(prompter).CallAsync(tool, world.EditArguments(tool, excluded: true));
+
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        Assert.Empty(prompter.WritePrompts);
+        world.AssertNothingWritten();
+        Assert.Empty(world.RegisterWrites);
+    }
+
+    [Theory]
+    [MemberData(nameof(RegisterTools))]
+    public async Task TestARegisterItemThatBecameWithheldWhileTheDialogWasOpenIsNotWritten(string tool)
+    {
+        // The classification is read afresh after the approval, never from the call's cache. create_kri names an entity; the
+        // others name the portal's risk, indicator, incident or archive.
+        var world = new ClassifiedWorld();
+        var prompter = Approving();
+        prompter.OnWrite = (_, _) =>
+        {
+            world.Entities.First(e => e.Id == 12).EntitiesProperties.Single(p => p.Type == "sensitive").Value = "True";
+            return Task.FromResult(true);
+        };
+
+        var answer = await world.Rig(prompter).CallAsync(tool, world.EditArguments(tool, excluded: false));
+
+        Assert.Single(prompter.WritePrompts);
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.Empty(world.RegisterWrites);
+    }
+
+    [Fact]
+    public async Task TestADroppedMatchTheUserMayNotSeeRefusesTheAssessment()
+    {
+        // The earlier answer names withheld risk 2; replacing it would write on that match (T362).
+        var world = new ClassifiedWorld();
+        var arguments = world.EditArguments(Assess, excluded: false);
+        world.Register.Backtest.Risks = new() { new() { RiskId = 2 } };
+        world.Register.Backtest.Outcome = BacktestOutcome.ForeseenTreated;
+        arguments["version"] = AgentVersions.IncidentBacktest(world.Register.Backtest);
+
+        var answer = await world.Rig(Approving()).CallAsync(Assess, arguments);
+
+        Assert.Equal(AgentToolErrors.Withheld, answer.Status);
+        Assert.Empty(world.RegisterWrites);
+    }
+}

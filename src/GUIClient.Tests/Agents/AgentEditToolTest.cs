@@ -117,6 +117,8 @@ public partial class AgentEditToolTest
         f.Incidents.DidNotReceive().AssociateIncidentResponsPlanIdsByIdAsync(Arg.Any<int>(), Arg.Any<List<int>>());
         Assert.Empty(f.DependencyWrites);
         Assert.Empty(f.WriteScopes);
+        // M102 (T642–T646, T659): no register write landed, nor was one attempted (WriteScopes above).
+        Assert.Empty(f.Register.Writes);
         // M87: no assessment structure write was even attempted (M100: nor an assessment created or deleted).
         Assert.Empty(f.Structure.Writes);
         // M100 (T639): no run deleted — and never the runs list's or the Assessments screen's own unawaited calls.
@@ -148,6 +150,10 @@ public partial class AgentEditToolTest
         Assert.Empty(f.DeletedIncidents);
         Assert.Empty(f.DeletedPlans);
         Assert.Empty(f.DeletedPlanTasks);
+        // T635: no finding deleted, awaited or through the screen's own call.
+        f.Findings.DidNotReceive().DeleteAsync(Arg.Any<int>());
+        f.Findings.DidNotReceive().Delete(Arg.Any<Vulnerability>());
+        Assert.Empty(f.DeletedFindings);
     }
 
     // ---- T425: listed whatever the lease (the client caches tools/list), run only under a read-write lease ---------
@@ -892,6 +898,8 @@ public partial class AgentEditToolTest
             // M99 (T633, T634): someone saves the person being changed or deleted (Updated moves on every save).
             case "update_person": f.Person.Updated = new DateTime(2026, 12, 1); break;
             case "delete_person": f.SparePerson().Updated = new DateTime(2026, 12, 1); break;
+            // T635: someone takes the finding being deleted.
+            case "delete_finding": f.SecondFinding.AnalystId = 9; break;
             // M100 (T637–T639): someone creates an assessment of the same name, renames the assessment being deleted, or
             // submits the run being deleted, while the dialog is open.
             case "create_assessment":
@@ -899,7 +907,10 @@ public partial class AgentEditToolTest
                 break;
             case "delete_assessment": f.Structure.Assessments[1].Name = "Renamed by someone else"; break;
             case "delete_assessment_run": f.Run.Status = 1; break;
-            default: throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
+            // M102 (T642–T646, T659): each register's own (AgentRegisterFake).
+            default:
+                if (!f.Register.SomeoneElseChanges(tool)) throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
+                break;
         }
     }
 

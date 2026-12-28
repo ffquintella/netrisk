@@ -51,6 +51,9 @@ public sealed record AgentEditServices(
     /// Absent: no answers version, and the comment and evidence writes answer unavailable.
     /// </summary>
     public IAgentAssessmentEvidenceStore? AssessmentEvidence { get; init; }
+
+    /// <summary>M102 (S80): the Risk Governance workspace's sections; absent, their write tools are not composed (as the reads).</summary>
+    public AgentWorkspaceServices? Workspace { get; init; }
 }
 
 /// <summary>How lifecycle states are named to an agent, and the only ones it may set (T354).</summary>
@@ -282,6 +285,12 @@ public static class AgentWritePermissions
         .And(AgentToolPermission.Granted(ReadTools.AgentReadToolCatalog.ResponsePlansPermission))
         .And(AgentToolPermission.NotThirdLine);
 
+    // T635 (S80 D4): GET /Vulnerabilities/{id}, /{id}/history and /Filtered and GET /ExploitationSignals/Vulnerabilities/{id}/
+    // Techniques (vulnerabilities) and DELETE /Vulnerabilities/{id} ([PermissionAuthorize(vulnerabilities_delete)]): the
+    // Findings screen's delete. The linked risks come with the finding, filtered to the user's scope, so no risk read is made.
+    public static AgentToolPermission DeleteFinding { get; } = AgentToolPermission.Granted("vulnerabilities")
+        .And(AgentToolPermission.Granted("vulnerabilities_delete")).And(AgentToolPermission.NotThirdLine);
+
     // T637 (S80 D4): GET and POST /Assessments (RequireAssessmentAccess): the Assessments screen's create.
     public static AgentToolPermission CreateAssessment { get; } = Assessment;
 
@@ -292,6 +301,18 @@ public static class AgentWritePermissions
     // T639 (S80 D4): GET /Assessments/{id}/runs, the run's answers, /runs/{runId}/risk-links and /runs/{runId}/evidence
     // (RequireAssessmentAccess) and DELETE /Assessments/{id}/runs/{runId}: the runs list's delete, same policy.
     public static AgentToolPermission DeleteAssessmentRun { get; } = Assessment;
+
+    // T642, T644, T645, T646 (S80 D4): the reads of the risk-level registers and GET /Risks (RequireRiskmanagement) and their
+    // writes (RequireSubmitRisk: the claim alone) — the update_risk rule exactly, and the one the workspace enables them by.
+    public static AgentToolPermission RiskRegisterWrite { get; } = UpdateRisk;
+
+    // T643 (S80 D4, D8): GET /Monitoring/Kris (RequireRiskmanagement) and POST, PUT and …/Retire (RequireAdminOnly).
+    public static AgentToolPermission KriDefinition { get; } = AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")
+        .And(AgentToolPermission.AdministratorOnly).And(AgentToolPermission.NotThirdLine);
+
+    // T659 (S80 D9): GET /RiskArchive/Risks/{riskId}, POST /RiskArchive/Risks/{riskId} and …/Reopen (RequireCloseRisk): the
+    // same effect as close_risk, under the same rule.
+    public static AgentToolPermission RiskArchive { get; } = CloseRisk;
 }
 
 /// <summary>
@@ -332,7 +353,8 @@ public static class AgentEditToolCatalog
             // T521: read once, when the GUI composes its tools: no tool, and no agent, can set or change it later.
             Documents = AgentEntityDocumentStore.From(services),
             Intake = AgentIntakeFolder.FromEnvironment(),
-            AssessmentEvidence = AgentAssessmentEvidenceStore.From(services)
+            AssessmentEvidence = AgentAssessmentEvidenceStore.From(services),
+            Workspace = AgentReadToolCatalog.WorkspaceOf(services)
         });
 
     public static IReadOnlyList<IAgentTool> Create(AgentEditServices s) =>
@@ -354,8 +376,13 @@ public static class AgentEditToolCatalog
             .Concat(AgentIncidentDeletionTools.Edits(s)).Concat(AgentResponsePlanDeletionTools.Edits(s))
             // T633, T634 (S80): a person's record changed and deleted — never a login account.
             .Concat(AgentPersonTools.Edits(s))
+            // T635 (S80): a finding deleted on the deletion contract — never one an import keeps.
+            .Concat(AgentFindingDeletionTools.Edits(s))
             // T637–T639 (S80): an assessment created, and an assessment or a run deleted on the deletion contract.
             .Concat(AgentAssessmentLifecycleTools.Edits(s))
+            // M102 (T642–T646, T659, S80): the risk-level registers of the Risk Governance workspace.
+            .Concat(AgentRiskCorrelationTools.Edits(s)).Concat(AgentKriTools.Edits(s)).Concat(AgentReassessmentTools.Edits(s))
+            .Concat(AgentBacktestTools.Edits(s)).Concat(AgentRiskArchiveTools.Edits(s))
             .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =

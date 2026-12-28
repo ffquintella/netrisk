@@ -98,6 +98,8 @@ public class AgentCrudCoverageTest
         [("finding", U)] = ["update_finding_status", "update_finding_assignment", "update_findings_status",
             "update_findings_assignment", "link_risk_to_finding", "unlink_risk_from_finding", "link_risks_to_findings",
             "unlink_risks_from_findings"],
+        // M99 (T635): on the deletion contract; refused for a finding an import keeps, its linked risks listed and kept.
+        [("finding", D)] = ["delete_finding"],
 
         [("person", C)] = ["create_person"],
         // M99 (T632–T634): the name only out; name and contact fields in; deleted on the contract, never a login account.
@@ -137,11 +139,27 @@ public class AgentCrudCoverageTest
         [("governance_methodology_metrics", R)] = ["get_methodology_metrics"],
         [("governance_supplier_concentration", R)] = ["get_supplier_concentration"],
         // M101 (T641): the records of the eleven editable sections, with the version their M102–M106 writes take.
+        // M102 (T642): one save both declares a pair and changes it, as the section's form does; deleted on the contract.
+        [("risk_correlation", C)] = ["save_risk_correlation"],
         [("risk_correlation", R)] = ["list_risk_correlations"],
+        [("risk_correlation", U)] = ["save_risk_correlation"],
+        [("risk_correlation", D)] = ["delete_risk_correlation"],
+        // M102 (T643, T644): the definition is an administrator's; its readings and links are part of the indicator, and the
+        // section has no deletion, so retiring is the delete cell (S80 D8).
+        [("risk_indicator", C)] = ["create_kri"],
         [("risk_indicator", R)] = ["list_kris", "get_kri"],
+        [("risk_indicator", U)] = ["update_kri", "record_kri_reading", "void_kri_reading", "link_kri_risk", "unlink_kri_risk"],
+        [("risk_indicator", D)] = ["retire_kri"],
+        // M102 (T645): an event is declared, and applied to more risks; the event itself never changes (the U and D exclusions).
+        [("reassessment_event", C)] = ["declare_reassessment_event", "add_reassessment_event_risks"],
         [("reassessment_event", R)] = ["list_reassessment_events", "list_reassessment_triggers"],
+        // M102 (T659, S80 D9): archiving makes the entry and the reopening ends it; the entry stays as history either way.
+        [("risk_archive", C)] = ["archive_risk"],
         [("risk_archive", R)] = ["list_risk_archives"],
+        [("risk_archive", D)] = ["reopen_risk_archive"],
+        // M102 (T646): the answer on an existing incident; giving another replaces it.
         [("incident_backtest", R)] = ["list_incident_backtests", "get_incident_backtest"],
+        [("incident_backtest", U)] = ["assess_incident_backtest"],
         [("risk_committee", R)] = ["list_committees", "get_committee"],
         // A committee's decisions are read with it: their tallies, never the votes (S80 D5).
         [("committee_decision", R)] = ["get_committee"],
@@ -159,7 +177,6 @@ public class AgentCrudCoverageTest
         [("risk_review", U)] = "a risk review is an audit record: requested, then answered by the reviewer, never edited (S80 D7)",
         [("risk_review", D)] = "a risk review is an audit record no service deletes; the agent will not be the first caller (S80 D7)",
         [("finding", C)] = FindingsInProgress + " (S80 O2, T636)",
-        [("finding", D)] = FindingsInProgress + " (T635)",
 
         // The six computed sections: read by T640, nothing else by nature.
         [("governance_top_risks", C)] = ComputedView, [("governance_top_risks", U)] = ComputedView,
@@ -176,20 +193,10 @@ public class AgentCrudCoverageTest
         [("governance_supplier_concentration", D)] = ComputedView,
 
         // The eleven editable sections: read by T641, written by M102–M106; a retire is the deletion (D8).
-        [("risk_correlation", C)] = "pending M102 (T642 save_risk_correlation)",
-        [("risk_correlation", U)] = "pending M102 (T642 save_risk_correlation)",
-        [("risk_correlation", D)] = "pending M102 (T642 delete_risk_correlation)",
-        [("risk_indicator", C)] = "pending M102 (T643 create_kri)",
-        [("risk_indicator", U)] = "pending M102 (T643 update_kri)",
-        [("risk_indicator", D)] = "pending M102 (T643 retire_kri, S80 D8)",
-        [("reassessment_event", C)] = "pending M102 (T645 declare_reassessment_event)",
-        [("reassessment_event", U)] = "the section offers no change of an event, only adding risks to it (S80, T645 note)",
-        [("reassessment_event", D)] = "the section offers no deletion of an event (S80, T645 note)",
-        [("risk_archive", C)] = "pending M102 (T659 archive_risk)",
+        [("reassessment_event", U)] = "the screen offers none: an event never changes, it is only applied to more risks (S80, T645)",
+        [("reassessment_event", D)] = "the screen offers none: an event declared is kept (S80, T645)",
         [("risk_archive", U)] = "an archive entry changes only by its review, a sign-off that is never a tool (S80 D5, D9)",
-        [("risk_archive", D)] = "pending M102 (T659 reopen_risk_archive, which ends the archive entry; S80 D9)",
         [("incident_backtest", C)] = "the section assesses an existing incident and creates no record (S80: update only)",
-        [("incident_backtest", U)] = "pending M102 (T646 assess_incident_backtest)",
         [("incident_backtest", D)] = "the section offers no deletion of an assessment (S80: update only)",
         [("risk_committee", C)] = "pending M103 (T647 create_committee)",
         [("risk_committee", U)] = "pending M103 (T647 update_committee)",
@@ -353,9 +360,9 @@ public class AgentCrudCoverageTest
         foreach (var name in Catalog().Select(t => t.Name))
         {
             if (name.StartsWith("delete_", StringComparison.Ordinal) || name.StartsWith("retire_", StringComparison.Ordinal)
-                || name.StartsWith("cancel_", StringComparison.Ordinal))
+                || name.StartsWith("cancel_", StringComparison.Ordinal) || name.StartsWith("reopen_", StringComparison.Ordinal))
                 Assert.True(cellsOf[name].Contains(D),
-                    $"{name} deletes (S80 D8: a retire or a cancellation is the deletion) and fills no delete cell");
+                    $"{name} deletes (S80 D8, D9: a retire, a cancellation or an archive's reopening is the deletion) and fills no delete cell");
             if (name.StartsWith("create_", StringComparison.Ordinal))
                 Assert.True(cellsOf[name].Contains(C), $"{name} creates and fills no create cell");
         }
@@ -380,10 +387,12 @@ public class AgentCrudCoverageTest
     [Fact]
     public void TestTheDeleteCellsAreFilledByTheAllowedDeletersAlone()
     {
-        // S80 "Security": the deleters TestOnlyTheUnlinkToolsDeleteAnyRow names are the delete column; a retire or a
-        // cancellation (D8; T628) is counted here by the matrix, and there only if its call deletes a row.
+        // S80 "Security": the deleters TestOnlyTheUnlinkToolsDeleteAnyRow names are the delete column; a retire, a
+        // cancellation (D8; T628) or an archive's reopening (D9; T659) is counted here by the matrix, and there only if its
+        // call deletes a row.
         var deleteColumn = Matrix.Where(c => c.Key.Verb == D).SelectMany(c => c.Value)
-            .Where(n => !n.StartsWith("retire_", StringComparison.Ordinal) && !n.StartsWith("cancel_", StringComparison.Ordinal))
+            .Where(n => !n.StartsWith("retire_", StringComparison.Ordinal) && !n.StartsWith("cancel_", StringComparison.Ordinal)
+                        && !n.StartsWith("reopen_", StringComparison.Ordinal))
             .Distinct().OrderBy(n => n, StringComparer.Ordinal);
 
         Assert.Equal(AgentToolInventoryTest.AllowedDeleters.Keys.OrderBy(n => n, StringComparer.Ordinal), deleteColumn);

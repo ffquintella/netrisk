@@ -39,7 +39,8 @@ public static partial class AgentWorkspaceReadTools
         new AgentReadTool<AgentPage<AgentRiskCorrelation>>("list_risk_correlations",
             "The Correlations section: the correlations declared between pairs of risks — the two risk ids, the coefficient, " +
             "the rationale, when and by whom (user id) it last changed — and each one's version, which the correlation " +
-            "write tools take. Optionally only those of one risk.",
+            "write tools take. Optionally only those of one risk. For a user who may delete correlations, also " +
+            "total_dependants (its links to the two risks), which delete_risk_correlation takes as expected_dependant_count.",
             RiskRead,
             AgentSchema.Object(With(new[] { RiskFilter("correlations") }, AgentSchema.Paging())),
             async (call, args, ct) =>
@@ -50,9 +51,11 @@ public static partial class AgentWorkspaceReadTools
                 if (riskId is { } asked) await call.Classification.EnsureVisibleAsync(risks(asked), cancellationToken: ct);
                 var all = await w.TailRisk.GetCorrelationsAsync(riskId) ?? throw AgentToolErrors.NoAnswerError();
                 var visible = await call.Classification.KeepAsync(all, c => Union(new[] { risks(c.RiskAId), risks(c.RiskBId) }), ct);
+                int? dependants = EditTools.AgentWritePermissions.RiskRegisterWrite.IsHeldBy(call.User)
+                    ? EditTools.AgentRiskCorrelationTools.RisksInAPair : null;
                 return AgentPage<AgentRiskCorrelation>.Of(visible.OrderBy(c => c.Id), page, pageSize, c =>
                     new AgentRiskCorrelation(c.Id, c.RiskAId, c.RiskBId, c.Coefficient, AgentReadMap.Text(c.Rationale),
-                        c.CreatedAt, c.UpdatedAt, c.UpdatedById, AgentVersions.RiskCorrelation(c)));
+                        c.CreatedAt, c.UpdatedAt, c.UpdatedById, AgentVersions.RiskCorrelation(c), dependants));
             });
 
     // ---- list_kris, get_kri --------------------------------------------------------------------------------------------------
@@ -85,7 +88,9 @@ public static partial class AgentWorkspaceReadTools
     private static IAgentTool Kri(AgentReadServices s, AgentWorkspaceServices w) => new AgentReadTool<AgentKriDetail>("get_kri",
         "One key risk indicator: its definition (description, thresholds, tolerance rationale), status and explanation, its " +
         $"readings, newest first (up to {AgentResultLimits.MaxNestedItems}; value, when observed, note, who recorded it, " +
-        "whether voided and why, whether beyond tolerance), the risks it is linked to by id, and its version.",
+        "whether voided and why, whether beyond tolerance), the risks it is linked to by id, and its version. For a user who " +
+        "may retire indicators, also total_dependants (the risks it is linked to), which retire_kri takes as " +
+        "expected_dependant_count.",
         RiskRead,
         AgentSchema.Object(AgentSchema.Id("kri_id", "The indicator id.")),
         async (call, args, ct) =>
@@ -110,7 +115,7 @@ public static partial class AgentWorkspaceReadTools
                 kri.ReadingsTruncated,
                 AgentCappedList<AgentKriRisk>.Of(linked, r => new AgentKriRisk(r.RiskId, AgentReadMap.Title(r.Status),
                     r.LinkedAt, r.LinkedById)),
-                AgentVersions.Kri(kri));
+                AgentVersions.Kri(kri), EditTools.AgentWritePermissions.KriDefinition.IsHeldBy(call.User) ? linked.Count : null);
         });
 
     // ---- list_reassessment_events, list_reassessment_triggers ----------------------------------------------------------------

@@ -107,6 +107,14 @@ public interface IVulnerabilitiesService
     /// </summary>
     /// <param name="vulnerability"></param>
     public void Delete(Vulnerability vulnerability);
+
+    /// <summary>
+    /// T635 (S80): <c>DELETE /Vulnerabilities/{id}</c>, awaited and sent once, never retried — <see cref="Delete"/> for a
+    /// caller that needs to know why it failed. Refusals: <see cref="Model.Exceptions.DataNotFoundException"/> (404),
+    /// <see cref="Model.Exceptions.InvalidHttpRequestException"/> with the status (401, 403),
+    /// <see cref="Model.Exceptions.RestComunicationException"/> (unreachable or 5xx: the deletion may have landed).
+    /// </summary>
+    public Task DeleteAsync(int vulnerabilityId);
     
     /// <summary>
     /// Update the status of a vulnerability

@@ -390,7 +390,8 @@ public static class AgentRiskReviewTools
     /// waiting for a counter-signature), refused before the user is asked. The reviews are read only by a user who holds
     /// their policy (RequireMgmtReviewAccess). Fails closed: a read that fails fails the call.
     /// </summary>
-    private static async Task EnsureTheServerWouldCloseAsync(AgentToolCall call, AgentEditServices s, int riskId)
+    /// <remarks>M102 (T659): archiving a risk closes it, so archive_risk asks the same of the server's rules first.</remarks>
+    internal static async Task EnsureTheServerWouldCloseAsync(AgentToolCall call, AgentEditServices s, int riskId)
     {
         var flags = await s.RiskFlags.GetRiskFlagsAsync(riskId) ?? throw AgentToolErrors.NoAnswerError();
         if (flags.GateA?.Holds == true) throw RefusedByRule("Gate A holds on it (a non-discretionary condition)");
@@ -413,7 +414,7 @@ public static class AgentRiskReviewTools
     /// (403, 5xx, transport), which is "could not tell", never "none" — legacy rows may lack MitigationId, so the id cannot
     /// stand in for the answer. A risk naming a mitigation the server then says does not exist is refused as well.
     /// </summary>
-    private static async Task<(bool Mitigation, bool Review)> OpenWorkAsync(AgentEditServices s, Risk risk)
+    internal static async Task<(bool Mitigation, bool Review)> OpenWorkAsync(AgentEditServices s, Risk risk)
     {
         Mitigation? mitigation;
         try
@@ -433,7 +434,7 @@ public static class AgentRiskReviewTools
         "NetRisk could not tell whether this risk's mitigation is still open, so an agent does not close it. " +
         "Nothing was written.");
 
-    private static string OpenWorkText(bool mitigation, bool review) =>
+    internal static string OpenWorkText(bool mitigation, bool review) =>
         string.Join(" and ", new[] { mitigation ? "an active mitigation" : null, review ? "a review request" : null }
             .Where(t => t is not null));
 

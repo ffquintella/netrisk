@@ -32,9 +32,13 @@ public sealed class AgentToolPermission
 
     /// <summary>
     /// Every permission key the rule reads. A user holding all of them passes; a non-administrator holding none of them
-    /// fails (except under <see cref="SignedIn"/>, which reads none).
+    /// fails (except under <see cref="SignedIn"/>, which reads none, and where <see cref="RequiresAdministrator"/> is true:
+    /// no permission stands in for the role).
     /// </summary>
     public IReadOnlyList<string> Keys { get; }
+
+    /// <summary>M102: the rule holds only for an administrator (<see cref="AdministratorOnly"/>), whatever keys a user holds.</summary>
+    public bool RequiresAdministrator { get; private init; }
 
     public bool IsHeldBy(AuthenticatedUserInfo? user) => user is not null && _isHeldBy(user);
 
@@ -132,10 +136,18 @@ public sealed class AgentToolPermission
     public static AgentToolPermission NotThirdLine { get; } = new("not the third line", Array.Empty<string>(),
         user => !Holds(user, Model.DecisionCycle.ThirdLineAssurance.PermissionKey));
 
+    /// <summary>
+    /// M102 (S80 D4, D8): the mirror of <c>RequireAdminOnly</c> — the <c>Admin</c> role claim (the admin flag, or a role so
+    /// named) or the <c>Administrator</c> role (<see cref="AdminRoleClaim.InAdminOnlyAudience"/>); no permission opens it.
+    /// </summary>
+    public static AgentToolPermission AdministratorOnly { get; } =
+        new("role Admin or Administrator", Array.Empty<string>(), AdminRoleClaim.InAdminOnlyAudience) { RequiresAdministrator = true };
+
     /// <summary>Both rules.</summary>
     public AgentToolPermission And(AgentToolPermission other) =>
         new(Description + " and " + other.Description, Keys.Concat(other.Keys).Distinct(StringComparer.Ordinal).ToArray(),
-            user => IsHeldBy(user) && other.IsHeldBy(user));
+            user => IsHeldBy(user) && other.IsHeldBy(user))
+        { RequiresAdministrator = RequiresAdministrator || other.RequiresAdministrator };
 
     public override string ToString() => Description;
 
@@ -170,6 +182,8 @@ public static class AgentToolInventory
     private const string RiskRule = "role Administrator or permission riskmanagement"; // RequireRiskmanagement
     private const string AssessmentRule = "claim assessments";                           // RequireAssessmentAccess
     private const string NotThirdLine = " and not the third line";                         // ThirdLineReadOnlyRequirement
+    private const string SubmitRiskRule = RiskRule + " and claim submit_risks" + NotThirdLine;            // + RequireSubmitRisk
+    private const string KriDefinitionRule = RiskRule + " and role Admin or Administrator" + NotThirdLine; // + RequireAdminOnly
 
     public static IReadOnlyDictionary<string, ReviewedAgentTool> Reviewed { get; } = new[]
     {
@@ -429,6 +443,11 @@ public static class AgentToolInventory
         new ReviewedAgentTool("delete_person",
             "permission entities_manage and permission incident_management and permission " + PlanPermission + NotThirdLine,
             true, AlwaysConfirms: true),
+        // T635: GET /Vulnerabilities/{id}, /history and /Filtered and the finding's techniques (vulnerabilities) and DELETE
+        // /Vulnerabilities/{id} ([PermissionAuthorize(vulnerabilities_delete)]), the Findings screen's delete: a reviewed
+        // deletion with boxes. get_finding reads what it counts only for a user who holds this rule.
+        new ReviewedAgentTool("delete_finding", "permission vulnerabilities and permission vulnerabilities_delete" + NotThirdLine,
+            true, AlwaysConfirms: true),
 
         // ---- M100 (S80) an assessment created, and an assessment or a run deleted. Every route is on AssessmentsController
         // or the run's risk-link and evidence controllers, whose class policy is RequireAssessmentAccess (the claim, no role).
@@ -441,6 +460,34 @@ public static class AgentToolInventory
         // T639: the run's reads and DELETE /Assessments/{id}/runs/{runId}, the runs list's delete; get_assessment_run_answers
         // reads what it counts only for a user who holds this rule.
         new ReviewedAgentTool("delete_assessment_run", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+
+        // ---- M102 (S80 D1, D4, D8, D9) the risk-level registers of the Risk Governance workspace, written. Every one always
+        // confirms; the reads each makes first are RequireRiskmanagement, the rule of its read tool.
+        // T642: GET /TailRisk/Correlations and /Risks, PUT /TailRisk/Correlations and DELETE /TailRisk/Correlations/{id}
+        // (TailRiskController.WritePolicy = RequireSubmitRisk: the claim alone).
+        new ReviewedAgentTool("save_risk_correlation", SubmitRiskRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("delete_risk_correlation", SubmitRiskRule, true, AlwaysConfirms: true),
+        // T643: GET /Monitoring/Kris, POST /Monitoring/Kris, PUT /Monitoring/Kris/{id} and POST /Monitoring/Kris/{id}/Retire
+        // (RequireAdminOnly): an indicator's definition is an administrator's.
+        new ReviewedAgentTool("create_kri", KriDefinitionRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("update_kri", KriDefinitionRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("retire_kri", KriDefinitionRule, true, AlwaysConfirms: true),
+        // T644: GET /Monitoring/Kris/{id}, POST …/Readings and …/Readings/{readingId}/Void, PUT and DELETE …/Risks/{riskId}
+        // (RequireSubmitRisk).
+        new ReviewedAgentTool("record_kri_reading", SubmitRiskRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("void_kri_reading", SubmitRiskRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("link_kri_risk", SubmitRiskRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_kri_risk", SubmitRiskRule, true, AlwaysConfirms: true),
+        // T645: GET /Monitoring/Reassessment/Events, /RiskArchive/Risks/{riskId} and /Backtesting/Incidents/{id}
+        // (RequireRiskmanagement), POST /Monitoring/Reassessment/Events and …/{eventId}/Risks (RequireSubmitRisk).
+        new ReviewedAgentTool("declare_reassessment_event", SubmitRiskRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("add_reassessment_event_risks", SubmitRiskRule, true, AlwaysConfirms: true),
+        // T646: GET and PUT /Backtesting/Incidents/{incidentId} (RequireRiskmanagement; RequireSubmitRisk).
+        new ReviewedAgentTool("assess_incident_backtest", SubmitRiskRule, true, AlwaysConfirms: true),
+        // T659: GET /RiskArchive/Risks/{riskId} (RequireRiskmanagement), POST /RiskArchive/Risks/{riskId} and …/Reopen
+        // (RequireCloseRisk): close_risk's rule. The archive's own review (RequireMgmtReviewAccess) is a sign-off, no tool.
+        new ReviewedAgentTool("archive_risk", RiskRule + " and permission close_risks" + NotThirdLine, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("reopen_risk_archive", RiskRule + " and permission close_risks" + NotThirdLine, true, AlwaysConfirms: true),
 
         // ---- M101 (S80 D4) the Risk Governance workspace, read. Each rule is the read policy of the section's routes, the
         // same audience the workspace shows the section to (Track9WorkspaceAccess); a read, so the third line may run it.
