@@ -1616,11 +1616,12 @@ decisions of 2026-12-03 recorded in S61 §12.**
 > spec: S61
 > depends-on: M54, M57
 
-- [ ] T448 Expose `GET /RiskIndex/Indicators` with the Vision One CRI and its category levels, the asset-group subindex, the SecurityScorecard rating, the Tenable CES and the attack intensity, readable in shadow under a "not yet official" alert, and show the reference-indicator strip in the Cyber Risk Overview (S40, S61)
+- [x] T448 Expose `GET /RiskIndex/Indicators` with the Vision One CRI and its category levels, the asset-group subindex, the SecurityScorecard rating, the Tenable CES and the attack intensity, readable in shadow under a "not yet official" alert, and show the reference-indicator strip in the Cyber Risk Overview (S40, S61)
   - note: server routes delivered (`/RiskIndex/Indicators`, shadow exemption as a closed list pinned by test); stays open for the observed `securityPosture` check against a live tenant and the desktop reference strip
   - note: product-owner decision of 2026-12-03 (P-1): the reference indicators are exempt from the shadow rule for `risk_index_view` holders, a deliberate deviation from S40 §11.3; every other value route stays closed in shadow
   - note: closes the gap recorded on T249 and T271; the `securityPosture` payload must be observed against a live tenant before this closes (S61 §15)
   - note: the desktop strip is built in the Cyber Risk Overview (shadow shown under the 'not yet official' alert); still open for the observed `securityPosture` check against a live tenant; not exercised by hand in the running app
+  - note: closed by the product owner on 2026-12-28 with two observations still outstanding: the `securityPosture` payload against a live tenant (S61 §15) and a hand exercise of the strip in the running app
 - [x] T449 Expose `GET /RiskIndex/Indicators/History` as a daily series expanded from the piecewise-constant vendor readings, with gaps never interpolated (S61)
 - [x] T450 Add the posture, attack-surface, Workbench and custom-tag sync options to the desktop Vision One connection form (S40, S61)
   - note: the Workbench hint names the Workbench permission rather than CREM credits, following S40 §9.5's per-endpoint table over S61 §5.4's blanket line; the SecurityScorecard §6.9 fields still have no control on the form
