@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.99.0] - 2026-12-28
+
 ### Added
 
 - Open a connection diagnostics window when the desktop client cannot reach its server — at start-up, after a failed sign-in, from a button on the sign-in window, from Tools > Connection diagnostics or with `--diagnose` — that checks the address, DNS, the port, the certificate and the NetRisk API step by step, says what went wrong and what to do, tests an edited server address and certificate option before saving them, and copies a report without credentials (T700)
