@@ -40,6 +40,10 @@ public static class PluginApprovalText
 
     public static string EventKey(PluginGrantEventKind kind) => $"PluginEvent{kind}";
 
+    public static string OperationKey(PluginDataAccessOperation operation) => $"PluginAccessOperation{operation}";
+
+    public static string OutcomeKey(PluginDataAccessOutcome outcome) => $"PluginAccessOutcome{outcome}";
+
     public static string ListKey(PluginApprovalDraft.ListKind kind) => $"PluginApprovalList{kind}";
 
     /// <summary>What the host verified about the package's signature — never what the package declares.</summary>
@@ -63,6 +67,22 @@ public static class PluginApprovalText
             e.Actor,
             e.PluginVersion ?? string.Empty)).ToList();
 
+    /// <summary>What a plugin read or was refused, as the access-log tab lists it (S79 D3.7, T612).</summary>
+    public static IReadOnlyList<PluginAccessRow> AccessRows(IEnumerable<PluginDataAccessEventView> events,
+        Func<string, string> localize, Func<DateTime, string> formatTime) =>
+        events.Select(e => new PluginAccessRow(
+            formatTime(e.CreatedAt),
+            e.UserName ?? (e.UserId is { } id ? $"#{id}" : localize(DeletedUserKey)),
+            localize(CapabilityTitleKey(e.Capability)),
+            localize(OperationKey(e.Operation)),
+            localize(OutcomeKey(e.Outcome)),
+            e.RowCount,
+            e.TargetHost ?? string.Empty,
+            e.SourceId ?? string.Empty,
+            e.PluginVersion ?? string.Empty)).ToList();
+
+    private const string DeletedUserKey = "PluginAccessDeletedUser";
+
     private const string WindowReadsNothingKey = "PluginWindowReadsNothing";
 
     private static readonly string[] SignerKeys = ["PluginSignerTrusted", "PluginSignerUntrusted", "PluginSignerUnsigned"];
@@ -79,10 +99,17 @@ public static class PluginApprovalText
         ..Enum.GetValues<PluginInstallationState>().Select(StateKey),
         ..Enum.GetValues<PluginGrantEventKind>().Select(EventKey),
         ..Enum.GetValues<PluginApprovalDraft.ListKind>().Select(ListKey),
+        ..Enum.GetValues<PluginDataAccessOperation>().Select(OperationKey),
+        ..Enum.GetValues<PluginDataAccessOutcome>().Select(OutcomeKey),
         ..SignerKeys,
+        DeletedUserKey,
         WindowReadsNothingKey
     ];
 }
 
 /// <summary>One line of a plugin's approval history, already in the reader's language.</summary>
 public sealed record PluginHistoryRow(string When, string Event, string Capability, string Parameters, string Actor, string Version);
+
+/// <summary>One line of a plugin's access log, already in the reader's language.</summary>
+public sealed record PluginAccessRow(string When, string User, string Capability, string Operation, string Outcome, int Records,
+    string Host, string Source, string Version);

@@ -2289,11 +2289,16 @@ mechanism. The decisions S79 takes:
 > spec: S79
 > depends-on: M92
 
-- [ ] T609 Add `Contracts.Data` to the SDK — `IPluginDataReader`, summary and detail records for the four families, typed filters, keyset paging, the caller's permissions and pseudonym, the denial exceptions — with a contract inventory test, and bump the submodule (S79)
-- [ ] T610 Move the module-to-permission table into `Model` so `ModuleAccess` and the server read one source (S79)
-- [ ] T611 Build the host `PluginDataReader`: one per query invocation and disposed after it, grant ∩ source reads ∩ user permission ∩ FaceID for incidents ∩ entity scope ∩ the administrator's entity restriction, no-tracking projections, row caps and per-invocation budgets (S79)
-- [ ] T612 Write one `plugin_data_access_events` row and one log line per reader call, allowed or denied, refuse a read whose row cannot be written, and add the administrator's access-log endpoint and tab (S79)
-- [ ] T613 Add the `net.outbound` capability: an `IPluginHttpClient` over `IOutboundHttpClient` limited to the granted https hosts, with no redirects and one access row per request (S79)
+- [x] T609 Add `Contracts.Data` to the SDK — `IPluginDataReader`, summary and detail records for the four families, typed filters, keyset paging, the caller's permissions and pseudonym, the denial exceptions — with a contract inventory test, and bump the submodule (S79)
+  - note: the contract and `PluginDataContractInventoryTest` are written; the submodule commit (netrisk-plugin-sdk 61df996) and pointer bump shipped with T611–T613; `detail` fields are one nested object, null under a `summary` grant, and filters cover summary fields only, so incidents filter by report date and not by last update
+- [x] T610 Move the module-to-permission table into `Model` so `ModuleAccess` and the server read one source (S79)
+  - note: controllers keep their permission in an attribute, which cannot read a table, so `ModulePermissionPolicyTest` pins the host, vulnerability, incident and risk-index controllers and the risk and assessment policies to it
+- [x] T611 Build the host `PluginDataReader`: one per query invocation and disposed after it, grant ∩ source reads ∩ user permission ∩ FaceID for incidents ∩ entity scope ∩ the administrator's entity restriction, no-tracking projections, row caps and per-invocation budgets (S79)
+  - note: nothing calls the reader until T616; where S79 was open the stricter choice was taken: the principal and entity scope are fixed when the reader opens while grants, state and switch are read again on every call, API tokens, the background principal and the job host get no reader, a grant with unreadable parameters grants nothing, denied calls count against the budget, and the budgets are not configurable; administrator is the `Admin` role claim only; the queries were checked by translation to MariaDB SQL, not run on a server
+- [x] T612 Write one `plugin_data_access_events` row and one log line per reader call, allowed or denied, refuse a read whose row cannot be written, and add the administrator's access-log endpoint and tab (S79)
+  - note: the tab is in the plugin's History dialog; after a query is over budget or closed its first refused call leaves a row and the later ones none, since the table cannot be trimmed; no retention period is set (security team); the dialog was not observed in a running client; UI tests not run (S54 §3)
+- [x] T613 Add the `net.outbound` capability: an `IPluginHttpClient` over `IOutboundHttpClient` limited to the granted https hosts, with no redirects and one access row per request (S79)
+  - note: the row is written before the request leaves, so `Allowed` means authorised and not answered; beyond the spec, port 443 only, no user name in the URL, no `Host` header and a 4 MiB answer cap
 
 ### [M94] Plugin navigation items and host-drawn windows
 > outcome: A user sees a plugin's navigation items and opens its windows only when the plugin is

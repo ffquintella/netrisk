@@ -246,23 +246,30 @@ public class PluginsRestService(
     public Task<PluginApprovalResponse> VerifyApprovalAsync(int installationId) =>
         ApprovalCallAsync($"/PluginApprovals/{installationId}/verify", null);
 
-    public async Task<PluginGrantEventPage> GetApprovalHistoryAsync(string pluginKey, int page = 1, int pageSize = 50)
+    public Task<PluginGrantEventPage> GetApprovalHistoryAsync(string pluginKey, int page = 1, int pageSize = 50) =>
+        ApprovalPageAsync<PluginGrantEventPage>(pluginKey, "history", "approval history", page, pageSize);
+
+    public Task<PluginDataAccessPage> GetAccessLogAsync(string pluginKey, int page = 1, int pageSize = 50) =>
+        ApprovalPageAsync<PluginDataAccessPage>(pluginKey, "access-log", "access log", page, pageSize);
+
+    /// <summary>One page of a plugin's records at <paramref name="route"/>; <paramref name="what"/> names them in an error.</summary>
+    private async Task<T> ApprovalPageAsync<T>(string pluginKey, string route, string what, int page, int pageSize)
+        where T : class
     {
         using var client = RestService.GetClient();
-        var request = new RestRequest($"/PluginApprovals/{Uri.EscapeDataString(pluginKey)}/history");
+        var request = new RestRequest($"/PluginApprovals/{Uri.EscapeDataString(pluginKey)}/{route}");
         request.AddQueryParameter("page", page);
         request.AddQueryParameter("pageSize", pageSize);
 
         try
         {
-            return await client.GetAsync<PluginGrantEventPage>(request)
-                   ?? throw new RestException(500, "Error getting the plugin's approval history");
+            return await client.GetAsync<T>(request) ?? throw new RestException(500, $"Error getting the plugin's {what}");
         }
         catch (HttpRequestException ex)
         {
             if (ex.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
-            Logger.Error("Error getting the approval history of {Plugin}: {Message}", pluginKey, ex.Message);
-            throw new RestComunicationException("Error getting the plugin's approval history", ex);
+            Logger.Error("Error getting the {What} of {Plugin}: {Message}", what, pluginKey, ex.Message);
+            throw new RestComunicationException($"Error getting the plugin's {what}", ex);
         }
     }
 

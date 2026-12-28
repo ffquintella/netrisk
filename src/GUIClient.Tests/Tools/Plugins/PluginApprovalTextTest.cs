@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
+using DAL.Enums;
 using GUIClient.Tools.Plugins;
 using JetBrains.Annotations;
 using Model.Plugins;
@@ -97,6 +98,46 @@ public class PluginApprovalTextTest
         var row = Assert.Single(PluginApprovalText.HistoryRows(events, k => $"[{k}]", _ => "t"));
 
         Assert.Equal(new PluginHistoryRow("t", "[PluginEventRegistered]", "", "", "system", ""), row);
+    }
+
+    [Fact]
+    public void AnAccessRowSaysWhoReadWhatAndHowItEnded()
+    {
+        var at = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var events = new[]
+        {
+            new PluginDataAccessEventView
+            {
+                UserId = 7, UserName = "analyst", Capability = "data.risks.read", Operation = PluginDataAccessOperation.List,
+                Outcome = PluginDataAccessOutcome.Allowed, RowCount = 12, SourceId = "risks", PluginVersion = "1.2.0", CreatedAt = at
+            },
+            new PluginDataAccessEventView
+            {
+                UserId = 7, UserName = "analyst", Capability = "net.outbound", Operation = PluginDataAccessOperation.OutboundHttp,
+                Outcome = PluginDataAccessOutcome.DeniedGrant, TargetHost = "api.example.com", CreatedAt = at
+            }
+        };
+
+        var rows = PluginApprovalText.AccessRows(events, k => $"[{k}]", t => t.ToString("yyyy-MM-dd HH:mm:ss"));
+
+        Assert.Equal(
+        [
+            new PluginAccessRow("2026-01-02 03:04:05", "analyst", "[PluginCapRisksReadTitle]", "[PluginAccessOperationList]",
+                "[PluginAccessOutcomeAllowed]", 12, "", "risks", "1.2.0"),
+            new PluginAccessRow("2026-01-02 03:04:05", "analyst", "[PluginCapNetOutboundTitle]", "[PluginAccessOperationOutboundHttp]",
+                "[PluginAccessOutcomeDeniedGrant]", 0, "api.example.com", "", "")
+        ], rows);
+    }
+
+    /// <summary>The log outlives the user: a row is never left without an answer to "who".</summary>
+    [Theory]
+    [InlineData(7, "#7")]
+    [InlineData(null, "[PluginAccessDeletedUser]")]
+    public void AnAccessRowWithoutANameStillSaysWho(int? userId, string shown)
+    {
+        var events = new[] { new PluginDataAccessEventView { UserId = userId, Capability = "data.hosts.read" } };
+
+        Assert.Equal(shown, Assert.Single(PluginApprovalText.AccessRows(events, k => $"[{k}]", _ => "t")).User);
     }
 
     [Theory]

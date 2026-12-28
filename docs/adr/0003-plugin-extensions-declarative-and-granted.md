@@ -2,7 +2,8 @@
 
 - Date: 2026-12-18
 - Status: **proposed** — awaiting the product owner's answers to S79's open questions and security team
-  approval of the plugin data API as an integration mechanism. Nothing is built.
+  approval of the plugin data API as an integration mechanism. The approval (M92) and the data reader
+  (M93) are built; navigation items and windows (M94) are not.
 - Scope: `netrisk-plugin-sdk` (`Contracts.Data`, `Contracts.Extensions`), `Model`, `DAL`,
   `ServerServices`, `API`, `BackgroundJobs` (load gate only), `ClientServices`, `GUIClient`
 - Specification: [docs/features/plugin-extensions.md](../features/plugin-extensions.md) (S79),

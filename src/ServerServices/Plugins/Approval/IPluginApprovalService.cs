@@ -53,6 +53,25 @@ public sealed record PluginBinding(
     string? SignatureThumbprint,
     string InstallDirectory);
 
+/// <summary>
+/// An active installation as the plugin data reader needs it (S79 D3, T611). A class and not a record: the salt keys every
+/// caller pseudonym of the plugin, and a record would print it.
+/// </summary>
+public sealed class PluginActiveInstallation
+{
+    public required int InstallationId { get; init; }
+
+    public required string PluginKey { get; init; }
+
+    public required string PluginName { get; init; }
+
+    /// <summary>Never sent to a client, to the plugin or to a log.</summary>
+    public required string CallerSalt { get; init; }
+
+    /// <summary>The manifest as it was approved, not as the file on disk reads now.</summary>
+    public required PluginManifest Manifest { get; init; }
+}
+
 /// <summary>What the files of an installation directory hash to now.</summary>
 public sealed record PluginBindingObservation(string? ManifestSha256, string? PackageSha256, string? SignatureThumbprint);
 
@@ -79,6 +98,19 @@ public interface IPluginApprovalService
     Task<PluginApprovalOutcome> RevokeAsync(int installationId, string capability, PluginApprovalActor actor);
 
     Task<PluginGrantEventPage> GetHistoryAsync(string pluginKey, int page, int pageSize);
+
+    /// <summary>What was read through <paramref name="pluginKey"/>, over every installation of it, newest first (T612).</summary>
+    Task<PluginDataAccessPage> GetAccessLogAsync(string pluginKey, int page, int pageSize);
+
+    /// <summary>The active installation of <paramref name="pluginKey"/> with its approved manifest, or null.</summary>
+    Task<PluginActiveInstallation?> GetActiveInstallationAsync(string pluginKey);
+
+    /// <summary>
+    /// What an installation may do at this moment: each granted capability with its granted parameters. Null when it is no
+    /// longer active, which is not the same as an active one with nothing granted. A grant whose parameters are missing or
+    /// do not read is left out, so it grants nothing rather than everything it does not say.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, PluginCapabilityParameters>?> GetGrantsInForceAsync(int installationId);
 
     /// <summary>The active installation of <paramref name="pluginKey"/>, or null: what the load gate may load.</summary>
     Task<PluginBinding?> GetActiveBindingAsync(string pluginKey);

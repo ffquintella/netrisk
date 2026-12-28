@@ -1,9 +1,12 @@
 # Plugin extensions: navigation items, windows and read access to NetRisk data, granted at install time
 
-- Status: **proposed, 2026-12-18. Design only — nothing in this document is built.** Every security
-  claim below is a design claim, *to be proven* by the test it names; none is in force today. Pending
-  the product owner's answers to the four open questions at the end, and security-team approval of the
-  integration mechanism (the plugin data API is a new integration point).
+- Status: **partly built, 2026-12-28.** Built: the manifest and the install-time approval (D1, D2, M92) and
+  the host-mediated data reader (D3, M93), with what differs from the design in the delivery notes at the
+  end. Not built: navigation items, windows and the query endpoint (D4, M94), and M95. **Until M94 nothing
+  in the product calls the reader**: no plugin reads anything yet, and D3's per-user rate limit does not
+  exist. A security claim about D4 or M95 is still a design claim, *to be proven* by the test it names.
+  Pending the product owner's answers to the four open questions at the end, and security-team approval of
+  the integration mechanism (the plugin data API is a new integration point).
 - Specification: S79. Decision record: [ADR 0003](../adr/0003-plugin-extensions-declarative-and-granted.md).
   Milestones M92–M95 (Track 14), tasks T602–T622.
 - Scope: `netrisk-plugin-sdk` (`Contracts.Data`, `Contracts.Extensions`), `Model`, `DAL` (four tables
@@ -984,6 +987,49 @@ Against the NRM and G-002 (the secure-development skill). A proposal, subject to
   client loads through the job host's read-only gate.
 - **Not in the GUI yet:** *Revoke* and *Verify again* (endpoints and client exist), a list of broken or
   revoked installations (the API lists pending ones only), and the entity restriction picker of D2.3.
+
+## Delivery notes (M93)
+
+- **The SDK part is uncommitted.** `Contracts.Data` is in the working tree of `libs/netrisk-plugin-sdk`; the
+  host does not compile without it, so the submodule commit and the pointer bump go with the host change (T609).
+- **Who is asking is decided once.** The principal, the entity scope and the name the audit row carries are
+  taken from the request when the reader is opened, not on each call. A plugin runs on whatever thread it
+  likes, and a thread without the request resolves to no principal, which the DAL reads as unrestricted
+  (`PluginDataReaderTest.ACallMadeOutsideTheRequestKeepsTheRequestsScope`).
+- **What the plugin may do is decided on every call.** The installation's state, the switch and the grants are
+  read again each time, so a revocation reaches a query already running
+  (`ARevocationTakesEffectAtTheNextCall`, `SwitchingThePluginOffTakesEffectAtTheNextCall`). A grant whose
+  stored parameters cannot be read grants nothing (`AGrantWhoseParametersDoNotReadGrantsNothing`).
+- **Who gets no reader at all:** an API token, the host's own background principal, a principal without a user
+  id, a plugin without an active approved installation, and a window or source the manifest does not declare
+  (`PluginDataReaderFactoryTest`). The job host does not register the factory
+  (`PluginSyncJobHostApprovalTest.TheJobHostCannotOpenAPluginDataReader`). These refusals are a Warning in the
+  log and no access row, because nothing was read.
+- **"Administrator" is the `Admin` role claim**, as `PermissionAuthorizationHandler` reads it, and not the role
+  named `Administrator` (`TheAdminRoleReadsWithoutThePermissionAndNoOtherRoleDoes`). The older risk policy
+  admits the opposite pair, so an administrator without the risk permission can read risks through a plugin,
+  as D3.1 says, where `GET /Risks` would refuse them. An administrator is asked for a face like anyone else
+  (`AnAdministratorIsAskedForAFaceToo`).
+- **Records.** The `detail` fields are one nested object, null under a `summary` grant, so a plugin cannot take
+  a withheld value for an empty one. The types are sealed classes and not C# records, whose generated
+  `ToString` would put content in a plugin's log line. A severity that cannot be read falls back to the CVSS
+  score, and an incident with no severity is left out by a severity filter (`PluginSeverityScaleTest`).
+- **Filters cover summary fields only**, or filtering would answer for a detail field the grant withholds.
+  Incidents therefore filter by report date: their last update is in neither column of D3.4.
+- **Budgets are fixed in code**, 10 calls, 2,000 rows and 10 seconds. A denied call and an outbound request
+  count as calls; calls started together run one at a time (`CallsStartedTogetherShareTheBudget`). The call
+  that exceeds a budget leaves a `BudgetExceeded` row and the first call on a closed reader a `Failed` one;
+  the ones after them are refused without a row, because the table cannot be trimmed.
+- **Outbound requests are recorded before they leave**, so `Allowed` means the host let the request go, not that
+  the other side answered; a request whose row cannot be written never leaves
+  (`AReadWhoseAuditRowFailsIsRefused`). Beyond D3.8: port 443 only, no user name in the URL, no `Host` header
+  (`AHostHeaderIsRefused`), and an answer of at most 4 MiB. A redirect comes back as the answer, seen on a real
+  socket (`OutboundHttpClientSendRedirectTest`).
+- **The access log** is the second tab of the plugin's *History* dialog instead of a separate *Access* button,
+  paged by 100. A row keeps no record id, filter or value (`NoContentReachesTheTrail`).
+- **Not observed:** the queries were checked by translating them to MariaDB SQL
+  (`PluginRecordQueriesMariaDbTranslationTest`), not by running them on a server; the dialog was not opened in a
+  running client; UI tests were not run (S54 §3).
 
 ## Residual risks and follow-ups
 

@@ -432,6 +432,72 @@ public class PluginApprovalService(ILogger logger, IDalService dalService)
         return new PluginGrantEventPage { Items = items, Page = page, PageSize = pageSize, Total = await query.CountAsync() };
     }
 
+    public async Task<PluginDataAccessPage> GetAccessLogAsync(string pluginKey, int page, int pageSize)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+        await using var db = Open();
+        var query = db.PluginDataAccessEvents.AsNoTracking().Where(e => e.PluginInstallation.PluginKey == pluginKey);
+        var items = await query.OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(e => new PluginDataAccessEventView
+            {
+                Id = e.Id, InstallationId = e.PluginInstallationId, PluginVersion = e.PluginInstallation.PluginVersion,
+                UserId = e.UserId, UserName = e.User == null ? null : e.User.Name, Capability = e.Capability,
+                Operation = e.Operation, SourceId = e.SourceId, RowCount = e.RowCount, Outcome = e.Outcome,
+                TargetHost = e.TargetHost, CorrelationId = e.CorrelationId, CreatedAt = e.CreatedAt
+            }).ToListAsync();
+
+        return new PluginDataAccessPage { Items = items, Page = page, PageSize = pageSize, Total = await query.CountAsync() };
+    }
+
+    public async Task<PluginActiveInstallation?> GetActiveInstallationAsync(string pluginKey)
+    {
+        await using var db = Open();
+        var active = await db.PluginInstallations.AsNoTracking()
+            .Where(i => i.PluginKey == pluginKey && ActiveStates.Contains(i.State)).OrderByDescending(i => i.Id).FirstOrDefaultAsync();
+        return active is null
+            ? null
+            : new PluginActiveInstallation
+            {
+                InstallationId = active.Id, PluginKey = active.PluginKey, PluginName = active.PluginName,
+                CallerSalt = active.CallerSalt, Manifest = ManifestOf(active)
+            };
+    }
+
+    public async Task<IReadOnlyDictionary<string, PluginCapabilityParameters>?> GetGrantsInForceAsync(int installationId)
+    {
+        await using var db = Open();
+        var installation = await db.PluginInstallations.AsNoTracking()
+            .Where(i => i.Id == installationId && ActiveStates.Contains(i.State))
+            .Select(i => new
+            {
+                Grants = i.Grants.Where(g => g.Decision == PluginCapabilityDecision.Granted)
+                    .Select(g => new { g.Capability, g.GrantedParameters }).ToList()
+            }).FirstOrDefaultAsync();
+        if (installation is null) return null;
+
+        var inForce = new Dictionary<string, PluginCapabilityParameters>(StringComparer.Ordinal);
+        foreach (var grant in installation.Grants)
+        {
+            try
+            {
+                if (PluginCapabilityRules.FromCanonical(grant.GrantedParameters) is { } parameters)
+                    inForce[grant.Capability] = parameters;
+                else
+                    Logger.Error("Plugin installation {InstallationId}: the grant of {Capability} has no parameters; it grants nothing",
+                        installationId, grant.Capability);
+            }
+            catch (JsonException ex)
+            {
+                Logger.Error(ex, "Plugin installation {InstallationId}: the grant of {Capability} does not read; it grants nothing",
+                    installationId, grant.Capability);
+            }
+        }
+
+        return inForce;
+    }
+
     public async Task<PluginBinding?> GetActiveBindingAsync(string pluginKey)
     {
         await using var db = Open();

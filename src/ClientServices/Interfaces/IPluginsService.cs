@@ -50,4 +50,7 @@ public interface IPluginsService
 
     /// <summary>One page of a plugin's approval history, newest first.</summary>
     public Task<PluginGrantEventPage> GetApprovalHistoryAsync(string pluginKey, int page = 1, int pageSize = 50);
+
+    /// <summary>One page of what a plugin read or was refused, newest first (S79 D3.7, T612).</summary>
+    public Task<PluginDataAccessPage> GetAccessLogAsync(string pluginKey, int page = 1, int pageSize = 50);
 }

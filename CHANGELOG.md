@@ -12,6 +12,19 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.101.0] - 2026-12-28
+
+### Added
+
+- Add `Contracts.Data` to the plugin SDK — the read-only data reader, its summary and detail records, typed filters, keyset paging and denial exceptions — with a contract inventory test (T609, S79)
+- Add the host's plugin data reader, which gives an approved plugin risks, vulnerabilities, incidents, hosts and the caller's own permissions only within the user's permissions and entity scope, the plugin's grants and, for incidents, face verification, limited to 10 calls, 2,000 rows and 10 seconds a query; no plugin screen uses it yet (T611, S79)
+- Record each plugin data read, and each refusal up to the first past a query's limits, in the append-only access log, refuse a read that cannot be recorded, and show the log to administrators at `GET /PluginApprovals/{pluginKey}/access-log` and in a Data access tab of the plugin's history (T612, S79)
+- Let a plugin granted outbound access call only its approved https servers, without following redirects and with each request recorded before it leaves (T613, S79)
+
+### Changed
+
+- Read each module's permission from one table shared by the server and the desktop navigation (T610, S79)
+
 ## [2.100.0] - 2026-12-28
 
 ### Added

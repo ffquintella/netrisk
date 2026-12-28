@@ -99,6 +99,10 @@ public static class ServicesBootstrapper
         // S79 D2 (T605/T606): install-time approval of manifest plugins; the API is the only host that writes it.
         services.AddSingleton<ServerServices.Plugins.Approval.IPluginApprovalService,
             ServerServices.Plugins.Approval.PluginApprovalService>();
+        // S79 D3 (T609-T613): opens a plugin's reader for the person of the current request. Only the API registers it: a
+        // host without a person has nobody to read for. Transient, like the FaceID service it asks.
+        services.AddTransient<ServerServices.Plugins.Data.IPluginDataReaderFactory,
+            ServerServices.Plugins.Data.PluginDataReaderFactory>();
         services.AddSingleton<IPluginsService, PluginsService>();
         // T395/T396 (S57): one catalogue per process, over the singleton IPluginsService whose load passes invalidate it.
         services.AddSingleton<IPluginSyncCatalog, ServerServices.Plugins.PluginSyncCatalog>();

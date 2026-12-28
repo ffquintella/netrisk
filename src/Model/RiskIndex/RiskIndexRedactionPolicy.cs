@@ -3,20 +3,21 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using DAL.Enums;
+using Model.Authentication;
 
 namespace Model.RiskIndex;
 
 /// <summary>
 /// The module permissions the index's redaction consults (S40 §11.3): <c>risk_index_view</c> gives the index's values,
-/// never the content of another module's record.
+/// never the content of another module's record. The keys are those of <see cref="ModulePermissions"/> (T610).
 /// </summary>
 public static class RiskIndexModulePermissions
 {
-    public const string RiskManagement = "riskmanagement";
-    public const string Hosts = "hosts";
-    public const string Vulnerabilities = "vulnerabilities";
-    public const string Incidents = "incident_management";
-    public const string Assessments = "assessments";
+    public const string RiskManagement = ModulePermissions.Risks;
+    public const string Hosts = ModulePermissions.Hosts;
+    public const string Vulnerabilities = ModulePermissions.Vulnerabilities;
+    public const string Incidents = ModulePermissions.Incidents;
+    public const string Assessments = ModulePermissions.Assessments;
 
     /// <summary>The permissions whose possession changes a response — the cache key's permission part (S40 §8.1).</summary>
     public static readonly IReadOnlyList<string> All = [RiskManagement, Hosts, Vulnerabilities, Incidents, Assessments];

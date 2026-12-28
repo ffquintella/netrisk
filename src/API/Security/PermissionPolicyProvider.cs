@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using ServerServices.Interfaces;
+using ServerServices.Security;
 
 namespace API.Security;
 
@@ -204,45 +205,8 @@ internal class PermissionPolicyProvider : IAuthorizationPolicyProvider
             }
             case "RequireValidFaceIdTransaction":
             {
-                policy.RequireAssertion(context =>
-                {
-                if (FaceIdService.IsFaceIDPluginEnabled().GetAwaiter().GetResult() == false)
-                   return true;
-
-                var claims = context.User.Claims;
-                if (!claims.Any(c => c.Type == ClaimTypes.Sid))
-                    return false;
-                
-                var userId = Int32.Parse(context.User.Claims.FirstOrDefault(c => c.Type == ClaimTypes.Sid)!.Value);
-
-                var userIsFaceIdEnabled = FaceIdService.IsUserEnabledAsync(userId).GetAwaiter().GetResult();
-
-                if(!userIsFaceIdEnabled) return false;
-
-                var userHasFaceSet = FaceIdService.UserHasFaceSetAsync(userId).GetAwaiter().GetResult();
-
-                if (!userHasFaceSet) return false;
-
-                // Check if the user has a valid FaceId transaction
-                if (!context.User.HasClaim(c => c.Type == "FaceIdTransaction"))
-                  return false;
-                
-                var faceIdTransaction = context.User.Claims.FirstOrDefault(c => c.Type == "FaceIdTransaction")!.Value;
-                
-                var userTransactionList = FaceIdService.GetUserOpenTransactionsAsync(userId).GetAwaiter().GetResult();
-                
-                if (userTransactionList == null || userTransactionList.Count == 0)
-                    return false;
-
-                var userTransaction =
-                    userTransactionList.FirstOrDefault(ut => ut.TransactionId.ToString() == faceIdTransaction);
-                
-                if(userTransaction == null)
-                    return false;
-                
-
-                return true;
-                });
+                // The rule lives in FaceIdTransactionCheck, which the plugin data reader asks too (S79 D3.6, T611).
+                policy.RequireAssertion(context => FaceIdTransactionCheck.IsSatisfiedAsync(context.User, FaceIdService));
                 return Task.FromResult(policy.Build())!;
             }
             case "RequireAdminOnly":

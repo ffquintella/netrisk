@@ -195,4 +195,17 @@ public class PluginApprovalsControllerTest : BaseControllerTest
         ErrorOf((await _controller.History("example.board", 1, 201)).Result, 422);
         _ = _approvals.Received(1).GetHistoryAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>());
     }
+
+    [Fact]
+    public async Task TheAccessLogIsPagedAndRefusesABadPage()
+    {
+        var log = new PluginDataAccessPage { Page = 2, PageSize = 25, Total = 26, Items = [new PluginDataAccessEventView { Id = 4 }] };
+        _approvals.GetAccessLogAsync("example.board", 2, 25).Returns(log);
+
+        Assert.Same(log, Assert.IsType<OkObjectResult>((await _controller.AccessLog("example.board", 2, 25)).Result).Value);
+        ErrorOf((await _controller.AccessLog("example.board", 0, 25)).Result, 422);
+        ErrorOf((await _controller.AccessLog("example.board", 1, 0)).Result, 422);
+        ErrorOf((await _controller.AccessLog("example.board", 1, 201)).Result, 422);
+        _ = _approvals.Received(1).GetAccessLogAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>());
+    }
 }

@@ -43,7 +43,7 @@ public class PluginApprovalAuthorizationTest
         nameof(PluginsController.DisablePlugin)
     }.Select(name => typeof(PluginsController).GetMethod(name)!);
 
-    /// <summary>Every action under test: the seven approval actions, and the upload, uninstall and switches.</summary>
+    /// <summary>Every action under test: the eight approval actions, and the upload, uninstall and switches.</summary>
     private static IEnumerable<(Type Controller, MethodInfo Action)> Guarded() =>
         Actions().Select(a => (typeof(PluginApprovalsController), a))
             .Concat(PluginActions().Select(a => (typeof(PluginsController), a)));
@@ -62,8 +62,8 @@ public class PluginApprovalAuthorizationTest
 
         Assert.Equal(
         [
-            "GET pending", "GET {installationId:int}", "GET {pluginKey}/history", "POST {installationId:int}/decision",
-            "POST {installationId:int}/reject", "POST {installationId:int}/revoke", "POST {installationId:int}/verify"
+            "GET pending", "GET {installationId:int}", "GET {pluginKey}/access-log", "GET {pluginKey}/history",
+            "POST {installationId:int}/decision", "POST {installationId:int}/reject", "POST {installationId:int}/revoke", "POST {installationId:int}/verify"
         ], routes);
     }
 
@@ -165,6 +165,25 @@ public class PluginApprovalAuthorizationTest
     [Fact]
     public void TheApiRegistersTheApprovalServiceAsASingleton()
     {
+        var approvals = Assert.Single(ApiServices(), d => d.ServiceType == typeof(ServerServices.Plugins.Approval.IPluginApprovalService));
+        Assert.Equal(ServiceLifetime.Singleton, approvals.Lifetime);
+        Assert.Equal(typeof(ServerServices.Plugins.Approval.PluginApprovalService), approvals.ImplementationType);
+    }
+
+    /// <summary>
+    /// T610 (S79 D3): the API opens plugin readers. The job host, which has no person to read for, does not
+    /// (<c>PluginSyncJobHostApprovalTest</c>).
+    /// </summary>
+    [Fact]
+    public void TheApiRegistersThePluginDataReaderFactory()
+    {
+        var factory = Assert.Single(ApiServices(), d => d.ServiceType == typeof(ServerServices.Plugins.Data.IPluginDataReaderFactory));
+        Assert.Equal(ServiceLifetime.Transient, factory.Lifetime);
+        Assert.Equal(typeof(ServerServices.Plugins.Data.PluginDataReaderFactory), factory.ImplementationType);
+    }
+
+    private static ServiceCollection ApiServices()
+    {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -178,9 +197,6 @@ public class PluginApprovalAuthorizationTest
         var services = new ServiceCollection();
 
         API.ServicesBootstrapper.RegisterServices(services, config);
-
-        var approvals = Assert.Single(services, d => d.ServiceType == typeof(ServerServices.Plugins.Approval.IPluginApprovalService));
-        Assert.Equal(ServiceLifetime.Singleton, approvals.Lifetime);
-        Assert.Equal(typeof(ServerServices.Plugins.Approval.PluginApprovalService), approvals.ImplementationType);
+        return services;
     }
 }

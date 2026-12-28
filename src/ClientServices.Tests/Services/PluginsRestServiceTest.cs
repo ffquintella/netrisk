@@ -527,6 +527,32 @@ public class PluginsRestServiceTest : BaseServiceTest, IDisposable
     }
 
     [Fact]
+    public async Task TheAccessLogIsRequestedByPluginKeyAndPage()
+    {
+        _backend.OnGet("/PluginApprovals/example.board/access-log", new PluginDataAccessPage
+        {
+            Page = 2, PageSize = 25, Total = 30,
+            Items = [new PluginDataAccessEventView { Id = 3, UserName = "analyst", Capability = "data.risks.read", RowCount = 12 }]
+        });
+
+        var page = await _service.GetAccessLogAsync("example.board", 2, 25);
+
+        Assert.Equal(30, page.Total);
+        Assert.Equal(12, Assert.Single(page.Items).RowCount);
+        Assert.Equal("GET /PluginApprovals/example.board/access-log?page=2&pageSize=25", _backend.LastRequest.ToString());
+    }
+
+    [Fact]
+    public async Task AnExpiredSessionOnTheAccessLogDiscardsTheToken()
+    {
+        _backend.OnStatus(Method.Get, "/PluginApprovals/example.board/access-log", HttpStatusCode.Unauthorized);
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetAccessLogAsync("example.board"));
+
+        _authentication.Received().DiscardAuthenticationToken();
+    }
+
+    [Fact]
     public async Task AnExpiredSessionOnADecisionDiscardsTheToken()
     {
         _backend.OnStatus(Method.Post, "/PluginApprovals/7/decision", HttpStatusCode.Unauthorized);

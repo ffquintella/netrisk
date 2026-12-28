@@ -95,6 +95,17 @@ public class PluginSyncJobHostApprovalTest : JobHostPluginSyncHarness
         Assert.Equal((0, 0), ApprovalRows());
     }
 
+    /// <summary>
+    /// [R] T610 (S79 D3): no plugin reads through the job host. It runs with no person, whose permissions and scope a read
+    /// is limited to, and its own principal sees every entity.
+    /// </summary>
+    [Fact]
+    public void TheJobHostCannotOpenAPluginDataReader()
+    {
+        Assert.NotNull(Sp.GetService<IPluginApprovalService>()); // the container is the job host's own
+        Assert.Null(Sp.GetService<ServerServices.Plugins.Data.IPluginDataReaderFactory>());
+    }
+
     [Fact]
     public async Task ASyncedPackageTheApiApprovedLoadsWithoutAnotherDecision()
     {

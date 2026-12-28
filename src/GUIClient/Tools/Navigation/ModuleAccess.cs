@@ -12,18 +12,25 @@ namespace GUIClient.Tools.Navigation;
 /// </summary>
 public static class ModuleAccess
 {
-    /// <summary>The permission a module's button needs; null for the dashboard and for the administrator-only modules.</summary>
-    public static string? RequiredPermission(AvaliableViews view) => view switch
+    /// <summary>The module a view shows; null for the dashboard and for the administrator-only modules.</summary>
+    public static ApplicationModule? ModuleOf(AvaliableViews view) => view switch
     {
-        AvaliableViews.Devices => "hosts",
-        AvaliableViews.Assessment => "assessments",
-        AvaliableViews.Risk => "riskmanagement",
-        AvaliableViews.Entities => "asset",
-        AvaliableViews.Vulnerabilities => "vulnerabilities",
-        AvaliableViews.Incidents => "incident_management",
-        AvaliableViews.RiskOverview => "risk_index_view",
+        AvaliableViews.Devices => ApplicationModule.Hosts,
+        AvaliableViews.Assessment => ApplicationModule.Assessments,
+        AvaliableViews.Risk => ApplicationModule.Risks,
+        AvaliableViews.Entities => ApplicationModule.Entities,
+        AvaliableViews.Vulnerabilities => ApplicationModule.Vulnerabilities,
+        AvaliableViews.Incidents => ApplicationModule.Incidents,
+        AvaliableViews.RiskOverview => ApplicationModule.RiskOverview,
         _ => null
     };
+
+    /// <summary>
+    /// The permission a module's button needs, from the table the server reads too (<see cref="ModulePermissions"/>, T610);
+    /// null for the dashboard and for the administrator-only modules.
+    /// </summary>
+    public static string? RequiredPermission(AvaliableViews view) =>
+        ModuleOf(view) is { } module ? ModulePermissions.For(module) : null;
 
     /// <summary>
     /// Whether <paramref name="user"/> may open <paramref name="view"/>: the permission or the admin flag, as the bar always

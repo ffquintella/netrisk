@@ -11110,7 +11110,7 @@ The override is recorded in the audit trail with your name and justification, an
         <value>Review</value>
     </data>
     <data name="PluginHistoryTitleFMT" xml:space="preserve">
-        <value>Approval history of {0}</value>
+        <value>History of {0}</value>
     </data>
     <data name="PluginHistoryEmpty" xml:space="preserve">
         <value>Nothing recorded yet.</value>
@@ -11126,6 +11126,63 @@ The override is recorded in the audit trail with your name and justification, an
     </data>
     <data name="PluginHistoryLoadFailed" xml:space="preserve">
         <value>The history could not be read.</value>
+    </data>
+    <data name="PluginHistoryApprovalsTab" xml:space="preserve">
+        <value>Approvals</value>
+    </data>
+    <data name="PluginAccessTab" xml:space="preserve">
+        <value>Data access</value>
+    </data>
+    <data name="PluginAccessHint" xml:space="preserve">
+        <value>Every read the plugin made or was refused, and every connection it asked for. The log keeps who, when and how many, never which records.</value>
+    </data>
+    <data name="PluginAccessEmpty" xml:space="preserve">
+        <value>The plugin has not read anything yet.</value>
+    </data>
+    <data name="PluginAccessLoadFailed" xml:space="preserve">
+        <value>The access log could not be read.</value>
+    </data>
+    <data name="PluginAccessOutcome" xml:space="preserve">
+        <value>Outcome</value>
+    </data>
+    <data name="PluginAccessRecords" xml:space="preserve">
+        <value>Records</value>
+    </data>
+    <data name="PluginAccessHost" xml:space="preserve">
+        <value>Server</value>
+    </data>
+    <data name="PluginAccessDeletedUser" xml:space="preserve">
+        <value>Deleted user</value>
+    </data>
+    <data name="PluginAccessOperationList" xml:space="preserve">
+        <value>List</value>
+    </data>
+    <data name="PluginAccessOperationGet" xml:space="preserve">
+        <value>One record</value>
+    </data>
+    <data name="PluginAccessOperationCallerPermissions" xml:space="preserve">
+        <value>The user's permissions</value>
+    </data>
+    <data name="PluginAccessOperationOutboundHttp" xml:space="preserve">
+        <value>Connection</value>
+    </data>
+    <data name="PluginAccessOutcomeAllowed" xml:space="preserve">
+        <value>Allowed</value>
+    </data>
+    <data name="PluginAccessOutcomeDeniedGrant" xml:space="preserve">
+        <value>Refused: not granted to the plugin</value>
+    </data>
+    <data name="PluginAccessOutcomeDeniedPermission" xml:space="preserve">
+        <value>Refused: the user has no permission</value>
+    </data>
+    <data name="PluginAccessOutcomeDeniedFaceId" xml:space="preserve">
+        <value>Refused: face verification required</value>
+    </data>
+    <data name="PluginAccessOutcomeBudgetExceeded" xml:space="preserve">
+        <value>Stopped: over the limit of one query</value>
+    </data>
+    <data name="PluginAccessOutcomeFailed" xml:space="preserve">
+        <value>Failed</value>
     </data>
     <data name="Under Review" xml:space="preserve">
         <value>Under Review</value>

@@ -108,16 +108,25 @@ public class PluginApprovalsController(
     [Route("{pluginKey}/history")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PluginGrantEventPage))]
     public async Task<ActionResult<PluginGrantEventPage>> History(string pluginKey, [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 50)
-    {
-        if (page < 1 || pageSize is < 1 or > 200)
-            return UnprocessableEntity(new PluginApprovalError
+        [FromQuery] int pageSize = 50) =>
+        InvalidPage(page, pageSize) ?? Ok(await approvals.GetHistoryAsync(pluginKey, page, pageSize));
+
+    /// <summary>What the plugin read or was refused, call by call and newest first; never which records (D3.7, T612).</summary>
+    [HttpGet]
+    [Route("{pluginKey}/access-log")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PluginDataAccessPage))]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity, Type = typeof(PluginApprovalError))]
+    public async Task<ActionResult<PluginDataAccessPage>> AccessLog(string pluginKey, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50) =>
+        InvalidPage(page, pageSize) ?? Ok(await approvals.GetAccessLogAsync(pluginKey, page, pageSize));
+
+    private ActionResult? InvalidPage(int page, int pageSize) =>
+        page >= 1 && pageSize is >= 1 and <= 200
+            ? null
+            : UnprocessableEntity(new PluginApprovalError
             {
                 Code = "invalid_page", Message = "page must be 1 or more, and pageSize between 1 and 200."
             });
-
-        return Ok(await approvals.GetHistoryAsync(pluginKey, page, pageSize));
-    }
 
     /// <summary>The signed-in administrator, as the approval records name them.</summary>
     private PluginApprovalActor Actor()

@@ -11117,7 +11117,7 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
         <value>Revisar</value>
     </data>
     <data name="PluginHistoryTitleFMT" xml:space="preserve">
-        <value>Histórico de aprovação de {0}</value>
+        <value>Histórico de {0}</value>
     </data>
     <data name="PluginHistoryEmpty" xml:space="preserve">
         <value>Nada registrado ainda.</value>
@@ -11133,6 +11133,63 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     </data>
     <data name="PluginHistoryLoadFailed" xml:space="preserve">
         <value>Não foi possível ler o histórico.</value>
+    </data>
+    <data name="PluginHistoryApprovalsTab" xml:space="preserve">
+        <value>Aprovações</value>
+    </data>
+    <data name="PluginAccessTab" xml:space="preserve">
+        <value>Acesso a dados</value>
+    </data>
+    <data name="PluginAccessHint" xml:space="preserve">
+        <value>Cada leitura que o plugin fez ou que lhe foi recusada, e cada conexão que ele pediu. O registro guarda quem, quando e quantos, nunca quais registros.</value>
+    </data>
+    <data name="PluginAccessEmpty" xml:space="preserve">
+        <value>O plugin ainda não leu nada.</value>
+    </data>
+    <data name="PluginAccessLoadFailed" xml:space="preserve">
+        <value>Não foi possível ler o registro de acessos.</value>
+    </data>
+    <data name="PluginAccessOutcome" xml:space="preserve">
+        <value>Resultado</value>
+    </data>
+    <data name="PluginAccessRecords" xml:space="preserve">
+        <value>Registros</value>
+    </data>
+    <data name="PluginAccessHost" xml:space="preserve">
+        <value>Servidor</value>
+    </data>
+    <data name="PluginAccessDeletedUser" xml:space="preserve">
+        <value>Usuário excluído</value>
+    </data>
+    <data name="PluginAccessOperationList" xml:space="preserve">
+        <value>Lista</value>
+    </data>
+    <data name="PluginAccessOperationGet" xml:space="preserve">
+        <value>Um registro</value>
+    </data>
+    <data name="PluginAccessOperationCallerPermissions" xml:space="preserve">
+        <value>As permissões do usuário</value>
+    </data>
+    <data name="PluginAccessOperationOutboundHttp" xml:space="preserve">
+        <value>Conexão</value>
+    </data>
+    <data name="PluginAccessOutcomeAllowed" xml:space="preserve">
+        <value>Permitido</value>
+    </data>
+    <data name="PluginAccessOutcomeDeniedGrant" xml:space="preserve">
+        <value>Recusado: não concedido ao plugin</value>
+    </data>
+    <data name="PluginAccessOutcomeDeniedPermission" xml:space="preserve">
+        <value>Recusado: o usuário não tem permissão</value>
+    </data>
+    <data name="PluginAccessOutcomeDeniedFaceId" xml:space="preserve">
+        <value>Recusado: verificação facial necessária</value>
+    </data>
+    <data name="PluginAccessOutcomeBudgetExceeded" xml:space="preserve">
+        <value>Interrompido: acima do limite de uma consulta</value>
+    </data>
+    <data name="PluginAccessOutcomeFailed" xml:space="preserve">
+        <value>Falhou</value>
     </data>
     <data name="Under Review" xml:space="preserve">
         <value>Em Revisão</value>
