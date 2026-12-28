@@ -59,7 +59,9 @@ public static partial class AgentWorkspaceReadTools
             "One third party: its identification (no tax id), contract terms (dates, SLA, RTO and RPO, vulnerability fix " +
             "days, right to audit), exit plan and data portability, the entities it is linked to by id and how, its " +
             "subprocessors (a registered one by third party id), where it keeps data, its assurance result, how many " +
-            "assessments and bills of materials it has, the register's findings about it, and its version.",
+            "assessments and bills of materials it has, the register's findings about it, and its version. For a user who may " +
+            "delete third parties, also total_dependants (its links, assessments, bills of materials, subprocessors and data " +
+            "locations), which delete_third_party takes as expected_dependant_count.",
             ThirdPartyRead,
             AgentSchema.Object(AgentSchema.Id("third_party_id", "The third party id.")),
             async (call, args, ct) =>
@@ -91,7 +93,11 @@ public static partial class AgentWorkspaceReadTools
                         hecvat.NotApplicableCount, hecvat.UnansweredCount, hecvat.Score, AgentReadMap.Text(hecvat.Explanation)),
                     (t.Assessments ?? new()).Count, (t.Sboms ?? new()).Count,
                     Findings((t.Findings ?? new()).Select(f => (f.Code, (string?)f.Message))),
-                    AgentVersions.ThirdParty(t));
+                    AgentVersions.ThirdParty(t),
+                    EditTools.AgentWritePermissions.ThirdPartyWrite.IsHeldBy(call.User)
+                        ? links.Count + subprocessors.Count + (t.DataLocations ?? new()).Count + (t.Assessments ?? new()).Count +
+                          (t.Sboms ?? new()).Count
+                        : null);
             });
 
     // ---- list_data_records, get_data_record ----------------------------------------------------------------

@@ -122,8 +122,9 @@ public class AgentToolInventoryTest
         // delete_risk_correlation, create_kri, update_kri, retire_kri, record_kri_reading, void_kri_reading, link_kri_risk,
         // unlink_kri_risk, declare_reassessment_event, add_reassessment_event_risks, assess_incident_backtest, archive_risk
         // and reopen_risk_archive. M103 (T647, T648): plus create_committee, update_committee, retire_committee,
-        // add_committee_member and remove_committee_member.
-        Assert.Equal(96, edits.Count);
+        // add_committee_member and remove_committee_member. M104 (T649, T650): plus create_third_party, update_third_party,
+        // delete_third_party, link_third_party and unlink_third_party.
+        Assert.Equal(101, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -149,10 +150,11 @@ public class AgentToolInventoryTest
         // M100 (T637): create_assessment creates an assessment by name — always confirmed, and it spends the budget.
         // M102 (T643, T645): create_kri and declare_reassessment_event — always confirmed, and each spends the budget.
         // M103 (T647): create_committee constitutes a committee — always confirmed, and it spends the budget.
+        // M104 (T649): create_third_party registers a third party — always confirmed, and it spends the budget.
         Assert.Equal(new[] { "add_assessment_options", "attach_assessment_evidence", "attach_entity_document",
             "create_assessment", "create_assessment_questions", "create_assessment_run", "create_committee", "create_entities", "create_entity",
             "create_finding", "create_host", "create_incident", "create_kri", "create_person", "create_response_plan", "create_risk",
-            "declare_reassessment_event", "submit_assessment_run" }, creating);
+            "create_third_party", "declare_reassessment_event", "submit_assessment_run" }, creating);
         Assert.All(Catalog().Where(t => t.Name.StartsWith("create_", StringComparison.Ordinal)),
             t => Assert.True(((IAgentEditTool)t).CreatesItems, t.Name));
     }
@@ -305,8 +307,25 @@ public class AgentToolInventoryTest
             ["update_committee"] = new[]
             {
                 new DecisionArgument("required_approvals", "integer", true), new DecisionArgument("mandate", "string", true)
+            },
+            // M104 (T649): where the relationship with a third party stands — one of the section's four — the person who answers
+            // for it, an integer id checked against list_risk_assignees and shown by name, and the day its exit plan was last
+            // reviewed, a fact of the record checked as yyyy-MM-dd and never a sign-off; every write approved.
+            ["create_third_party"] = new[]
+            {
+                new DecisionArgument("status", "string", true, CreatesItems: true, Enum: ThirdPartyStatuses),
+                new DecisionArgument("owner_id", "integer", true, CreatesItems: true),
+                new DecisionArgument("exit_plan_reviewed_at", "string", true, CreatesItems: true)
+            },
+            ["update_third_party"] = new[]
+            {
+                new DecisionArgument("status", "string", true, Enum: ThirdPartyStatuses), new DecisionArgument("owner_id", "integer", true),
+                new DecisionArgument("exit_plan_reviewed_at", "string", true)
             }
         };
+
+    /// <summary>M104 (T649): the Third parties section's statuses, by the names the agent sends.</summary>
+    private static readonly string[] ThirdPartyStatuses = { "prospective", "active", "exiting", "terminated" };
 
     /// <summary>M102 (T643): the KRI form's categories, by the names the agent sends.</summary>
     private static readonly string[] KriCategories = { "unavailability", "data_loss", "data_subjects", "other" };
@@ -357,7 +376,9 @@ public class AgentToolInventoryTest
         "link_kri_risk", "unlink_kri_risk", "add_reassessment_event_risks", "assess_incident_backtest", "archive_risk",
         "reopen_risk_archive",
         // M103 (T647, T648, S80): a committee's change, its retirement and its members — always confirmed, outside the budget.
-        "update_committee", "retire_committee", "add_committee_member", "remove_committee_member"
+        "update_committee", "retire_committee", "add_committee_member", "remove_committee_member",
+        // M104 (T649, T650, S80): a third party's change, its deletion and its links — always confirmed, outside the budget.
+        "update_third_party", "delete_third_party", "link_third_party", "unlink_third_party"
     };
 
     /// <summary>
@@ -594,16 +615,28 @@ public class AgentToolInventoryTest
                 "retire_committee", "update_committee" },
             names.Where(n => n.Contains("committee", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));
         Assert.DoesNotContain(names, n => n.Contains("vote", StringComparison.Ordinal) || n.Contains("ballot", StringComparison.Ordinal));
+        // M104 (T651, S80 O5): a third party's record and links have tools; its assessments, their answers, its bills of materials and
+        // its declarations have none, not even a read.
+        Assert.Equal(new[] { "create_third_party", "delete_third_party", "get_third_party", "link_third_party", "list_third_parties",
+                "unlink_third_party", "update_third_party" },
+            names.Where(n => n.Contains("third_part", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));
+        foreach (var stem in new[] { "hecvat", "sbom", "bill_of_materials", "subprocessor", "data_location" })
+            Assert.DoesNotContain(names, n => n.Contains(stem, StringComparison.Ordinal));
     }
 
     [Fact]
     public void TestTheRegisterToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes()
     {
-        // M102, M103 (T642–T648, T659, S80 D4, D8, D9): each schema pinned whole, required arguments included, so a state, a sign-off or
+        // M102–M104 (T642–T651, T659, S80 D4, D8, D9): each schema pinned whole, required arguments included, so a state, a sign-off or
         // the clearing of a field can never be added quietly; each rule the AND of the routes the tool calls.
         const string submit = "role Administrator or permission riskmanagement and claim submit_risks and not the third line";
         const string define = "role Administrator or permission riskmanagement and role Admin or Administrator and not the third line";
         const string close = "role Administrator or permission riskmanagement and permission close_risks and not the third line";
+        const string manage = "permission third_party_manage and not the third line";
+        const string supplier = "audit_clause_reference contract_end contract_reference contract_start contracted_rpo_minutes " +
+                                "contracted_rto_minutes country data_portability description entity_id exit_plan exit_plan_reviewed_at " +
+                                "exit_plan_tested_at is_cloud_provider is_identity_provider legal_name name owner_id " +
+                                "processes_personal_data right_to_audit sla_availability_percent status vulnerability_fix_days website";
         const string definition = "category description direction entity_id max_reading_age_days name owner_id source tolerance_rationale " +
                                   "tolerance_threshold unit warning_threshold";
         var expected = new (string Tool, string Arguments, string Required, string Rule, Type Result)[]
@@ -633,7 +666,15 @@ public class AgentToolInventoryTest
             ("retire_committee", "committee_id expected_dependant_count version", "committee_id expected_dependant_count version", define,
                 typeof(AgentEditResult)),
             ("add_committee_member", "committee_id user_id version", "committee_id user_id version", define, typeof(AgentCommitteeMemberResult)),
-            ("remove_committee_member", "committee_id user_id version", "committee_id user_id version", define, typeof(AgentCommitteeMemberResult))
+            ("remove_committee_member", "committee_id user_id version", "committee_id user_id version", define, typeof(AgentCommitteeMemberResult)),
+            // M104: no argument carries a tax id, an assessment, a bill of materials, a declaration or a risk.
+            ("create_third_party", supplier, "name", manage, typeof(AgentEditResult)),
+            ("update_third_party", supplier + " third_party_id version", "third_party_id version", manage, typeof(AgentEditResult)),
+            ("delete_third_party", "expected_dependant_count third_party_id version", "expected_dependant_count third_party_id version", manage,
+                typeof(AgentEditResult)),
+            ("link_third_party", "description entity_id third_party_id version", "entity_id third_party_id version", manage,
+                typeof(AgentThirdPartyLinkResult)),
+            ("unlink_third_party", "entity_id third_party_id version", "entity_id third_party_id version", manage, typeof(AgentThirdPartyLinkResult))
         };
 
         static string[] Names(string text) => text.Split(' ').OrderBy(n => n, StringComparer.Ordinal).ToArray();
@@ -667,6 +708,8 @@ public class AgentToolInventoryTest
             "TriggerType", "Version" }, typeof(AgentReassessmentResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(new[] { "CommitteeId", "MemberCount", "Outcome", "UserId", "Version" },
             typeof(AgentCommitteeMemberResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(new[] { "EntityId", "Outcome", "ThirdPartyId", "Version" },
+            typeof(AgentThirdPartyLinkResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
     }
 
     /// <summary>Client calls that remove a row, by the ClientServices method's name.</summary>
@@ -702,7 +745,9 @@ public class AgentToolInventoryTest
         // M102 (T642), on the deletion contract: one correlation; retire_kri deletes no row (D8) and reopen_risk_archive is a
         // reopening, so neither is here. M103: nor is retire_committee (D8), nor remove_committee_member, whose row is an
         // association between a committee and a person — both stay, and the person can be added again.
-        ["delete_risk_correlation"] = nameof(ITailRiskService.DeleteCorrelationAsync)
+        ["delete_risk_correlation"] = nameof(ITailRiskService.DeleteCorrelationAsync),
+        // M104 (T649), on the deletion contract: one third party that is not in use. unlink_third_party removes an association.
+        ["delete_third_party"] = nameof(IThirdPartiesService.DeleteAsync)
     };
 
     [Fact]
@@ -740,7 +785,8 @@ public class AgentToolInventoryTest
                 f.Risks, f.Findings, f.TeamsService, f.Incidents, f.Assessments, f.Entities, f.Hosts, f.Mitigations, f.Plans,
                 f.Users, f.RiskFlags, f.Signals, f.Documents, // T521: a document is never deleted by an agent
                 f.Governance, // M97 (T628): a mitigation task is cancelled, never deleted
-                f.Register.TailRisk, f.Register.Monitoring, f.Register.DecisionCycle // M102: the risk-level registers
+                f.Register.TailRisk, f.Register.Monitoring, f.Register.DecisionCycle, // M102: the risk-level registers
+                f.Register.ThirdParties // M104
             };
             removals.AddRange(services.SelectMany(s => s.ReceivedCalls()).Select(c => c.GetMethodInfo().Name)
                 .Where(m => DeletingVerbs.Any(v => m.StartsWith(v, StringComparison.Ordinal)))
@@ -777,6 +823,8 @@ public class AgentToolInventoryTest
             "delete_risk -> " + nameof(IRisksService.DeleteRiskAsync),
             // M102 (T642): one correlation, shown with its two risks and approved with the permanence box.
             "delete_risk_correlation -> " + nameof(ITailRiskService.DeleteCorrelationAsync),
+            // M104 (T649): one third party that is not in use, shown with what it declared and approved with the boxes.
+            "delete_third_party -> " + nameof(IThirdPartiesService.DeleteAsync),
             // M103 (T648): one association — a person's seat on a committee; the votes they cast stay. retire_committee deletes
             // no row (S80 D8), so it is on no line here.
             "remove_committee_member -> " + nameof(IDecisionCycleService.RemoveCommitteeMemberAsync),
@@ -794,6 +842,8 @@ public class AgentToolInventoryTest
             // T668: the same association as unlink_risk_from_finding, once per pair of the batch (here two), one approval.
             "unlink_risks_from_findings -> " + nameof(IVulnerabilitiesService.UnlinkRiskAsync),
             "unlink_risks_from_findings -> " + nameof(IVulnerabilitiesService.UnlinkRiskAsync),
+            // M104 (T650): one association — a third party's link to an entity.
+            "unlink_third_party -> " + nameof(IThirdPartiesService.UnlinkAsync),
             "update_response_plan_task(unlink) -> " + nameof(IIncidentResponsePlansService.RemoveDependencyAsync)
         }, removals.OrderBy(r => r, StringComparer.Ordinal));
 
@@ -1162,12 +1212,13 @@ public class AgentToolInventoryTest
     // M102 (T642, S80): delete_risk_correlation — a declared correlation, never the risks it joins.
     // M103 (T648, S80): remove_committee_member — "remove" is a forbidden word too: a seat on a committee, for an administrator
     // only; the committee, the person and the votes stay.
+    // M104 (T649, S80): delete_third_party — never one in use: its links, assessments and bills of materials refuse it.
     private static readonly string[] ReviewedDeletions =
     {
         "delete_assessment", "delete_assessment_option", "delete_assessment_question", "delete_assessment_run",
         "delete_entity", "delete_finding", "delete_host", "delete_incident", "delete_person", "delete_response_plan",
         "delete_response_plan_task",
-        "delete_risk", "delete_risk_correlation", "remove_committee_member"
+        "delete_risk", "delete_risk_correlation", "delete_third_party", "remove_committee_member"
     };
 
     [Fact]

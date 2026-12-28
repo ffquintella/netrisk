@@ -334,6 +334,12 @@ public static class AgentWritePermissions
     public static AgentToolPermission CommitteeDefinition { get; } = AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")
         .And(AgentToolPermission.AdministratorOnly).And(AgentToolPermission.NotThirdLine);
 
+    // T649, T650 (S80 D4): GET /ThirdParties and /ThirdParties/{id} (RequireThirdPartyRead, which this permission opens by
+    // itself), GET /Entities/{id} and /Users/Listings (valid user), and POST /ThirdParties, PUT and DELETE /{id}, PUT and
+    // DELETE /{id}/Links/{entityId} ([PermissionAuthorize(third_party_manage)]).
+    public static AgentToolPermission ThirdPartyWrite { get; } = AgentToolPermission.Granted("third_party_manage")
+        .And(AgentToolPermission.NotThirdLine);
+
     // T659 (S80 D9): GET /RiskArchive/Risks/{riskId}, POST /RiskArchive/Risks/{riskId} and …/Reopen (RequireCloseRisk): the
     // same effect as close_risk, under the same rule.
     public static AgentToolPermission RiskArchive { get; } = CloseRisk;
@@ -412,6 +418,8 @@ public static class AgentEditToolCatalog
             .Concat(AgentBacktestTools.Edits(s)).Concat(AgentRiskArchiveTools.Edits(s))
             // M103 (T647, T648, S80): a risk committee and who sits on it — never a vote nor a decision.
             .Concat(AgentCommitteeTools.Edits(s))
+            // M104 (T649, T650, S80): a third party and what it supplies — never its assessments nor its bills of materials.
+            .Concat(AgentThirdPartyTools.Edits(s))
             .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =

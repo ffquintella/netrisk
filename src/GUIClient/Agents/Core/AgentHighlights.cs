@@ -243,10 +243,15 @@ public static class AgentHighlightScreens
         new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentCommitteeTools.Fields,
         EditTools.AgentCommitteeTools.FieldPrefixes);
 
+    /// <summary>M104 (S80): the workspace's Third parties section, whose fields bind no agent highlights either.</summary>
+    public static AgentHighlightScreen ThirdParties { get; } = new("third_parties", AgentItemKinds.ThirdParty,
+        new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentThirdPartyTools.Fields,
+        EditTools.AgentThirdPartyTools.FieldPrefixes);
+
     public static IReadOnlyList<AgentHighlightScreen> All { get; } = new[]
     {
         Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans, EntityDocuments, AssessmentBuilder,
-        RiskCorrelations, Kris, ReassessmentEvents, RiskCommittees
+        RiskCorrelations, Kris, ReassessmentEvents, RiskCommittees, ThirdParties
     };
 
     /// <summary>The screen a watcher of <paramref name="kind"/> highlights on (the list screens and the entity form).</summary>
@@ -265,6 +270,7 @@ public static class AgentHighlightScreens
         AgentItemKinds.Kri => Kris,
         AgentItemKinds.ReassessmentEvent => ReassessmentEvents,
         AgentItemKinds.RiskCommittee => RiskCommittees,
+        AgentItemKinds.ThirdParty => ThirdParties,
         _ => null
     };
 }

@@ -29,6 +29,10 @@ public class AgentCrudCoverageTest
 
     private const string HeldForProductOwner = "held for the product owner (S80 O5): a decision or the override of a control";
 
+    /// <summary>T651: decided on the conservative side; only the product owner's word would open it.</summary>
+    private const string SupplierEvidence =
+        "a supplier's assurance evidence, kept to the Third parties section (T651, S80 O5): get_third_party gives its count and result";
+
     // ---- the item kinds: S80's table, its 17 Risk Governance sections, and the records D5 and O5 keep out -------------
 
     private static readonly string[] Kinds =
@@ -170,7 +174,11 @@ public class AgentCrudCoverageTest
         [("risk_committee", D)] = ["retire_committee"],
         // A committee's decisions are read with it: their tallies, never the votes (S80 D5).
         [("committee_decision", R)] = ["get_committee"],
+        // M104 (T649, T650): what it supplies is part of the record; its assessments and bills of materials are exclusions below.
+        [("third_party", C)] = ["create_third_party"],
         [("third_party", R)] = ["list_third_parties", "get_third_party"],
+        [("third_party", U)] = ["update_third_party", "link_third_party", "unlink_third_party"],
+        [("third_party", D)] = ["delete_third_party"],
         [("data_catalogue_record", R)] = ["list_data_records", "get_data_record"],
         [("legal_requirement", R)] = ["list_legal_requirements"],
         [("impact_report", R)] = ["list_dpias", "get_dpia"],
@@ -204,9 +212,6 @@ public class AgentCrudCoverageTest
         [("risk_archive", U)] = "an archive entry changes only by its review, a sign-off that is never a tool (S80 D5, D9)",
         [("incident_backtest", C)] = "the section assesses an existing incident and creates no record (S80: update only)",
         [("incident_backtest", D)] = "the section offers no deletion of an assessment (S80: update only)",
-        [("third_party", C)] = "pending M104 (T649 create_third_party)",
-        [("third_party", U)] = "pending M104 (T649 update_third_party)",
-        [("third_party", D)] = "pending M104 (T649 delete_third_party)",
         [("data_catalogue_record", C)] = "pending M105 (T652 save_data_catalogue_record)",
         [("data_catalogue_record", U)] = "pending M105 (T652 save_data_catalogue_record)",
         [("data_catalogue_record", D)] = "the section saves a record (an upsert) and offers no deletion (S80, T652)",
@@ -231,18 +236,18 @@ public class AgentCrudCoverageTest
         [("archive_review", C)] = ArchiveReviews, [("archive_review", R)] = ArchiveReviews,
         [("archive_review", U)] = ArchiveReviews, [("archive_review", D)] = ArchiveReviews,
 
-        // O5: held for the product owner until it decides; on the list meanwhile (S80 "Not covered").
+        // O5: held for the product owner until it decides, or decided to stay out (T651); on the list meanwhile (S80 "Not covered").
         [("committee_decision", C)] = HeldForProductOwner + " — opening a decision",
         [("committee_decision", U)] = HeldForProductOwner,
         [("committee_decision", D)] = HeldForProductOwner + " — withdrawing a decision",
-        [("third_party_assessment", C)] = HeldForProductOwner + " (T651)",
-        [("third_party_assessment", R)] = HeldForProductOwner + " (T651)",
-        [("third_party_assessment", U)] = HeldForProductOwner + " (T651)",
-        [("third_party_assessment", D)] = HeldForProductOwner + " (T651)",
-        [("third_party_bill_of_materials", C)] = HeldForProductOwner + " (T651)",
-        [("third_party_bill_of_materials", R)] = HeldForProductOwner + " (T651)",
-        [("third_party_bill_of_materials", U)] = HeldForProductOwner + " (T651)",
-        [("third_party_bill_of_materials", D)] = HeldForProductOwner + " (T651)",
+        [("third_party_assessment", C)] = SupplierEvidence,
+        [("third_party_assessment", R)] = SupplierEvidence,
+        [("third_party_assessment", U)] = SupplierEvidence,
+        [("third_party_assessment", D)] = SupplierEvidence,
+        [("third_party_bill_of_materials", C)] = SupplierEvidence,
+        [("third_party_bill_of_materials", R)] = SupplierEvidence,
+        [("third_party_bill_of_materials", U)] = SupplierEvidence,
+        [("third_party_bill_of_materials", D)] = SupplierEvidence,
         [("ai_model_reading_override", C)] = HeldForProductOwner + " (T656 note)",
         [("ai_model_reading_override", R)] = HeldForProductOwner + " (T656 note)",
         [("ai_model_reading_override", U)] = HeldForProductOwner + " (T656 note)",

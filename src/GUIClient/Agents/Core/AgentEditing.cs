@@ -33,17 +33,22 @@ public static class AgentItemKinds
 
     /// <summary>M103 (S80): a risk committee. A member and a decision are rows of it, never items of their own.</summary>
     public const string RiskCommittee = "risk_committee";
+
+    /// <summary>M104 (S80): a third party. A link and what it declared are rows of it, never items of their own.</summary>
+    public const string ThirdParty = "third_party";
 }
 
 /// <summary>One item, by kind and id.</summary>
 public sealed record AgentItemRef(string Kind, int Id)
 {
     // The id arguments the tools declare, most specific first: a run inside an assessment is the run.
-    // M102: an indicator, an event or a correlation named beside a risk is the item its tool works on.
+    // M102: an indicator, an event or a correlation named beside a risk is the item its tool works on; M104: so is a third
+    // party named beside the entity it is linked to.
     private static readonly (string Argument, string Kind)[] IdArguments =
     {
         ("kri_id", AgentItemKinds.Kri), ("event_id", AgentItemKinds.ReassessmentEvent),
         ("correlation_id", AgentItemKinds.RiskCorrelation), ("committee_id", AgentItemKinds.RiskCommittee),
+        ("third_party_id", AgentItemKinds.ThirdParty),
         ("risk_id", AgentItemKinds.Risk), ("finding_id", AgentItemKinds.Finding),
         ("incident_id", AgentItemKinds.Incident), ("plan_id", AgentItemKinds.ResponsePlan),
         ("run_id", AgentItemKinds.AssessmentRun), ("assessment_id", AgentItemKinds.Assessment),

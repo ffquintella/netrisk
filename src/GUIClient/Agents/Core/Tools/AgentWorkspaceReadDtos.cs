@@ -187,6 +187,7 @@ public sealed record AgentThirdPartySummary(int Id, string? Name, ThirdPartyStat
 /// One third party (GET /ThirdParties/{id}). Its tax id is not returned (it may identify a person); its assessments and
 /// bills of materials are counted only (S80 O5, T651).
 /// </summary>
+/// <param name="TotalDependants">M104 (T649): what delete_third_party counts; only for a user who may delete one.</param>
 public sealed record AgentThirdParty(int Id, string? Name, string? LegalName, string? Country, string? Description,
     string? Website, int? EntityId, int? OwnerId, ThirdPartyStatus Status, bool IsCloudProvider, bool IsIdentityProvider,
     bool? ProcessesPersonalData, DateTime? SubprocessorsDeclaredAt, string? ContractReference, DateTime? ContractStart,
@@ -195,7 +196,7 @@ public sealed record AgentThirdParty(int Id, string? Name, string? LegalName, st
     DateTime? ExitPlanTestedAt, string? DataPortability, DateTime? TerminatedAt, DateTime CreatedAt, DateTime? UpdatedAt,
     AgentCappedList<AgentThirdPartyLink> Links, AgentCappedList<AgentThirdPartySubprocessor> Subprocessors,
     AgentCappedList<AgentThirdPartyDataLocation> DataLocations, AgentThirdPartyAssurance Hecvat, int AssessmentCount,
-    int BillOfMaterialsCount, AgentCappedList<AgentRegisterFinding> Findings, string Version);
+    int BillOfMaterialsCount, AgentCappedList<AgentRegisterFinding> Findings, string Version, int? TotalDependants);
 
 public sealed record AgentThirdPartyLink(int EntityId, ThirdPartyLinkKind Kind, string? Description, DateTime CreatedAt);
 

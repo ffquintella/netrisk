@@ -1079,13 +1079,19 @@ internal sealed class ClassifiedWorld
         (Register.Backtest.EntityId, Register.Backtest.IncidentName) = excluded ? (30, Marker + " incident") : (22, "Portal phishing");
         var committee = Register.CommitteeOf(1);
         (committee.EntityId, committee.Name) = excluded ? (30, Marker + " committee") : (22, "Portal committee");
+        foreach (var party in Register.Parties)
+        {
+            (party.EntityId, party.Name) = excluded ? (30, $"{Marker} supplier {party.Id}") : (22, $"Portal supplier {party.Id}");
+            foreach (var link in party.Links) (link.EntityId, link.EntityName) = (31, "Public catalogue");
+        }
         var subject = excluded ? 2 : 1;
         if (tool == "reopen_risk_archive") (Register.Archives[0].RiskId, Risks.First(r => r.Id == subject).Status) = (subject, "Closed");
         var arguments = Register.ArgumentsFor(tool);
         switch (tool)
         {
             case "save_risk_correlation": arguments!["risk_a_id"] = other; break;
-            case "create_kri" or "create_committee": arguments!["entity_id"] = excluded ? 20 : 22; break;
+            case "create_kri" or "create_committee" or "create_third_party": arguments!["entity_id"] = excluded ? 20 : 22; break;
+            case "link_third_party" or "unlink_third_party": arguments!["entity_id"] = 31; break; // a data record anybody may see
             case "add_committee_member": arguments!["user_id"] = 7; break; // this world's one listed person
             case "link_kri_risk": arguments!["risk_id"] = 6; break;
             case "declare_reassessment_event" or "add_reassessment_event_risks": arguments!["risk_ids"] = new JsonArray(other); break;

@@ -11937,4 +11937,15 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="AgentAckRetireCommitteeMembersMSG" xml:space="preserve"><value>I understand the members counted above no longer vote in this committee.</value></data>
   <data name="AgentAckRemoveCommitteeMemberMSG" xml:space="preserve"><value>I understand this person loses the vote in this committee.</value></data>
   <data name="AgentAckCommitteeOpenDecisionsMSG" xml:space="preserve"><value>The committee is deciding now on the risks listed above. I understand this change alters who may vote on them.</value></data>
+  <data name="AgentItemKindThirdParty" xml:space="preserve"><value>Third party</value></data>
+  <data name="AgentCreateThirdPartySideEffectsMSG" xml:space="preserve"><value>The third party starts with no link, sub-processor, data location, assessment or bill of materials. While it is active or exiting it counts in the supplier concentration and in the Risk Index.</value></data>
+  <data name="AgentUpdateThirdPartySideEffectsMSG" xml:space="preserve"><value>The findings on this supplier, the supplier concentration and the Risk Index are computed again from the new record. A supplier of one entity is seen only by who may see that entity.</value></data>
+  <data name="AgentDeleteThirdPartySideEffectsMSG" xml:space="preserve"><value>The record leaves the register with everything listed above and cannot be recovered; the audit trail keeps who deleted it. NetRisk still refuses if another supplier names it as a sub-processor, a legal requirement as its counterparty or an AI model as its vendor.</value></data>
+  <data name="AgentLinkThirdPartySideEffectsMSG" xml:space="preserve"><value>The critical processes that depend on this entity then depend on this supplier: they count in its concentration and in the Risk Index. Linked to a data record, it is listed among the processors of that data.</value></data>
+  <data name="AgentUnlinkThirdPartySideEffectsMSG" xml:space="preserve"><value>The critical processes that depend on this entity no longer count on this supplier in its concentration and in the Risk Index. Unlinked from a data record, it leaves the processors of that data.</value></data>
+  <data name="AgentAckThirdPartyNoLongerSuppliesMSG" xml:space="preserve"><value>I confirm this supplier is not in use any more: NetRisk stops counting it in the supplier concentration and in the Risk Index.</value></data>
+  <data name="AgentAckThirdPartyResumedMSG" xml:space="preserve"><value>I confirm this relationship resumed, and that the date it was terminated on is erased.</value></data>
+  <data name="AgentAckDeleteThirdPartyPermanentMSG" xml:space="preserve"><value>I understand deleting this third party is permanent; ending the relationship with the status terminated would keep the record.</value></data>
+  <data name="AgentAckDeleteThirdPartyDeclarationsMSG" xml:space="preserve"><value>I understand the sub-processors and data locations listed above are deleted with it.</value></data>
+  <data name="AgentAckUnlinkThirdPartyMSG" xml:space="preserve"><value>I confirm this third party no longer supplies this entity.</value></data>
 </root>

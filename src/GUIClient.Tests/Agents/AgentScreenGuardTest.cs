@@ -233,6 +233,29 @@ public class AgentScreenGuardTest
             (arguments["name"], arguments["mandate"]) = ("Payroll and suppliers committee", "Agent text for mandate");
             (arguments["required_approvals"], arguments["entity_id"]) = (4, 1);
         }
+        if (tool is "create_third_party" or "update_third_party")
+        {
+            // M104 (T649): the whole of a third party's record; update_third_party resumes a terminated one, whose date goes.
+            foreach (var (name, value) in new (string, JsonNode)[]
+                     {
+                         ("name", "Supplier E"), ("legal_name", "Supplier E Ltd"), ("country", "ES"), ("description", "Agent text for description"),
+                         ("website", "https://supplier-e.example.com"), ("status", "exiting"), ("entity_id", 2), ("owner_id", 5),
+                         ("is_cloud_provider", tool == "create_third_party"), ("is_identity_provider", true), ("processes_personal_data", false),
+                         ("contract_reference", "Contract E"), ("contract_start", "2026-01-10"), ("contract_end", "2027-01-10"),
+                         ("sla_availability_percent", 99.5), ("contracted_rto_minutes", 30), ("contracted_rpo_minutes", 15),
+                         ("vulnerability_fix_days", 20), ("right_to_audit", false), ("audit_clause_reference", "Clause 8"),
+                         ("exit_plan", "Agent text for exit_plan"), ("exit_plan_reviewed_at", "2026-01-11"),
+                         ("exit_plan_tested_at", "2026-01-12"), ("data_portability", "Agent text for data_portability")
+                     })
+                arguments[name] = value;
+            if (tool == "update_third_party")
+            {
+                var party = f.Register.PartyOf(1);
+                (party.Status, party.TerminatedAt) = (DAL.Enums.ThirdPartyStatus.Terminated, AgentRegisterFake.Day(20));
+                arguments["version"] = f.Register.ThirdPartyVersion();
+            }
+        }
+        if (tool == "link_third_party") arguments["description"] = "Agent text for description";
         // M103 (T648): a member change while a decision is open names the decision too.
         if (tool is "add_committee_member" or "remove_committee_member") f.Register.OpenDecision(94, 1);
         return arguments;
@@ -312,6 +335,13 @@ public class AgentScreenGuardTest
             // member and the committee's count.
             Assert.Equal("open decision #94", prompt.Changes[^1].Field);
             Assert.Equal(prompt.Changes.SkipLast(1).Select(c => c.Field), rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            return;
+        }
+        if (tool is AgentThirdPartyTools.LinkToolName or AgentThirdPartyTools.UnlinkToolName)
+        {
+            // M104 (T650): the kind and the description describe the link; presence names the link itself.
+            Assert.Equal(new[] { prompt.Changes[0].Field }, rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            Assert.Equal(3, prompt.Changes.Count);
             return;
         }
         if (AgentFindingBatchTools.ToolNames.Contains(tool) || AgentRiskLinkTools.BatchToolNames.Contains(tool))

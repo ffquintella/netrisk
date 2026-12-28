@@ -3,7 +3,7 @@
 > spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and, on 2026-12-28, its `delete_finding`, `create_finding` and `update_finding_fields` (T635, T636), M100 (T637–T639) and M101 (T640, T641), and, on 2026-12-28, M102 (T642–T646, T659) and M103 (T647, T648), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and, on 2026-12-28, its `delete_finding`, `create_finding` and `update_finding_fields` (T635, T636), M100 (T637–T639) and M101 (T640, T641), and, on 2026-12-28, M102 (T642–T646, T659), M103 (T647, T648) and M104 (T649–T651), not committed and not seen running; the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -99,7 +99,7 @@ milestone adds it first, with the API action and its permission.
 | M101 (built) | `list_third_parties`, `get_third_party`; `list_data_records`, `get_data_record`; `list_legal_requirements`; `list_dpias`, `get_dpia`; `list_ai_models`, `get_ai_model` (T641) | `IThirdPartiesService`, `IDataCatalogueService`, `IAiGovernanceService` (exist) |
 | M102 (built) | `save_risk_correlation`, `delete_risk_correlation`; `create_kri`, `update_kri`, `retire_kri`, `record_kri_reading`, `void_kri_reading`, `link_kri_risk`, `unlink_kri_risk`; `declare_reassessment_event`, `add_reassessment_event_risks`; `assess_incident_backtest`; `archive_risk`, `reopen_risk_archive` | `ITailRiskService`, `IMonitoringService`, `IDecisionCycleService` (exist) |
 | M103 (built) | `create_committee`, `update_committee`, `retire_committee`, `add_committee_member`, `remove_committee_member` | `IDecisionCycleService` (exist) |
-| M104 | `create_third_party`, `update_third_party`, `delete_third_party`, `link_third_party`, `unlink_third_party` | `IThirdPartiesService` (exist) |
+| M104 (built) | `create_third_party`, `update_third_party`, `delete_third_party`, `link_third_party`, `unlink_third_party` | `IThirdPartiesService` (exist); an entity only, since the register links no third party to a risk |
 | M105 | `save_data_catalogue_record`; `create_`, `update_`, `delete_legal_requirement`; `create_dpia`, `update_dpia`, `retire_dpia`, `link_dpia`, `unlink_dpia` | `IDataCatalogueService` (exist) |
 | M106 | `create_ai_model`, `update_ai_model`, `retire_ai_model`, `set_ai_model_data`, `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk`, `unlink_ai_model_risk` | `IAiGovernanceService` (exist) |
 | M108 | `list_entity_documents`, `delete_entity_document`; `delete_assessment_evidence`; `update_`, `delete_incident_timeline_entry`; `retract_risk_flag` | `IEntityDocumentsService`, `IAssessmentEvidenceService` (exist); the timeline entry methods are **new**; finding notes are left to the findings work already in progress |
@@ -131,8 +131,10 @@ carries them as they are; the other sections use named policies, which the inven
 - Creating or deleting login accounts, roles and permissions (D5).
 - Bulk delete: one item per call, as for hosts. The finding batch tools of T667 and T668 edit findings or remove links; they delete no record.
 - Casting a committee vote, approving an impact report and reviewing an archive entry: approvals and sign-offs are never tools (D5).
-  Opening or withdrawing a committee decision, the third party's assessment and bill-of-materials methods, and overriding an
-  AI-model reading are held for the product owner (O5); until then they are on the exclusion list.
+  Opening or withdrawing a committee decision and overriding an AI-model reading are held for the product owner (O5); until then
+  they are on the exclusion list.
+- The third party's assessments, their answers and its bills of materials (T651, O5), and the sub-processors and data locations it
+  declares: they are recorded in the Third parties section only.
 
 ## Open questions
 
@@ -152,16 +154,28 @@ carries them as they are; the other sections use named policies, which the inven
   those are a further milestone.
 - **O5 — partly answered.** The product owner decided on 2026-12-18 that an agent **may archive and reopen a risk, always confirmed
   on screen** (D9); it is the same effect as `close_risk`, under the close-risk permission the archive routes need. Still open:
-  opening or withdrawing a committee decision, the third-party assessment and bill-of-materials methods, and overriding an AI-model
-  reading. Recommendation: they stay out, because each is a decision or overrides a control. The archive half is built (T659): the
-  review has no tool, and a risk closed without an archive is still reopened only by the user. Retiring a committee withdraws the
-  decisions it has open, so until this is answered `retire_committee` refuses a committee with one (T647). The alternative, a box
+  opening or withdrawing a committee decision, and overriding an AI-model reading. Recommendation: they stay out, because each is a
+  decision or overrides a control. The archive half is built (T659): the review has no tool, and a risk closed without an archive is
+  still reopened only by the user. Retiring a committee withdraws the decisions it has open, so until this is answered `retire_committee` refuses a committee with one (T647). The alternative, a box
   naming each decision the retirement withdraws, is the product owner's to choose.
+  **The third party's assessment and bill-of-materials methods stay out (T651, 2026-12-28).** M104 took the recommendation above as
+  the conservative default, before any tool was written; the product owner has not ruled on it and may reopen it. The reasons:
+  - *Recording an assessment and its answers* (`RecordAssessmentAsync`, `ReplaceAnswersAsync`) states what the supplier
+    declared. NetRisk computes from it whether the supplier conforms, and the Risk Index reads it as the supplier's diligence
+    (`RiskIndexObjectCollector.CollectSuppliersAsync`, S39). An agent that writes the answers writes the assurance result, and nothing
+    in NetRisk tells them from invented ones.
+  - *Voiding an assessment* (`VoidAssessmentAsync`) removes a result, a non-conforming one included: the override of a control.
+  - *Importing or deleting a bill of materials* (`ImportSbomAsync`, `DeleteSbomAsync`) adds or removes the supplier's own document,
+    the evidence a vulnerable component is found by. An agent would send the file's content itself, so its origin could not be told.
+  Nor do their reads (`GetAssessmentAsync`, `GetSbomAsync`) become tools: `get_third_party` already gives the assurance result and how
+  many of each there are. The alternative rejected was an always-confirmed record tool: the dialog would ask the user to vouch for a
+  whole questionnaire on one screen. What it would take to reopen this: a decision on who answers for an answer an agent typed.
+  Test: `TestNoThirdPartyToolReachesAnAssessmentABillOfMaterialsOrADeclaration`.
 - **O4** — The agent deletion of risks, incidents and people awaits the security team and DPO, as S78 does for hosts: deleting personal data is a
   decision about retention and the right to erasure, not only a permission. `delete_risk` (T627), `delete_incident` (T629), `delete_person` (T634), `delete_finding` (T635), `delete_assessment` (T638) and
   `delete_assessment_run` (T639) — answers can hold personal data — are built and still await it, as do `delete_risk_correlation`
-  (T642), `retire_kri` (T643) and `retire_committee` (T647), which delete or end a register's record: the first two hold no personal data,
-  and a retired committee keeps its members' names. `get_person` withholds every
+  (T642), `retire_kri` (T643), `retire_committee` (T647) and `delete_third_party` (T649), which delete or end a register's record: the
+  first two hold no personal data, a retired committee keeps its members' names, and a third party's tax id may identify a person. `get_person` withholds every
   contact field while `EntityPropertyPolicy.WithholdPersonalContactData` is on; `update_person` writes contact data it never returns.
 
 ## Code
@@ -337,3 +351,41 @@ Residuals: the committee routes take no version, so a decision opened in the ins
 still withdrawn by the server; and a disabled account is refused only after the approval, because `list_risk_assignees` does not
 say which accounts are disabled. Tests: `AgentEditToolTest.Committees.cs` and `.Registers.cs`, over `AgentRegisterTestSupport.cs`,
 plus the shared inventory, matrix, escalation, exclusion, stale-world, arguments and screen-guard tests.
+
+M104 (T649, T650) is `Tools/AgentThirdPartyTools.cs` (the record and its deletion) with its `.Links.cs` partial, over the
+`IThirdPartiesService` methods the Third parties section uses and what M102 shares in `AgentWorkspaceWrites.cs`. All five ask what
+the write routes ask, `third_party_manage` (`ThirdPartiesController.ManagePermission`), never the third line; that permission also
+grants the reads. Tests: `TestAReviewToolLackingAnyPermissionOfItsRuleIsHiddenAndRefusedBeforeTheApi` and
+`TestTheRegisterToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes`.
+
+- **A third party in use is not deleted.** The server refuses one with links, assessments (a voided one included) or bills of
+  materials (`ThirdPartiesService.DeleteAsync`), so the tool lists each by id and refuses before the user is asked. What the server
+  does delete with the record, the declared sub-processors and data locations, is shown row by row and asks a box. The count
+  (`total_dependants` of `get_third_party`) covers all five, and is given only to a user who may delete. The way out for one with
+  evidence is `update_third_party` with the status `terminated`. Tests:
+  `TestAThirdPartyInUseIsNotDeletedAndEachUseIsListedByIdBeforeTheUserIsAsked`,
+  `TestDeleteThirdPartyListsWhatGoesWithItAndKeepsTheOthers`, `TestTheReadsCountDependantsOnlyForAUserWhoMayDeleteOrRetire`.
+- **Three uses are found only by the server**: another third party naming it as its sub-processor, a legal requirement naming it as
+  counterparty, an AI model naming it as vendor. They may be records this user cannot see, so the refusal comes after the approval, in
+  fixed words. Test: `TestAUseOnlyTheServerKnowsRefusesTheDeletionInFixedWords`.
+- **The tax id is neither returned nor taken**, because it may identify a person. The route replaces the whole record, so an update
+  sends back the one read after the approval. The alternative, taking it without returning it as `update_person` does with contact
+  data, was rejected: the register does not need an agent to know or change it. Tests:
+  `TestUpdateThirdPartyCarriesTheTaxIdAsItIsAfterTheApprovalNotBefore`, `TestAThirdPartyHasNoTaxIdAndCountsItsAssessmentsAndBillsOfMaterials`.
+- **A name is one third party's in the whole organization.** A visible one with it answers `already_exists`; one with a withheld entity
+  is refused without its id. Tests: `TestCreateThirdPartyTwiceAnswersTheExistingOneAndWritesOnce`,
+  `TestANameAWithheldThirdPartyHasIsRefusedWithoutSayingWhichOneItIs`.
+- **An update asks a box when the third party stops supplying** (it leaves the concentration and the Risk Index), and another when a
+  terminated relationship resumes, whose end date the server erases. Tests: `TestEndingASupplyAsksTheUserToTickThatItNoLongerCounts`,
+  `TestResumingATerminatedThirdPartyShowsTheDateItErasesAndAsksForIt`.
+- **A link goes to an IT service, a business process or a data record**, what the server links. The register has no link between a
+  third party and a risk, in the schema or the service, so none is offered; adding one would be a table and a route of its own. A link
+  that exists is answered `already_linked` and never sent again, since the route would replace its description. Tests:
+  `TestLinkThirdPartyRefusesWhatItCannotLink`, `TestLinkingAgainWritesNothingAndKeepsTheLinksDescription`,
+  `TestUnlinkingAWithheldEntityIsAnsweredTheSameWhetherOrNotItIsLinked`.
+
+Residuals: the routes take no version, so a change made in the instant between the last read and the PUT is overwritten; an owner of
+the third line is refused only after the approval, because `list_risk_assignees` does not say who that is; and the kinds of entity a
+link takes are restated in the client (`AgentThirdPartyTools.KindOf`), so a kind the server adds is refused by the tool until it is
+added there. Tests: `AgentEditToolTest.ThirdParties.cs` and `.Registers.cs`, over `AgentRegisterTestSupport.ThirdParties.cs`, plus the
+shared inventory, matrix, escalation, exclusion, stale-world, arguments and screen-guard tests.

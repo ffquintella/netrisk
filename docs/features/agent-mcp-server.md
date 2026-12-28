@@ -131,6 +131,9 @@ risk closed without one stays human-only, as does the archive's review
 ([S80 M102](agent-crud-completion-tools.md)).
 S80 M103 lets an administrator's agent constitute, change and retire a risk committee and seat its members, always confirmed; no tool
 votes in one, or opens or withdraws what it decides ([S80 M103](agent-crud-completion-tools.md)).
+S80 M104 lets a third-party manager's agent register, change and delete a third party and link it to what it supplies, always
+confirmed; one with links, assessments or bills of materials is not deleted, its tax id is neither returned nor taken, and no tool
+records an assessment or a bill of materials ([S80 M104](agent-crud-completion-tools.md)).
 T521 added the first tool that makes NetRisk **read a file from the user's disk**; since the owner's decision of 2026-12-14
 (T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
 ([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)). Reading any other kind
@@ -168,11 +171,11 @@ section named in the last column.
 | Cyber Risk Overview | `get_risk_overview`, `list_risk_overview_children` | — | M62 |
 | Risk Governance (computed) | `get_top_risks`, `list_flagged_risks`, `get_treatment_portfolio`, `get_portfolio_exposure`, `get_methodology_metrics`, `get_supplier_concentration` | — | [S80 M101](agent-crud-completion-tools.md) (T640) |
 | Risk Governance (risk registers) | `list_risk_correlations`, `list_kris`, `get_kri`, `list_reassessment_events`, `list_reassessment_triggers`, `list_risk_archives`, `list_incident_backtests`, `get_incident_backtest`, `list_committees`, `get_committee` | `save_risk_correlation`*, `delete_risk_correlation`*, `create_kri`*, `update_kri`*, `retire_kri`*, `record_kri_reading`*, `void_kri_reading`*, `link_kri_risk`*, `unlink_kri_risk`*, `declare_reassessment_event`*, `add_reassessment_event_risks`*, `assess_incident_backtest`*, `archive_risk`*, `reopen_risk_archive`*, `create_committee`*, `update_committee`*, `retire_committee`*, `add_committee_member`*, `remove_committee_member`* | [S80 M101–M103](agent-crud-completion-tools.md) (T641–T648, T659) |
-| Risk Governance (compliance registers) | `list_third_parties`, `get_third_party`, `list_data_records`, `get_data_record`, `list_legal_requirements`, `list_dpias`, `get_dpia`, `list_ai_models`, `get_ai_model` | — | [S80 M101](agent-crud-completion-tools.md) (T641) |
+| Risk Governance (compliance registers) | `list_third_parties`, `get_third_party`, `list_data_records`, `get_data_record`, `list_legal_requirements`, `list_dpias`, `get_dpia`, `list_ai_models`, `get_ai_model` | `create_third_party`*, `update_third_party`*, `delete_third_party`*, `link_third_party`*, `unlink_third_party`* | [S80 M101, M104](agent-crud-completion-tools.md) (T641, T649, T650) |
 
 A new tool is on this list when `AgentToolInventoryTest` says so; a tool the code registers and this table lacks is a
 documentation defect, not a feature. Planned tools that are **not** registered yet (the delete, retire and register tools
-of S80 M104–M108) are listed in
+of S80 M105–M108) are listed in
 [agent-crud-completion-tools.md](agent-crud-completion-tools.md) and are not counted here.
 
 ## One-click registration on installed agents

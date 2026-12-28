@@ -357,6 +357,12 @@ public class AgentToolsNeverEscalateTest
         // RequireAdminOnly): the administrator's rule of the indicators' definition.
         ["create_committee"] = DefineKri, ["update_committee"] = DefineKri, ["retire_committee"] = DefineKri,
         ["add_committee_member"] = DefineKri, ["remove_committee_member"] = DefineKri,
+        // M104 (T649, T650): GET /ThirdParties and /ThirdParties/{id} (RequireThirdPartyRead, which third_party_manage grants), GET
+        // /Entities/{id} (valid user); POST /ThirdParties, PUT and DELETE /{id}, PUT and DELETE /{id}/Links/{entityId}
+        // ([PermissionAuthorize(third_party_manage)]).
+        ["create_third_party"] = ManageThirdParties, ["update_third_party"] = ManageThirdParties,
+        ["delete_third_party"] = ManageThirdParties, ["link_third_party"] = ManageThirdParties,
+        ["unlink_third_party"] = ManageThirdParties,
         // M102 (T659): GET /RiskArchive/Risks/{id} and the risk reads (RequireRiskmanagement); POST /RiskArchive/Risks/{id} and
         // …/Reopen (RequireCloseRisk), as close_risk.
         ["archive_risk"] = u => RiskRead(u) && (AdminClaim(u) || Holds(u, "close_risks")) && !ThirdLine(u),
@@ -367,6 +373,10 @@ public class AgentToolsNeverEscalateTest
 
     private static bool DefineKri(AuthenticatedUserInfo u) =>
         RiskRead(u) && (AdminClaim(u) || u.UserRole == "Administrator") && !ThirdLine(u);
+
+    /// <summary>PermissionAuthorizationHandler: the permission, or the Admin claim; ThirdLineReadOnlyRequirement on top.</summary>
+    private static bool ManageThirdParties(AuthenticatedUserInfo u) =>
+        (AdminClaim(u) || Holds(u, "third_party_manage")) && !ThirdLine(u);
 
     private static bool RiskRead(AuthenticatedUserInfo u) => u.UserRole == "Administrator" || Holds(u, "riskmanagement");
 
@@ -883,6 +893,12 @@ public class AgentToolsNeverEscalateTest
         { "add_reassessment_event_risks", "third-line" },
         { "assess_incident_backtest", "riskmanagement" }, { "assess_incident_backtest", "submit_risks" },
         { "assess_incident_backtest", "third-line" },
+        // M104 (T649, T650): each piece of the third-party write rule.
+        { "create_third_party", "third_party_manage" }, { "create_third_party", "third-line" },
+        { "update_third_party", "third_party_manage" }, { "update_third_party", "third-line" },
+        { "delete_third_party", "third_party_manage" }, { "delete_third_party", "third-line" },
+        { "link_third_party", "third_party_manage" }, { "link_third_party", "third-line" },
+        { "unlink_third_party", "third_party_manage" }, { "unlink_third_party", "third-line" },
         { "archive_risk", "riskmanagement" }, { "archive_risk", "close_risks" }, { "archive_risk", "third-line" },
         { "reopen_risk_archive", "riskmanagement" }, { "reopen_risk_archive", "close_risks" }, { "reopen_risk_archive", "third-line" }
     };

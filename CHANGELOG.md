@@ -12,6 +12,14 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.100.0] - 2026-12-28
+
+### Added
+
+- Add the `create_third_party`, `update_third_party` and `delete_third_party` agent tools under the third-party management permission, always confirmed on screen, where a third party with links, assessments or bills of materials is refused with each listed by id, the tax id is neither returned nor taken, and `get_third_party` returns the `total_dependants` the deletion takes to a user who may delete (T649, S80)
+- Add the `link_third_party` and `unlink_third_party` agent tools, always confirmed, which link a third party to an IT service, a business process or a data record it supplies or remove that link (T650, S80)
+- Keep a third party's assessments and bills of materials out of the agent tools, recorded only in the Third parties section (T651, S80)
+
 ## [2.99.0] - 2026-12-28
 
 ### Added

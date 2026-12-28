@@ -254,6 +254,7 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
         AgentItemKinds.Kri => Localizer["AgentItemKindKri"],
         AgentItemKinds.ReassessmentEvent => Localizer["AgentItemKindReassessmentEvent"],
         AgentItemKinds.RiskCommittee => Localizer["AgentItemKindRiskCommittee"],
+        AgentItemKinds.ThirdParty => Localizer["AgentItemKindThirdParty"],
         _ => kind
     };
 }

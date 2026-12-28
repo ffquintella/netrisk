@@ -185,6 +185,7 @@ public static class AgentToolInventory
     private const string SubmitRiskRule = RiskRule + " and claim submit_risks" + NotThirdLine;            // + RequireSubmitRisk
     private const string KriDefinitionRule = RiskRule + " and role Admin or Administrator" + NotThirdLine; // + RequireAdminOnly
     private const string CommitteeRule = KriDefinitionRule; // ConstitutePolicy = RequireAdminOnly
+    private const string ThirdPartyWriteRule = "permission third_party_manage" + NotThirdLine; // [PermissionAuthorize]
 
     public static IReadOnlyDictionary<string, ReviewedAgentTool> Reviewed { get; } = new[]
     {
@@ -512,6 +513,14 @@ public static class AgentToolInventory
         new ReviewedAgentTool("retire_committee", CommitteeRule, true, AlwaysConfirms: true),
         new ReviewedAgentTool("add_committee_member", CommitteeRule, true, AlwaysConfirms: true),
         new ReviewedAgentTool("remove_committee_member", CommitteeRule, true, AlwaysConfirms: true),
+        // T649, T650 (M104): GET /ThirdParties and /ThirdParties/{id} (RequireThirdPartyRead, which the permission below opens),
+        // POST /ThirdParties, PUT and DELETE /ThirdParties/{id}, PUT and DELETE /ThirdParties/{id}/Links/{entityId}
+        // ([PermissionAuthorize("third_party_manage")]). Its assessments and bills of materials have no tool (T651, S80 O5).
+        new ReviewedAgentTool("create_third_party", ThirdPartyWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("update_third_party", ThirdPartyWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("delete_third_party", ThirdPartyWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("link_third_party", ThirdPartyWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_third_party", ThirdPartyWriteRule, true, AlwaysConfirms: true),
 
         // ---- M101 (S80 D4) the Risk Governance workspace, read. Each rule is the read policy of the section's routes, the
         // same audience the workspace shows the section to (Track9WorkspaceAccess); a read, so the third line may run it.
