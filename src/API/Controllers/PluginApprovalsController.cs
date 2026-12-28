@@ -28,6 +28,9 @@ public class PluginApprovalsController(
     IPluginsService pluginsService)
     : ApiBaseController(logger, httpContextAccessor, usersService)
 {
+    /// <summary>A decision answers a manifest of at most 64 KiB and carries one assertion.</summary>
+    private const long DecisionMaxBytes = 256 * 1024;
+
     /// <summary>Installations waiting for a decision: uploaded, or found on disk by the API.</summary>
     [HttpGet]
     [Route("pending")]
@@ -42,10 +45,31 @@ public class PluginApprovalsController(
     public Task<ActionResult<PluginApprovalRequestView>> Get(int installationId) =>
         Refusable(async () => await approvals.GetRequestAsync(installationId));
 
-    /// <summary>One decision per requested capability, on the manifest digest the dialog displayed (D2.4).</summary>
+    /// <summary>
+    /// Checks a decision without taking it and, when it approves, issues the challenge the administrator's security key must
+    /// answer for that decision to be accepted (T620).
+    /// </summary>
+    [HttpPost]
+    [Route("{installationId:int}/decision/proof")]
+    [RequestSizeLimit(DecisionMaxBytes)]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PluginApprovalProofChallenge))]
+    [ProducesResponseType(StatusCodes.Status403Forbidden, Type = typeof(PluginApprovalError))]
+    [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(PluginApprovalError))]
+    [ProducesResponseType(StatusCodes.Status409Conflict, Type = typeof(PluginApprovalError))]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity, Type = typeof(PluginApprovalError))]
+    public Task<ActionResult<PluginApprovalProofChallenge>> DecisionProof(int installationId,
+        [FromBody] PluginApprovalDecision decision) =>
+        Refusable(async () => await approvals.BeginDecisionProofAsync(installationId, decision, Actor()));
+
+    /// <summary>
+    /// One decision per requested capability, on the manifest digest the dialog displayed (D2.4). One that approves carries
+    /// the answer to its <see cref="DecisionProof"/> challenge (T620).
+    /// </summary>
     [HttpPost]
     [Route("{installationId:int}/decision")]
+    [RequestSizeLimit(DecisionMaxBytes)]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PluginApprovalResult))]
+    [ProducesResponseType(StatusCodes.Status403Forbidden, Type = typeof(PluginApprovalError))]
     [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(PluginApprovalError))]
     [ProducesResponseType(StatusCodes.Status409Conflict, Type = typeof(PluginApprovalError))]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity, Type = typeof(PluginApprovalError))]
@@ -132,10 +156,15 @@ public class PluginApprovalsController(
     private PluginApprovalActor Actor()
     {
         var user = GetUser();
-        return new PluginApprovalActor(user.Value, string.IsNullOrEmpty(user.Login) ? user.Name : user.Login);
+        return new PluginApprovalActor(user.Value, string.IsNullOrEmpty(user.Login) ? user.Name : user.Login,
+            SessionTokens.ReadBearer(_httpContextAccessor.HttpContext)?.Jti,
+            _httpContextAccessor.HttpContext?.Connection?.RemoteIpAddress?.ToString());
     }
 
-    /// <summary>Maps a refusal to 404 (no such installation), 409 (its state changed) or 422 (the request is wrong).</summary>
+    /// <summary>
+    /// Maps a refusal to 404 (no such installation), 403 (the security-key step, T620), 409 (its state changed) or 422 (the
+    /// request is wrong).
+    /// </summary>
     private async Task<ActionResult<T>> Refusable<T>(Func<Task<T>> action)
     {
         try
@@ -147,6 +176,7 @@ public class PluginApprovalsController(
             Logger.Warning("Plugin approval request refused: {Code} {Message}", refused.Code, refused.Message);
             var error = new PluginApprovalError { Code = refused.Code, Message = refused.Message };
             if (refused.Code == PluginApprovalRefusedException.NotFound) return NotFound(error);
+            if (refused.IsStepUp) return StatusCode(StatusCodes.Status403Forbidden, error);
             return refused.IsConflict ? Conflict(error) : UnprocessableEntity(error);
         }
     }

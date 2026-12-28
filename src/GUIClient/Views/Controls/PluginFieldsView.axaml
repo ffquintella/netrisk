@@ -17,7 +17,7 @@
         declares a field, it does not ship a view - which is the whole point, since a plugin is
         third-party code running with the host's authority.
 
-        All four kinds are laid out and one is shown. A template selector would be tidier XAML and
+        All the kinds are laid out and one is shown. A template selector would be tidier XAML and
         one more class to keep in step with an enum that already exists on the wire; at most eight
         fields per screen, the extra visual tree is not worth a type.
     -->
@@ -56,11 +56,16 @@
                     <CheckBox IsChecked="{Binding BoolValue}"
                               IsVisible="{Binding IsToggle}"/>
 
-                    <NumericUpDown Value="{Binding NumberValue}"
+                    <NumericUpDown Value="{Binding SpinnerValue}"
                                    Increment="1"
                                    FormatString="0"
                                    IsVisible="{Binding IsNumber}"
                                    HorizontalAlignment="Stretch"/>
+
+                    <!-- Only a plugin window's filter is a date (S79 D4.2). -->
+                    <CalendarDatePicker SelectedDate="{Binding DateValue}"
+                                        IsVisible="{Binding IsDate}"
+                                        HorizontalAlignment="Stretch"/>
 
                     <TextBlock Text="{Binding Help}" Classes="hint" IsVisible="{Binding HasHelp}"/>
 

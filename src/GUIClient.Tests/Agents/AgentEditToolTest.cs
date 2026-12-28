@@ -63,6 +63,7 @@ public partial class AgentEditToolTest
         f.Evidence.DidNotReceive().UploadEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>());
         f.Evidence.DidNotReceive().UploadEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<Uri>());
         f.Evidence.DidNotReceive().DeleteEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>());
+        Assert.Empty(f.DeletedEvidence);
         f.Entities.DidNotReceive().SaveEntityAsync(Arg.Any<EntityDto>());
         // M79: the entity creations and deletions.
         f.Entities.DidNotReceive().CreateEntityAsync(Arg.Any<EntityDto>());
@@ -70,6 +71,10 @@ public partial class AgentEditToolTest
         // T521: a process document.
         f.Documents.DidNotReceive().UploadAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>());
         Assert.Empty(f.Uploads);
+        // M108 (T660, T662): a document deleted, a timeline entry changed or deleted.
+        f.Documents.DidNotReceive().DeleteAsync(Arg.Any<int>(), Arg.Any<int>());
+        f.Incidents.DidNotReceive().UpdateTimelineEntryAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>());
+        f.Incidents.DidNotReceive().DeleteTimelineEntryAsync(Arg.Any<int>(), Arg.Any<int>());
         f.Hosts.DidNotReceive().UpdateHostAsync(Arg.Any<Host>());
         // M91 (T597, T599): a new host and a deletion, and never the async-void writes the screen uses.
         f.Hosts.DidNotReceive().Create(Arg.Any<Host>());
@@ -919,6 +924,14 @@ public partial class AgentEditToolTest
                 break;
             case "delete_assessment": f.Structure.Assessments[1].Name = "Renamed by someone else"; break;
             case "delete_assessment_run": f.Run.Status = 1; break;
+            // M108 (T660–T663): someone attaches a document to the process or a file to the answer, corrects the entry, or
+            // declares another flag on the risk.
+            case "delete_entity_document": f.AddDocument(79, name: "Added meanwhile.pdf"); break;
+            case "delete_assessment_evidence": f.AddEvidence(89, name: "added-meanwhile.pdf"); break;
+            case "update_incident_timeline_entry" or "delete_incident_timeline_entry":
+                f.TimelineEntryOf(61).Text = "Corrected by its author on another machine";
+                break;
+            case "retract_risk_flag": f.Declare(RiskFlagCode.ThirdPartyConcentration); break;
             // M102 (T642–T646, T659): each register's own (AgentRegisterFake).
             default:
                 if (!f.Register.SomeoneElseChanges(tool)) throw new Xunit.Sdk.XunitException("No concurrent change defined for " + tool);
@@ -1249,6 +1262,7 @@ public partial class AgentEditToolTest
 
     [Theory]
     [InlineData("add_incident_timeline_entry", "text")]
+    [InlineData("update_incident_timeline_entry", "text")]
     [InlineData("add_finding_note", "note")]
     public async Task TestAnActionNoteOverTheColumnBoundIsRefusedBeforeTheUserIsAsked(string tool, string argument)
     {

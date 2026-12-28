@@ -51,6 +51,21 @@ public class PluginsController(
 
     }
     
+    /// <summary>
+    /// The plugins without a manifest, and whether <c>plugins_require_manifest</c> is on: what the setting would refuse
+    /// before an administrator turns it on, or what it refused (S79 D2.9, T619).
+    /// </summary>
+    /// <remarks>It names what runs unapproved on the server, so it is an administrator's, and no API token reaches it.</remarks>
+    [Authorize(Policy = "RequireAdminOnly")]
+    [RequireApiScope]
+    [HttpGet]
+    [Route("without-manifest")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PluginsWithoutManifestView))]
+    public async Task<ActionResult<PluginsWithoutManifestView>> WithoutManifest()
+    {
+        return Ok(await PluginsService.GetPluginsWithoutManifestAsync());
+    }
+
     [Authorize(Policy = "RequireAdminOnly")]
     [HttpGet]
     [Route("reload")]

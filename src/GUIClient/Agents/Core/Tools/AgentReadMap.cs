@@ -6,6 +6,7 @@ using GUIClient.Agents.EditTools;
 using Model;
 using Model.Assessments;
 using Model.DTO;
+using Model.Entities;
 
 namespace GUIClient.Agents.ReadTools;
 
@@ -79,16 +80,19 @@ public static class AgentReadMap
         Title(i.Category), i.Kind.ToString(), i.Status, i.ReportDate, i.StartDate, i.LastUpdate, i.AssignedToId,
         i.ImpactedEntityId);
 
-    public static AgentIncidentDetail IncidentDetail(Incident i, IReadOnlyList<int> planIds, int timelinePage,
-        int perPage) =>
+    /// <param name="recorded">T662: the timeline entries people recorded; null when they could not be read.</param>
+    public static AgentIncidentDetail IncidentDetail(Incident i, IReadOnlyList<int> planIds,
+        IReadOnlyList<IncidentTimelineEntryDto>? recorded, int? userId, int timelinePage, int perPage) =>
         new(i.Id, IncidentCode(i), Required(i.Name), Title(i.Category), i.Kind.ToString(), i.Status, i.ReportDate,
             i.StartDate, i.CreationDate, i.LastUpdate, i.Duration, i.AssignedToId, i.EntityId, i.ImpactedEntityId,
             i.ReportEntityId, Title(i.ReportedBy), Text(i.Description), Text(i.Report), Text(i.Impact), Text(i.Cause),
             Text(i.Solution), Text(i.Recommendations), Text(i.Notes), planIds.Take(AgentResultLimits.MaxNestedItems).ToList(),
-            AgentPage<AgentTimelineEntry>.Of(IncidentTimeline(i), timelinePage, perPage, e => e), AgentVersions.Incident(i));
+            AgentPage<AgentTimelineEntry>.Of(IncidentTimeline(i, recorded, userId), timelinePage, perPage, e => e),
+            AgentVersions.Incident(i), TotalTimelineEntries: recorded?.Count);
 
-    /// <summary>The incident's dated events and recorded actions, oldest first — what the incident record holds.</summary>
-    private static IEnumerable<AgentTimelineEntry> IncidentTimeline(Incident i)
+    /// <summary>The incident's dated events and the entries recorded on it, oldest first.</summary>
+    private static List<AgentTimelineEntry> IncidentTimeline(Incident i, IReadOnlyList<IncidentTimelineEntryDto>? recorded,
+        int? userId)
     {
         var entries = new List<AgentTimelineEntry>
         {
@@ -97,9 +101,10 @@ public static class AgentReadMap
         };
         if (i.StartDate is { } start) entries.Add(new AgentTimelineEntry(start, "started", null, null));
         if (i.LastUpdate != default) entries.Add(new AgentTimelineEntry(i.LastUpdate, "updated", i.UpdatedById, null));
-        entries.AddRange((i.Actions ?? Array.Empty<NrAction>())
-            .Select(a => new AgentTimelineEntry(a.DateTime, "action", a.UserId, Text(a.Message))));
-        return entries.OrderBy(e => e.At);
+        entries.AddRange((recorded ?? Array.Empty<IncidentTimelineEntryDto>())
+            .Select(e => new AgentTimelineEntry(e.At, "action", e.UserId, Text(e.Text), e.Id, AgentVersions.TimelineEntry(e),
+                e.UserId is { } author && author == userId)));
+        return entries.OrderBy(e => e.At).ToList();
     }
 
     public static AgentResponsePlanSummary PlanSummary(IncidentResponsePlan p) => new(p.Id, Required(p.Name), p.Status,
@@ -171,20 +176,28 @@ public static class AgentReadMap
         AgentCappedList<AgentLinkedRisk>.Of(links.Risks, r => new AgentLinkedRisk(r.RiskId, Text(r.Subject))),
         Math.Max(0, links.HiddenCount));
 
-    public static AgentAssessmentEvidence Evidence(AssessmentAnswerEvidence e) => new(e.QuestionId, Required(e.Name),
-        Title(e.Type), e.Size, e.Timestamp);
+    /// <param name="answerFiles">T661: how many files the answer this one belongs to holds.</param>
+    public static AgentAssessmentEvidence Evidence(int runId, AssessmentAnswerEvidence e, int answerFiles) => new(e.QuestionId,
+        Required(e.Name), Title(e.Type), e.Size, e.Timestamp, e.Id > 0 ? e.Id : null,
+        e.Id > 0 ? AgentVersions.AssessmentEvidence(runId, e) : null, answerFiles);
+
+    /// <summary>T660: a process document by id and file name — nothing else of it, and never its content.</summary>
+    public static AgentEntityDocument Document(EntityDocument d) => new(d.Id > 0 ? d.Id : null, Required(d.Name),
+        d.Id > 0 ? AgentVersions.EntityDocument(d) : null);
 
     /// <summary>The entity's name, unless the data policy withholds it (a name that reads like a secret).</summary>
-    public static string? EntityName(Entity e)
-    {
-        var name = e.EntitiesProperties?.FirstOrDefault(p => p.Type == "name")?.Value;
-        return AgentDataPolicy.Screen("name", name) is null ? Title(name) : null;
-    }
+    public static string? EntityName(Entity e) => ScreenedName(e.EntitiesProperties?.FirstOrDefault(p => p.Type == "name")?.Value);
 
-    public static AgentEntitySummary EntitySummary(Entity e) => new(e.Id, Required(e.DefinitionName), EntityName(e),
-        Title(e.Status), e.Parent, e.Updated);
+    /// <summary>T678: the same screen, over a row of the entity skeleton.</summary>
+    public static string? EntityName(EntitySkeletonRow row) => ScreenedName(row.Name);
 
-    public static AgentEntityRef EntityRef(Entity e) => new(e.Id, Required(e.DefinitionName), EntityName(e));
+    private static string? ScreenedName(string? name) => AgentDataPolicy.Screen("name", name) is null ? Title(name) : null;
+
+    /// <param name="row">A row read with <see cref="EntitySkeletonFields.Summary"/>, so it says when it was updated.</param>
+    public static AgentEntitySummary EntitySummary(EntitySkeletonRow row) => new(row.Id, Required(row.Type), EntityName(row),
+        Title(row.Status), row.ParentId, row.UpdatedAt!.Value);
+
+    public static AgentEntityRef EntityRef(EntitySkeletonRow row) => new(row.Id, Required(row.Type), EntityName(row));
 
     /// <param name="hiddenReferences">
     /// T362: ids of withheld entities. A reference property (<see cref="AgentDataPolicy.EntityReferenceProperties"/>)

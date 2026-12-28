@@ -1,6 +1,7 @@
 ﻿using System;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.VisualTree;
 using GUIClient.ViewModels;
@@ -25,8 +26,16 @@ public partial class NavigationBar : UserControl
         DataContext = new NavigationBarViewModel(GetService<ServerConfiguration>());
         
         InitializeComponent();
+        CloseThePluginMenuOnClick();
         
         DetachedFromVisualTree += OnDetachedFromVisualTree;
+    }
+
+    /// <summary>A flyout of buttons does not close itself: choosing a plugin window closes the menu (S79 D4.3).</summary>
+    private void CloseThePluginMenuOnClick()
+    {
+        if (this.FindControl<Button>("BtnPlugins") is { Flyout: Flyout { Content: Control menu } flyout })
+            menu.AddHandler(Button.ClickEvent, (_, _) => flyout.Hide(), RoutingStrategies.Bubble);
     }
 
     private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)

@@ -1,12 +1,16 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Threading.Tasks;
 using Contracts;
 using Contracts.Connectors;
 using Contracts.Secrets;
 using JetBrains.Annotations;
+using Model.Plugins;
+using Serilog;
 using ServerServices.Interfaces;
+using ServerServices.Plugins;
 using ServerServices.Plugins.Approval;
 using ServerServices.Services;
 using ServerServices.Tests.Secrets;
@@ -101,6 +105,58 @@ public class LegacyPluginCompatibilityTest : InMemoryServiceTestBase, IDisposabl
         Assert.NotNull(resolution.Plugin);
         Assert.Null(resolution.Refusal);
         AssertNoApprovalState();
+    }
+
+    /// <summary>Everything a host asks the vault and connector plugins for, as text, so two moments can be compared.</summary>
+    private async Task<string[]> ObserveVaultAndConnectorAsync()
+    {
+        var vault = await _plugins.GetPluginByNameAsync<INetriskSecretVaultPlugin>("FixtureVaultPlugin");
+        var connector = await _plugins.ResolveConnectorAsync("FixtureConnectorPlugin");
+        var manifest = await new PluginSyncCatalog(new LoggerConfiguration().CreateLogger(), _plugins).GetManifestAsync();
+        return
+        [
+            $"vault {vault?.PluginName} {vault?.PluginVersion} {vault?.VaultKind}",
+            $"connector {connector.Plugin?.ConnectorKind} {connector.Plugin?.PluginVersion} {connector.Refusal}",
+            ..(await _plugins.GetEnabledPluginsAsync<INetriskSecretVaultPlugin>()).Select(p => $"enabled vault {p.PluginName}"),
+            ..(await _plugins.GetConnectorsAsync()).Select(c => $"candidate {c.PluginName} {c.Kind} {c.Enabled} {c.Refusal}"),
+            ..(await _plugins.GetPluginsAsync()).Where(p => p.PluginKey is null).OrderBy(p => p.Name)
+                .Select(p => $"listed {p.Name} {p.Version} {p.IsEnabled} {p.PackageName} {p.IncompatibilityReason}"),
+            ..manifest.Packages.Where(p => p.AssemblyName != "FixtureExtensionPlugin.dll").OrderBy(p => p.AssemblyName)
+                .Select(p => $"synced {p.AssemblyName} {p.PackageDigest}")
+        ];
+    }
+
+    /// <summary>
+    /// T621: what the host gets from the vault and connector plugins is the same, answer for answer, before any extension
+    /// plugin is installed and while one is approved, switched on and loaded beside them.
+    /// </summary>
+    [Fact]
+    public async Task TheVaultAndConnectorAnswerTheSameWithAnApprovedExtensionBesideThem()
+    {
+        Install("PluginFixtures", "Vault");
+        Install("PluginFixtures.Connector", "Connector");
+        await _plugins.LoadPluginsAsync();
+        await _plugins.SetPluginEnabledStatusAsync("FixtureVaultPlugin", true);
+        await _plugins.SetPluginEnabledStatusAsync("FixtureConnectorPlugin", true);
+        var before = await ObserveVaultAndConnectorAsync();
+        Assert.Equal(8, before.Length);
+        Assert.Contains("vault FixtureVaultPlugin 1.0.0 fixture", before);
+        Assert.Contains("connector fixture-connector 1.0.0 ", before);
+
+        Install("PluginFixtures.Extension", "Extension");
+        await _plugins.LoadPluginsAsync();
+        var approvals = GetService<IPluginApprovalService>();
+        var request = Assert.Single(await approvals.GetPendingAsync());
+        await _plugins.ApplyApprovalOutcomeAsync(await approvals.DecideAsync(request.InstallationId, new PluginApprovalDecision
+        {
+            ManifestSha256 = request.ManifestSha256, AcknowledgeUnsigned = true, AcknowledgeHighRisk = true,
+            Decisions = request.Capabilities.Select(c => new PluginCapabilityDecisionInput { Capability = c.Capability, Grant = true }).ToList()
+        }, new PluginApprovalActor(1, "admin")));
+        await _plugins.SetPluginEnabledStatusAsync("FixtureExtensionPlugin", true);
+
+        Assert.True(await _plugins.PluginIsEnabledAsync("FixtureExtensionPlugin"));
+        Assert.NotNull(await _plugins.CreateUiExtensionAsync("netrisk.fixture.extension", "1.0.0"));
+        Assert.Equal(before, await ObserveVaultAndConnectorAsync());
     }
 
     [Fact]

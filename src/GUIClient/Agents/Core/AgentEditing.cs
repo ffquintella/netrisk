@@ -30,6 +30,13 @@ public static class AgentItemKinds
     /// <summary>T521: the documents of one business process (the item id is the entity's).</summary>
     public const string EntityDocument = "entity_document";
 
+    /// <summary>
+    /// M108 (S80): an evidence file of a run's answer and an entry of an incident's timeline. Only ever a child, as a plan's
+    /// task is: their tools show, and presence follows, the run and the incident (a deleted document's, its process).
+    /// </summary>
+    public const string AssessmentEvidence = "assessment_evidence";
+    public const string IncidentTimelineEntry = "incident_timeline_entry";
+
     /// <summary>M102 (S80): a declared correlation between two risks, a key risk indicator and a reassessment event.</summary>
     public const string RiskCorrelation = "risk_correlation";
     public const string Kri = "kri";
@@ -48,6 +55,9 @@ public static class AgentItemKinds
     public const string DataCatalogueRecord = "data_catalogue_record";
     public const string LegalRequirement = "legal_requirement";
     public const string Dpia = "dpia";
+
+    /// <summary>M106 (S80): an AI model. Its data uses, its readings and the risks linked to it are rows of it, never items of their own.</summary>
+    public const string AiModel = "ai_model";
 }
 
 /// <summary>One item, by kind and id.</summary>
@@ -55,13 +65,14 @@ public sealed record AgentItemRef(string Kind, int Id)
 {
     // The id arguments the tools declare, most specific first: a run inside an assessment is the run.
     // M102: an indicator, an event or a correlation named beside a risk is the item its tool works on; M104: so is a third
-    // party named beside the entity it is linked to; M105: a requirement beside its counterparty, a report beside what it covers.
+    // party named beside the entity it is linked to; M105: a requirement beside its counterparty, a report beside what it covers;
+    // M106: an AI model beside its vendor or the risk it is linked to.
     private static readonly (string Argument, string Kind)[] IdArguments =
     {
         ("kri_id", AgentItemKinds.Kri), ("event_id", AgentItemKinds.ReassessmentEvent),
         ("correlation_id", AgentItemKinds.RiskCorrelation), ("committee_id", AgentItemKinds.RiskCommittee),
         ("requirement_id", AgentItemKinds.LegalRequirement), ("dpia_id", AgentItemKinds.Dpia),
-        ("third_party_id", AgentItemKinds.ThirdParty),
+        ("model_id", AgentItemKinds.AiModel), ("third_party_id", AgentItemKinds.ThirdParty),
         ("risk_id", AgentItemKinds.Risk), ("finding_id", AgentItemKinds.Finding),
         ("incident_id", AgentItemKinds.Incident), ("plan_id", AgentItemKinds.ResponsePlan),
         ("run_id", AgentItemKinds.AssessmentRun), ("assessment_id", AgentItemKinds.Assessment),

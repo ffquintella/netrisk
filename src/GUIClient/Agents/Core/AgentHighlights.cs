@@ -118,7 +118,9 @@ public static class AgentHighlightScreens
             // T576 (S76): the risk's scope entity has no control on the risk screen either; named in the notice.
             EditTools.AgentRiskEntityTools.ScopeEntityField,
             // T628 (S80): a mitigation task's status lives in the governance window, not the risk screen.
-            EditTools.AgentMitigationTaskTools.StatusField
+            EditTools.AgentMitigationTaskTools.StatusField,
+            // T663 (S80): whether a flag stays set once its declaration is taken back.
+            EditTools.AgentRiskFlagTools.IsSetField
         }.Concat(EditTools.AgentRiskDeletionTools.Fields).ToArray(), // T627: what a deletion takes, counted in the notice
         // M102 (T644, T645, T659, S80): an indicator's link, a reassessment and an archive entry live in the governance window.
         new[]
@@ -136,7 +138,8 @@ public static class AgentHighlightScreens
         ("solution", "Solution"), ("recommendations", "Recommendations"), ("notes", "Notes"), ("status", "Status"),
         ("kind", "Kind"), ("duration", "Duration")),
         new[] { "category", "reported_by", "timeline_entry", "response_plan", "execution", "notified_assignees" }
-            .Concat(EditTools.AgentIncidentDeletionTools.Fields).ToArray(), // T629: the code and the links a deletion removes
+            .Concat(EditTools.AgentIncidentDeletionTools.Fields) // T629: the code and the links a deletion removes
+            .Concat(EditTools.AgentIncidentTimelineTools.Fields).ToArray(), // T662: a deleted entry's moment and how many are left
         new[] { EditTools.AgentBacktestTools.FieldPrefix }); // M102 (T646): its backtest lives in the governance window
 
     /// <summary>
@@ -183,7 +186,8 @@ public static class AgentHighlightScreens
     // application link (one row per application), since the form's multi-select lights nothing. T573: nor a responsible
     // person (one row each), nor the "responsible now" row that only shows who holds the field before the change. T575: nor
     // create_person's "same name" row, which only lists who else is registered under the name. T633: a person's e-mail and
-    // phone light their own fields. T634: delete_person's count of the fields it removes is named in the notice.
+    // phone light their own fields. T634: delete_person's count of the fields it removes is named in the notice. T660: so is
+    // a process's document an agent deleted: the panel beside the form lists documents and lights none.
     public static AgentHighlightScreen EntityForm { get; } = new("entity_form", AgentItemKinds.Entity, Map(
         ("name", "name"), ("description", "description"), ("objective", "objective"), ("technology", "technology"),
         ("email", "email"), ("phoneNumber", "phoneNumber")),
@@ -194,7 +198,7 @@ public static class AgentHighlightScreens
             EditTools.AgentEntityTools.RisksFiledUnderField, McpDispatcher.BatchCreatedField,
             EditTools.AgentEntityResponsibleTools.CurrentField, EditTools.AgentEntityTools.SameNameField,
             EditTools.AgentPersonTools.PersonalFieldsField
-        },
+        }.Concat(EditTools.AgentEntityDocumentTools.DeletionFields).ToArray(),
         new[] { EditTools.AgentEntityTools.BatchItemFieldPrefix, EditTools.AgentEntityTools.DeletedEntityFieldPrefix }
             .Concat(EditTools.AgentEntityLinkTools.FieldPrefixes).Concat(EditTools.AgentEntityResponsibleTools.FieldPrefixes)
             .ToArray());
@@ -259,11 +263,15 @@ public static class AgentHighlightScreens
     public static AgentHighlightScreen ImpactReports { get; } = new("impact_reports", AgentItemKinds.Dpia,
         new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentDpiaTools.Fields, EditTools.AgentDpiaTools.FieldPrefixes);
 
+    /// <summary>M106 (S80): the AI models section, likewise a governance grid: nothing marked, everything counted.</summary>
+    public static AgentHighlightScreen AiModels { get; } = new("ai_models", AgentItemKinds.AiModel,
+        new Dictionary<string, string>(StringComparer.Ordinal), EditTools.AgentAiModelTools.Fields, EditTools.AgentAiModelTools.FieldPrefixes);
+
     public static IReadOnlyList<AgentHighlightScreen> All { get; } = new[]
     {
         Risks, Incidents, Findings, Hosts, EntityForm, AssessmentRunDialog, ResponsePlans, EntityDocuments, AssessmentBuilder,
         RiskCorrelations, Kris, ReassessmentEvents, RiskCommittees, ThirdParties, DataCatalogue, LegalRequirements,
-        ImpactReports
+        ImpactReports, AiModels
     };
 
     /// <summary>The screen a watcher of <paramref name="kind"/> highlights on (the list screens and the entity form).</summary>
@@ -286,6 +294,7 @@ public static class AgentHighlightScreens
         AgentItemKinds.DataCatalogueRecord => DataCatalogue,
         AgentItemKinds.LegalRequirement => LegalRequirements,
         AgentItemKinds.Dpia => ImpactReports,
+        AgentItemKinds.AiModel => AiModels,
         _ => null
     };
 }

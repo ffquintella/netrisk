@@ -14,10 +14,14 @@ write path — an update that trusted the owner named in its own body, and uploa
 parent and entity the body named — and fixed in the same change (T298), with regression tests
 confirmed failing on the pre-fix behaviour. None is open.
 
+**2026-12-28:** two are open, both Medium: NR-2026-038 for legacy API tokens, and NR-2026-046, raised by the plugin extension
+design (S79): a plugin that keeps one user's records can show them to another. NR-2026-047, raised by the same design —
+approving a plugin's capabilities asked for no fresh proof of identity — was fixed the same day (T620). [FINDINGS.md](FINDINGS.md) has the current count.
+
 | Document | What it is | When to read it |
 |---|---|---|
 | [THREAT_MODEL.md](THREAT_MODEL.md) | Assets, six trust boundaries, STRIDE per boundary, control mapping, accepted risks | Before designing anything that crosses a tier |
-| [FINDINGS.md](FINDINGS.md) | The findings register — 36 findings, how each was established, the fix and its test | To see what was wrong, what fixed it, and what is accepted |
+| [FINDINGS.md](FINDINGS.md) | The findings register — 47 findings, how each was established, the fix and its test | To see what was wrong, what fixed it, and what is accepted |
 | [ASVS_L2_CHECKLIST.md](ASVS_L2_CHECKLIST.md) | OWASP ASVS Level 2, requirement by requirement, with evidence | To check whether a specific control exists |
 | [baseline-2026-08-26.md](baseline-2026-08-26.md) | What was actually run, and what it produced | To tell measurement from assertion |
 | [SUPPLY_CHAIN.md](SUPPLY_CHAIN.md) | Dependency scanning, SBOM, submodule provenance and review procedure | Before bumping a dependency or a submodule |

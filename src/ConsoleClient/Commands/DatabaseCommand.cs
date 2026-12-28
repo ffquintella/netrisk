@@ -4,6 +4,7 @@ using ConsoleClient.Commands.Settings;
 using ConsoleClient.Models;
 using Model.Database;
 using ServerServices.Interfaces;
+using ServerServices.Services;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using YamlDotNet.Serialization;
@@ -141,9 +142,17 @@ public class DatabaseCommand: Command<DatabaseSettings>
             return;
         }
         
-        if( int.Parse(status.Version) == dbInfo.TargetVersion)
+        var versionCheck = DatabaseVersionCheck.Evaluate(int.Parse(status.Version), dbInfo.TargetVersion);
+
+        if (versionCheck.State == DatabaseVersionState.UpToDate)
         {
             AnsiConsole.MarkupLine("[green]Database is up to date[/]");
+            return;
+        }
+
+        if (versionCheck.State == DatabaseVersionState.AheadOfBuild)
+        {
+            AnsiConsole.MarkupLine($"[red]Error:[/] {versionCheck.Message.EscapeMarkup()}");
             return;
         }
 

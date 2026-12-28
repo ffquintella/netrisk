@@ -23,7 +23,8 @@ namespace ServerServices.Tests.Plugins;
 
 /// <summary>
 /// T605 (S79 D2.1–D2.6): every guard of install-time approval and the transaction rule, against the real service on an
-/// in-memory database. The load gate that consumes these decisions is <c>PluginInstallationLifecycleTest</c>'s.
+/// in-memory database. The load gate that consumes these decisions is <c>PluginInstallationLifecycleTest</c>'s, and the
+/// security key an approval asks for is <c>PluginApprovalStepUpTest</c>'s (T620): here the key always answers.
 /// </summary>
 [TestSubject(typeof(PluginApprovalService))]
 public class PluginApprovalServiceTest
@@ -40,7 +41,7 @@ public class PluginApprovalServiceTest
 
     public PluginApprovalServiceTest()
     {
-        _service = new PluginApprovalService(new LoggerConfiguration().CreateLogger(), _dal);
+        _service = new PluginApprovalService(new LoggerConfiguration().CreateLogger(), _dal, new AcceptingStepUp());
     }
 
     private static string Json(string version, params string[] capabilities) => $$"""
@@ -620,7 +621,7 @@ public class PluginApprovalServiceTest
     {
         var refuse = new RefuseGrantEvents();
         var dal = new FailingEventsDal(refuse);
-        var service = new PluginApprovalService(new LoggerConfiguration().CreateLogger(), dal);
+        var service = new PluginApprovalService(new LoggerConfiguration().CreateLogger(), dal, new AcceptingStepUp());
         var request = (await service.RegisterAsync(Candidate("1.0.0"), Admin)).Request;
 
         refuse.Armed = true;
@@ -648,7 +649,7 @@ public class PluginApprovalServiceTest
         var other = new AnotherAdministrator();
         var dal = new InterceptedDal(other);
         other.Open = () => dal.GetContext();
-        var service = new PluginApprovalService(new LoggerConfiguration().CreateLogger(), dal);
+        var service = new PluginApprovalService(new LoggerConfiguration().CreateLogger(), dal, new AcceptingStepUp());
         var request = (await service.RegisterAsync(Candidate("1.0.0"), Admin)).Request;
 
         other.Armed = true;

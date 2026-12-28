@@ -103,7 +103,10 @@ public static class PluginApprovalText
         ..Enum.GetValues<PluginDataAccessOutcome>().Select(OutcomeKey),
         ..SignerKeys,
         DeletedUserKey,
-        WindowReadsNothingKey
+        WindowReadsNothingKey,
+        PluginApprovalSubmissionResult.FailedKey,
+        PluginApprovalSubmissionResult.KeyRequiredKey,
+        PluginApprovalSubmissionResult.KeyRefusedKey
     ];
 }
 

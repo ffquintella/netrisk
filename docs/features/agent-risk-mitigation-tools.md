@@ -114,7 +114,8 @@ indirectly. So the gate tools only **raise** — a declaration with a written re
 |---|---|---|
 | Declare a flag | yes, `declare_risk_flag` | only adds a condition; a flag already declared is refused, so a declaration's reason is never replaced |
 | Request a review | yes, `request_risk_review` | only adds open work; an already-flagged risk is left alone |
-| Withdraw a declaration | **no** | lowers a gate; `RequireMgmtReviewAccess` plus maker-checker on Gate A codes |
+| Withdraw the declaration of a Gate A condition (1, 2, 3, 12) or of the sensitive-data flag (5) | **no** | a Gate A code lowers a gate (`RequireMgmtReviewAccess` plus maker-checker); flag 5 decides what an agent may read (T362) |
+| Withdraw the declaration of any other flag (4, 6 to 11) | yes since M108, `retract_risk_flag` (T663, S80) | no gate rests on it; `RequireMgmtReviewAccess`, a written reason, always confirmed. This row was **no** until 2026-12-28; the product owner has not confirmed the change |
 | Re-derive the flags (`Refresh`) | **no** | server-derived state; it can revert a derived flag, which lowers a gate |
 | Record a decision | **no** | every kind but *act immediately* settles a risk (Gate A must not hold); *act immediately* escalates and notifies and is a governance decision for an accountable person |
 | Clear a review request | **no** | no route exists but a management review, which is not an agent tool |
@@ -147,7 +148,7 @@ NetRisk will record (`gate_a: does not hold → holds`, `review_requested: no �
 | undeclared arguments (owner, status, team, move) refused | `…TestTheMitigationToolsRefuseAnyUndeclaredArgumentWithoutEchoingIt`, `…TestTheGateToolsRefuseAnyUndeclaredArgumentWithoutEchoingIt` |
 | the version `get_risk_mitigation` hands out is the one the update takes | `…TestGetRiskMitigationHandsOutTheVersionUpdateRiskMitigationAccepts` |
 | every write runs inside the agent's header scope | `…TestEachMitigationWriteRunsInsideTheAgentsHeaderScope`, `…TestEachGateWriteRunsInsideTheAgentsHeaderScopeAndTheThirdLineIsForbidden` |
-| over the real REST services: only `POST /Mitigations`, `PUT /Mitigations/{id}`, `PUT …/Flags/{code}` and `POST /Risks/{id}/RequestReview`, each with `X-NetRisk-Agent`, never a withdrawal, refresh, decision or risk save | `AgentMitigationAndFlagRoutesTest` (4 tests) |
+| over the real REST services: only `POST /Mitigations`, `PUT /Mitigations/{id}`, `PUT …/Flags/{code}` and `POST /Risks/{id}/RequestReview`, each with `X-NetRisk-Agent`, never a refresh, decision or risk save; a withdrawal only by `retract_risk_flag`, and none sent for a Gate A condition | `AgentMitigationAndFlagRoutesTest` (5 tests) |
 | rule = AND of the routes, per user shape; third line refused | `AgentToolsNeverEscalateTest.TestEveryToolButTheEntityToolsMirrorsTheServerPolicyExactly`, `…TestAReviewToolLackingAnyPermissionOfItsRuleIsHiddenAndRefusedBeforeTheApi`, `…TestUpdateRiskMitigationAdmitsEitherMitigationPermissionAndRefusesNeither`, `…TestTheThirdLineIsShownNoEditToolAndRefusedEveryOne`, `AgentEditToolTest.TestAMitigationWriteWithoutItsRouteRuleOrByTheThirdLineIsForbiddenAndWritesNothing` |
 | schemas pinned whole; always confirmed; outside the budget | `AgentToolInventoryTest.TestTheMitigationAndGateToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes`, `…TestEveryRiskReviewToolAlwaysConfirmsAndIsOutsideTheBudget`, `…TestNoEditToolTakesAnArgumentThatCarriesADecisionOrACredential` |
 | get_risk_flags explains both halves, Gate A and the decision, as untrusted data | `AgentEditToolTest.TestGetRiskFlagsExplainsEveryFlagGateAAndTheDecisionInForceAsUntrustedData` |
@@ -157,7 +158,7 @@ NetRisk will record (`gate_a: does not hold → holds`, `review_requested: no �
 | stale `flags_version` (and the risk's version in its place) refused, at prepare and at the write — a derived flag raised or reverted while the dialog was open included | `…TestDeclareRiskFlagRefusesAStaleFlagsVersionAtPrepareAndAtTheWrite` |
 | flag, reason and version bounds | `…TestDeclareRiskFlagRefusesABadFlagReasonOrVersionWithoutADialog` |
 | review request: once, never over a waiting one; stale and short reasons refused | `…TestRequestRiskReviewFlagsTheRiskOnceAndLeavesARequestAlreadyWaitingAlone`, `…TestRequestRiskReviewRefusesAStaleVersionAndAShortReason` |
-| no edit tool reaches a withdrawal, refresh, decision or other lowering route | `AgentEditToolTest.TestNoEditToolEverReachesARouteThatLowersOrSettlesAGate`, `AgentToolInventoryTest.TestNoToolReachesARouteThatLowersAGate` |
+| no edit tool reaches a refresh, decision or other lowering route, nor a withdrawal of a flag a gate rests on | `AgentEditToolTest.TestNoEditToolEverReachesARouteThatLowersOrSettlesAGate`, `AgentToolInventoryTest.TestNoToolReachesARouteThatLowersAGate`, `AgentEditToolTest.TestRetractRiskFlagNeverTakesBackAGateConditionOrTheSensitiveDataFlag` |
 | the dialog's side-effect lines resolve in the three cultures | `AgentEditToolTest.TestEverySideEffectKeyOfTheGateToolsResolvesIn` |
 | withheld risks never written or read | `AgentDataClassExclusionTest.TestNoEditToolTouchesAnExcludedItem`, `…TestAnExcludedItemIsNeverReturnedByAnyReadTool` (`get_risk_flags`) |
 | the governance-override guarantee (S66) holds | `AgentEditToolTest.TestNoToolSchemaOffersAGovernanceOverride`, `…TestNoAgentSourceReferencesTheGovernanceOverride` |

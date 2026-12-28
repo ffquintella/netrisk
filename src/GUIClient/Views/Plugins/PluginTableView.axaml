@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:plugins="clr-namespace:GUIClient.Tools.Plugins"
+             x:DataType="plugins:PluginTableState"
+             x:Class="GUIClient.Views.Plugins.PluginTableView">
+
+    <!-- S79 D4.2 (T618): the read-only grid of ui-standard §6.1. Its columns are declared by the plugin's manifest, so the
+         code-behind adds them; there is no way to write, export or copy the whole answer from here. -->
+    <DataGrid Name="Table" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
+              AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" ClipboardCopyMode="None"
+              CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"
+              GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+              MinHeight="120"/>
+</UserControl>

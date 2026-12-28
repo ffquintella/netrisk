@@ -11105,11 +11105,44 @@ The override is recorded in the audit trail with your name and justification, an
     <data name="PluginApprovalFailedMSG" xml:space="preserve">
         <value>The decision was not saved.</value>
     </data>
+    <data name="PluginApprovalKeyNotice" xml:space="preserve">
+        <value>Approving asks for your security key.</value>
+    </data>
+    <data name="PluginApprovalKeyRequiredMSG" xml:space="preserve">
+        <value>Only an administrator with a registered security key can approve a plugin, and your account has none. Register one in your user window, or reject the plugin.</value>
+    </data>
+    <data name="PluginApprovalKeyRefusedMSG" xml:space="preserve">
+        <value>The security-key confirmation was not accepted, so nothing was approved. Approve again and use your key.</value>
+    </data>
+    <data name="SecurityKeyStepUpFailedMSG" xml:space="preserve">
+        <value>The security key could not confirm this action, so nothing was changed. Try again.</value>
+    </data>
     <data name="PluginApprovalPendingHeader" xml:space="preserve">
         <value>Waiting for approval</value>
     </data>
     <data name="PluginApprovalReview" xml:space="preserve">
         <value>Review</value>
+    </data>
+    <data name="PluginManifestPolicyHeader" xml:space="preserve">
+        <value>Plugins without a manifest</value>
+    </data>
+    <data name="PluginManifestPolicyOffMSG" xml:space="preserve">
+        <value>These plugins run with the server's full authority and were never approved here. Setting plugins_require_manifest to true refuses them at the next reload, together with every secret vault and connector they provide.</value>
+    </data>
+    <data name="PluginManifestPolicyOnMSG" xml:space="preserve">
+        <value>The plugins_require_manifest setting is on: the server does not load a plugin without a manifest. Install a version that has one, or turn the setting off.</value>
+    </data>
+    <data name="PluginManifestPolicyWouldBeRefused" xml:space="preserve">
+        <value>Running; would be refused</value>
+    </data>
+    <data name="PluginManifestPolicyRefusedAtReload" xml:space="preserve">
+        <value>Running; refused at the next reload</value>
+    </data>
+    <data name="PluginManifestPolicyRefused" xml:space="preserve">
+        <value>Refused</value>
+    </data>
+    <data name="PluginManifestPolicyNotLoaded" xml:space="preserve">
+        <value>Not loaded</value>
     </data>
     <data name="PluginHistoryTitleFMT" xml:space="preserve">
         <value>History of {0}</value>
@@ -11185,6 +11218,72 @@ The override is recorded in the audit trail with your name and justification, an
     </data>
     <data name="PluginAccessOutcomeFailed" xml:space="preserve">
         <value>Failed</value>
+    </data>
+    <data name="PluginNavTooltip" xml:space="preserve">
+        <value>{0} — plugin {1}</value>
+    </data>
+    <data name="PluginWindowBadge" xml:space="preserve">
+        <value>Plugin: {0}</value>
+    </data>
+    <data name="PluginWindowOpenRow" xml:space="preserve">
+        <value>Open</value>
+    </data>
+    <data name="PluginWindowNothingFound" xml:space="preserve">
+        <value>Nothing to show.</value>
+    </data>
+    <data name="PluginWindowTable" xml:space="preserve">
+        <value>Table</value>
+    </data>
+    <data name="PluginWindowChart" xml:space="preserve">
+        <value>Chart</value>
+    </data>
+    <data name="PluginChartOther" xml:space="preserve">
+        <value>Other</value>
+    </data>
+    <data name="PluginWindowNotOfferedMSG" xml:space="preserve">
+        <value>This plugin window is not available to you any more. The plugin may be disabled, or an administrator may have changed what it may show.</value>
+    </data>
+    <data name="PluginWindowInvalidInputMSG" xml:space="preserve">
+        <value>A value was not accepted. Check the filters and try again.</value>
+    </data>
+    <data name="PluginWindowRateLimitedMSG" xml:space="preserve">
+        <value>Too many requests to this plugin. Wait a minute and try again.</value>
+    </data>
+    <data name="PluginWindowUnreachableMSG" xml:space="preserve">
+        <value>The server could not be reached or did not answer as expected. Try again.</value>
+    </data>
+    <data name="PluginWindowUnavailableMSG" xml:space="preserve">
+        <value>This data is not available: the plugin or your account may not read it, or your face verification has expired.</value>
+    </data>
+    <data name="PluginWindowFailedMSG" xml:space="preserve">
+        <value>The plugin could not answer. The reason is in the server's log.</value>
+    </data>
+    <data name="PluginWindowTimedOutMSG" xml:space="preserve">
+        <value>The plugin took too long to answer. Try again or narrow the filters.</value>
+    </data>
+    <data name="PluginWindowTruncatedMSG" xml:space="preserve">
+        <value>Not everything is shown: the plugin answered with more than a window shows.</value>
+    </data>
+    <data name="PluginWindowFillFiltersMSG" xml:space="preserve">
+        <value>Fill in the required filters, then choose Apply.</value>
+    </data>
+    <data name="PluginFilterRequiredMSG" xml:space="preserve">
+        <value>'{0}' is required.</value>
+    </data>
+    <data name="PluginFilterTooLongMSG" xml:space="preserve">
+        <value>'{0}' may be at most {1} characters.</value>
+    </data>
+    <data name="PluginFilterNotNumberMSG" xml:space="preserve">
+        <value>'{0}' must be a whole number.</value>
+    </data>
+    <data name="PluginFilterNotOfferedMSG" xml:space="preserve">
+        <value>'{0}' is not one of the values on offer.</value>
+    </data>
+    <data name="PluginFilterNotDateMSG" xml:space="preserve">
+        <value>'{0}' is not a date.</value>
+    </data>
+    <data name="FaceVerificationUnavailableMSG" xml:space="preserve">
+        <value>Face verification could not start because resources of the application are missing.</value>
     </data>
     <data name="Under Review" xml:space="preserve">
         <value>Under Review</value>
@@ -12083,4 +12182,30 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="AgentAckRetireDpiaPermanentMSG" xml:space="preserve"><value>I understand retiring this impact report is permanent and NetRisk cannot bring it back.</value></data>
   <data name="AgentAckRetireDpiaApprovedMSG" xml:space="preserve"><value>I understand this report is approved, and its approval stops counting.</value></data>
   <data name="AgentAckRetireDpiaCoverageMSG" xml:space="preserve"><value>I understand the data records and processes listed above are no longer covered by this report.</value></data>
+  <data name="AgentItemKindAiModel" xml:space="preserve"><value>AI model</value></data>
+  <data name="AgentCreateAiModelSideEffectsMSG" xml:space="preserve"><value>The model starts not evaluated, linked to no risk and with its data not declared. While it is in pilot or production it counts in the methodology panel, and what is missing is a finding.</value></data>
+  <data name="AgentUpdateAiModelSideEffectsMSG" xml:space="preserve"><value>The findings on this model, the metrics it must report and the methodology panel are computed again from the new record. A model of one entity is seen only by who may see that entity.</value></data>
+  <data name="AgentSetAiModelDataSideEffectsMSG" xml:space="preserve"><value>The list above replaces what the model declares about its data, and the declaration is dated today. The data records themselves stay as they are.</value></data>
+  <data name="AgentRetireAiModelSideEffectsMSG" xml:space="preserve"><value>Retiring cannot be undone: no screen puts the model back in use. It stays as evidence with its data, readings, links to risks, reason and history, takes no change and leaves the methodology panel.</value></data>
+  <data name="AgentRecordAiModelReadingSideEffectsMSG" xml:space="preserve"><value>The reading evaluates the current version of the model, and the findings and the methodology panel follow it. A reading is never edited: a wrong one is voided with a reason.</value></data>
+  <data name="AgentVoidAiModelReadingSideEffectsMSG" xml:space="preserve"><value>The reading stays in the history with the reason and who voided it, and no longer counts: the metric falls back to an earlier reading or to not evaluated.</value></data>
+  <data name="AgentLinkAiModelRiskSideEffectsMSG" xml:space="preserve"><value>The risk involves this model from now on. NetRisk derives the AI flag (11) on the risk at its next reconciliation; the flag classifies the risk and decides nothing.</value></data>
+  <data name="AgentUnlinkAiModelRiskSideEffectsMSG" xml:space="preserve"><value>The risk and the model stay as they are. The AI flag (11) that NetRisk derived from this link is removed at its next reconciliation when nothing else holds it.</value></data>
+  <data name="AgentAckAiModelRelaxedMSG" xml:space="preserve"><value>I understand this change asks less of the model: a lower risk tier, less human review, readings that stay current longer, or a status that is not in use.</value></data>
+  <data name="AgentAckAiModelEvaluationRestartsMSG" xml:space="preserve"><value>I understand the evaluation is of the version in use since the start shown above: what was measured before it does not count.</value></data>
+  <data name="AgentAckAiModelDataRemovedMSG" xml:space="preserve"><value>I confirm the model no longer uses the data shown above as removed.</value></data>
+  <data name="AgentAckRetireAiModelPermanentMSG" xml:space="preserve"><value>I understand retiring this AI model is permanent and NetRisk cannot bring it back.</value></data>
+  <data name="AgentAckRetireAiModelInUseMSG" xml:space="preserve"><value>I understand this model is in pilot or production and stops counting as in use.</value></data>
+  <data name="AgentAckRetireAiModelRisksMSG" xml:space="preserve"><value>I understand the risks shown above keep their link to this model only as evidence: it no longer counts as an AI component of those risks, and NetRisk stops deriving their AI flag (11) from it at its next reconciliation.</value></data>
+  <data name="AgentAckVoidAiModelReadingPermanentMSG" xml:space="preserve"><value>I understand voiding this reading is permanent.</value></data>
+  <data name="AgentAckUnlinkAiModelRiskMSG" xml:space="preserve"><value>I confirm this risk no longer involves this AI model.</value></data>
+  <data name="AgentDeleteDocumentSideEffectsMSG" xml:space="preserve"><value>This deletion is physical and cannot be undone: NetRisk keeps no copy of the file to restore. The process and its other documents stay as they are. NetRisk records who deleted it and when, without the file's name or content.</value></data>
+  <data name="AgentAckDeleteDocumentPermanentMSG" xml:space="preserve"><value>I understand this deletion is permanent and NetRisk cannot restore the document.</value></data>
+  <data name="AgentDeleteEvidenceSideEffectsMSG" xml:space="preserve"><value>This deletion is physical and cannot be undone: NetRisk keeps no copy of the file to restore. The answer, its comment and its other files stay as they are, and the run stays open. NetRisk records who deleted it and when, without the file's name or content.</value></data>
+  <data name="AgentAckDeleteEvidencePermanentMSG" xml:space="preserve"><value>I understand this deletion is permanent and NetRisk cannot restore the evidence file.</value></data>
+  <data name="AgentAckDeleteLastEvidenceMSG" xml:space="preserve"><value>I understand this is the answer's only evidence file, and the answer is left without evidence.</value></data>
+  <data name="AgentUpdateTimelineEntrySideEffectsMSG" xml:space="preserve"><value>The entry keeps its author and its date, and shows the new text from now on. NetRisk keeps the text before and after this correction in its audit log.</value></data>
+  <data name="AgentDeleteTimelineEntrySideEffectsMSG" xml:space="preserve"><value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. The incident and its other timeline entries stay as they are. NetRisk records who deleted the entry and when, without its text.</value></data>
+  <data name="AgentAckDeleteTimelineEntryPermanentMSG" xml:space="preserve"><value>I understand this deletion is permanent and NetRisk cannot restore the timeline entry.</value></data>
+  <data name="AgentRetractRiskFlagSideEffectsMSG" xml:space="preserve"><value>The reason above, your name and the date take the place of the declaration's note on the risk. A flag NetRisk derives by itself stays set until its basis clears, and this retraction re-checks the flags derived for this risk, as the nightly pass does. No condition that stops the risk being accepted, renewed, closed or deleted is withdrawn.</value></data>
 </root>

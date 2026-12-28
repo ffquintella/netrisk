@@ -39,6 +39,8 @@ public class AgentCrudCoverageTest
     {
         "entity", "host", "risk", "mitigation", "risk_review", "incident", "response_plan", "response_plan_task",
         "finding", "person", "assessment", "assessment_question", "assessment_option", "assessment_run",
+        // M108 (T664): the sub-records of an item, each a row of its own; a risk's flags in two, since a gate's are never lowered.
+        "assessment_evidence", "entity_document", "incident_timeline_entry", "risk_flag", "risk_gate_flag",
         // The six computed sections.
         "governance_top_risks", "governance_flagged_risks", "governance_treatment_portfolio",
         "governance_portfolio_exposure", "governance_methodology_metrics", "governance_supplier_concentration",
@@ -137,6 +139,26 @@ public class AgentCrudCoverageTest
         // M100 (T639): deleted on the contract, with its answers, evidence files and risk links.
         [("assessment_run", D)] = ["delete_assessment_run"],
 
+        // M108 (T660–T664): the sub-records. A file is attached, listed by name and deleted, never edited (the U exclusions).
+        [("assessment_evidence", C)] = ["attach_assessment_evidence"],
+        [("assessment_evidence", R)] = ["list_assessment_evidence"],
+        [("assessment_evidence", D)] = ["delete_assessment_evidence"],
+        [("entity_document", C)] = ["attach_entity_document"],
+        [("entity_document", R)] = ["list_entity_documents"],
+        [("entity_document", D)] = ["delete_entity_document"],
+        // An entry is read with its incident; only its author changes or deletes it, in the server too.
+        [("incident_timeline_entry", C)] = ["add_incident_timeline_entry"],
+        [("incident_timeline_entry", R)] = ["get_incident"],
+        [("incident_timeline_entry", U)] = ["update_incident_timeline_entry"],
+        [("incident_timeline_entry", D)] = ["delete_incident_timeline_entry"],
+        // T663: a declaration is taken back only where no gate rests on it (flags 4 and 6 to 11); taking it back is the delete
+        // cell, though the flag's row stays with the reason. The other five are risk_gate_flag, whose D is an exclusion.
+        [("risk_flag", C)] = ["declare_risk_flag"],
+        [("risk_flag", R)] = ["get_risk_flags"],
+        [("risk_flag", D)] = ["retract_risk_flag"],
+        [("risk_gate_flag", C)] = ["declare_risk_flag"],
+        [("risk_gate_flag", R)] = ["get_risk_flags"],
+
         // M101 (T640): one read tool per computed section of the Risk Governance workspace.
         [("governance_top_risks", R)] = ["get_top_risks"],
         [("governance_flagged_risks", R)] = ["list_flagged_risks"],
@@ -191,7 +213,14 @@ public class AgentCrudCoverageTest
         [("impact_report", R)] = ["list_dpias", "get_dpia"],
         [("impact_report", U)] = ["update_dpia", "link_dpia", "unlink_dpia"],
         [("impact_report", D)] = ["retire_dpia"],
-        [("ai_model", R)] = ["list_ai_models", "get_ai_model"]
+        [("ai_model", C)] = ["create_ai_model"],
+        [("ai_model", R)] = ["list_ai_models", "get_ai_model"],
+        [("ai_model", U)] =
+        [
+            "update_ai_model", "set_ai_model_data", "record_ai_model_reading", "void_ai_model_reading", "link_ai_model_risk",
+            "unlink_ai_model_risk"
+        ],
+        [("ai_model", D)] = ["retire_ai_model"]
     };
 
     // ---- the recorded exclusions: a cell no tool fills, and why. A milestone that fills one removes it. ----------------
@@ -200,6 +229,13 @@ public class AgentCrudCoverageTest
     {
         [("risk_review", U)] = "a risk review is an audit record: requested, then answered by the reviewer, never edited (S80 D7)",
         [("risk_review", D)] = "a risk review is an audit record no service deletes; the agent will not be the first caller (S80 D7)",
+
+        // M108 (T664): the cells of the sub-records no tool fills.
+        [("assessment_evidence", U)] = "a file is never edited: another is attached, and the wrong one deleted (S80 D4, T661)",
+        [("entity_document", U)] = "a file is never edited: another is attached, and the wrong one deleted (S80 D4, T660)",
+        [("risk_flag", U)] = "a declaration is not edited: it is taken back with a reason and declared again (T663)",
+        [("risk_gate_flag", U)] = GateFlags,
+        [("risk_gate_flag", D)] = GateFlags,
 
         // The six computed sections: read by T640, nothing else by nature.
         [("governance_top_risks", C)] = ComputedView, [("governance_top_risks", U)] = ComputedView,
@@ -224,9 +260,6 @@ public class AgentCrudCoverageTest
         [("data_catalogue_record", C)] =
             "a record not catalogued yet is withheld from every agent (S52 D4), so its first cataloguing stays with the user (T652)",
         [("data_catalogue_record", D)] = "the section saves a record (an upsert) and offers no deletion (S80, T652)",
-        [("ai_model", C)] = "pending M106 (T655 create_ai_model)",
-        [("ai_model", U)] = "pending M106 (T655 update_ai_model)",
-        [("ai_model", D)] = "pending M106 (T655 retire_ai_model, S80 D8)",
 
         // D5: authority stays out — no tool creates, lists, changes or removes any of these.
         [("login_account", C)] = LoginAccounts, [("login_account", R)] = LoginAccounts,
@@ -257,6 +290,11 @@ public class AgentCrudCoverageTest
         [("ai_model_reading_override", D)] = HeldForProductOwner + " (T656 note)"
     };
 
+    /// <summary>T663: flags 1, 2, 3 and 12 are the Gate A conditions; 5 is what the classification policy withholds by.</summary>
+    private const string GateFlags =
+        "an agent raises a Gate A condition and never lowers one, nor clears the sensitive-data flag that withholds a risk from it " +
+        "(S67, S80 D5, T663): the user withdraws it on the risk's flags";
+
     private const string LoginAccounts =
         "login accounts are never tools (S80 D5); 'person' is the record create_person makes, not a login";
 
@@ -266,8 +304,6 @@ public class AgentCrudCoverageTest
     private const string ArchiveReviews = "reviewing an archive entry is a sign-off, never a tool (S80 D5, D9)";
 
     // ---- the tools that are not a cell of any kind, and why ------------------------------------------------------------
-
-    private const string SubRecord = "a sub-record of an item: its row in this matrix is T664 (M108)";
 
     private static readonly Dictionary<string, string> OutsideTheMatrix = new(StringComparer.Ordinal)
     {
@@ -280,12 +316,6 @@ public class AgentCrudCoverageTest
         ["get_risk_overview"] = "the Risk Index overview, computed over risks with no record of its own (outside S80, O3)",
         ["list_risk_overview_children"] = "the Risk Index overview, computed over risks with no record of its own (outside S80, O3)",
         ["start_response_plan_execution"] = "starts a run of a response plan, an execution S80 does not list as an item kind",
-        ["get_risk_flags"] = SubRecord + " (risk flags, T663)",
-        ["declare_risk_flag"] = SubRecord + " (risk flags, T663)",
-        ["add_incident_timeline_entry"] = SubRecord + " (incident timeline entries, T662)",
-        ["attach_entity_document"] = SubRecord + " (entity documents, T660)",
-        ["attach_assessment_evidence"] = SubRecord + " (assessment evidence, T661)",
-        ["list_assessment_evidence"] = SubRecord + " (assessment evidence, T661)",
         ["add_finding_note"] = FindingsInProgress + " (finding notes, S80 M108)",
         ["add_findings_note"] = FindingsInProgress + " (finding notes, S80 M108)"
     };
@@ -371,12 +401,32 @@ public class AgentCrudCoverageTest
         foreach (var name in Catalog().Select(t => t.Name))
         {
             if (name.StartsWith("delete_", StringComparison.Ordinal) || name.StartsWith("retire_", StringComparison.Ordinal)
-                || name.StartsWith("cancel_", StringComparison.Ordinal) || name.StartsWith("reopen_", StringComparison.Ordinal))
+                || name.StartsWith("cancel_", StringComparison.Ordinal) || name.StartsWith("reopen_", StringComparison.Ordinal)
+                || name.StartsWith("retract_", StringComparison.Ordinal))
                 Assert.True(cellsOf[name].Contains(D),
-                    $"{name} deletes (S80 D8, D9: a retire, a cancellation or an archive's reopening is the deletion) and fills no delete cell");
+                    $"{name} deletes (S80 D8, D9: a retire, a cancellation, a retraction or an archive's reopening is the deletion) and " +
+                    "fills no delete cell");
             if (name.StartsWith("create_", StringComparison.Ordinal))
                 Assert.True(cellsOf[name].Contains(C), $"{name} creates and fills no create cell");
         }
+    }
+
+    [Fact]
+    public void TestEverySubRecordKindIsARowOfTheMatrixAndOnlyTheFindingNotesStayOutsideIt()
+    {
+        // T664: the sub-records S80 lists under M108 are checked verb by verb like any item, so none of their tools is parked
+        // outside; the finding notes are the findings work's (S80, M108 note).
+        foreach (var kind in new[] { "assessment_evidence", "entity_document", "incident_timeline_entry", "risk_flag" })
+        {
+            Assert.Contains(kind, Kinds);
+            foreach (var verb in new[] { C, R, D }) Assert.True(Matrix.ContainsKey((kind, verb)), Name((kind, verb)));
+        }
+        Assert.True(Matrix.ContainsKey(("incident_timeline_entry", U)));
+        Assert.Equal(new[] { "add_finding_note", "add_findings_note" }, OutsideTheMatrix
+            .Where(t => t.Value.StartsWith(FindingsInProgress, StringComparison.Ordinal)).Select(t => t.Key).OrderBy(n => n));
+        // T663: no tool may take the place of the exclusion that keeps a gate from being lowered.
+        Assert.DoesNotContain("retract_risk_flag", Matrix.Where(c => c.Key.Kind == "risk_gate_flag").SelectMany(c => c.Value));
+        Assert.Equal(GateFlags, Exclusions[("risk_gate_flag", D)]);
     }
 
     [Fact]
@@ -399,11 +449,11 @@ public class AgentCrudCoverageTest
     public void TestTheDeleteCellsAreFilledByTheAllowedDeletersAlone()
     {
         // S80 "Security": the deleters TestOnlyTheUnlinkToolsDeleteAnyRow names are the delete column; a retire, a
-        // cancellation (D8; T628) or an archive's reopening (D9; T659) is counted here by the matrix, and there only if its
-        // call deletes a row.
+        // cancellation (D8; T628), a flag's retraction (T663) or an archive's reopening (D9; T659) is counted here by the matrix,
+        // and there only if its call deletes a row.
         var deleteColumn = Matrix.Where(c => c.Key.Verb == D).SelectMany(c => c.Value)
             .Where(n => !n.StartsWith("retire_", StringComparison.Ordinal) && !n.StartsWith("cancel_", StringComparison.Ordinal)
-                        && !n.StartsWith("reopen_", StringComparison.Ordinal))
+                        && !n.StartsWith("reopen_", StringComparison.Ordinal) && !n.StartsWith("retract_", StringComparison.Ordinal))
             .Distinct().OrderBy(n => n, StringComparer.Ordinal);
 
         Assert.Equal(AgentToolInventoryTest.AllowedDeleters.Keys.OrderBy(n => n, StringComparer.Ordinal), deleteColumn);

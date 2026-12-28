@@ -175,7 +175,9 @@ public class EntityDocumentsRestServiceTest : BaseServiceTest, IDisposable
     {
         _backend.OnStatus(Method.Delete, "/Entities/10/Documents/u-1", HttpStatusCode.Forbidden);
 
-        await Assert.ThrowsAsync<InvalidHttpRequestException>(() => _service.DeleteDocumentAsync(10, "u-1"));
+        var thrown = await Assert.ThrowsAsync<InvalidHttpRequestException>(() => _service.DeleteDocumentAsync(10, "u-1"));
+        // T660: the status too, so an agent's deletion tells this refusal from a lost answer.
+        Assert.Equal(HttpStatusCode.Forbidden, thrown.StatusCode);
     }
 
     [Theory]

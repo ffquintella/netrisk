@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using ClientServices.Interfaces;
 using Contracts;
 using GUIClient.Tools;
+using GUIClient.Tools.Plugins;
 using GUIClient.ViewModels.Dialogs;
 using GUIClient.ViewModels.Dialogs.Parameters;
 using GUIClient.ViewModels.Dialogs.Results;
@@ -37,6 +38,8 @@ public class PluginsViewModel: ViewModelBase
     public string StrReview { get; } = Localizer["PluginApprovalReview"];
     public string StrHistory { get; } = Localizer["History"];
     public string StrKey { get; } = Localizer["PluginApprovalKey"];
+    public string StrWithoutManifestHeader { get; } = Localizer["PluginManifestPolicyHeader"];
+    public string StrStatus { get; } = Localizer["Status"];
     #endregion
     
     #region PROPERTIES
@@ -92,6 +95,24 @@ public class PluginsViewModel: ViewModelBase
     }
 
     public bool HasPendingApprovals => PendingApprovals.Count > 0;
+
+    private PluginsWithoutManifestView _withoutManifest = new();
+
+    /// <summary>The plugins <c>plugins_require_manifest</c> refuses, or would refuse if it were turned on (S79 D2.9, T619).</summary>
+    public IReadOnlyList<PluginWithoutManifestRow> PluginsWithoutManifest =>
+        PluginManifestPolicyText.Rows(_withoutManifest, key => Localizer[key]);
+
+    public bool HasPluginsWithoutManifest => _withoutManifest.Plugins.Count > 0;
+
+    public string WithoutManifestHint => Localizer[PluginManifestPolicyText.HintKey(_withoutManifest.RequireManifest)];
+
+    private void ShowPluginsWithoutManifest(PluginsWithoutManifestView view)
+    {
+        _withoutManifest = view;
+        this.RaisePropertyChanged(nameof(PluginsWithoutManifest));
+        this.RaisePropertyChanged(nameof(HasPluginsWithoutManifest));
+        this.RaisePropertyChanged(nameof(WithoutManifestHint));
+    }
 
     #endregion
 
@@ -184,6 +205,20 @@ public class PluginsViewModel: ViewModelBase
                 Logger.Warning("Reading the plugins waiting for approval failed: {Message}", ex.Message);
                 PendingApprovals = new ObservableCollection<PluginApprovalRequestView>();
             }
+
+            try
+            {
+                ShowPluginsWithoutManifest(await PluginsService.GetPluginsWithoutManifestAsync() ?? new PluginsWithoutManifestView());
+            }
+            catch (Exception ex)
+            {
+                // An older server has no such list; the section is hidden rather than shown empty.
+                Logger.Warning("Reading the plugins without a manifest failed: {Message}", ex.Message);
+                ShowPluginsWithoutManifest(new PluginsWithoutManifestView());
+            }
+
+            // Every change made here — approve, reject, upload, delete, reload — ends in this read (S79 D4.4).
+            await GetService<PluginUiCatalog>().RefreshAsync();
         });
     }
 
@@ -322,9 +357,19 @@ public class PluginsViewModel: ViewModelBase
         });
     }
 
-    public void SetPluginEnabledStatus(string pluginName, bool enabled)
+    public void SetPluginEnabledStatus(string pluginName, bool enabled) => _ = SetPluginEnabledAsync(pluginName, enabled);
+
+    private async Task SetPluginEnabledAsync(string pluginName, bool enabled)
     {
-       _= PluginsService.SetPluginEnabledAsync(pluginName, enabled);
+        try
+        {
+            await PluginsService.SetPluginEnabledAsync(pluginName, enabled);
+            await GetService<PluginUiCatalog>().RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Error switching plugin {Plugin}: {Message}", pluginName, ex.Message);
+        }
     }
     #endregion
 }

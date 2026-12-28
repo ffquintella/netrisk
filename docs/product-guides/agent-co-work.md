@@ -117,11 +117,11 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   offers, the people a risk can be assigned to (ids and display names only), a risk's ATT&CK techniques and flags,
   findings and their lifecycle, incidents, response plans and their tasks, assessments and their structure, runs, answers
   and evidence lists, entities and hosts, the Cyber Risk Overview and the Risk Governance registers — only what **you** can
-  read. 59 read tools in all.
-- **Read and edit**: in addition, 110 edit tools change items, one at a time unless this page says otherwise. Nine of
+  read. 60 read tools in all.
+- **Read and edit**: in addition, 123 edit tools change items, one at a time unless this page says otherwise. Nine of
   them change a few descriptive fields and follow your **Confirm each change** choice: risk text, a
   finding's open-work status, fix team or a note, incident text or a new incident timeline entry, an unanswered
-  assessment question or a run's comments, an entity's descriptive fields, a host's comment or OS. The other 101 **always
+  assessment question or a run's comments, an entity's descriptive fields, a host's comment or OS. The other 114 **always
   ask you**, whatever you chose (the main ones are described below; the
   [tool inventory](../features/agent-mcp-server.md#tool-inventory-every-registered-tool) lists them all). Each of the nine uses the
   item's `version`; if the item changed since the agent read it, the change is refused and nothing is written. The agent
@@ -136,8 +136,14 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   unlink it, add ATT&CK techniques or unlink them, ask for an out-of-cadence review of a risk, and **raise** a flag with a
   written reason. It can also plan a risk's mitigation and change the descriptive and planning fields of the one it has,
   never on a closed risk, never naming a person and never raising a plan's progress. **Every one of these always asks you**,
-  with the change in words and, for open work, a box to tick. Withdrawing a flag, re-deriving the flags, approving a
-  mitigation and recording a decision stay with you.
+  with the change in words and, for open work, a box to tick. If you also hold a management-review permission, the agent can
+  **take back** a declared flag, with a written reason that replaces the declaration's note. It never takes back the flags that
+  stop a risk from being accepted, closed or deleted (1, 2, 3 and 12) nor the sensitive-data flag (5): those, re-deriving the
+  flags, approving a mitigation and recording a decision stay with you.
+- **Incident timeline entries** (with **Read and edit**, if you hold `incident_management`, unless you are in the third line):
+  the agent can correct the text of an entry **you** wrote, or delete it. **Both always ask you**: a correction shows the text
+  before and after, keeps the entry's date and leaves both texts in the audit log; a deletion is permanent and you tick a box.
+  An entry someone else wrote is never changed, even if you are an administrator.
 - **Incident response plans** (with **Read and edit**, if you hold `incident-response-plans`, plus risk management to
   draft a plan for a risk and `incident_management` to start one): the agent can draft a plan for a risk, edit its text,
   add and edit its tasks and their dependencies, and start an approved plan for an incident. **Every change always asks
@@ -162,7 +168,9 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   lists the entity and every entity under it, asks you to tick that you understand, and an entity with children is only
   deleted if the agent asked for the whole subtree. The agent can also link existing applications to a business process
   or IT service, or unlink them, and attach **one PDF** to a business process (the dialog shows the file's real path,
-  size and SHA-256, and a file on a network share is refused). Each of these always asks you too. An agent can register a
+  size and SHA-256, and a file on a network share is refused). It can also list a process's documents, by file name only and
+  never their content, and delete one: the file is gone for good, so the dialog shows its name, size and process and you
+  tick a box. Each of these always asks you too. An agent can register a
   person's record by name only, under an existing unit, with you ticking a box when people of that name already exist;
   it never moves or deletes a person's record.
 - **Responsible people** (with **Read and edit**, if you hold `entities_manage`, unless you are in the third line): the
@@ -198,7 +206,9 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   also hold `vulnerabilities` and `vulnerabilities_create` — by the agent, which can **submit** one run per approval. That
   dialog shows what is still unanswered, the score and the findings, and you tick two boxes before **Approve** arms: the
   run's answers become read-only, and how many findings are created. A submitted run cannot be opened again. If an answer or
-  the assessment changed since the dialog opened, nothing is submitted.
+  the assessment changed since the dialog opened, nothing is submitted. While a run is open the agent can also **delete one
+  evidence file** of an answer, if you attached it or are an administrator: the deletion is permanent, it always asks you with
+  a box to tick, and one box more when it is the answer's only file.
 - **Hosts** (with **Read and edit**, unless you are in the third line): the agent can find a host by its exact IP address
   or its FQDN, register a host (you need `hosts` and `hosts_create`), change its name, addresses, status, team or entity
   (the same), and delete it (you need `hosts` and `hosts_delete`). **Every one of these always asks you**, whatever you
@@ -217,6 +227,16 @@ the server off, or revoke the agent. It never renews itself: more time is a new 
   what agents may read, so they are yours. A requirement that a risk or a data record cites is not deleted. Retiring an
   impact report cannot be undone: the dialog shows the reason and everything the report stops covering. **Approving an
   impact report is always yours**: no tool does it, and an approved report takes no change from an agent.
+- **AI models** (with **Read and edit**, if you hold `ai_governance_manage`, unless you are in the third line): the agent can
+  register an AI model, change its record, declare the data it uses, record a reading of how well it does, void a reading
+  recorded wrongly, and retire the model. If you also hold `riskmanagement`, it can link the model to a risk or remove that
+  link. **Every one of these always asks you**. You tick a box when a change asks less of the model (a lower risk tier, less
+  review by people, readings that stay current longer, or taking it out of use), and when a new version starts its
+  evaluation again. A list of data the agent sends replaces the one there, so the dialog shows what goes. Retiring a
+  model still linked to risks shows you those risks by number and asks a box more: NetRisk keeps the links as evidence, but the
+  model no longer counts for those risks and their AI flag no longer comes from it. Retiring a model and voiding a reading cannot be undone, and both show you the reason. **Recording that a
+  person decided against a model's output is always yours**: no tool does it, and the human override rate is computed by
+  NetRisk, never typed by the agent.
 
 The agent sees the edit tools you are allowed to use even before you grant anything, because AI clients read the tool
 list once when they connect and do not ask again. Seeing them gives it nothing: under a read grant, or with no grant, an

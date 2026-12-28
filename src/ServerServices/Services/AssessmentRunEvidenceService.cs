@@ -91,13 +91,14 @@ public class AssessmentRunEvidenceService(ILogger logger, IDalService dalService
                 orderby file.Timestamp, file.Id
                 select new
                 {
-                    file.Name, file.UniqueName, file.Type, file.Timestamp, file.User, file.Size,
+                    file.Id, file.Name, file.UniqueName, file.Type, file.Timestamp, file.User, file.Size,
                     AnswerId = answer.Id, answer.AssessmentQuestionId
                 })
             .ToListAsync();
 
         return rows.Select(r => new AssessmentAnswerEvidence
         {
+            Id = r.Id,
             Name = r.Name,
             UniqueName = r.UniqueName,
             Type = r.Type is not null && typeNames.TryGetValue(r.Type, out var typeName) ? typeName : r.Type,
@@ -174,6 +175,7 @@ public class AssessmentRunEvidenceService(ILogger logger, IDalService dalService
 
         return new AssessmentAnswerEvidence
         {
+            Id = file.Id,
             Name = listing.Name,
             UniqueName = listing.UniqueName,
             Type = listing.Type,
@@ -203,15 +205,25 @@ public class AssessmentRunEvidenceService(ILogger logger, IDalService dalService
                 where file.UniqueName == uniqueName
                       && answer.AssessmentRunId == runId
                       && answer.AssessmentQuestionId == questionId
-                select new { file.Id, file.User })
+                select new
+                {
+                    file.Id, file.User, file.Type, file.Size, file.Timestamp, file.ViewType, file.EntityId,
+                    file.AssessmentRunAnswerId
+                })
             .FirstOrDefaultAsync()
             ?? throw new DataNotFoundException("assessment_evidence", $"{runId}/{questionId}");
 
         if (!user.Admin && target.User != user.Value)
             throw new PermissionInvalidException("evidence_owner", user.Value, "delete assessment evidence");
 
-        // Removed by key, so a 20 MiB blob is not read only to be deleted.
-        db.NrFiles.Remove(new NrFile { Id = target.Id, Name = string.Empty, UniqueName = string.Empty, Content = [] });
+        // Removed by key, so a 20 MiB blob is not read only to be deleted; with the columns the durable delete row names (T661:
+        // GovernanceAuditInterceptor.DeletionAuditedTypes), which are neither the content nor the file's name.
+        db.NrFiles.Remove(new NrFile
+        {
+            Id = target.Id, Name = string.Empty, UniqueName = string.Empty, Content = [],
+            AssessmentRunAnswerId = target.AssessmentRunAnswerId, Type = target.Type, Size = target.Size,
+            Timestamp = target.Timestamp, User = target.User, ViewType = target.ViewType, EntityId = target.EntityId
+        });
         await db.SaveChangesAsync();
 
         Logger.Information("User {User} deleted evidence file {FileId} from assessment run {RunId}, question {QuestionId}",

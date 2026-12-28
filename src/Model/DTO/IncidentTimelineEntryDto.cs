@@ -23,7 +23,10 @@ public class IncidentTimelineEntryDto
     public string Text { get; set; } = "";
 }
 
-/// <summary>The body of <c>POST /Incidents/{id}/Timeline</c>: the entry's text and nothing a client could stamp itself.</summary>
+/// <summary>
+/// The body of <c>POST /Incidents/{id}/Timeline</c> and of <c>PUT /Incidents/{id}/Timeline/{entryId}</c> (T662): the entry's
+/// text and nothing a client could stamp itself.
+/// </summary>
 public class NewIncidentTimelineEntryDto
 {
     public string? Text { get; set; }

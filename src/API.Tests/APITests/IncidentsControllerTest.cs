@@ -483,6 +483,89 @@ public class IncidentsControllerTest : BaseControllerTest
 
     #endregion
 
+    #region Timeline entries: list, correct, delete (S80 T662)
+
+    [Fact]
+    public async Task TestGetTimelineAnswersTheEntries()
+    {
+        _incidentsService.GetTimelineAsync(1).Returns(new List<IncidentTimelineEntryDto>
+            { new() { Id = 9, IncidentId = 1, UserId = 1, Text = "Contained" } });
+
+        var ok = Assert.IsType<OkObjectResult>((await _controller.GetTimelineAsync(1)).Result);
+
+        Assert.Equal(9, Assert.Single(Assert.IsType<List<IncidentTimelineEntryDto>>(ok.Value)).Id);
+    }
+
+    [Fact]
+    public async Task TestUpdateTimelineEntryCorrectsItAsTheAuthenticatedUser()
+    {
+        _incidentsService.UpdateTimelineEntryAsync(1, 9, "Contained", Arg.Any<User>())
+            .Returns(new IncidentTimelineEntryDto { Id = 9, IncidentId = 1, UserId = 1, Text = "Contained" });
+
+        var result = await _controller.UpdateTimelineEntryAsync(1, 9, new NewIncidentTimelineEntryDto { Text = "Contained" });
+
+        Assert.Equal("Contained", Assert.IsType<IncidentTimelineEntryDto>(Assert.IsType<OkObjectResult>(result.Result).Value).Text);
+        await _incidentsService.Received(1).UpdateTimelineEntryAsync(1, 9, "Contained", Arg.Is<User>(u => u.Value == 1));
+    }
+
+    [Fact]
+    public async Task TestDeleteTimelineEntryDeletesItAsTheAuthenticatedUser()
+    {
+        Assert.IsType<OkResult>(await _controller.DeleteTimelineEntryAsync(1, 9));
+
+        await _incidentsService.Received(1).DeleteTimelineEntryAsync(1, 9, Arg.Is<User>(u => u.Value == 1));
+    }
+
+    public static TheoryData<Exception, int> TimelineFailures() => new()
+    {
+        { new InvalidParameterException("text", "too long"), StatusCodes.Status400BadRequest },
+        { new PermissionInvalidException("timeline_entry_author", 1, "update"), StatusCodes.Status403Forbidden },
+        { new DataNotFoundException("nr_actions", "1/9"), StatusCodes.Status404NotFound },
+        { new Exception("boom at db.example.com"), StatusCodes.Status500InternalServerError }
+    };
+
+    /// <summary>Someone else's entry is a 403, a missing one a 404, and an unforeseen error a 500 without its message.</summary>
+    [Theory]
+    [MemberData(nameof(TimelineFailures))]
+    public async Task TestEveryTimelineRouteAnswersAFailureWithItsStatus(Exception failure, int status)
+    {
+        _incidentsService.GetTimelineAsync(1).Returns<Task<List<IncidentTimelineEntryDto>>>(_ => throw failure);
+        _incidentsService.UpdateTimelineEntryAsync(1, 9, Arg.Any<string?>(), Arg.Any<User>())
+            .Returns<Task<IncidentTimelineEntryDto>>(_ => throw failure);
+        _incidentsService.DeleteTimelineEntryAsync(1, 9, Arg.Any<User>()).Returns<Task>(_ => throw failure);
+
+        foreach (var result in new[]
+                 {
+                     (await _controller.GetTimelineAsync(1)).Result, (await _controller.UpdateTimelineEntryAsync(1, 9, null)).Result,
+                     await _controller.DeleteTimelineEntryAsync(1, 9)
+                 })
+        {
+            Assert.Equal(status, Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult>(result).StatusCode);
+            Assert.DoesNotContain("example.com",
+                System.Text.Json.JsonSerializer.Serialize((result as ObjectResult)?.Value), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>The three routes are the class's incident_management, exactly as updating the incident is.</summary>
+    [Theory]
+    [InlineData(nameof(IncidentsController.GetTimelineAsync), "{id}/Timeline", "GET")]
+    [InlineData(nameof(IncidentsController.UpdateTimelineEntryAsync), "{id}/Timeline/{entryId}", "PUT")]
+    [InlineData(nameof(IncidentsController.DeleteTimelineEntryAsync), "{id}/Timeline/{entryId}", "DELETE")]
+    public void TestTheTimelineRoutesAreAuthorisedAsUpdatingTheIncident(string action, string route, string verb)
+    {
+        var method = typeof(IncidentsController).GetMethod(action)!;
+
+        Assert.Empty(method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true));
+        Assert.Empty(method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), true));
+        Assert.Equal(route, Assert.Single(method.GetCustomAttributes(typeof(RouteAttribute), true).Cast<RouteAttribute>()).Template);
+        Assert.Equal(verb, Assert.Single(method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), true)
+            .Cast<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>().SelectMany(a => a.HttpMethods)));
+        Assert.Contains(typeof(IncidentsController).GetCustomAttributes(typeof(API.Security.PermissionAuthorizeAttribute), true)
+            .Cast<API.Security.PermissionAuthorizeAttribute>(), a => a.Permission == "incident_management");
+    }
+
+    #endregion
+
     #region History (M58, T279)
 
     /// <summary>The incident's field-by-field trail, found through the scoped incident first, without the user record.</summary>

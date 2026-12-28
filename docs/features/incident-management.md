@@ -19,6 +19,8 @@ Records and tracks security incidents from detection to resolution, with auto-nu
 - `GetAttachmentsByIdAsync`
 - `GetIncidentResponsPlanIdsByIdAsync`, `AssociateIncidentResponsPlanIdsByIdAsync`
 - `CreateAsync`, `UpdateAsync`, `DeleteByIdAsync`
+- `GetTimelineAsync`, `AddTimelineEntryAsync`, `UpdateTimelineEntryAsync`, `DeleteTimelineEntryAsync` — the entries recorded on an
+  incident; only an entry's author changes or deletes it, administrators included (M108, T662)
 
 ## API
 
@@ -34,6 +36,9 @@ Records and tracks security incidents from detection to resolution, with auto-nu
 | PUT | `/incidents/{id}` | Update |
 | DELETE | `/incidents/{id}` | Delete |
 | POST/DELETE | `/incidents/{id}/ResponsePlans/{planId}` | Associate / dissociate plan |
+| GET | `/incidents/{id}/Timeline` | The recorded timeline entries, oldest first |
+| POST | `/incidents/{id}/Timeline` | Add an entry, written by the caller now |
+| PUT/DELETE | `/incidents/{id}/Timeline/{entryId}` | Correct or delete an entry; 403 for anyone but its author, 404 for one of another incident |
 
 ## Client
 
@@ -49,7 +54,7 @@ Records and tracks security incidents from detection to resolution, with auto-nu
 
 ## Tests
 
-- `IncidentsServiceTest` in `ServerServices.Tests`
+- `IncidentsServiceTest` and `IncidentTimelineInMemoryTest` in `ServerServices.Tests`
 
 ## Common Exceptions
 

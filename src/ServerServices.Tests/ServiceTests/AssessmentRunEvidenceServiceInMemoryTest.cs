@@ -232,6 +232,7 @@ public class AssessmentRunEvidenceServiceInMemoryTest : InMemoryServiceTestBase
         Assert.Equal(answer.Id, created.AssessmentRunAnswerId);
         Assert.Equal("badge.png", created.Name);
         Assert.Equal(3, created.Size);
+        Assert.True(created.Id > 0);
 
         // What the files service was asked to store: the answer FK, the evidence view type, the
         // normalised name, the declared type — and the evidence cap.
@@ -343,6 +344,10 @@ public class AssessmentRunEvidenceServiceInMemoryTest : InMemoryServiceTestBase
         Assert.Equal(Bravo, listed.Single(e => e.Name == "bravo.png").QuestionId);
         Assert.All(listed, e => Assert.Equal("image/png", e.Type));
         Assert.All(listed, e => Assert.Equal(Uploader.Value, e.OwnerId));
+        // T661: each names its own nr_files row, by which an agent names it.
+        await using var db = OpenContext();
+        Assert.All(listed, e => Assert.Equal(db.NrFiles.Single(f => f.UniqueName == e.UniqueName).Id, e.Id));
+        Assert.Equal(2, listed.Select(e => e.Id).Distinct().Count());
     }
 
     [Fact]

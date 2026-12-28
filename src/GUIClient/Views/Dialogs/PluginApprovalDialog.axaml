@@ -162,6 +162,7 @@
 
             <StackPanel Grid.Row="2" Spacing="6" Margin="0 8 0 0">
                 <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding Blockers}" IsVisible="{Binding !CanApprove}"/>
+                <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding StrKeyNotice}" IsVisible="{Binding CanApprove}"/>
                 <TextBlock Classes="warning" TextWrapping="Wrap" Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"/>
                 <Border Classes="formCard caution" IsVisible="{Binding IsConfirmingReject}">
                     <StackPanel Spacing="8">

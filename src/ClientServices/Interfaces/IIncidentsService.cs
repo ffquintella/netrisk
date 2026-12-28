@@ -68,4 +68,19 @@ public interface IIncidentsService
     /// </summary>
     public Task<IncidentTimelineEntryDto> AddTimelineEntryAsync(int incidentId, string text);
 
+    /// <summary>The incident's timeline entries, oldest first (<c>GET /Incidents/{id}/Timeline</c>, S80 T662).</summary>
+    public Task<List<IncidentTimelineEntryDto>> GetTimelineAsync(int incidentId);
+
+    /// <summary>
+    /// Replaces the text of an entry the caller wrote (<c>PUT /Incidents/{id}/Timeline/{entryId}</c>, S80 T662). Not retried; a
+    /// refusal (403 for someone else's entry) throws with the server's status code, an entry or incident that is gone throws
+    /// DataNotFoundException.
+    /// </summary>
+    public Task<IncidentTimelineEntryDto> UpdateTimelineEntryAsync(int incidentId, int entryId, string text);
+
+    /// <summary>
+    /// Deletes an entry the caller wrote (<c>DELETE /Incidents/{id}/Timeline/{entryId}</c>, S80 T662), refused as an update is.
+    /// </summary>
+    public Task DeleteTimelineEntryAsync(int incidentId, int entryId);
+
 }

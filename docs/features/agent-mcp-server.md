@@ -137,6 +137,13 @@ records an assessment or a bill of materials ([S80 M104](agent-crud-completion-t
 S80 M105 lets a data-catalogue manager's agent change a data record already catalogued, keep the legal requirements, and draft, link
 and retire an impact report, always confirmed; none says less of a record's data than the record says, deletes a requirement in use,
 or approves an impact report ([S80 M105](agent-crud-completion-tools.md)).
+S80 M106 lets an AI-governance manager's agent register, change and retire an AI model, declare its data, record and void its
+readings and, with risk management too, link it to risks, always confirmed; retiring one still linked to risks asks a box more, and no
+tool records, voids or reads a person's override of a model's output ([S80 M106](agent-crud-completion-tools.md)).
+S80 M108 completes the records an agent attaches to an item: it lists a process's documents and deletes one, deletes an answer's
+evidence file while the run is open, corrects or deletes a timeline entry the user wrote, and takes back a declared flag no gate rests
+on, always confirmed; no tool returns a file's content, changes someone else's timeline entry, or withdraws a Gate A condition
+([S80 M108](agent-crud-completion-tools.md)).
 T521 added the first tool that makes NetRisk **read a file from the user's disk**; since the owner's decision of 2026-12-14
 (T522), any PDF of the local disk the agent names by absolute path, each shown to the user by its real path and approved
 ([Process documents through an agent (M79, T521)](#process-documents-through-an-agent-m79-t521)). Reading any other kind
@@ -147,8 +154,8 @@ stale write fails and the agent must re-read.
 ### Tool inventory (every registered tool)
 
 The reviewed list `AgentToolInventory.Reviewed` (`src/GUIClient/Agents/Core/AgentToolAccess.cs`) is the source of truth, and
-`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **169 business tools: 59 read
-(`whoami` included) and 110 edit, of which 101 always wait for the user** (marked `*` below); the other nine follow the
+`AgentToolRegistry` refuses any tool that is not on it or that differs from it. It holds **183 business tools: 60 read
+(`whoami` included) and 123 edit, of which 114 always wait for the user** (marked `*` below); the other nine follow the
 lease's confirm-each-write option and the 20-write budget (`update_risk`, `update_finding_status`,
 `update_finding_assignment`, `add_finding_note`, `update_incident`, `add_incident_timeline_entry`,
 `comment_assessment_run`, `update_entity_fields`, `update_host_fields`). Three bootstrap tools sit outside the lease gate
@@ -160,26 +167,24 @@ section named in the last column.
 | Session | `whoami` | — | M62 |
 | Risks | `search_risks`, `get_risk`, `list_risk_categories_and_sources`, `list_risk_reviews`, `list_risk_review_options`, `list_risk_assignees` | `update_risk`, `create_risk`*, `delete_risk`* | M62, M63, T354, S80 M97 |
 | Risk review and techniques | `get_risk_techniques`, `search_attack_techniques` | `update_risk_classification`*, `close_risk`*, `set_risk_response_plan`*, `add_risk_techniques`*, `unlink_risk_techniques`*, `request_risk_review`* | [M72](#risk-review-through-an-agent-m72) |
-| Mitigation and flags | `get_risk_mitigation`, `list_risk_mitigation_options`, `get_risk_flags` | `plan_risk_mitigation`*, `update_risk_mitigation`*, `declare_risk_flag`*, `cancel_mitigation_task`* | M77, S80 M97 |
+| Mitigation and flags | `get_risk_mitigation`, `list_risk_mitigation_options`, `get_risk_flags` | `plan_risk_mitigation`*, `update_risk_mitigation`*, `declare_risk_flag`*, `retract_risk_flag`*, `cancel_mitigation_task`* | M77, S80 M97, M108 |
 | Risk links | — | `set_risk_entity`*, `unlink_risk_from_entity`*, `link_risk_to_assessment_run`*, `unlink_risk_from_assessment_run`*, `link_risk_to_assessment_answer`*, `unlink_risk_from_assessment_answer`*, `link_risk_to_finding`*, `unlink_risk_from_finding`* | [M89](#risk-links-through-an-agent-m89) |
 | Findings | `search_findings`, `get_finding`, `get_finding_lifecycle` | `update_finding_status`, `update_finding_assignment`, `add_finding_note`, `create_finding`*, `update_finding_fields`*, `delete_finding`* | M63, [S80 M99](agent-crud-completion-tools.md) (T635, T636) |
 | Finding batches | — | `update_findings_status`*, `update_findings_assignment`*, `add_findings_note`*, `link_risks_to_findings`*, `unlink_risks_from_findings`* | [T667, T668](#finding-batches-through-an-agent-t667-t668) |
-| Incidents | `search_incidents`, `get_incident` | `update_incident`, `create_incident`*, `add_incident_timeline_entry`, `delete_incident`* | M63, T354, S80 M98 |
+| Incidents | `search_incidents`, `get_incident` | `update_incident`, `create_incident`*, `add_incident_timeline_entry`, `update_incident_timeline_entry`*, `delete_incident_timeline_entry`*, `delete_incident`* | M63, T354, S80 M98, M108 |
 | Response plans | `search_response_plans`, `get_response_plan`, `list_response_plan_tasks` | `create_response_plan`*, `update_response_plan`*, `add_response_plan_task`*, `update_response_plan_task`*, `start_response_plan_execution`*, `delete_response_plan`*, `delete_response_plan_task`* | [M78](#incident-response-plans-through-an-agent-m78), S80 M98 |
 | Assessments (structure) | `list_assessments`, `get_assessment_structure` | `create_assessment`*, `update_assessment`*, `create_assessment_questions`*, `update_assessment_question`*, `arrange_assessment_questions`*, `delete_assessment_question`*, `add_assessment_options`*, `update_assessment_option`*, `delete_assessment_option`*, `delete_assessment`* | [M87](#assessment-structure-through-an-agent-m87), [S80 M100](agent-crud-completion-tools.md) (T637, T638) |
-| Assessments (runs) | `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `comment_assessment_run`, `answer_assessment_question`*, `create_assessment_run`*, `answer_assessment_questions`*, `attach_assessment_evidence`*, `submit_assessment_run`*, `delete_assessment_run`* | [M88](#assessment-runs-through-an-agent-m88), [S80 M100](agent-crud-completion-tools.md) (T639) |
-| Entities | `search_entities`, `get_entity`, `get_entity_relationships` | `update_entity_fields`, `create_entity`*, `create_entities`*, `move_entity`*, `delete_entity`*, `link_entity_applications`*, `unlink_entity_applications`*, `assign_entity_responsible`*, `unassign_entity_responsible`*, `create_person`*, `attach_entity_document`* | [M79](#entity-structure-through-an-agent-m79) |
+| Assessments (runs) | `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `comment_assessment_run`, `answer_assessment_question`*, `create_assessment_run`*, `answer_assessment_questions`*, `attach_assessment_evidence`*, `delete_assessment_evidence`*, `submit_assessment_run`*, `delete_assessment_run`* | [M88](#assessment-runs-through-an-agent-m88), [S80 M100, M108](agent-crud-completion-tools.md) (T639, T661) |
+| Entities | `search_entities`, `get_entity`, `get_entity_relationships`, `list_entity_documents` | `update_entity_fields`, `create_entity`*, `create_entities`*, `move_entity`*, `delete_entity`*, `link_entity_applications`*, `unlink_entity_applications`*, `assign_entity_responsible`*, `unassign_entity_responsible`*, `create_person`*, `attach_entity_document`*, `delete_entity_document`* | [M79](#entity-structure-through-an-agent-m79), [S80 M108](agent-crud-completion-tools.md) (T660) |
 | People | `search_people`, `get_person` | `update_person`*, `delete_person`* | [S80 M99](agent-crud-completion-tools.md) (T632–T634) |
 | Hosts | `search_hosts`, `get_host` | `update_host_fields`, `create_host`*, `update_host`*, `delete_host`* | [M91](#host-lifecycle-through-an-agent-m91) |
 | Cyber Risk Overview | `get_risk_overview`, `list_risk_overview_children` | — | M62 |
 | Risk Governance (computed) | `get_top_risks`, `list_flagged_risks`, `get_treatment_portfolio`, `get_portfolio_exposure`, `get_methodology_metrics`, `get_supplier_concentration` | — | [S80 M101](agent-crud-completion-tools.md) (T640) |
 | Risk Governance (risk registers) | `list_risk_correlations`, `list_kris`, `get_kri`, `list_reassessment_events`, `list_reassessment_triggers`, `list_risk_archives`, `list_incident_backtests`, `get_incident_backtest`, `list_committees`, `get_committee` | `save_risk_correlation`*, `delete_risk_correlation`*, `create_kri`*, `update_kri`*, `retire_kri`*, `record_kri_reading`*, `void_kri_reading`*, `link_kri_risk`*, `unlink_kri_risk`*, `declare_reassessment_event`*, `add_reassessment_event_risks`*, `assess_incident_backtest`*, `archive_risk`*, `reopen_risk_archive`*, `create_committee`*, `update_committee`*, `retire_committee`*, `add_committee_member`*, `remove_committee_member`* | [S80 M101–M103](agent-crud-completion-tools.md) (T641–T648, T659) |
-| Risk Governance (compliance registers) | `list_third_parties`, `get_third_party`, `list_data_records`, `get_data_record`, `list_legal_requirements`, `list_dpias`, `get_dpia`, `list_ai_models`, `get_ai_model` | `create_third_party`*, `update_third_party`*, `delete_third_party`*, `link_third_party`*, `unlink_third_party`*, `save_data_catalogue_record`*, `create_legal_requirement`*, `update_legal_requirement`*, `delete_legal_requirement`*, `create_dpia`*, `update_dpia`*, `link_dpia`*, `unlink_dpia`*, `retire_dpia`* | [S80 M101, M104, M105](agent-crud-completion-tools.md) (T641, T649, T650, T652–T654) |
+| Risk Governance (compliance registers) | `list_third_parties`, `get_third_party`, `list_data_records`, `get_data_record`, `list_legal_requirements`, `list_dpias`, `get_dpia`, `list_ai_models`, `get_ai_model` | `create_third_party`*, `update_third_party`*, `delete_third_party`*, `link_third_party`*, `unlink_third_party`*, `save_data_catalogue_record`*, `create_legal_requirement`*, `update_legal_requirement`*, `delete_legal_requirement`*, `create_dpia`*, `update_dpia`*, `link_dpia`*, `unlink_dpia`*, `retire_dpia`*, `create_ai_model`*, `update_ai_model`*, `set_ai_model_data`*, `retire_ai_model`*, `record_ai_model_reading`*, `void_ai_model_reading`*, `link_ai_model_risk`*, `unlink_ai_model_risk`* | [S80 M101, M104–M106](agent-crud-completion-tools.md) (T641, T649, T650, T652–T656) |
 
 A new tool is on this list when `AgentToolInventoryTest` says so; a tool the code registers and this table lacks is a
-documentation defect, not a feature. Planned tools that are **not** registered yet (the delete, retire and register tools
-of S80 M106–M108) are listed in
-[agent-crud-completion-tools.md](agent-crud-completion-tools.md) and are not counted here.
+documentation defect, not a feature. A tool planned in a spec and not registered yet is not counted here.
 
 ## One-click registration on installed agents
 
@@ -401,7 +406,7 @@ is `AgentToolInventory` and the registry refuses any tool not on it or differing
 | `search_incidents`, `get_incident` | `IIncidentsService.GetAllAsync`, `GetIncidentResponsPlanIdsByIdAsync` | `incident_management` or Admin claim |
 | `search_response_plans`, `get_response_plan` | `IIncidentResponsePlansService.GetAllAsync`, `GetByIdAsync`, `GetExecutionsByPlanIdAsync` | `incident-response-plans` or Admin claim |
 | `list_assessments`, `list_assessment_runs`, `get_assessment_run_answers`, `list_assessment_evidence` | `IAssessmentsService.GetAssessmentsAsync`, `GetAssessmentRuns`, `GetAssessmentRunAnsers`; `IAssessmentEvidenceService.GetRunEvidenceAsync` | claim `assessments`, no role (`RequireAssessmentAccess`) |
-| `search_entities`, `get_entity`, `get_entity_relationships` | `IEntitiesService.GetAllAsync` (the client cache, S55 as amended 2026-12-22) | module Entities (`asset`) — stricter than the server (valid user) |
+| `search_entities`, `get_entity`, `get_entity_relationships` | `IEntitiesService.GetSkeletonFromServerAsync` (S81, never cached), after `GetByIdFromServerAsync` for `get_entity`; `GetAllAsync` on a server without the skeleton | module Entities (`asset`) — stricter than the server (valid user) |
 | `search_hosts`, `get_host` | `IHostsService.GetFilteredAsync` (by id for `get_host`), `GetAllHostServiceAsync`, `GetVulnerabilitySummaryAsync` | `hosts` or Admin claim |
 | `get_risk_overview`, `list_risk_overview_children` | `IRiskIndexService.GetOverviewAsync`, `GetNodesAsync` | `risk_index_view` or Admin claim |
 
@@ -437,6 +442,19 @@ is `AgentToolInventory` and the registry refuses any tool not on it or differing
   cache on every sign-in and expired session, for the GUI as well (attached in `App`), so one user's entities never
   reach the next. Evidence: `AgentToolSessionCacheTest`, `AgentEntityTreeReadsTest`, `AgentFreshReadTest`
   (`GUIClient.Tests`); `EntitiesRestServiceTest.TestGetAllFromServer*` (`ClientServices.Tests`).
+- **Entity reads and classification go through the skeleton (M109, S81).** `search_entities`, `get_entity`,
+  `get_entity_relationships` and the classification behind every other read tool no longer use the cached map: each step
+  asks `GET /Entities/Skeleton/v1`, which answers only what the classifier reads, and the desktop still decides with the
+  same `AgentEntityClassifier`. For these reads consequences (a), (b) and (c) above no longer apply: a reclassification
+  counts from the next call. What is withheld, the counts and the errors are unchanged.
+  - A server without the route (404) is read as before, from the cached map, and the consequences above apply again. Any
+    other failure — a refusal, an error, an unreadable or newer answer — withholds and never falls back.
+  - `get_entity` reads the entity first and its skeleton second, so what decides is never older than what is returned.
+  - The edit tools, the people tools and the document tools still read the whole map.
+
+  Evidence: `AgentEntitySkeletonReadsTest`, `AgentEntityTreeReadsTest`, `AgentDataClassExclusionTest` and its subclass for
+  an older server (`GUIClient.Tests`); `EntitySkeletonEquivalenceTest` (`ServerServices.Tests`). Not observed on a running
+  desktop. The security team's and the DPO's sign-off on S81 §7 is still required before production.
 - **API refusal = clean error.** `AgentToolErrors` maps exception types and status codes only (`refused`, `not_found`,
   `invalid`, `invalid_filter`, `no_answer`, `server_error`, `server_unavailable`, `tool_failed`); server text and
   exception messages are never relayed; a null ClientServices answer fails the tool.
@@ -1658,8 +1676,8 @@ Six more tools, specified in [agent-risk-mitigation-tools.md](agent-risk-mitigat
 plan (`list_risk_mitigation_options`, `plan_risk_mitigation`, `update_risk_mitigation`) and its gate state
 (`get_risk_flags`, `declare_risk_flag`, `request_risk_review`). They follow every rule of the M72 section above: each write
 is always confirmed and shown field by name, each rule is the AND of the routes the tool calls and refuses the third line,
-and a stale version is refused at prepare and at the write. The gate tools only raise — withdrawing a flag, re-deriving the
-flags and recording a decision are not agent tools — and `get_risk_mitigation` now also returns the mitigation's `version`.
+and a stale version is refused at prepare and at the write. The gate tools only raise — withdrawing a Gate A condition,
+re-deriving the flags and recording a decision are not agent tools; since M108 `retract_risk_flag` takes back a flag no gate rests on — and `get_risk_mitigation` now also returns the mitigation's `version`.
 
 ## Incident response plans through an agent (M78)
 

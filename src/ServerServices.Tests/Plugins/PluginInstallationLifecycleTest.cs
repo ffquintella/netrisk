@@ -677,6 +677,39 @@ public class PluginInstallationLifecycleTest : InMemoryServiceTestBase, IDisposa
         Assert.Equal(ExtensionKey, Assert.Single(await _plugins.GetPluginsAsync(), p => p.Name == ExtensionName).PluginKey);
     }
 
+    /// <summary>T614: the extension is created only for an approved package, by its key, at its approved version.</summary>
+    [Fact]
+    public async Task AnExtensionIsCreatedOnlyForItsApprovedKeyAndVersion()
+    {
+        InstallExtensionByHand(ExtensionName);
+        await _plugins.LoadPluginsAsync();
+        Assert.Null(await _plugins.CreateUiExtensionAsync(ExtensionKey, "1.0.0"));
+
+        await ApproveAsync(await PendingIdAsync());
+        await _plugins.LoadPluginsAsync();
+
+        var first = await _plugins.CreateUiExtensionAsync(ExtensionKey, "1.0.0");
+        Assert.Equal(ExtensionName, first!.PluginName);
+        Assert.NotSame(first, await _plugins.CreateUiExtensionAsync(ExtensionKey, "1.0.0"));
+        Assert.Null(await _plugins.CreateUiExtensionAsync(ExtensionKey, "1.0.1"));
+        Assert.Null(await _plugins.CreateUiExtensionAsync(ExtensionName, "1.0.0"));
+    }
+
+    /// <summary>
+    /// T614 (D2.9): the same assembly with its manifest stripped loads as a legacy plugin, and is never found as an
+    /// extension, by the key it lost or by its name.
+    /// </summary>
+    [Fact]
+    public async Task ALegacyPluginIsNeverCreatedAsAnExtension()
+    {
+        InstallExtensionByHand(ExtensionName, dll => Patch(dll, "netrisk-plugin.json", "netrisk-plugin.none", Encoding.UTF8));
+        await _plugins.LoadPluginsAsync();
+
+        Assert.True(await _plugins.PluginExistsAsync(ExtensionName));
+        Assert.Null(await _plugins.CreateUiExtensionAsync(ExtensionKey, "1.0.0"));
+        Assert.Null(await _plugins.CreateUiExtensionAsync(ExtensionName, "1.0.0"));
+    }
+
     /// <summary>D2.8 step 2: a package whose files changed after approval is not loaded, and the binding breaks.</summary>
     [Fact]
     public async Task AFileChangedAfterApprovalIsNotLoaded()

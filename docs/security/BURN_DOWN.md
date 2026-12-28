@@ -18,6 +18,8 @@ reconstructed at release time from memory.
 | 2026-10-07 | after 2.28.0 | 0 | 0 | 0 | 0 | 0 | **0** | 4 | NR-2026-034 and 035 (High, `/Files` write path) raised in review and fixed in the same change (T298); tests in `FilesWriteAuthorizationTest` and `FileWriteAuthorizationInMemoryTest` |
 | 2026-11-30 | after 2.51.1 | 0 | 0 | 1 | 0 | 0 | **1** | 4 | NR-2026-038 (an API token is not confined to the actions that declare its scope) raised and open, reported not fixed; NR-2026-039 (the same gap for the plugin-sync token) raised and fixed by T406 |
 | 2026-12-22 | after 2.92.0 | 0 | 0 | 1 | 0 | 0 | **1** | 4 | NR-2026-040 to 045 (S77 design review) raised and fixed (T582, T583, T586); NR-2026-038 enforced for delegated tokens (T585), still open for legacy tokens until `api_tokens_scope_confinement=enforce` |
+| 2026-12-28 | after 2.102.0 | 0 | 0 | 3 | 0 | 0 | **3** | 4 | NR-2026-046 (a plugin can keep one user's records and show them to another) and NR-2026-047 (no step-up when plugin capabilities are approved) raised by the S79 design and open: the first is proposed for acceptance, the second waits for the product owner (Q3, T620 held) |
+| 2026-12-28 | after 2.102.0 | 0 | 0 | 2 | 0 | 0 | **2** | 4 | Same day: NR-2026-047 fixed (T620) once the product owner answered Q3 — approving a plugin takes a fresh security-key assertion; tests in `PluginApprovalStepUpTest`. NR-2026-046 stays open, and NR-2026-038 for legacy tokens |
 
 ```
 Open findings, by severity

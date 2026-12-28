@@ -6,7 +6,7 @@ using Avalonia.Markup.Xaml;
 namespace GUIClient.Views.Controls;
 
 /// <summary>
-/// Renders the controls a secret-vault plugin contributed to a screen.
+/// Renders the controls a secret-vault plugin contributed to a screen, and the filters of a plugin window (S79 D4.2).
 ///
 /// <para>A control rather than the same forty lines of XAML in both the picker and the connection
 /// editor. It takes the list and nothing else — no commands, no per-field bindings — which is what

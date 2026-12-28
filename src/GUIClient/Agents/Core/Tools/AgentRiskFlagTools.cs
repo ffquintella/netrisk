@@ -13,12 +13,13 @@ namespace GUIClient.Agents.EditTools;
 
 /// <summary>
 /// M77 (T499, S67): the gate state of a risk — the eleven mandatory flags, the Gate A condition "no legitimate acceptance"
-/// and the review request. An agent reads and explains it (get_risk_flags) and may only ever raise it: declare one flag with
+/// and the review request. An agent reads and explains it (get_risk_flags) and may only ever raise a gate: declare one flag with
 /// a written reason (declare_risk_flag) or ask for an out-of-cadence review (request_risk_review). Nothing here withdraws a
-/// declaration, re-derives a flag, records a decision, clears a review request or reaches any route that lowers or lifts a
-/// gate: those stay with the user (S67 "What an agent may not do to a gate").
+/// Gate A condition, re-derives a flag, records a decision, clears a review request or reaches any route that lowers or lifts a
+/// gate: those stay with the user (S67 "What an agent may not do to a gate"). M108 (T663) adds the declaration's counterpart
+/// for the flags no gate rests on (<c>AgentRiskFlagTools.Retract.cs</c>).
 /// </summary>
-public static class AgentRiskFlagTools
+public static partial class AgentRiskFlagTools
 {
     public const string FlagsVersionArgument = "flags_version";
     public const string FlagArgument = "flag";
@@ -39,7 +40,8 @@ public static class AgentRiskFlagTools
     public const string FlagSideEffectsKey = "AgentDeclareRiskFlagSideEffectsMSG";
 
     /// <summary>Every side-effect key a gate tool may hand the dialog; each resolves in the three shipped cultures (tested).</summary>
-    public static IReadOnlyList<string> SideEffectKeys { get; } = new[] { GateAFlagSideEffectsKey, FlagSideEffectsKey };
+    public static IReadOnlyList<string> SideEffectKeys { get; } =
+        new[] { GateAFlagSideEffectsKey, FlagSideEffectsKey, RetractSideEffectsKey };
 
     public static IEnumerable<IAgentTool> Reads(AgentReadServices s)
     {
@@ -49,6 +51,7 @@ public static class AgentRiskFlagTools
     public static IEnumerable<IAgentTool> Edits(AgentEditServices s)
     {
         yield return Declare(s);
+        yield return Retract(s);
         yield return RequestReview(s);
     }
 
@@ -61,7 +64,7 @@ public static class AgentRiskFlagTools
         "12), each with whether it is set and why — declared by a person (their note and when; once a declaration is " +
         "withdrawn the note is why) and/or derived by NetRisk (its basis) — and whether it is a Gate A condition; whether " +
         "Gate A holds now (it blocks accepting, renewing, closing and deleting the risk); the decision in force; and the " +
-        "risk's flags_version, which declare_risk_flag takes. Reading re-derives nothing.",
+        "risk's flags_version, which declare_risk_flag and retract_risk_flag take. Reading re-derives nothing.",
         AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement"),
         AgentSchema.Object(AgentSchema.Id("risk_id", "The risk id.")),
         async (call, args, ct) =>
@@ -117,8 +120,8 @@ public static class AgentRiskFlagTools
     private static IAgentTool Declare(AgentEditServices s) => new AgentEditTool("declare_risk_flag",
         "Declare one flag on one risk — flag is the code get_risk_flags lists: 1 to 11, or 12 for the Gate A condition " +
         "'no legitimate acceptance' — with a written reason and the risk's flags_version from get_risk_flags. A declaration " +
-        "only adds a condition: withdrawing one, re-deriving the derived flags and recording a decision are not offered to " +
-        "an agent. A flag already declared is refused. A Gate A condition (flags 1, 2, 3 and 12) blocks accepting, renewing, " +
+        "only adds a condition: withdrawing a Gate A condition, re-deriving the derived flags and recording a decision are " +
+        "not offered to an agent (retract_risk_flag takes back the flags no gate rests on). A flag already declared is refused. A Gate A condition (flags 1, 2, 3 and 12) blocks accepting, renewing, " +
         "closing and deleting the risk until someone other than its submitter, owner or manager withdraws it, and when Gate " +
         "A did not hold before NetRisk records an 'act immediately' decision, marks the risk for review and notifies; the " +
         "dialog says so. The user approves every declaration on screen.",
@@ -151,7 +154,7 @@ public static class AgentRiskFlagTools
             if (current is { Declared: true })
                 throw new AgentToolException(AgentToolErrors.Invalid,
                     "This flag is already declared on this risk. Nothing was written; changing its reason means withdrawing " +
-                    "it first, which stays with the user.");
+                    "it first, which " + (IsRetractable(code) ? "retract_risk_flag does." : "stays with the user."));
 
             var changes = new List<AgentFieldChange>
             {

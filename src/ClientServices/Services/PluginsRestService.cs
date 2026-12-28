@@ -216,6 +216,24 @@ public class PluginsRestService(
         }
     }
 
+    public async Task<PluginsWithoutManifestView> GetPluginsWithoutManifestAsync()
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest("/Plugins/without-manifest");
+
+        try
+        {
+            return await client.GetAsync<PluginsWithoutManifestView>(request)
+                   ?? throw new RestException(500, "Error getting the plugins without a manifest");
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Error getting the plugins without a manifest: {Message}", ex.Message);
+            throw new RestComunicationException("Error getting the plugins without a manifest", ex);
+        }
+    }
+
     public async Task<List<PluginApprovalRequestView>> GetPendingApprovalsAsync()
     {
         using var client = RestService.GetClient();
@@ -232,6 +250,13 @@ public class PluginsRestService(
             Logger.Error("Error getting the plugins waiting for approval: {Message}", ex.Message);
             throw new RestComunicationException("Error getting the plugins waiting for approval", ex);
         }
+    }
+
+    public async Task<PluginApprovalProofResponse> BeginApprovalProofAsync(int installationId, PluginApprovalDecision decision)
+    {
+        var (challenge, error) = await CallAsync<PluginApprovalProofChallenge>(
+            $"/PluginApprovals/{installationId}/decision/proof", decision);
+        return new PluginApprovalProofResponse { Challenge = challenge, Error = error };
     }
 
     public Task<PluginApprovalResponse> DecideApprovalAsync(int installationId, PluginApprovalDecision decision) =>
@@ -273,22 +298,62 @@ public class PluginsRestService(
         }
     }
 
-    /// <summary>
-    /// One approval action. Same client shape as the upload, for the same reason: a refusal (404, 409, 422) carries a
-    /// <see cref="PluginApprovalError"/> whose sentence is what the administrator acts on, and the default client would
-    /// raise before it was read. Mutating, because a decision is never retried.
-    /// </summary>
+    public async Task<PluginUiCatalogView> GetUiCatalogAsync()
+    {
+        using var client = RestService.GetClient();
+        var request = new RestRequest("/PluginExtensions/ui");
+        ConnectorsRestService.AddUiCulture(request); // the server resolves the plugins' texts
+
+        try
+        {
+            return await client.GetAsync<PluginUiCatalogView>(request)
+                   ?? throw new RestException(500, "Error getting the plugins' windows");
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
+            Logger.Error("Error getting the plugins' windows: {Message}", ex.Message);
+            throw new RestComunicationException("Error getting the plugins' windows", ex);
+        }
+    }
+
+    public async Task<PluginQueryResponse> QueryPluginAsync(string pluginKey, string windowId, string sourceId,
+        PluginQueryInput input, CancellationToken cancellationToken = default)
+    {
+        var path = $"/PluginExtensions/{Uri.EscapeDataString(pluginKey)}/windows/{Uri.EscapeDataString(windowId)}" +
+                   $"/sources/{Uri.EscapeDataString(sourceId)}/query";
+        var (result, error) = await CallAsync<PluginQueryResultView>(path, input, ConnectorsRestService.AddUiCulture, cancellationToken);
+
+        return result is not null
+            ? new PluginQueryResponse { Result = result }
+            : new PluginQueryResponse { Error = new PluginQueryError { Code = error!.Code, Message = error.Message } };
+    }
+
     private async Task<PluginApprovalResponse> ApprovalCallAsync(string path, object? body)
+    {
+        var (result, error) = await CallAsync<PluginApprovalResult>(path, body);
+        return new PluginApprovalResponse { Result = result, Error = error };
+    }
+
+    /// <summary>
+    /// One approval action or plugin query. Same client shape as the upload, for the same reason: a refusal (403, 404,
+    /// 409, 422, 429) carries a code and a sentence the caller acts on, and the default client would raise before it was
+    /// read. Mutating, because a decision is never retried, and neither is a query: each try is audited and counted.
+    /// </summary>
+    private async Task<(T? Result, PluginApprovalError? Error)> CallAsync<T>(string path, object? body,
+        Action<RestRequest>? prepare = null, CancellationToken cancellationToken = default) where T : class
     {
         using var client = MutatingClient(reportErrorResponses: true);
         var request = new RestRequest(path, Method.Post);
         if (body is not null) request.AddJsonBody(body);
+        prepare?.Invoke(request);
 
         try
         {
-            var response = await client.ExecuteAsync<PluginApprovalResult>(request);
+            var response = await client.ExecuteAsync<T>(request, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
 
-            if (response.IsSuccessful && response.Data is not null) return new PluginApprovalResponse { Result = response.Data };
+            if (response.IsSuccessful && response.Data is not null) return (response.Data, null);
 
             if (response.StatusCode == HttpStatusCode.Unauthorized ||
                 (response.ErrorException as HttpRequestException)?.StatusCode == HttpStatusCode.Unauthorized)
@@ -305,8 +370,8 @@ public class PluginsRestService(
                     $"The server answered {(int)response.StatusCode} {response.StatusCode}.")
             };
 
-            Logger.Error("Plugin approval call {Path} refused: {Code} {Message}", path, error.Code, error.Message);
-            return new PluginApprovalResponse { Error = error };
+            Logger.Error("Plugin call {Path} refused: {Code} {Message}", path, error.Code, error.Message);
+            return (null, error);
         }
         catch (HttpRequestException ex)
         {

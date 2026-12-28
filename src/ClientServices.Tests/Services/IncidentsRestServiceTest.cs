@@ -330,6 +330,85 @@ public class IncidentsRestServiceTest : BaseServiceTest
         await Assert.ThrowsAsync<RestComunicationException>(() => _service.AddTimelineEntryAsync(11, "x"));
     }
 
+    // ------------------------------------------------------------------- Timeline: list, correct, delete (S80 T662)
+
+    [Fact]
+    public async Task TestGetTimelineAsyncReadsTheEntries()
+    {
+        _backend.OnGet("/Incidents/11/Timeline", new List<IncidentTimelineEntryDto>
+            { new() { Id = 4, IncidentId = 11, UserId = 1, Text = "Contained" } });
+
+        var entry = Assert.Single(await _service.GetTimelineAsync(11));
+
+        Assert.Equal((4, 11, (int?)1, "Contained"), (entry.Id, entry.IncidentId, entry.UserId, entry.Text));
+        Assert.Equal("GET /Incidents/11/Timeline", _backend.LastRequest.ToString());
+    }
+
+    [Fact]
+    public async Task TestGetTimelineAsyncWrapsAFailure()
+    {
+        _backend.OnTransportFailure(Method.Get, "/Incidents/11/Timeline");
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetTimelineAsync(11));
+    }
+
+    [Fact]
+    public async Task TestUpdateTimelineEntryAsyncPutsOnlyTheText()
+    {
+        _backend.OnPut("/Incidents/11/Timeline/4", new IncidentTimelineEntryDto { Id = 4, IncidentId = 11, UserId = 1, Text = "Contained" });
+
+        var entry = await _service.UpdateTimelineEntryAsync(11, 4, "Contained");
+
+        Assert.Equal((4, "Contained"), (entry.Id, entry.Text));
+        Assert.Equal("PUT /Incidents/11/Timeline/4", _backend.LastRequest.ToString());
+        var body = System.Text.Json.JsonDocument.Parse(_backend.LastRequest.Body).RootElement;
+        Assert.Equal(new[] { "text" }, body.EnumerateObject().Select(p => p.Name.ToLowerInvariant()).ToArray());
+    }
+
+    [Fact]
+    public async Task TestDeleteTimelineEntryAsyncGoesToTheEntrysRoute()
+    {
+        _backend.OnStatus(Method.Delete, "/Incidents/11/Timeline/4", HttpStatusCode.OK);
+
+        await _service.DeleteTimelineEntryAsync(11, 4);
+
+        Assert.Equal("DELETE /Incidents/11/Timeline/4", _backend.LastRequest.ToString());
+    }
+
+    /// <summary>A refusal keeps its status, so someone else's entry (403) reads as a refusal and never as a lost answer.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task TestAWriteOnAnEntryKeepsTheStatusOfARefusal(HttpStatusCode status)
+    {
+        _backend.OnStatus(Method.Put, "/Incidents/11/Timeline/4", status);
+        _backend.OnStatus(Method.Delete, "/Incidents/11/Timeline/4", status);
+
+        Assert.Equal(status, (await Assert.ThrowsAsync<InvalidHttpRequestException>(() =>
+            _service.UpdateTimelineEntryAsync(11, 4, "x"))).StatusCode);
+        Assert.Equal(status, (await Assert.ThrowsAsync<InvalidHttpRequestException>(() =>
+            _service.DeleteTimelineEntryAsync(11, 4))).StatusCode);
+    }
+
+    [Fact]
+    public async Task TestAWriteOnAnEntryThatIsGoneIsNotFound()
+    {
+        _backend.OnStatus(Method.Put, "/Incidents/11/Timeline/4", HttpStatusCode.NotFound);
+        _backend.OnStatus(Method.Delete, "/Incidents/11/Timeline/4", HttpStatusCode.NotFound);
+
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _service.UpdateTimelineEntryAsync(11, 4, "x"));
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _service.DeleteTimelineEntryAsync(11, 4));
+    }
+
+    [Fact]
+    public async Task TestAWriteOnAnEntryWithNoAnswerIsATransportFailure()
+    {
+        _backend.OnTransportFailure(Method.Put, "/Incidents/11/Timeline/4");
+        _backend.OnTransportFailure(Method.Delete, "/Incidents/11/Timeline/4");
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.UpdateTimelineEntryAsync(11, 4, "x"));
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.DeleteTimelineEntryAsync(11, 4));
+    }
+
     // ------------------------------------------------------------------- UpdateAsync
 
     [Fact]

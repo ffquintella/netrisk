@@ -6,8 +6,36 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using GUIClient.Agents.ReadTools;
+using Model.Authentication;
 
 namespace GUIClient.Agents.EditTools;
+
+/// <summary>
+/// T661: where an item reached through its parent is: the parent's id, its own, and the ids of
+/// <see cref="AgentDeletionKind{TItem,TDependants}.PathArguments"/>, by argument.
+/// </summary>
+public sealed record AgentDeletionPath(int? ParentId, int Id, IReadOnlyDictionary<string, int> Others)
+{
+    /// <summary>The id given for one of the kind's <see cref="AgentDeletionKind{TItem,TDependants}.PathArguments"/>.</summary>
+    public int this[string argument] => Others[argument];
+
+    /// <summary>The parent's id, for a kind that declares one.</summary>
+    public int Parent => ParentId ?? throw new InvalidOperationException("This item has no parent.");
+}
+
+/// <summary>
+/// M108 (S80 D1): what the count of a record nothing hangs off counts — the records of its kind on the same parent, itself
+/// included — with their ids, compared whole after the approval. Nothing but the record goes; the count shows the agent read
+/// the list the record is in, and the dialog says how many are left.
+/// </summary>
+public sealed record AgentSiblings(int Total, string Ids)
+{
+    public static AgentSiblings Of(IEnumerable<int> ids)
+    {
+        var sorted = ids.OrderBy(i => i).ToList();
+        return new AgentSiblings(sorted.Count, AgentDependantIds.Join(sorted));
+    }
+}
 
 /// <summary>
 /// T625 (S80 D1, D3; extracted from S78's <c>delete_host</c>): what one kind of item supplies to the deletion contract —
@@ -77,6 +105,25 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
     /// <summary>With a parent: the screen's delete through it (parent id, item id), awaited and sent once.</summary>
     public Func<int, int, CancellationToken, Task>? DeleteInParentAsync { get; init; }
 
+    /// <summary>
+    /// T661: with a parent, the further ids the item's routes go through ("question_id" for a run's evidence file), each a
+    /// required argument with its schema description. A kind that declares any reads and deletes through
+    /// <see cref="ReadAtPathAsync"/> and <see cref="DeleteAtPathAsync"/> in place of the two above.
+    /// </summary>
+    public IReadOnlyList<(string Argument, string Description)> PathArguments { get; init; } = [];
+
+    /// <summary>With <see cref="PathArguments"/>: the item read through all of them; one that is elsewhere is <c>not_found</c>.</summary>
+    public Func<AgentDeletionPath, CancellationToken, Task<TItem>>? ReadAtPathAsync { get; init; }
+
+    /// <summary>With <see cref="PathArguments"/>: the screen's delete through all of them, awaited and sent once.</summary>
+    public Func<AgentDeletionPath, CancellationToken, Task>? DeleteAtPathAsync { get; init; }
+
+    /// <summary>
+    /// M108 (T362): what the parent carries, checked before the item is looked for in it, so a withheld parent never tells
+    /// which records it holds (<c>withheld</c> for every id, never <c>not_found</c> for some); null when the parent carries none.
+    /// </summary>
+    public Func<AgentDeletionPath, CancellationToken, Task<AgentItemLinks>>? ReadParentLinksAsync { get; init; }
+
     /// <summary>What the item names that carries a classification (T362): a withheld item is never deleted, nor named.</summary>
     public required Func<TItem, AgentItemLinks> Links { get; init; }
 
@@ -87,6 +134,21 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
 
     /// <summary>A rule on the item itself that leaves its deletion to the user (a host an import keeps); null when none.</summary>
     public Func<TItem, AgentToolException?> RefuseItem { get; init; } = _ => null;
+
+    /// <summary>
+    /// M108 (T661, T662): a rule on who the user is to the item (its author, its uploader), as the server decides it, told
+    /// before the user is asked and checked again after the approval; null when none.
+    /// </summary>
+    public Func<TItem, AuthenticatedUserInfo?, AgentToolException?> RefuseForUser { get; init; } = (_, _) => null;
+
+    /// <summary>
+    /// M108: false when the item hangs off its parent without being part of the parent's own record, so a screen's copy of the
+    /// parent is not stale after the deletion (<see cref="AgentEditPlan.MovesVersion"/>).
+    /// </summary>
+    public bool MovesVersion { get; init; } = true;
+
+    /// <summary>M108 (T661): a screen holds the parent back while the deletion is applied (<see cref="AgentEditPlan.GuardsInFlight"/>).</summary>
+    public bool GuardsInFlight { get; init; }
 
     // ---- what goes with it ------------------------------------------------------------------------------------------
 
@@ -159,6 +221,12 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
     public int? ReasonMaxLength { get; init; }
 
     /// <summary>
+    /// M106 (T655): with <see cref="ReasonMaxLength"/>, what the screen's route refuses a reason for (a person's own data in it),
+    /// told before the user is asked; null when nothing.
+    /// </summary>
+    public Func<string, AgentToolException?> RefuseReason { get; init; } = _ => null;
+
+    /// <summary>
     /// T658: what a rule of the server refusing the deletion (409, 422) means for this kind, in a fixed sentence without the
     /// server's words; null for a general one.
     /// </summary>
@@ -173,27 +241,35 @@ public sealed class AgentDeletionKind<TItem, TDependants> where TDependants : IE
         get
         {
             var parented = ParentIdArgument is not null;
+            var pathed = PathArguments.Count > 0;
             var reasoned = ReasonMaxLength is not null;
             if (parented
-                    ? ParentNoun is null || ChildKind is null || ReadInParentAsync is null || DeleteInParentAsync is null
-                      || ReadAsync is not null || DeleteAsync is not null || reasoned
+                    ? ParentNoun is null || ChildKind is null || (ReadInParentAsync is null) != pathed
+                      || (DeleteInParentAsync is null) != pathed || ReadAsync is not null || DeleteAsync is not null || reasoned
                     : ReadAsync is null || (DeleteAsync is null) != reasoned || ReadInParentAsync is not null
-                      || DeleteInParentAsync is not null || ChildKind is not null)
+                      || DeleteInParentAsync is not null || ChildKind is not null || pathed)
                 throw new InvalidOperationException(
                     $"{ToolName}: declare ReadAsync and DeleteAsync, or a parent with its noun, ChildKind, ReadInParentAsync and " +
                     "DeleteInParentAsync.");
+            if (ReadParentLinksAsync is not null && !parented)
+                throw new InvalidOperationException($"{ToolName}: ReadParentLinksAsync needs a parent.");
+            if ((ReadAtPathAsync is not null) != pathed || (DeleteAtPathAsync is not null) != pathed)
+                throw new InvalidOperationException(
+                    $"{ToolName}: declare PathArguments, ReadAtPathAsync and DeleteAtPathAsync together.");
             if ((DeleteWithReasonAsync is not null) != reasoned)
                 throw new InvalidOperationException($"{ToolName}: declare ReasonMaxLength and DeleteWithReasonAsync together.");
             return parented;
         }
     }
 
-    internal Task<TItem> Read(int? parentId, int id, CancellationToken ct) =>
-        parentId is { } parent ? ReadInParentAsync!(parent, id, ct) : ReadAsync!(id, ct);
+    internal Task<TItem> Read(AgentDeletionPath path, CancellationToken ct) =>
+        ReadAtPathAsync is { } read ? read(path, ct)
+        : path.ParentId is { } parent ? ReadInParentAsync!(parent, path.Id, ct) : ReadAsync!(path.Id, ct);
 
-    internal Task Delete(int? parentId, int id, string? reason, CancellationToken ct) =>
-        parentId is { } parent ? DeleteInParentAsync!(parent, id, ct)
-        : reason is not null ? DeleteWithReasonAsync!(id, reason, ct) : DeleteAsync!(id, ct);
+    internal Task Delete(AgentDeletionPath path, string? reason, CancellationToken ct) =>
+        DeleteAtPathAsync is { } delete ? delete(path, ct)
+        : path.ParentId is { } parent ? DeleteInParentAsync!(parent, path.Id, ct)
+        : reason is not null ? DeleteWithReasonAsync!(path.Id, reason, ct) : DeleteAsync!(path.Id, ct);
 }
 
 /// <summary>
@@ -225,7 +301,7 @@ public static class AgentDeletionContract
     }
 
     /// <summary>
-    /// The id (after its parent's, when it has one), the version and the expected count, and the reason of a kind that records
+    /// The id (after its parent's and the rest of its path, when it has one), the version and the expected count, and the reason of a kind that records
     /// one: all required, and nothing else.
     /// </summary>
     public static JsonObject Schema<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind)
@@ -234,6 +310,7 @@ public static class AgentDeletionContract
         var properties = new List<(string, JsonObject, bool)>();
         if (kind.HasParent)
             properties.Add(AgentSchema.Id(kind.ParentIdArgument!, $"The {kind.ParentNoun} the {kind.Noun} belongs to."));
+        properties.AddRange(kind.PathArguments.Select(a => AgentSchema.Id(a.Argument, a.Description)));
         properties.Add(AgentSchema.Id(kind.IdArgument, $"The {kind.Noun} to {(kind.Retires ? "retire" : "delete")}."));
         properties.Add((AgentEditArgs.VersionArgument, new JsonObject
         {
@@ -258,22 +335,31 @@ public static class AgentDeletionContract
     public static AgentFieldChange Deleted(string field, int count) =>
         new(field, count.ToString(CultureInfo.InvariantCulture), 0.ToString(CultureInfo.InvariantCulture));
 
+    /// <summary>The records of the item's kind on the same parent (<see cref="AgentSiblings"/>): N before, one less after.</summary>
+    public static AgentFieldChange OneFewer(string field, int count) =>
+        new(field, count.ToString(CultureInfo.InvariantCulture), (count - 1).ToString(CultureInfo.InvariantCulture));
+
     private static async Task<AgentEditPlan> PrepareAsync<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind,
         bool parented, AgentToolCall call, AgentEditArgs args, CancellationToken ct) where TDependants : IEquatable<TDependants>
     {
         int? parentId = parented ? args.Id(kind.ParentIdArgument!) : null;
         var id = args.Id(kind.IdArgument);
+        var path = new AgentDeletionPath(parentId, id,
+            kind.PathArguments.ToDictionary(a => a.Argument, a => args.Id(a.Argument), StringComparer.Ordinal));
         var version = args.Version();
         var expected = args.OptionalInt(kind.ExpectedCountArgument, 0, int.MaxValue)
                        ?? throw new AgentToolException(AgentToolErrors.Invalid,
                            $"Argument '{kind.ExpectedCountArgument}' is required: pass {kind.ReadTool}'s {kind.CountField}. " +
                            "Nothing was written.");
         var reason = kind.ReasonMaxLength is { } max ? AgentWorkspaceWrites.Reason(args, ReasonArgument, max) : null;
+        if (reason is not null && kind.RefuseReason(reason) is { } reasonRule) throw reasonRule;
 
-        var item = await kind.Read(parentId, id, ct);
+        if (kind.ReadParentLinksAsync is { } parentLinks)
+            await call.Classification.EnsureVisibleAsync(await parentLinks(path, ct), edit: true, ct);
+        var item = await kind.Read(path, ct);
         await call.Classification.EnsureVisibleAsync(kind.Links(item), edit: true, ct);
         if (kind.Version(item) != version) throw AgentEditArgs.Stale(kind.ReadTool);
-        if (kind.RefuseItem(item) is { } itemRule) throw itemRule;
+        if ((kind.RefuseItem(item) ?? kind.RefuseForUser(item, call.User)) is { } itemRule) throw itemRule;
 
         var counted = await kind.ReadDependantsAsync(id, item, ct);
         foreach (var links in kind.DependantLinks(counted))
@@ -301,10 +387,10 @@ public static class AgentDeletionContract
             {
                 // Only what the user saw: the same item, unchanged and still visible under a classification view of its
                 // own, with the same dependants, still visible and within the rules, all read now.
-                var fresh = await kind.Read(parentId, id, cancellation);
+                var fresh = await kind.Read(path, cancellation);
                 if (kind.Version(fresh) != version) throw AgentEditArgs.ChangedSincePrepared(kind.ReadTool);
                 // The item's own rule is not part of its version (a host an import claims while the dialog is open).
-                if (kind.RefuseItem(fresh) is { } itemRule) throw itemRule;
+                if ((kind.RefuseItem(fresh) ?? kind.RefuseForUser(fresh, call.User)) is { } itemRule) throw itemRule;
                 var classification = AgentEntityTools.FreshClassification(call);
                 await classification.EnsureVisibleAsync(kind.Links(fresh), edit: true, cancellation);
                 var now = await kind.ReadDependantsAsync(id, fresh, cancellation);
@@ -314,12 +400,13 @@ public static class AgentDeletionContract
                 if (!now.Equals(shown) || kind.RefuseDependants(now) is not null)
                     throw AgentEditArgs.ChangedSincePrepared(kind.ReadTool);
 
-                await DeleteAndReadBackAsync(kind, parentId, id, reason, cancellation);
+                await DeleteAndReadBackAsync(kind, path, reason, cancellation);
                 return null;
             }, version)
         {
             Deletes = !kind.Retires, SideEffectsKey = kind.SideEffectsKey, AcknowledgementKeys = acknowledgements,
-            Child = parentId is null ? null : new AgentItemRef(kind.ChildKind!, id)
+            Child = parentId is null ? null : new AgentItemRef(kind.ChildKind!, id),
+            MovesVersion = kind.MovesVersion, GuardsInFlight = kind.GuardsInFlight
         };
     }
 
@@ -334,18 +421,18 @@ public static class AgentDeletionContract
     /// reads back what it wrote.
     /// </summary>
     private static async Task DeleteAndReadBackAsync<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind,
-        int? parentId, int id, string? reason, CancellationToken ct) where TDependants : IEquatable<TDependants>
+        AgentDeletionPath path, string? reason, CancellationToken ct) where TDependants : IEquatable<TDependants>
     {
         if (kind.Retires)
         {
-            await kind.Delete(parentId, id, reason, ct);
+            await kind.Delete(path, reason, ct);
             return;
         }
 
         Exception? failure = null;
         try
         {
-            await kind.Delete(parentId, id, reason, ct);
+            await kind.Delete(path, reason, ct);
         }
         catch (Exception ex) when (AgentWorkspaceWrites.IsRuleRefusal(ex))
         {
@@ -357,7 +444,7 @@ public static class AgentDeletionContract
             failure = ex;
         }
 
-        var held = await StillHeldAsync(kind, parentId, id, ct);
+        var held = await StillHeldAsync(kind, path, ct);
         if (held == false) return;
         if (held == true && failure is not null && AgentToolErrors.From(failure).Status == AgentToolErrors.ServerError)
             throw failure;
@@ -376,11 +463,11 @@ public static class AgentDeletionContract
 
     /// <summary>False only when NetRisk says it has no such item; null when the read back could not tell.</summary>
     private static async Task<bool?> StillHeldAsync<TItem, TDependants>(AgentDeletionKind<TItem, TDependants> kind,
-        int? parentId, int id, CancellationToken ct) where TDependants : IEquatable<TDependants>
+        AgentDeletionPath path, CancellationToken ct) where TDependants : IEquatable<TDependants>
     {
         try
         {
-            return await kind.Read(parentId, id, ct) is null ? null : true;
+            return await kind.Read(path, ct) is null ? null : true;
         }
         catch (Exception ex)
         {

@@ -434,12 +434,13 @@ public partial class AgentEditToolTest
         // S80 O1 answered 2026-12-22) a risk, M98 (T629–T631) an incident, a response plan and a plan's task, and M99 (T634)
         // a person's record, T635 a finding no import keeps, M100 (T638, T639) an assessment and a run, M102 (T642) a correlation between two risks, which both
         // stay, M104 (T649) a third party that is not in use, and M105 (T653) a legal requirement nothing cites: each always
-        // confirmed with acknowledgement boxes.
+        // confirmed with acknowledgement boxes. M108 (T660–T662): a process document, an evidence file and a timeline entry.
         // delete_risk is the only tool that deletes a risk; the other risk tools close it.
         Assert.Equal(new[]
             {
-                "delete_assessment", "delete_assessment_option", "delete_assessment_question", "delete_assessment_run",
-                "delete_entity", "delete_finding", "delete_host", "delete_incident", "delete_legal_requirement", "delete_person",
+                "delete_assessment", "delete_assessment_evidence", "delete_assessment_option", "delete_assessment_question",
+                "delete_assessment_run", "delete_entity", "delete_entity_document", "delete_finding", "delete_host",
+                "delete_incident", "delete_incident_timeline_entry", "delete_legal_requirement", "delete_person",
                 "delete_response_plan", "delete_response_plan_task", "delete_risk", "delete_risk_correlation", "delete_third_party"
             },
             names.Where(n => n.Contains("delete", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));

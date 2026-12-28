@@ -24,7 +24,8 @@ using Xunit;
 namespace API.Tests.Security;
 
 /// <summary>
-/// T658 — who may delete a risk, its scoring, a finding, a response plan, a plan's task and a task's execution. Each route's
+/// T658 — who may delete a risk, its scoring, a finding, a response plan, a plan's task, a task's execution and, T662, an
+/// incident's timeline entry. Each route's
 /// own attributes (the class's and the action's) are combined and evaluated by the product's policy provider and handlers,
 /// as the pipeline does, and the action runs only when they admit the caller — so a test fails when an attribute goes, not
 /// only when a policy changes. The desktop and the agent tools hide these deletions by the same permissions; this is what
@@ -37,6 +38,7 @@ public class DeleteRoutesAuthorizationTest : BaseControllerTest
     private const string DeleteFinding = "DELETE Vulnerabilities/{id}";
     private const string DeletePlan = "DELETE IncidentResponsePlans/{id}";
     private const string DeletePlanTask = "DELETE IncidentResponsePlans/{id}/Tasks/{taskId}";
+    private const string DeleteTimelineEntry = "DELETE Incidents/{id}/Timeline/{entryId}";
     private const string DeleteTaskExecution = "DELETE IncidentResponsePlans/{id}/Tasks/{taskId}/Executions/{executionId}";
 
     /// <param name="Key">The permission the route's deletion needs.</param>
@@ -58,7 +60,10 @@ public class DeleteRoutesAuthorizationTest : BaseControllerTest
             "{id}/Tasks/{taskId}", "irp-delete", "incident-response-plans", nameof(IIncidentResponsePlansService.DeleteTaskAsync)),
         [DeleteTaskExecution] = new(typeof(IncidentResponsePlansController),
             nameof(IncidentResponsePlansController.DeleteTaskExecutionsAsync), "{id}/Tasks/{taskId}/Executions/{executionId}",
-            "irp-delete", "incident-response-plans", nameof(IIncidentResponsePlansService.DeleteTaskExecutionAsync))
+            "irp-delete", "incident-response-plans", nameof(IIncidentResponsePlansService.DeleteTaskExecutionAsync)),
+        // T662 (M108): an entry is its author's, under the incident screen's own permission; the author check is the service's.
+        [DeleteTimelineEntry] = new(typeof(IncidentsController), nameof(IncidentsController.DeleteTimelineEntryAsync),
+            "{id}/Timeline/{entryId}", "incident_management", null, nameof(IIncidentsService.DeleteTimelineEntryAsync))
     };
 
     /// <summary>Everything else a user of these screens holds: none of it deletes.</summary>
@@ -71,6 +76,7 @@ public class DeleteRoutesAuthorizationTest : BaseControllerTest
     private readonly IRisksService _risks = Substitute.For<IRisksService>();
     private readonly IVulnerabilitiesService _findings = Substitute.For<IVulnerabilitiesService>();
     private readonly IIncidentResponsePlansService _plans = Substitute.For<IIncidentResponsePlansService>();
+    private readonly IIncidentsService _incidents = Substitute.For<IIncidentsService>();
 
     public static TheoryData<string> AllRoutes()
     {
@@ -105,7 +111,7 @@ public class DeleteRoutesAuthorizationTest : BaseControllerTest
         var route = Routes[name];
 
         // Everything but the deletion's own permission, and then that permission's module alone.
-        Assert.Null(await Send(route, Permissions(OtherPermissions)));
+        Assert.Null(await Send(route, Permissions(OtherPermissions.Where(p => p != route.Key))));
         Assert.Null(await Send(route, route.Module is null ? [] : [Permission(route.Module)]));
 
         Assert.Equal(0, Deletions(route));
@@ -149,7 +155,8 @@ public class DeleteRoutesAuthorizationTest : BaseControllerTest
     private static MethodInfo ActionOf(Route route) => route.Controller
         .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly).Single(m => m.Name == route.Action);
 
-    private int Deletions(Route route) => new[] { _risks.ReceivedCalls(), _findings.ReceivedCalls(), _plans.ReceivedCalls() }
+    private int Deletions(Route route) => new[]
+            { _risks.ReceivedCalls(), _findings.ReceivedCalls(), _plans.ReceivedCalls(), _incidents.ReceivedCalls() }
         .SelectMany(calls => calls).Count(call => call.GetMethodInfo().Name == route.ServiceCall);
 
     /// <summary>The request as the pipeline handles it: null when authorization refuses it, else what the action answered.</summary>
@@ -163,6 +170,7 @@ public class DeleteRoutesAuthorizationTest : BaseControllerTest
                 services.AddSingleton(_risks);
                 services.AddSingleton(_findings);
                 services.AddSingleton(_plans);
+                services.AddSingleton(_incidents);
             })])!;
         var action = ActionOf(route);
         var answer = action.Invoke(controller, action.GetParameters().Select((_, i) => (object)(i + 1)).ToArray());

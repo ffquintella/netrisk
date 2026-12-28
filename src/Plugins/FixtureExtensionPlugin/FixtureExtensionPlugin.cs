@@ -1,14 +1,15 @@
-using Contracts;
+using Contracts.Data;
+using Contracts.Extensions;
 using Serilog;
 
 namespace FixtureExtensionPlugin;
 
 /// <summary>
-/// An extension plugin with an embedded manifest and nothing behind it, for <c>ServerServices.Tests</c> to read and load
-/// off disk (T604, S79). It implements only <see cref="INetriskPlugin"/>: a manifest plugin's extension surface is
-/// declarative (ADR 0003), so there is no code to call. It makes no outbound call of any kind.
+/// An extension plugin with an embedded manifest and one small query, for <c>ServerServices.Tests</c> to read and load off
+/// disk (T604, T614, S79). Its windows are declared in the manifest and drawn by the host (ADR 0003); the only code is the
+/// answer to the declared source. It makes no outbound call of any kind.
 /// </summary>
-public class FixtureExtensionPlugin : INetriskPlugin
+public class FixtureExtensionPlugin : INetriskUiExtensionPlugin
 {
     public string PluginName => "FixtureExtensionPlugin";
 
@@ -16,9 +17,18 @@ public class FixtureExtensionPlugin : INetriskPlugin
 
     public string PluginDescription =>
         "Test fixture: an extension plugin with a manifest. Not a feature — it exists so the manifest reader, the "
-        + "approval and the load gate can be tested against a real assembly.";
+        + "approval, the load gate and the query can be tested against a real assembly.";
 
     public void Initialize(ILogger? logger) { }
+
+    public async Task<PluginQueryResult> QueryAsync(PluginQueryRequest request, PluginQueryContext context, CancellationToken ct)
+    {
+        var page = await context.Data.ListRisksAsync(new PluginRiskQuery { Limit = 50 }, ct);
+        return new PluginQueryResult
+        {
+            Metrics = [new PluginMetric { Key = "risks", Label = "Risks", Value = page.Items.Count, Tone = PluginTone.Info }]
+        };
+    }
 
     public void Dispose() => GC.SuppressFinalize(this);
 }

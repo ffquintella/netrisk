@@ -68,6 +68,22 @@ public class PluginsControllerTest : BaseControllerTest
         Assert.True(plugins[0].IsEnabled);
     }
 
+    /// <summary>T619: the client reads the setting and the list from one answer, so they cannot disagree.</summary>
+    [Fact]
+    public async Task ThePluginsWithoutAManifestAreListedWithTheSetting()
+    {
+        var view = new PluginsWithoutManifestView
+        {
+            RequireManifest = true,
+            Plugins = [new PluginWithoutManifestView { Name = "ExampleVaultPlugin", AssemblyName = "ExampleVaultPlugin.dll" }]
+        };
+        _pluginsService.GetPluginsWithoutManifestAsync().Returns(view);
+
+        var result = await _controller.WithoutManifest();
+
+        Assert.Same(view, Assert.IsType<OkObjectResult>(result.Result).Value);
+    }
+
     [Fact]
     public async Task TestGetInfo()
     {

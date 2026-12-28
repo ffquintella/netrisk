@@ -233,14 +233,16 @@ public partial class AgentEditToolTest
     }
 
     [Fact]
-    public async Task TestTheEvidenceStoreUploadsBytesAndNeverAPathAndCannotDelete()
+    public async Task TestTheEvidenceStoreUploadsBytesAndNeverAPathAndDeletesOneFileByItsIdAlone()
     {
-        // The tools hold the narrow store, never the evidence client: no method takes a path, none deletes, a blank comment
-        // (which would clear one) is refused before the client is called.
+        // The tools hold the narrow store, never the evidence client: no method takes a path, a blank comment (which would
+        // clear one) is refused before the client is called, and the one delete (M108, T661) takes the ids the tool was given,
+        // never the server's file name.
         var methods = typeof(IAgentAssessmentEvidenceStore).GetMethods();
         Assert.DoesNotContain(methods, m => m.GetParameters().Any(p => p.ParameterType == typeof(Uri) || p.ParameterType == typeof(FileInfo)
                                                                     || p.Name!.Contains("path", StringComparison.OrdinalIgnoreCase)));
-        Assert.DoesNotContain(methods, m => m.Name.Contains("Delete", StringComparison.Ordinal) || m.Name.Contains("Remove", StringComparison.Ordinal));
+        var delete = Assert.Single(methods, m => m.Name.Contains("Delete", StringComparison.Ordinal) || m.Name.Contains("Remove", StringComparison.Ordinal));
+        Assert.All(delete.GetParameters(), p => Assert.Equal(typeof(int), p.ParameterType));
         Assert.DoesNotContain(typeof(AgentEditServices).GetProperties(), p => p.PropertyType == typeof(IAssessmentEvidenceService));
 
         var evidence = Substitute.For<IAssessmentEvidenceService>();

@@ -10,6 +10,7 @@ namespace GUIClient.Agents;
 /// lifetime and its invalidation) unless the read is marked with one of these reasons. A mark is the only way a read
 /// skips the cache, so <c>AgentFreshRead.</c> finds every one; <c>AgentFreshReadTest</c> pins the list. Add one only where
 /// a cached answer would be wrong, never as a precaution.
+/// The entity skeleton (S81) is another read: nothing caches it, so it takes no mark and always comes from the server.
 /// </summary>
 public sealed class AgentFreshRead
 {

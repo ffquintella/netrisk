@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ClientServices.Interfaces;
 using DAL.Entities;
 using Model.DTO;
@@ -181,6 +182,71 @@ public class IncidentsRestService(IRestService restService) : RestServiceBase(re
             Logger.Error("Error adding an incident timeline entry message:{Message}", ex.Message);
             throw new RestComunicationException("Error adding an incident timeline entry", ex);
         }
+    }
+
+    public async Task<List<IncidentTimelineEntryDto>> GetTimelineAsync(int incidentId)
+    {
+        using var client = RestService.GetReliableClient();
+
+        var route = $"/Incidents/{incidentId}/Timeline";
+        try
+        {
+            return await client.GetAsync<List<IncidentTimelineEntryDto>>(new RestRequest(route))
+                   ?? throw new InvalidHttpRequestException("Error listing an incident timeline", route, "GET");
+        }
+        catch (HttpRequestException ex)
+        {
+            Logger.Error("Error listing an incident timeline message:{Message}", ex.Message);
+            throw new RestComunicationException("Error listing an incident timeline", ex);
+        }
+    }
+
+    public async Task<IncidentTimelineEntryDto> UpdateTimelineEntryAsync(int incidentId, int entryId, string text)
+    {
+        const string failure = "Error updating an incident timeline entry";
+        var route = $"/Incidents/{incidentId}/Timeline/{entryId}";
+        var response = await SendTimelineEntryAsync(
+            new RestRequest(route, Method.Put).AddJsonBody(new NewIncidentTimelineEntryDto { Text = text }), route, failure);
+
+        return (string.IsNullOrWhiteSpace(response.Content)
+                   ? null
+                   : JsonSerializer.Deserialize<IncidentTimelineEntryDto>(response.Content, TimelineJson))
+               ?? throw new InvalidHttpRequestException(failure, route, "PUT");
+    }
+
+    public async Task DeleteTimelineEntryAsync(int incidentId, int entryId)
+    {
+        var route = $"/Incidents/{incidentId}/Timeline/{entryId}";
+        await SendTimelineEntryAsync(new RestRequest(route, Method.Delete), route, "Error deleting an incident timeline entry");
+    }
+
+    private static readonly JsonSerializerOptions TimelineJson = new() { PropertyNameCaseInsensitive = true };
+
+    /// <summary>
+    /// T662 (S80): one write on one entry, sent once, on the client that reports error responses: a refusal keeps its status (403
+    /// for an entry someone else wrote), and a missing entry or incident is a DataNotFoundException.
+    /// </summary>
+    private async Task<RestResponse> SendTimelineEntryAsync(RestRequest request, string route, string failure)
+    {
+        using var client = MutatingClient(reportErrorResponses: true);
+        var method = request.Method.ToString().ToUpperInvariant();
+
+        RestResponse response;
+        try
+        {
+            response = await client.ExecuteAsync(request);
+        }
+        catch (HttpRequestException ex)
+        {
+            Logger.Error("{Method} {Route} failed: {Error}", method, route, ex.GetType().Name);
+            throw new RestComunicationException(failure, ex);
+        }
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            throw new DataNotFoundException("incident_timeline", route);
+
+        ThrowIfRefused(response, route, method, failure);
+        return response;
     }
 
     public async Task<Incident> UpdateAsync(Incident incident)

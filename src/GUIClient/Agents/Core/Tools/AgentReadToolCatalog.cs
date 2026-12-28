@@ -8,6 +8,7 @@ using GUIClient.Tools;
 using GUIClient.Tools.Hosts;
 using GUIClient.Tools.Navigation;
 using Microsoft.Extensions.DependencyInjection;
+using Model.Entities;
 
 namespace GUIClient.Agents.ReadTools;
 
@@ -32,6 +33,9 @@ public sealed record AgentReadServices(
 
     /// <summary>M101 (T640, T641, S80): the Risk Governance workspace's sections; absent, their read tools are not composed.</summary>
     public AgentWorkspaceServices? Workspace { get; init; }
+
+    /// <summary>T660 (S80): a process's documents, listed and nothing else; absent, list_entity_documents answers unavailable.</summary>
+    public IAgentEntityDocumentList? Documents { get; init; }
 }
 
 /// <summary>
@@ -76,7 +80,8 @@ public static class AgentReadToolCatalog
                 services.GetRequiredService<IRiskFlagsService>())
             {
                 Governance = services.GetService<IRiskGovernanceService>(),
-                Workspace = WorkspaceOf(services)
+                Workspace = WorkspaceOf(services),
+                Documents = AgentEntityDocumentStore.From(services)
             },
             services.GetServices<IAgentToolSource>().SelectMany(source => source.Tools));
 
@@ -101,6 +106,8 @@ public static class AgentReadToolCatalog
             .Concat(EditTools.AgentAssessmentStructureTools.Reads(s.Assessments)).Concat(Inventory(s))
             // T632 (S80): the person's record, found and read — the name only.
             .Concat(EditTools.AgentPersonTools.Reads(s))
+            // T660 (S80): a process's documents, by id and file name.
+            .Concat(EditTools.AgentEntityDocumentTools.Reads(s))
             // M101 (T640, T641, S80): the Risk Governance workspace, read.
             .Concat(AgentWorkspaceReadTools.Reads(s))
             .Concat(moduleTools).ToList();
@@ -369,8 +376,12 @@ public static class AgentReadToolCatalog
             });
 
         yield return new AgentReadTool<AgentIncidentDetail>("get_incident",
-            "One incident with its description, impact, cause, solution, linked response plans and a dated timeline. For a " +
-            "user who may delete incidents, also what delete_incident would remove with it and what refuses it, by count and " +
+            "One incident with its description, impact, cause, solution, linked response plans and a dated timeline: the " +
+            "incident's own dates, and the entries people recorded (event 'action'), each with the entry_id and version that " +
+            "update_incident_timeline_entry and delete_incident_timeline_entry take and whether you wrote it (written_by_you: " +
+            "only its author may change or delete it). total_timeline_entries counts the recorded entries on every page, which " +
+            "delete_incident_timeline_entry takes as expected_entry_count; null, with no entry listed, when they could not be " +
+            "read. For a user who may delete incidents, also what delete_incident would remove with it and what refuses it, by count and " +
             "id (dependants), and total_dependants, which delete_incident takes as expected_dependant_count; null when it " +
             "could not be read.",
             incidents,
@@ -385,7 +396,8 @@ public static class AgentReadToolCatalog
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForIncident(incident), cancellationToken: ct);
                 var planIds = await s.Incidents.GetIncidentResponsPlanIdsByIdAsync(id) ?? throw AgentToolErrors.NoAnswerError();
                 var dependants = await IncidentDependantsAsync(s, call, id);
-                return AgentReadMap.IncidentDetail(incident, planIds, timelinePage, ItemsPerPageOf(args))
+                var recorded = await TimelineAsync(s, id);
+                return AgentReadMap.IncidentDetail(incident, planIds, recorded, call.User?.UserId, timelinePage, ItemsPerPageOf(args))
                     with { TotalDependants = dependants?.Total, Dependants = dependants };
             });
 
@@ -527,7 +539,9 @@ public static class AgentReadToolCatalog
             });
 
         yield return new AgentReadTool<AgentAssessmentEvidenceList>("list_assessment_evidence",
-            "The evidence files attached to the answers of one assessment run: name, type, size and date (not the content).",
+            "The evidence files attached to the answers of one assessment run: name, type, size and date (not the content), " +
+            "with the evidence_id and version that delete_assessment_evidence takes and how many files the answer holds " +
+            "(answer_files, its expected_file_count).",
             assessments,
             AgentSchema.Object(AgentSchema.Id("assessment_id", "The assessment the run belongs to."),
                 AgentSchema.Id("run_id", "The run id.")),
@@ -538,8 +552,10 @@ public static class AgentReadToolCatalog
                 // T362: the run is classified through its assessment, which the evidence endpoint does not name.
                 await EnsureRunVisibleAsync(s, call, assessmentId, runId, ct);
                 var evidence = await s.AssessmentEvidence.GetRunEvidenceAsync(runId) ?? throw AgentToolErrors.NoAnswerError();
+                var files = evidence.GroupBy(e => e.QuestionId).ToDictionary(g => g.Key, g => g.Count());
                 return new AgentAssessmentEvidenceList(runId, AgentCappedList<AgentAssessmentEvidence>.Of(
-                    evidence.OrderBy(e => e.QuestionId).ThenBy(e => e.Timestamp), AgentReadMap.Evidence));
+                    evidence.OrderBy(e => e.QuestionId).ThenBy(e => e.Timestamp),
+                    e => AgentReadMap.Evidence(runId, e, files[e.QuestionId])));
             });
     }
 
@@ -562,10 +578,12 @@ public static class AgentReadToolCatalog
                 var query = args.Text("query", AgentResultLimits.MaxQueryLength);
                 var type = args.Text("type", 64);
                 var (page, pageSize) = args.Paging();
-                // The client's entity cache (S55 as amended), classified whole before the filter; the type ignores case.
-                var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
+                // T678: every entity's skeleton, classified whole before the filter so the withheld count never tests the
+                // filter (S81 I4); the type ignores case. A server without the skeleton answers from the whole map.
+                var all = await call.Classification.ReadEntityRowsAsync(s.Entities,
+                    EntitySkeletonQuery.Complete(EntitySkeletonFields.Summary), ct);
                 var matching = (await call.Classification.KeepAsync(all, e => AgentItemLinks.ForEntity(e.Id), ct))
-                    .Where(e => type is null || string.Equals(e.DefinitionName, type, StringComparison.OrdinalIgnoreCase))
+                    .Where(e => type is null || string.Equals(e.Type, type, StringComparison.OrdinalIgnoreCase))
                     .Where(e => query is null || Contains(AgentReadMap.EntityName(e), query))
                     .OrderBy(e => e.Id);
                 return AgentPage<AgentEntitySummary>.Of(matching, page, pageSize, AgentReadMap.EntitySummary);
@@ -578,9 +596,7 @@ public static class AgentReadToolCatalog
             async (call, args, ct) =>
             {
                 var id = args.Id("entity_id");
-                // The client's entity cache (S55 as amended); the classification walks the same list (ancestors, levels).
-                var entity = (await call.Classification.ReadEntitiesAsync(s.Entities, ct)).FirstOrDefault(e => e.Id == id);
-                if (entity is null) throw AgentToolErrors.NotFoundError("entity");
+                var entity = await ReadEntityAsync(s, call, id, ct) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(entity.Id), cancellationToken: ct);
                 // A link to a withheld entity (a process's 'data', an application's module…) is withheld as well.
                 var hidden = await WithheldReferencesAsync(call, entity, ct);
@@ -593,18 +609,19 @@ public static class AgentReadToolCatalog
             async (call, args, ct) =>
             {
                 var id = args.Id("entity_id");
-                // The client's entity cache (S55 as amended): the API has no read of an entity's children.
-                var all = await call.Classification.ReadEntitiesAsync(s.Entities, ct);
+                // T678: the entity, its children and what classifying them takes; the whole map on a server without it.
+                var all = await call.Classification.ReadEntityRowsAsync(s.Entities,
+                    EntitySkeletonQuery.Closure([id], children: true, EntitySkeletonFields.Summary), ct);
                 var entity = all.FirstOrDefault(e => e.Id == id) ?? throw AgentToolErrors.NotFoundError("entity");
                 await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForEntity(entity.Id), cancellationToken: ct);
-                var parent = entity.Parent is { } parentId ? all.FirstOrDefault(e => e.Id == parentId) : null;
+                var parent = entity.ParentId is { } parentId ? all.FirstOrDefault(e => e.Id == parentId) : null;
                 // A visible entity's parent is visible too (classes are inherited downwards); its children may not be.
                 if (parent is not null && await call.Classification.IsEntityExcludedAsync(parent.Id, ct))
                 {
                     call.Withheld.Add(AgentWithheldKind.Classified);
                     parent = null;
                 }
-                var children = await call.Classification.KeepAsync(all.Where(e => e.Parent == id).OrderBy(e => e.Id),
+                var children = await call.Classification.KeepAsync(all.Where(e => e.ParentId == id).OrderBy(e => e.Id),
                     e => AgentItemLinks.ForEntity(e.Id), ct);
                 return new AgentEntityRelationships(id, parent is null ? null : AgentReadMap.EntityRef(parent),
                     AgentCappedList<AgentEntityRef>.Of(children, AgentReadMap.EntityRef));
@@ -719,6 +736,23 @@ public static class AgentReadToolCatalog
         }
     }
 
+    /// <summary>
+    /// T662: the entries recorded on an incident (<c>GET /Incidents/{id}/Timeline</c>, the class's own rule); null when the read
+    /// fails — a server older than the route — which the answer says, never "none recorded".
+    /// </summary>
+    private static async Task<List<Model.DTO.IncidentTimelineEntryDto>?> TimelineAsync(AgentReadServices s, int id)
+    {
+        try
+        {
+            return await s.Incidents.GetTimelineAsync(id);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Serilog.Log.Warning("get_incident: the timeline of incident {Id} could not be read ({Error})", id, e.GetType().Name);
+            return null;
+        }
+    }
+
     private static async Task<AgentIncidentDependants?> IncidentDependantsAsync(AgentReadServices s, AgentToolCall call, int id)
     {
         if (!EditTools.AgentWritePermissions.DeleteIncident.IsHeldBy(call.User)) return null;
@@ -828,19 +862,46 @@ public static class AgentReadToolCatalog
         await call.Classification.EnsureVisibleAsync(AgentItemLinks.ForRun(run), cancellationToken: ct);
     }
 
+    /// <summary>
+    /// T678 (S81 D5): the entity get_entity returns, null when there is none. With a policy active, two reads in this order —
+    /// the entity, then the skeleton of it and of every entity it refers to — so what decides whether it is withheld is
+    /// never older than what would be returned. A server without the skeleton answers both from one read of the whole map,
+    /// as does a call with nothing to classify: an entity read afresh is never classified from an older cached map.
+    /// </summary>
+    private static async Task<DAL.Entities.Entity?> ReadEntityAsync(AgentReadServices s, AgentToolCall call, int id,
+        System.Threading.CancellationToken ct)
+    {
+        if (call.Classification.IsActive)
+        {
+            if (await s.Entities.GetByIdFromServerAsync(id) is not { } entity) return null;
+            var ids = ReferencesOf(entity).Append(id).Where(i => i > 0).Distinct().ToList();
+            var query = ids.Count <= EntitySkeletonQuery.MaxIds
+                ? EntitySkeletonQuery.Closure(ids)
+                : EntitySkeletonQuery.Complete();
+            if (await call.Classification.ReadSkeletonAsync(s.Entities, query, ct) is not null) return entity;
+        }
+
+        return (await call.Classification.ReadEntitiesAsync(s.Entities, ct)).FirstOrDefault(e => e.Id == id);
+    }
+
+    /// <summary>The ids an entity's reference properties point at, one per value that reads as an id.</summary>
+    private static IEnumerable<int> ReferencesOf(DAL.Entities.Entity entity)
+    {
+        foreach (var property in entity.EntitiesProperties ?? Array.Empty<DAL.Entities.EntitiesProperty>())
+            if (AgentDataPolicy.EntityReferenceProperties.Contains(property.Type ?? "") &&
+                int.TryParse(property.Value?.Trim(), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out var target))
+                yield return target;
+    }
+
     /// <summary>The ids of the withheld entities an entity's reference properties point at (T362).</summary>
     private static async Task<IReadOnlySet<int>> WithheldReferencesAsync(AgentToolCall call, DAL.Entities.Entity entity,
         System.Threading.CancellationToken ct)
     {
         var hidden = new HashSet<int>();
         if (!call.Classification.IsActive) return hidden;
-        foreach (var property in entity.EntitiesProperties ?? Array.Empty<DAL.Entities.EntitiesProperty>())
-        {
-            if (!AgentDataPolicy.EntityReferenceProperties.Contains(property.Type ?? "") ||
-                !int.TryParse(property.Value?.Trim(), System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out var target)) continue;
+        foreach (var target in ReferencesOf(entity))
             if (await call.Classification.IsEntityExcludedAsync(target, ct)) hidden.Add(target);
-        }
         return hidden;
     }
 

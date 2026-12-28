@@ -258,6 +258,7 @@ public class AgentWriteDialogViewModel : ParameterizedDialogViewModelBase<Dialog
         AgentItemKinds.DataCatalogueRecord => Localizer["AgentItemKindDataCatalogueRecord"],
         AgentItemKinds.LegalRequirement => Localizer["AgentItemKindLegalRequirement"],
         AgentItemKinds.Dpia => Localizer["AgentItemKindDpia"],
+        AgentItemKinds.AiModel => Localizer["AgentItemKindAiModel"],
         _ => kind
     };
 }

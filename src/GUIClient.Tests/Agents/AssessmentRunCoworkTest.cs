@@ -122,6 +122,7 @@ public class AssessmentRunCoworkTest
     [InlineData("answer_assessment_question")]
     [InlineData("answer_assessment_questions")]
     [InlineData("attach_assessment_evidence")]
+    [InlineData("delete_assessment_evidence")] // M108 (T661)
     public async Task TestEveryRunWriteIsInFlightWhileItLandsAndHeardByTheViewer(string tool)
     {
         // The dispatcher marks the run in flight for the whole apply (GuardsInFlight) and records the change when it lands,
@@ -138,6 +139,8 @@ public class AssessmentRunCoworkTest
         f.Evidence.When(e => e.SaveCommentAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>()))
             .Do(_ => inFlight ??= rig.Rig.Presence.WriteInFlight(Run));
         f.Evidence.When(e => e.UploadEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>()))
+            .Do(_ => inFlight ??= rig.Rig.Presence.WriteInFlight(Run));
+        f.Evidence.When(e => e.DeleteEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>()))
             .Do(_ => inFlight ??= rig.Rig.Presence.WriteInFlight(Run));
         var before = rig.Rig.Time.GetUtcNow().AddSeconds(-1);
 
@@ -244,7 +247,7 @@ public class AssessmentRunCoworkTest
             .Elements("data").ToDictionary(d => (string)d.Attribute("name")!, d => (string?)d.Element("value") ?? "");
         var keys = AgentAssessmentRunTools.DialogKeys.Concat(AssessmentRunCowork.DialogKeys).ToList();
 
-        Assert.Equal(16, keys.Count);
+        Assert.Equal(19, keys.Count); // M108 (T661): plus the evidence deletion's line and two boxes
         foreach (var key in keys)
             Assert.False(string.IsNullOrWhiteSpace(values.GetValueOrDefault(key)), $"{file} does not declare {key}");
         // The two viewer notices that take arguments keep their placeholders in every culture.

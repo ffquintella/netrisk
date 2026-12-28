@@ -389,7 +389,9 @@ public class AgentDeletionContractTest
         Assert.Superset(new HashSet<string>
         {
             "delete_risk", "delete_incident", "delete_response_plan", "delete_response_plan_task", "delete_person",
-            "delete_assessment", "delete_assessment_run", "delete_host", "delete_finding"
+            "delete_assessment", "delete_assessment_run", "delete_host", "delete_finding",
+            // M108 (T660–T662): the sub-records, on the same contract.
+            "delete_entity_document", "delete_assessment_evidence", "delete_incident_timeline_entry"
         }, DeleteToolsLosingTheirAnswer().Select(row => row.Data.Item1).ToHashSet());
 
     [Theory]
@@ -596,6 +598,204 @@ public class AgentDeletionContractTest
         public static implicit operator Optional<T>(T value) => new(value, true);
 
         public T Or(T current) => IsSet ? Value : current;
+    }
+
+    // ---- M108 (T660–T662): a longer path, a withheld parent, and who the user is to the item -----------------------------------
+
+    /// <summary>The stand-in kind with widget 4 reached through board 7 and its shelf 3, every read and the delete recorded.</summary>
+    private static AgentDeletionKind<Widget, Parts> OnShelf(Store store, List<string> calls,
+        Func<Widget, Model.Authentication.AuthenticatedUserInfo?, AgentToolException?>? refuseForUser = null,
+        AgentItemLinks? parentLinks = null, bool movesVersion = true, bool guardsInFlight = false, string? flaw = null)
+    {
+        var inBoard = InBoard(store, calls);
+        return new AgentDeletionKind<Widget, Parts>
+        {
+            ToolName = Tool, Description = inBoard.Description, Permission = inBoard.Permission, ItemKind = "board", Noun = "widget",
+            IdArgument = "widget_id", ReadTool = "list_shelf_widgets",
+            ParentIdArgument = flaw == "a path without a parent" ? null : "board_id",
+            ParentNoun = flaw == "a path without a parent" ? null : "board", ChildKind = flaw == "a path without a parent" ? null : "widget",
+            PathArguments = flaw == "path reads without the arguments" ? [] : [("shelf_id", "The shelf the widget is on.")],
+            ReadInParentAsync = flaw == "a path and the shorter read" ? inBoard.ReadInParentAsync : null,
+            ReadAtPathAsync = flaw == "a path without its read" ? null : (path, _) =>
+            {
+                calls.Add($"read {path.Parent}/{path["shelf_id"]}/{path.Id}");
+                return Task.FromResult(path.Parent == 7 && path["shelf_id"] == 3 && store.Widgets.TryGetValue(path.Id, out var w)
+                    ? w
+                    : throw AgentToolErrors.NotFoundError("widget on this shelf"));
+            },
+            DeleteAtPathAsync = flaw == "a path without its delete" ? null : (path, _) =>
+            {
+                calls.Add($"delete {path.Parent}/{path["shelf_id"]}/{path.Id}");
+                return store.Delete(path.Id);
+            },
+            ReadParentLinksAsync = parentLinks is null ? null : (path, _) =>
+            {
+                calls.Add($"parent {path.Parent}");
+                return Task.FromResult(parentLinks);
+            },
+            Links = _ => AgentItemLinks.Nothing, Version = Version, Label = w => w.Name,
+            RefuseForUser = refuseForUser ?? ((_, _) => null),
+            ExpectedCountArgument = "expected_part_count", CountedNoun = "part", CountField = "total_parts",
+            ReadDependantsAsync = (_, _, _) => Task.FromResult(store.Parts), Count = p => p.Total,
+            ItemRows = w => [AgentDeletionContract.Going("name", w.Name)],
+            DependantRows = p => [AgentDeletionContract.OneFewer("parts", p.Total)],
+            PermanentAcknowledgementKey = Permanent, MovesVersion = movesVersion, GuardsInFlight = guardsInFlight
+        };
+    }
+
+    private static JsonObject ShelfArguments(Store store) => new()
+    {
+        ["board_id"] = 7, ["shelf_id"] = 3, ["widget_id"] = 4, ["version"] = store.VersionOf(4), ["expected_part_count"] = 2
+    };
+
+    private static AgentReadRig ShelfRig(AgentDeletionKind<Widget, Parts> kind, ScriptedPrompter prompter,
+        AgentClassificationOptions? classification = null) =>
+        AgentReadRig.OverTools(new[] { AgentDeletionContract.Tool(kind) }, classification ?? AgentClassificationOptions.Off,
+            AgentRig.DefaultUser(), prompter: prompter);
+
+    [Fact]
+    public async Task TestAnItemWithALongerPathTakesEveryIdOfItAndReadsAndDeletesThroughAllOfThem()
+    {
+        var store = new Store();
+        var calls = new List<string>();
+        var prompter = Approving();
+        var kind = OnShelf(store, calls);
+        var rig = ShelfRig(kind, prompter);
+
+        var schema = AgentDeletionContract.Schema(kind);
+        var answer = await rig.CallAsync(Tool, ShelfArguments(store));
+
+        Assert.Equal(new[] { "board_id", "shelf_id", "widget_id", "version", "expected_part_count" },
+            schema["properties"]!.AsObject().Select(p => p.Key));
+        Assert.Equal(5, schema["required"]!.AsArray().Count);
+        Assert.False(answer.IsError, answer.Body);
+        Assert.Equal(new[] { "read 7/3/4", "read 7/3/4", "delete 7/3/4", "read 7/3/4" }, calls);
+        Assert.Equal(("parts", "2", "1"), Assert.Single(prompter.WritePrompts).Changes.Select(c => (c.Field, c.Before, c.After)).Last());
+        Assert.Equal(("board", 7, "widget", 4), ((string?)answer.Data!["item_type"], (int)answer.Data["item_id"]!,
+            (string?)answer.Data["child_type"], (int)answer.Data["child_id"]!));
+    }
+
+    [Theory]
+    [InlineData("shelf_id", 9, AgentToolErrors.NotFound)]
+    [InlineData("shelf_id", null, AgentToolErrors.Invalid)]
+    [InlineData("shelf_id", 0, AgentToolErrors.Invalid)]
+    public async Task TestAWrongOrMissingIdOfThePathDeletesNothing(string argument, int? value, string status)
+    {
+        var store = new Store();
+        var prompter = Approving();
+        var arguments = ShelfArguments(store);
+        if (value is { } v) arguments[argument] = v;
+        else arguments.Remove(argument);
+
+        var answer = await ShelfRig(OnShelf(store, new List<string>()), prompter).CallAsync(Tool, arguments);
+
+        Assert.Equal(status, answer.Status);
+        Assert.Empty(prompter.WritePrompts);
+        Assert.Empty(store.Deleted);
+    }
+
+    [Fact]
+    public async Task TestAWithheldParentIsRefusedBeforeTheItemIsLookedForInIt()
+    {
+        // T362: withheld for an id the parent holds and for one it does not, with no read of the item to tell them apart.
+        var store = new Store();
+        var calls = new List<string>();
+        var prompter = Approving();
+        var rig = ShelfRig(OnShelf(store, calls, parentLinks: AgentItemLinks.ForEntity(7)), prompter, AgentClassificationOptions.Unconfigured);
+        var absent = ShelfArguments(store);
+        absent["widget_id"] = 99;
+
+        var held = await rig.CallAsync(Tool, ShelfArguments(store));
+        var missing = await rig.CallAsync(Tool, absent);
+
+        Assert.Equal(AgentToolErrors.Withheld, held.Status);
+        Assert.Equal(held.Body, missing.Body);
+        Assert.Equal(new[] { "parent 7", "parent 7" }, calls);
+        Assert.Empty(prompter.WritePrompts);
+        Assert.Empty(store.Deleted);
+    }
+
+    [Fact]
+    public async Task TestARuleOnTheUserIsToldBeforeTheDialogAndCheckedAgainAfterIt()
+    {
+        AgentToolException? Rule(Widget w, Model.Authentication.AuthenticatedUserInfo? user) =>
+            w.Imported && user?.UserId == AgentRig.UserId ? new AgentToolException(AgentToolErrors.Refused, "Not yours.") : null;
+        var store = new Store();
+        store.Widgets[4] = store.Widgets[4] with { Imported = true };
+        var before = Approving();
+        var refused = await ShelfRig(OnShelf(store, new List<string>(), Rule), before).CallAsync(Tool, ShelfArguments(store));
+
+        var other = new Store();
+        var during = Approving(() => other.Widgets[4] = other.Widgets[4] with { Imported = true }); // not part of the version
+        var late = await ShelfRig(OnShelf(other, new List<string>(), Rule), during).CallAsync(Tool, ShelfArguments(other));
+
+        Assert.Equal(AgentToolErrors.Refused, refused.Status);
+        Assert.Empty(before.WritePrompts);
+        Assert.Equal(AgentToolErrors.Refused, late.Status);
+        Assert.Single(during.WritePrompts);
+        Assert.Empty(store.Deleted);
+        Assert.Empty(other.Deleted);
+    }
+
+    [Theory]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(false, true, true, false)]
+    public async Task TestAKindSaysWhetherItsParentsCopyGoesStaleAndIsHeldBackWhileItLands(bool movesVersion, bool guards, bool heldBack,
+        bool stale)
+    {
+        var store = new Store();
+        var prompter = Approving();
+        AgentReadRig? rig = null;
+        AgentItemChange? inFlight = null;
+        var board = new AgentItemRef("board", 7);
+        var calls = new List<string>();
+        var kind = OnShelf(store, calls, movesVersion: movesVersion, guardsInFlight: guards, refuseForUser: (_, _) =>
+        {
+            inFlight ??= rig!.Rig.Presence.WriteInFlight(board); // read again after the approval, while the write is applied
+            return null;
+        });
+        rig = ShelfRig(kind, prompter);
+        var before = rig.Rig.Time.GetUtcNow().AddSeconds(-1);
+        var guard = new AgentSaveGuard(rig.Rig.Presence, board, before);
+
+        Assert.False((await rig.CallAsync(Tool, ShelfArguments(store))).IsError);
+
+        Assert.Equal(heldBack, inFlight is not null);
+        Assert.Equal(stale, guard.Conflict() is not null);
+        Assert.NotNull(rig.Rig.Presence.Unacknowledged(board)); // named and highlighted either way
+    }
+
+    [Theory]
+    [InlineData("a path without its read")]
+    [InlineData("a path without its delete")]
+    [InlineData("a path and the shorter read")]
+    [InlineData("path reads without the arguments")]
+    [InlineData("a path without a parent")]
+    public void TestAHalfDeclaredPathNeverBecomesATool(string flaw)
+    {
+        var store = new Store();
+        AgentDeletionContract.Tool(OnShelf(store, new List<string>())); // whole: a tool
+
+        Assert.Throws<InvalidOperationException>(() => AgentDeletionContract.Tool(OnShelf(store, new List<string>(), flaw: flaw)));
+    }
+
+    [Fact]
+    public void TestAParentsLinksNeedAParent()
+    {
+        var store = new Store();
+        var plain = Kind(store);
+        var kind = new AgentDeletionKind<Widget, Parts>
+        {
+            ToolName = Tool, Description = plain.Description, Permission = plain.Permission, ItemKind = plain.ItemKind, Noun = plain.Noun,
+            IdArgument = plain.IdArgument, ReadTool = plain.ReadTool, ReadAsync = plain.ReadAsync, DeleteAsync = plain.DeleteAsync,
+            Links = plain.Links, Version = plain.Version, Label = plain.Label, ExpectedCountArgument = plain.ExpectedCountArgument,
+            CountedNoun = plain.CountedNoun, CountField = plain.CountField, ReadDependantsAsync = plain.ReadDependantsAsync,
+            Count = plain.Count, ItemRows = plain.ItemRows, DependantRows = plain.DependantRows, PermanentAcknowledgementKey = Permanent,
+            ReadParentLinksAsync = (_, _) => Task.FromResult(AgentItemLinks.Nothing)
+        };
+
+        Assert.Throws<InvalidOperationException>(() => AgentDeletionContract.Tool(kind));
     }
 
     // ---- M105 (T654): a deletion the screen records a reason for ------------------------------------------------------------

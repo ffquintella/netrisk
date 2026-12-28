@@ -147,13 +147,13 @@ public class EntityDocumentsRestService(IRestService restService, IFilesService 
             Logger.Warning("{Method} {Route} refused with {Status}", method, route, status);
             throw new InvalidHttpRequestException(
                 string.IsNullOrWhiteSpace(content) ? $"Error calling {route}" : content, route,
-                method.ToString());
+                method.ToString()) { StatusCode = status }; // T660, T661: a refusal is told from a lost answer by its status
         }
 
         if (status is not (HttpStatusCode.OK or HttpStatusCode.Created or HttpStatusCode.NoContent))
         {
             Logger.Error("Error calling {Route}: {Status}", route, status);
-            throw new InvalidHttpRequestException($"Error calling {route}", route, method.ToString());
+            throw new InvalidHttpRequestException($"Error calling {route}", route, method.ToString()) { StatusCode = status };
         }
     }
 }

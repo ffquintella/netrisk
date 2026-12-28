@@ -306,6 +306,9 @@ public class GeneralServicesBootstrapper
         services.AddSingleton<INavigationService>(sp =>
             new NavigationService(sp.GetRequiredService<IMainWindowProvider>(), sp));
 
+        // S79 D4.4 (T617): what the plugins offer this user, shared by the navigation bar, the router and Admin → Plugins.
+        services.AddSingleton<GUIClient.Tools.Plugins.PluginUiCatalog>();
+
         // T700: the connection diagnostics on demand, for the Tools menu and the sign-in window.
         services.AddSingleton<GUIClient.Tools.ServerConnection.IConnectionDiagnosticsOpener>(sp =>
             new GUIClient.Helpers.ConnectionDiagnosticsOpener(sp.GetRequiredService<INavigationService>()));

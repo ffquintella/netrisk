@@ -12,7 +12,8 @@ public enum PluginHostRole
 }
 
 /// <summary>Who made an approval change: an administrator, or the host itself (<c>system</c>) for the load gate.</summary>
-public sealed record PluginApprovalActor(int? UserId, string Name)
+/// <param name="SessionJti">The bearer session of the request, when it has one: a security-key proof is bound to it (T620).</param>
+public sealed record PluginApprovalActor(int? UserId, string Name, string? SessionJti = null, string? ClientAddress = null)
 {
     public static PluginApprovalActor System { get; } = new(null, AuditableContext.SystemActor);
 }
@@ -90,6 +91,17 @@ public interface IPluginApprovalService
 
     Task<PluginApprovalRequestView> GetRequestAsync(int installationId);
 
+    /// <summary>
+    /// Checks <paramref name="decision"/> exactly as <see cref="DecideAsync"/> would and, when it approves, issues the
+    /// security-key challenge that only this administrator can answer and only for this decision (T620). Changes nothing.
+    /// </summary>
+    Task<PluginApprovalProofChallenge> BeginDecisionProofAsync(int installationId, PluginApprovalDecision decision,
+        PluginApprovalActor actor);
+
+    /// <summary>
+    /// Decides a pending installation (D2.4). A decision that approves needs <see cref="PluginApprovalDecision.Proof"/>;
+    /// one that ends in a rejection does not (T620).
+    /// </summary>
     Task<PluginApprovalOutcome> DecideAsync(int installationId, PluginApprovalDecision decision, PluginApprovalActor actor);
 
     Task<PluginApprovalOutcome> RejectAsync(int installationId, PluginApprovalActor actor);
@@ -104,6 +116,12 @@ public interface IPluginApprovalService
 
     /// <summary>The active installation of <paramref name="pluginKey"/> with its approved manifest, or null.</summary>
     Task<PluginActiveInstallation?> GetActiveInstallationAsync(string pluginKey);
+
+    /// <summary>
+    /// Every active installation, one per plugin key, by plugin name. One whose stored manifest does not read is logged and
+    /// left out, so a single bad row does not empty everybody's list.
+    /// </summary>
+    Task<IReadOnlyList<PluginActiveInstallation>> GetActiveInstallationsAsync();
 
     /// <summary>
     /// What an installation may do at this moment: each granted capability with its granted parameters. Null when it is no

@@ -17,8 +17,8 @@ namespace GUIClient.Tests.Agents;
 /// <summary>
 /// M77 (T498, T499, S67) over the real ClientServices REST services, configured like production: the mitigation and gate
 /// writes reach exactly the routes S67 names — POST /Mitigations, PUT /Mitigations/{id}, PUT /RiskFlags/Risks/{id}/Flags/{code}
-/// — each carrying <c>X-NetRisk-Agent</c> with the agent's id, and never a route that withdraws a flag, re-derives the flags,
-/// records a decision, or saves the risk record itself.
+/// — each carrying <c>X-NetRisk-Agent</c> with the agent's id, and never a route that withdraws a gate condition, re-derives the
+/// flags, records a decision, or saves the risk record itself. M108 (T663) adds the withdrawal of a flag no gate rests on.
 /// </summary>
 [TestSubject(typeof(GUIClient.Agents.EditTools.AgentRiskMitigationTools))]
 [Collection(ClientServicesAccessorCollection.Name)]
@@ -178,5 +178,45 @@ public class AgentMitigationAndFlagRoutesTest
         Assert.Single(prompter.WritePrompts);
         Assert.Equal(rig.Agent.Id, Assert.Single(Sent(api), s => s.Request == "PUT /RiskFlags/Risks/1/Flags/6").Agent);
         AssertNoGateLoweringOrRiskSave(api);
+    }
+
+    [Fact]
+    public async Task TestARetractionPostsOnlyTheFlagsWithdrawalWithTheAgentHeaderAndAGateConditionSendsNothing()
+    {
+        // M108 (T663): the flags no gate rests on, by the route the screen uses; a Gate A condition never reaches the server.
+        static string State(bool declared) => JsonSerializer.Serialize(new RiskFlagsStateDto
+        {
+            RiskId = 1,
+            Flags = RiskFlagCatalogue.Flags.Select(d => new RiskFlagStateDto
+            {
+                Code = d.Code, Number = d.Number, Name = d.Name, Declared = declared && (int)d.Code is (1 or 6)
+            }).ToList(),
+            NoLegitimateAcceptance = new RiskFlagStateDto { Code = RiskFlagCode.NoLegitimateAcceptance },
+            GateA = new GateAEvaluationDto()
+        }, Web);
+        var api = new RefusingRestService(HttpStatusCode.NotFound);
+        api.Responder = (method, path) => (method, path) switch
+        {
+            ("GET", "/RiskFlags/Risks/1") => (HttpStatusCode.OK, State(declared: true)),
+            ("POST", "/RiskFlags/Risks/1/Flags/6/Withdraw") => (HttpStatusCode.OK, State(declared: false)),
+            _ => Lists(method, path)
+        };
+        var (rig, prompter) = Rig(api);
+        var version = (string?)(await rig.CallAsync("get_risk_flags", new JsonObject { ["risk_id"] = 1 })).Data!["flags_version"];
+        JsonObject Arguments(int flag) => new()
+        {
+            ["risk_id"] = 1, ["flags_version"] = version, ["flag"] = flag, ["reason"] = "A failover server now takes over."
+        };
+        var read = api.Requests.Count;
+
+        var gate = await rig.CallAsync("retract_risk_flag", Arguments(1));
+        Assert.Equal(AgentToolErrors.RefusedByRule, gate.Status);
+        Assert.Equal(read, api.Requests.Count);
+        var answer = await rig.CallAsync("retract_risk_flag", Arguments(6));
+
+        Assert.False(answer.IsError, answer.Body);
+        Assert.Single(prompter.WritePrompts);
+        var written = Assert.Single(Sent(api), s => !s.Request.StartsWith("GET ", StringComparison.Ordinal));
+        Assert.Equal(("POST /RiskFlags/Risks/1/Flags/6/Withdraw", (string?)rig.Agent.Id), written);
     }
 }

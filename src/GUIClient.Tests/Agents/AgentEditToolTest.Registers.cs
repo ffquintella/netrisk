@@ -24,7 +24,7 @@ namespace GUIClient.Tests.Agents;
 /// </summary>
 public partial class AgentEditToolTest
 {
-    /// <summary>The fourteen tools M102 adds, the five of M103 and the five of M104.</summary>
+    /// <summary>The fourteen tools M102 adds, the five of M103, the five of M104, the nine of M105 and the eight of M106.</summary>
     public static TheoryData<string> RegisterTools() => new()
     {
         "save_risk_correlation", "delete_risk_correlation", "create_kri", "update_kri", "retire_kri", "record_kri_reading",
@@ -32,7 +32,9 @@ public partial class AgentEditToolTest
         "assess_incident_backtest", "archive_risk", "reopen_risk_archive", "create_committee", "update_committee", "retire_committee",
         "add_committee_member", "remove_committee_member", "create_third_party", "update_third_party", "delete_third_party",
         "link_third_party", "unlink_third_party", "save_data_catalogue_record", "create_legal_requirement", "update_legal_requirement",
-        "delete_legal_requirement", "create_dpia", "update_dpia", "link_dpia", "unlink_dpia", "retire_dpia"
+        "delete_legal_requirement", "create_dpia", "update_dpia", "link_dpia", "unlink_dpia", "retire_dpia", "create_ai_model",
+        "update_ai_model", "set_ai_model_data", "retire_ai_model", "record_ai_model_reading", "void_ai_model_reading", "link_ai_model_risk",
+        "unlink_ai_model_risk"
     };
 
     /// <summary>
@@ -114,14 +116,23 @@ public partial class AgentEditToolTest
         foreach (var tool in new[] { "update_dpia", "link_dpia", "unlink_dpia", "retire_dpia" })
             Assert.Equal((string?)report["version"], (string?)f.ArgumentsFor(tool)["version"]);
         Assert.Equal((int)report["total_dependants"]!, (int)f.ArgumentsFor("retire_dpia")["expected_dependant_count"]!);
+
+        var screening = await ReadAsync(f, "get_ai_model", new JsonObject { ["model_id"] = 1 });
+        var triage = await ReadAsync(f, "get_ai_model", new JsonObject { ["model_id"] = 2 });
+        foreach (var tool in new[] { "update_ai_model", "set_ai_model_data", "record_ai_model_reading", "void_ai_model_reading", "unlink_ai_model_risk" })
+            Assert.Equal((string?)screening["version"], (string?)f.ArgumentsFor(tool)["version"]);
+        foreach (var tool in new[] { "retire_ai_model", "link_ai_model_risk" })
+            Assert.Equal((string?)triage["version"], (string?)f.ArgumentsFor(tool)["version"]);
+        Assert.Equal((int)triage["total_dependants"]!, (int)f.ArgumentsFor("retire_ai_model")["expected_dependant_count"]!);
+        Assert.Contains(screening["readings"]!["items"]!.AsArray(), r => (int)r!["id"]! == (int)f.ArgumentsFor("void_ai_model_reading")["reading_id"]!);
     }
 
     [Fact]
     public async Task TestTheReadsCountDependantsOnlyForAUserWhoMayDeleteOrRetire()
     {
         // total_dependants serves delete_risk_correlation (submit_risks), retire_kri and retire_committee (an administrator) and
-        // delete_third_party (third_party_manage), and delete_legal_requirement and retire_dpia (data_catalogue_manage): no other
-        // user gets it.
+        // delete_third_party (third_party_manage), delete_legal_requirement and retire_dpia (data_catalogue_manage), and
+        // retire_ai_model (ai_governance_manage): no other user gets it.
         var f = new AgentEditFixtures();
         var reader = RegisterReads(f, AgentRig.DefaultUser("riskmanagement"));
 
@@ -157,6 +168,19 @@ public partial class AgentEditToolTest
         Assert.Equal(new[] { 3, 0 }, (await catalogue.CallAsync("list_legal_requirements")).Data!["items"]!.AsArray()
             .OrderBy(r => (int)r!["id"]!).Select(r => (int)r!["total_dependants"]!)); // a risk, a purpose and a retention rule; nothing
         Assert.Equal(1, (int)(await catalogue.CallAsync("get_dpia", dpia)).Data!["total_dependants"]!);
+
+        // The risks linked to a model, one this user may not see counted too: retire_ai_model asks a box for them all.
+        f.Register.ModelOf(1).HiddenRiskCount = 2;
+        var model = new JsonObject { ["model_id"] = 1 };
+        foreach (var other in new[] { reader, RegisterReads(f, AgentRig.DefaultUser("ai_governance_manage",
+                     Model.DecisionCycle.ThirdLineAssurance.PermissionKey)) })
+        {
+            var read = await other.CallAsync("get_ai_model", model);
+            Assert.False(read.IsError, read.Body);
+            Assert.Null(read.Data!["total_dependants"]);
+        }
+        var maintainer = RegisterReads(f, AgentRig.DefaultUser("ai_governance_manage"));
+        Assert.Equal(3, (int)(await maintainer.CallAsync("get_ai_model", model)).Data!["total_dependants"]!);
     }
 
     [Fact]
@@ -193,6 +217,12 @@ public partial class AgentEditToolTest
         Assert.Equal(await WroteAsync("update_legal_requirement", f.ArgumentsFor("update_legal_requirement")), f.Register.RequirementVersion());
         foreach (var tool in new[] { "update_dpia", "link_dpia", "unlink_dpia" })
             Assert.Equal(await WroteAsync(tool, f.ArgumentsFor(tool)), f.Register.DpiaVersion());
+        foreach (var (tool, model) in new[]
+                 {
+                     ("update_ai_model", 1), ("set_ai_model_data", 1), ("record_ai_model_reading", 1), ("void_ai_model_reading", 1),
+                     ("unlink_ai_model_risk", 1), ("link_ai_model_risk", 2)
+                 })
+            Assert.Equal(await WroteAsync(tool, f.ArgumentsFor(tool)), f.Register.AiModelVersion(model));
     }
 
     // ---- nothing written ---------------------------------------------------------------------------------------------------
@@ -275,7 +305,8 @@ public partial class AgentEditToolTest
             // either, but reads the item again and finds it gone (T658).
             if (tool is "link_kri_risk" or "unlink_kri_risk" or "update_kri" or "update_committee"
                 or "remove_committee_member" or "update_third_party" or "unlink_third_party"
-                or "save_data_catalogue_record" or "update_legal_requirement" or "update_dpia" or "unlink_dpia")
+                or "save_data_catalogue_record" or "update_legal_requirement" or "update_dpia" or "unlink_dpia"
+                or "update_ai_model" or "set_ai_model_data" or "unlink_ai_model_risk")
                 Assert.Equal(AgentAssessmentRunTools.WriteUnconfirmed, answer.Status);
             else Assert.False(answer.IsError, answer.Body);
         }
@@ -299,7 +330,9 @@ public partial class AgentEditToolTest
                      "Payroll risk committee", "Supplier risk committee", "Constituted by the board", "Ana Lima", "Bruno Reis",
                      "Supplier A", "Supplier B", "Supplier C", "Supplier D", "Month-end close", AgentRegisterFake.TaxId,
                      "Payroll records", "Pay salaries", "Employees", "REQ-1", "REQ-9", "CON-7", "Keep the payroll", "Payroll hosting contract",
-                     "Payroll impact report", "Mail impact report", "Document 12" })
+                     "Payroll impact report", "Mail impact report", "Document 12", "Payment screening model", "Ticket triage model",
+                     "Invoice matching model", "Flags unusual payments", "Matches invoices", "Screens the monthly run", "Sorts the fraud reports",
+                     "Labelled sample", "Held-out sample", "Report 7", "Report 9" })
             Assert.DoesNotContain(name, answer.Body, StringComparison.Ordinal);
     }
 
@@ -328,9 +361,9 @@ public partial class AgentEditToolTest
         var keys = AgentRiskCorrelationTools.DialogKeys.Concat(AgentKriTools.DialogKeys).Concat(AgentReassessmentTools.DialogKeys)
             .Concat(AgentBacktestTools.DialogKeys).Concat(AgentRiskArchiveTools.DialogKeys).Concat(AgentCommitteeTools.DialogKeys)
             .Concat(AgentThirdPartyTools.DialogKeys).Concat(AgentDataCatalogueTools.DialogKeys).Concat(AgentLegalRequirementTools.DialogKeys)
-            .Concat(AgentDpiaTools.DialogKeys).ToList();
+            .Concat(AgentDpiaTools.DialogKeys).Concat(AgentAiModelTools.DialogKeys).ToList();
 
-        Assert.Equal(59, keys.Count); // the 22 of M102, the 10 of M103, the 10 of M104 and the 17 of M105
+        Assert.Equal(75, keys.Count); // the 22 of M102, the 10 of M103, the 10 of M104, the 17 of M105 and the 16 of M106
         Assert.Equal(keys.Count, keys.Distinct().Count());
         Assert.All(keys, key => Assert.False(string.IsNullOrWhiteSpace(values.GetValueOrDefault(key)), key + " is missing in " + file));
     }
@@ -582,6 +615,7 @@ public partial class AgentEditToolTest
     [InlineData("create_kri")]
     [InlineData("create_committee")]
     [InlineData("create_third_party")]
+    [InlineData("create_ai_model")]
     [InlineData("create_legal_requirement")] // the counterparty of a contract, a supplier of the health records
     public async Task TestARegisterCreationNamingAWithheldRiskOrEntityIsRefusedBeforeTheUserIsAsked(string tool)
     {
@@ -601,9 +635,10 @@ public partial class AgentEditToolTest
     [MemberData(nameof(ClassifiedRegisterTools))]
     public async Task TestARegisterItemThatBecameWithheldWhileTheDialogWasOpenIsNotWritten(string tool)
     {
-        // The classification is read afresh after the approval, never from the call's cache. create_kri, create_committee and
-        // create_third_party name an entity; the others name the portal's risk, indicator, incident, archive, committee or supplier
-        // (a legal requirement by its counterparty), or a data record of the portal, the one an impact report covers included.
+        // The classification is read afresh after the approval, never from the call's cache. create_kri, create_committee,
+        // create_third_party and create_ai_model name an entity; the others name the portal's risk, indicator, incident, archive,
+        // committee, supplier (a legal requirement by its counterparty) or AI model, or a data record of the portal, the one an
+        // impact report covers included.
         var world = new ClassifiedWorld();
         var prompter = Approving();
         prompter.OnWrite = (_, _) =>

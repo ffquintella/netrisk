@@ -246,8 +246,18 @@ public class DatabaseService(
         }
 
         reader2.Close();
-        
-        
+
+        // A database newer than this build has nothing to apply: without this guard the loop below
+        // never runs and the default "Database already has tables" (code 20) leaks out as the answer.
+        var versionCheck = DatabaseVersionCheck.Evaluate(currentDbVersion, targetVersion);
+        if (versionCheck.State == DatabaseVersionState.AheadOfBuild)
+        {
+            result.Code = 21;
+            result.Message = versionCheck.Message;
+            result.Status = "Error";
+            return result;
+        }
+
         for (int i = currentDbVersion; i < targetVersion; i++)
         {
             //Lets create the tables

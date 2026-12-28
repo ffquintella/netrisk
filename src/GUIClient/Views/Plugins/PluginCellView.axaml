@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:behaviors="clr-namespace:GUIClient.Behaviors"
+             xmlns:plugins="clr-namespace:GUIClient.Tools.Plugins"
+             x:DataType="plugins:PluginCell"
+             x:Class="GUIClient.Views.Plugins.PluginCellView">
+
+    <!-- S79 D4.2 (T618): one value a plugin sent, as plain text. The severity pill and the tone icon take their class from
+         PluginToneClassMap; the plugin names neither. -->
+    <Panel VerticalAlignment="Center">
+        <Border Classes="severity" behaviors:StyleClassBinding.Class="{Binding SeverityClass}" IsVisible="{Binding IsSeverity}">
+            <TextBlock Text="{Binding Text}"/>
+        </Border>
+        <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding IsPlain}">
+            <material:MaterialIcon Grid.Column="0" Kind="{Binding Icon}" Width="14" Height="14" Margin="0 0 5 0"
+                                   behaviors:StyleClassBinding.Class="{Binding IconClass}" IsVisible="{Binding HasIcon}"/>
+            <TextBlock Grid.Column="1" Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       ToolTip.Tip="{Binding Text}"/>
+        </Grid>
+    </Panel>
+</UserControl>

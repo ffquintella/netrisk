@@ -96,6 +96,10 @@ public static class ServicesBootstrapper
         services.AddHostedService<API.Tools.SecurityKeyStartupCheck>();
         services.AddHostedService<API.Tools.EnrolmentTicketJanitor>();
         services.AddSingleton<IAssessmentsService, AssessmentsService>();
+        // T620 (S79 Q3): approving a plugin asks the administrator's security key. Only the API registers the step, so the
+        // approval service of any other host approves nothing. Pending proofs are process memory, like the tickets above.
+        services.AddSingleton<ServerServices.Auth.SecurityKeyStepUpStore>();
+        services.AddTransient<ServerServices.Auth.ISecurityKeyStepUpService, ServerServices.Auth.SecurityKeyStepUpService>();
         // S79 D2 (T605/T606): install-time approval of manifest plugins; the API is the only host that writes it.
         services.AddSingleton<ServerServices.Plugins.Approval.IPluginApprovalService,
             ServerServices.Plugins.Approval.PluginApprovalService>();
@@ -103,6 +107,10 @@ public static class ServicesBootstrapper
         // host without a person has nobody to read for. Transient, like the FaceID service it asks.
         services.AddTransient<ServerServices.Plugins.Data.IPluginDataReaderFactory,
             ServerServices.Plugins.Data.PluginDataReaderFactory>();
+        // S79 D4 (T615, T616): the windows a person is offered and the queries behind them; one limiter for the process.
+        services.AddSingleton<ServerServices.Plugins.Extensions.PluginQueryRateLimiter>();
+        services.AddTransient<ServerServices.Plugins.Extensions.IPluginExtensionService,
+            ServerServices.Plugins.Extensions.PluginExtensionService>();
         services.AddSingleton<IPluginsService, PluginsService>();
         // T395/T396 (S57): one catalogue per process, over the singleton IPluginsService whose load passes invalidate it.
         services.AddSingleton<IPluginSyncCatalog, ServerServices.Plugins.PluginSyncCatalog>();

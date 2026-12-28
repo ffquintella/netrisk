@@ -11,6 +11,9 @@ namespace Model.Assessments;
 /// </summary>
 public class AssessmentAnswerEvidence : FileListing
 {
+    /// <summary>The file's id (<c>nr_files.id</c>), by which an agent names it (S80, T661); 0 from a server before it.</summary>
+    public int Id { get; set; }
+
     /// <summary>The question the evidence answers.</summary>
     public int QuestionId { get; set; }
 

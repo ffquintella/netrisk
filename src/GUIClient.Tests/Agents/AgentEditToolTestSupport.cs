@@ -143,6 +143,51 @@ internal sealed class AgentEditFixtures
     /// <summary>M88: the run's evidence files, read for the answers version's evidence counts (D7).</summary>
     public List<Model.Assessments.AssessmentAnswerEvidence> RunEvidence { get; } = new();
 
+    /// <summary>M108 (T661): the evidence files DELETE took away, in order (run, question, unique name).</summary>
+    public List<(int Run, int Question, string UniqueName)> DeletedEvidence { get; } = new();
+
+    /// <summary>M108 (T661): when set, the evidence DELETE fails with it.</summary>
+    public Exception? EvidenceDeleteFailure { get; set; }
+
+    /// <summary>M108 (T661): an evidence file of run 1, attached by <paramref name="owner"/> (the signed-in user by default).</summary>
+    public Model.Assessments.AssessmentAnswerEvidence AddEvidence(int id, int questionId = 1, string name = "report.pdf", int? owner = null)
+    {
+        var file = new Model.Assessments.AssessmentAnswerEvidence
+        {
+            Id = id, Name = name, UniqueName = "ev-unique-" + id, Size = 2048, QuestionId = questionId, OwnerId = owner ?? AgentRig.UserId,
+            AssessmentRunAnswerId = 900 + questionId, Type = "application/pdf", Timestamp = new DateTime(2026, 12, 16, 9, 30, 0)
+        };
+        RunEvidence.Add(file);
+        return file;
+    }
+
+    /// <summary>
+    /// M108 (T662): each incident's recorded timeline (GET /Incidents/{id}/Timeline): incident 1's entry 61 is the signed-in
+    /// user's, 62 someone else's.
+    /// </summary>
+    public Dictionary<int, List<IncidentTimelineEntryDto>> Timelines { get; } = new()
+    {
+        [1] = new()
+        {
+            new() { Id = 61, IncidentId = 1, At = new DateTime(2026, 12, 14, 10, 5, 0), UserId = AgentRig.UserId, Text = "Gateway rule added" },
+            new() { Id = 62, IncidentId = 1, At = new DateTime(2026, 12, 14, 11, 0, 0), UserId = 4, Text = "Users warned" }
+        }
+    };
+
+    public IncidentTimelineEntryDto TimelineEntryOf(int id) => Timelines.Values.SelectMany(t => t).Single(t => t.Id == id);
+
+    /// <summary>M108 (T662): what reached PUT and DELETE /Incidents/{id}/Timeline/{entryId}, in order.</summary>
+    public List<(int Incident, int Entry, string Text)> TimelineUpdates { get; } = new();
+    public List<(int Incident, int Entry)> DeletedTimelineEntries { get; } = new();
+
+    /// <summary>M108 (T662): when set, the PUT or the DELETE of an entry fails with it — after it landed when <see cref="TimelineUpdateLands"/>.</summary>
+    public Exception? TimelineUpdateFailure { get; set; }
+    public bool TimelineUpdateLands { get; set; }
+    public Exception? TimelineDeleteFailure { get; set; }
+
+    private static IncidentTimelineEntryDto CopyEntry(IncidentTimelineEntryDto e) =>
+        new() { Id = e.Id, IncidentId = e.IncidentId, At = e.At, UserId = e.UserId, Text = e.Text };
+
     public IAssessmentEvidenceService Evidence { get; } = Substitute.For<IAssessmentEvidenceService>();
 
     /// <summary>M88 (T565): <c>GET /Files/Types</c>, which lists a PDF row unless a test removes it.</summary>
@@ -428,6 +473,23 @@ internal sealed class AgentEditFixtures
     /// <summary>The declarations PUT /RiskFlags/Risks/{id}/Flags/{code} received: (risk, code, reason).</summary>
     public List<(int Risk, RiskFlagCode Code, string Reason)> Declarations { get; } = new();
 
+    /// <summary>M108 (T663): the withdrawals DELETE /RiskFlags/Risks/{id}/Flags/{code} received: (risk, code, reason).</summary>
+    public List<(int Risk, RiskFlagCode Code, string Reason)> Withdrawals { get; } = new();
+
+    /// <summary>M108 (T663): when set, the withdrawal fails with it — after it landed when <see cref="WithdrawalLands"/>.</summary>
+    public Exception? WithdrawalFailure { get; set; }
+    public bool WithdrawalLands { get; set; }
+
+    /// <summary>M108 (T663): flag <paramref name="code"/> declared on a risk by someone else, with a note; derived too when asked.</summary>
+    public void Declare(RiskFlagCode code, int riskId = 1, bool derived = false)
+    {
+        FlagsState(riskId);
+        var row = FlagRows[riskId].Single(r => r.Code == code);
+        (row.Declared, row.DeclaredReason, row.DeclaredAt, row.DeclaredById) =
+            (true, "Declared at the annual review", new DateTime(2026, 10, 1), 4);
+        if (derived) (row.Derived, row.DerivedBasis) = (true, "A basis NetRisk computed");
+    }
+
     /// <summary>The review requests POST /Risks/{id}/RequestReview received: (risk, reason).</summary>
     public List<(int Risk, string Reason)> ReviewRequests { get; } = new();
 
@@ -711,6 +773,25 @@ internal sealed class AgentEditFixtures
     public List<EntityDocument> AttachedDocuments { get; } = new();
     public Dictionary<string, byte[]> DocumentContents { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>M108 (T660): the documents the store's delete took away, in order (entity, document id).</summary>
+    public List<(int Entity, int Document)> DeletedDocuments { get; } = new();
+
+    /// <summary>M108 (T660): when set, the document's DELETE fails with it.</summary>
+    public Exception? DocumentDeleteFailure { get; set; }
+
+    /// <summary>M108 (T660): a document already attached to a process, with its content on the server.</summary>
+    public EntityDocument AddDocument(int id, int entityId = 5, string name = "Close manual.pdf")
+    {
+        var document = new EntityDocument
+        {
+            Id = id, Name = name, UniqueName = "doc-unique-" + id, Size = 1536, EntityId = entityId, Type = "19",
+            Timestamp = new DateTime(2026, 12, 14, 8, 15, 0)
+        };
+        AttachedDocuments.Add(document);
+        DocumentContents[document.UniqueName] = "%PDF-secret-content"u8.ToArray();
+        return document;
+    }
+
     /// <summary>Every upload: the entity, the name and the exact bytes sent.</summary>
     public List<(int Entity, string Name, byte[] Content)> Uploads { get; } = new();
 
@@ -936,6 +1017,22 @@ internal sealed class AgentEditFixtures
             (row.Declared, row.DeclaredReason, row.DeclaredAt, row.DeclaredById) = (true, reason, new DateTime(2026, 12, 11), AgentRig.UserId);
             if (!before && row.NonDiscretionary && riskId == 1) Risk.ReviewRequested = true;
             return Task.FromResult(FlagsState(riskId));
+        });
+        // M108: DELETE /RiskFlags/Risks/{id}/Flags/{code} as RiskFlagsService.WithdrawAsync answers it: the declaration goes, the
+        // reason takes the note's place, a derived half stays.
+        RiskFlags.WithdrawAsync(Arg.Any<int>(), Arg.Any<RiskFlagCode>(), Arg.Any<string>()).Returns(c =>
+        {
+            var (riskId, code, reason) = (c.ArgAt<int>(0), c.ArgAt<RiskFlagCode>(1), c.ArgAt<string>(2));
+            WriteScopes.Add((nameof(IRiskFlagsService.WithdrawAsync), ClientServices.Http.AgentCallContext.Current));
+            if (WithdrawalFailure is null || WithdrawalLands)
+            {
+                Withdrawals.Add((riskId, code, reason));
+                var row = FlagRows[riskId].Single(r => r.Code == code);
+                (row.Declared, row.DeclaredReason) = (false, reason);
+            }
+            return WithdrawalFailure is { } failure
+                ? Task.FromException<Model.RiskFlags.RiskFlagsStateDto>(failure)
+                : Task.FromResult(FlagsState(riskId));
         });
         // M77: POST /Risks/{id}/RequestReview as RisksService.RequestReviewAsync does it (the first reason is kept).
         Governance.RequestReviewAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(c =>
@@ -1259,6 +1356,32 @@ internal sealed class AgentEditFixtures
         });
         Incidents.AddTimelineEntryAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(call => Task.FromResult(
             new IncidentTimelineEntryDto { Id = 9, IncidentId = call.ArgAt<int>(0), Text = call.ArgAt<string>(1), UserId = AgentRig.UserId }));
+        // M108 (T662): the timeline's routes, as IncidentsRestService meets them (fresh copies on every read).
+        Incidents.GetTimelineAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            (Timelines.GetValueOrDefault(c.Arg<int>()) ?? new()).Select(CopyEntry).ToList()));
+        Incidents.UpdateTimelineEntryAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>()).Returns(c =>
+        {
+            var (incident, entry, text) = (c.ArgAt<int>(0), c.ArgAt<int>(1), c.ArgAt<string>(2));
+            WriteScopes.Add((nameof(IIncidentsService.UpdateTimelineEntryAsync), ClientServices.Http.AgentCallContext.Current));
+            if (TimelineUpdateFailure is null || TimelineUpdateLands)
+            {
+                TimelineUpdates.Add((incident, entry, text));
+                TimelineEntryOf(entry).Text = text;
+            }
+            return TimelineUpdateFailure is { } failure
+                ? Task.FromException<IncidentTimelineEntryDto>(failure)
+                : Task.FromResult(CopyEntry(TimelineEntryOf(entry)));
+        });
+        Incidents.DeleteTimelineEntryAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            var (incident, entry) = (c.ArgAt<int>(0), c.ArgAt<int>(1));
+            WriteScopes.Add((nameof(IIncidentsService.DeleteTimelineEntryAsync), ClientServices.Http.AgentCallContext.Current));
+            return AnswerDelete(TimelineDeleteFailure, () =>
+            {
+                DeletedTimelineEntries.Add((incident, entry));
+                Timelines[incident].RemoveAll(e => e.Id == entry);
+            });
+        });
 
         Assessments.GetAssessmentRuns(1).Returns(_ => new List<AssessmentRun> { Run }.Concat(CreatedRuns)
             .Where(r => !GoneRuns.Contains(r.Id)).ToList());
@@ -1346,6 +1469,7 @@ internal sealed class AgentEditFixtures
             if (EvidenceUploadTimesOutAfterLanding == false) throw new TaskCanceledException("The request timed out.");
             var evidence = new Model.Assessments.AssessmentAnswerEvidence
             {
+                Id = 501 + RunEvidence.Count, OwnerId = AgentRig.UserId,
                 Name = name, UniqueName = "ev-" + (RunEvidence.Count + 1), Size = content.Length, QuestionId = questionId,
                 AssessmentRunAnswerId = 900 + questionId, Type = "application/pdf", Timestamp = new DateTime(2026, 12, 16)
             };
@@ -1360,6 +1484,17 @@ internal sealed class AgentEditFixtures
                 });
             if (EvidenceUploadTimesOutAfterLanding == true) throw new TaskCanceledException("The request timed out.");
             return Task.FromResult(evidence);
+        });
+        // M108 (T661): DELETE runs/{runId}/questions/{qid}/evidence/{uniqueName}, reached through the real narrow store.
+        Evidence.DeleteEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>()).Returns(c =>
+        {
+            var (runId, questionId, unique) = (c.ArgAt<int>(0), c.ArgAt<int>(1), c.ArgAt<string>(2));
+            WriteScopes.Add((nameof(IAssessmentEvidenceService.DeleteEvidenceAsync), ClientServices.Http.AgentCallContext.Current));
+            return AnswerDelete(EvidenceDeleteFailure, () =>
+            {
+                DeletedEvidence.Add((runId, questionId, unique));
+                RunEvidence.RemoveAll(e => e.UniqueName == unique);
+            });
         });
         Evidence.GetEvidenceContentAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(c =>
             Task.FromResult(EvidenceContents[c.ArgAt<string>(1)]));
@@ -1403,6 +1538,7 @@ internal sealed class AgentEditFixtures
             if (UploadTimesOutAfterLanding == false) throw new TaskCanceledException("The request timed out.");
             var document = new EntityDocument
             {
+                Id = 801 + AttachedDocuments.Count,
                 Name = name, UniqueName = "doc-" + (AttachedDocuments.Count + 1), Size = content.Length, EntityId = entity,
                 Type = "19", Timestamp = new DateTime(2026, 12, 14)
             };
@@ -1410,6 +1546,17 @@ internal sealed class AgentEditFixtures
             DocumentContents[document.UniqueName] = content.ToArray();
             if (UploadTimesOutAfterLanding == true) throw new TaskCanceledException("The request timed out.");
             return Task.FromResult(document);
+        });
+        // M108 (T660): the store resolves the id to the file and deletes it (AgentEntityDocumentStore, tested on its own).
+        Documents.DeleteAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            var (entity, id) = (c.ArgAt<int>(0), c.ArgAt<int>(1));
+            WriteScopes.Add((nameof(IAgentEntityDocumentStore.DeleteAsync), ClientServices.Http.AgentCallContext.Current));
+            return AnswerDelete(DocumentDeleteFailure, () =>
+            {
+                DeletedDocuments.Add((entity, id));
+                AttachedDocuments.RemoveAll(d => d.Id == id);
+            });
         });
         Entities.GetAllFromServerAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(EntityMap.ToList()));
         // S55 as amended: the cached list a read tool takes (an edit reads the server's, above).
@@ -1883,7 +2030,21 @@ internal sealed class AgentEditFixtures
         "link_risks_to_findings" => LinkBatch((1, 1), (2, 1)),
         "unlink_risks_from_findings" => FindingsUnlinkBatchArguments(),
         "link_dpia" => DpiaLinkArguments(),
-        // M102 to M105 (S80): the registers.
+        // M108: a document of the process, an evidence file of run 1, the signed-in user's timeline entry and flag 6, declared.
+        "delete_entity_document" => DocumentDeletionArguments(),
+        "delete_assessment_evidence" => EvidenceDeletionArguments(),
+        "update_incident_timeline_entry" => new JsonObject
+        {
+            ["incident_id"] = 1, ["entry_id"] = 61, ["version"] = AgentVersions.TimelineEntry(TimelineEntryOf(61)),
+            ["text"] = "Gateway rule added and tested"
+        },
+        "delete_incident_timeline_entry" => new JsonObject
+        {
+            ["incident_id"] = 1, ["entry_id"] = 61, ["version"] = AgentVersions.TimelineEntry(TimelineEntryOf(61)),
+            ["expected_entry_count"] = Timelines[1].Count
+        },
+        "retract_risk_flag" => RetractArguments(RiskFlagCode.SystemicSinglePointOfFailure),
+        // M102 to M106 (S80): the registers.
         _ => Register.ArgumentsFor(tool)
              ?? throw new Xunit.Sdk.XunitException($"No test arguments for edit tool '{tool}': add it to AgentEditFixtures.")
     };
@@ -1902,6 +2063,40 @@ internal sealed class AgentEditFixtures
     {
         PayrollRecords();
         return Register.ArgumentsFor("link_dpia")!;
+    }
+
+    /// <summary>T660: a document of process 5 — one attached first when there is none — with the process's count now.</summary>
+    public JsonObject DocumentDeletionArguments()
+    {
+        var document = AttachedDocuments.FirstOrDefault(d => d.EntityId == 5) ?? AddDocument(71);
+        return new JsonObject
+        {
+            ["entity_id"] = 5, ["document_id"] = document.Id, ["version"] = AgentVersions.EntityDocument(document),
+            ["expected_document_count"] = AttachedDocuments.Count(d => d.EntityId == 5)
+        };
+    }
+
+    /// <summary>T661: an evidence file of run 1's question 1 — one attached first when there is none — with the answer's count now.</summary>
+    public JsonObject EvidenceDeletionArguments()
+    {
+        var file = RunEvidence.FirstOrDefault(e => e.QuestionId == 1) ?? AddEvidence(81);
+        return new JsonObject
+        {
+            ["assessment_id"] = 1, ["run_id"] = 1, ["question_id"] = 1, ["evidence_id"] = file.Id,
+            ["version"] = AgentVersions.AssessmentEvidence(1, file), ["expected_file_count"] = RunEvidence.Count(e => e.QuestionId == 1)
+        };
+    }
+
+    /// <summary>T663: <paramref name="code"/> on risk 1, declared first when it is not.</summary>
+    public JsonObject RetractArguments(RiskFlagCode code)
+    {
+        FlagsState(1);
+        if (!FlagRows[1].Single(r => r.Code == code).Declared) Declare(code);
+        return new JsonObject
+        {
+            ["risk_id"] = 1, ["flags_version"] = FlagsVersion(), ["flag"] = (int)code,
+            ["reason"] = "A second site now takes over"
+        };
     }
 
     /// <summary>T577: question 2 of run 1, answered first, and <paramref name="riskId"/>.</summary>

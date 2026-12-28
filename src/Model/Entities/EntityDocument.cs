@@ -11,6 +11,9 @@ namespace Model.Entities;
 /// </summary>
 public class EntityDocument : FileListing
 {
+    /// <summary>The file's id (<c>nr_files.id</c>), by which an agent names it (S80, T660); 0 from a server before it.</summary>
+    public int Id { get; set; }
+
     /// <summary>The entity the document describes.</summary>
     public int EntityId { get; set; }
 

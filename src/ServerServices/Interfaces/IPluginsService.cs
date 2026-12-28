@@ -79,6 +79,13 @@ public interface IPluginsService
     public Task<List<T>> GetEnabledPluginsAsync<T>() where T : INetriskPlugin;
 
     /// <summary>
+    /// A new instance of the extension plugin loaded for <paramref name="pluginKey"/> at exactly
+    /// <paramref name="version"/>, or null (S79, T614). Looked up by the key of its approved manifest, so a plugin without
+    /// one is never found here whatever it calls itself. The caller initialises and disposes it.
+    /// </summary>
+    public Task<Contracts.Extensions.INetriskUiExtensionPlugin?> CreateUiExtensionAsync(string pluginKey, string version);
+
+    /// <summary>
     /// The integration-connector plugin called <paramref name="pluginName"/>. Null plugin and null
     /// refusal: not installed. Null plugin and a refusal: installed but built for a contract
     /// version this host will not run, with the sentence an operator needs.
@@ -136,6 +143,12 @@ public interface IPluginsService
     /// instantiated. A refused, failed, uninstalled-marked or staging directory is never in it (S57 Q2).
     /// </summary>
     public IReadOnlyList<ServerServices.Plugins.LoadedPluginDirectory> GetLoadedDirectories();
+
+    /// <summary>
+    /// The plugins without a manifest the last load pass met, and whether <c>plugins_require_manifest</c> is on (T619):
+    /// what the setting would refuse, or did. A plugin the signature policy refused is not among them.
+    /// </summary>
+    public Task<PluginsWithoutManifestView> GetPluginsWithoutManifestAsync();
 
     /// <summary>
     /// Moves on every load pass, install, uninstall and enable or disable, so the plugin sync catalogue knows when its

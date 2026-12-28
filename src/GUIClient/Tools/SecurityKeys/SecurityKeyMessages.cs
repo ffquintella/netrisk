@@ -64,6 +64,17 @@ public static class SecurityKeyMessages
             _ => "SecurityKeySignInFailedMSG"
         };
 
+    /// <summary>
+    /// What a step-up that brought no answer says (T620); null when the user cancelled. Nothing here is a sign-in, so an
+    /// outcome with no cause of its own gets its own sentence instead of the sign-in one.
+    /// </summary>
+    public static string? ForStepUp(NativeCeremonyResult result) => result.Outcome switch
+    {
+        NativeCeremonyOutcome.Succeeded or NativeCeremonyOutcome.Cancelled or NativeCeremonyOutcome.KeyFailed
+            or NativeCeremonyOutcome.WrongServer or NativeCeremonyOutcome.InsecureConnection => ForResult(result),
+        _ => "SecurityKeyStepUpFailedMSG"
+    };
+
     /// <summary>The dialog's own strings, beside the stage and failure keys above.</summary>
     public static readonly string[] DialogKeys =
     [
@@ -91,6 +102,8 @@ public static class SecurityKeyMessages
             .Concat(new[] { "userNotVerified", "backupEligible", "duplicate", "authenticatorNotAllowed", "expired", null }
                 .Select(ForServerFailure))
             .Concat(results.OfType<string>())
+            .Concat(System.Enum.GetValues<NativeCeremonyOutcome>().Select(o => ForStepUp(new NativeCeremonyResult(o)))
+                .OfType<string>())
             .Concat(DialogKeys)
             .ToHashSet();
     }

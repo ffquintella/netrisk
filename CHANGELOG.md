@@ -12,6 +12,44 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.103.0] - 2026-12-28
+
+### Added
+
+- Add the `create_ai_model`, `update_ai_model`, `set_ai_model_data` and `retire_ai_model` agent tools under the AI governance management permission, always confirmed on screen, which register a model, change its record, declare the data it uses and retire it with a reason, where retiring a model still linked to risks shows them by id and asks for a box more, its links being kept as evidence, and `get_ai_model` returns the `total_dependants` the retirement takes to a user who may retire (T655, S80)
+- Add the `record_ai_model_reading` and `void_ai_model_reading` agent tools, always confirmed, where a voided reading stays in the history with its reason, the human override rate is always computed by NetRisk, and recording or voiding an override stays with the user in NetRisk (T656, S80)
+- Add the `link_ai_model_risk` and `unlink_ai_model_risk` agent tools, always confirmed, which need the risk management permission as well as the AI governance one, link a risk to a model or remove that link, and never write over the note of a link that exists (T656, S80)
+- Add the `list_entity_documents` agent tool, which lists a business process's documents by id and file name and never returns their content, and the `delete_entity_document` agent tool, always confirmed on screen, which deletes one of them (T660, S80)
+- Add the `delete_assessment_evidence` agent tool, always confirmed, which deletes one evidence file of an open run's answer, only for the person who attached it or an administrator, and asks for a box more when it is the answer's last file, and return each file's id, version and `answer_files` in `list_assessment_evidence` (T661, S80)
+- Add the `update_incident_timeline_entry` and `delete_incident_timeline_entry` agent tools, always confirmed, where only the person who wrote an entry may correct or delete it (T662, S80)
+- Add `GET /Incidents/{id}/Timeline` and `PUT` and `DELETE /Incidents/{id}/Timeline/{entryId}`, which list an incident's timeline entries and let their author correct one, with the text before and after kept in the audit log, or delete it (T662, S80)
+- Add the `retract_risk_flag` agent tool, always confirmed and with a written reason, which takes back the declaration of a flag no gate rests on, needs a management-review permission, and refuses the Gate A conditions and the sensitive-data flag (T663, S80)
+- Check by test that every record an agent attaches to an item can also be listed, corrected and removed, or is excluded with a reason (T664, S80)
+- Add `Contracts.Extensions` to the plugin SDK — the UI extension interface, its query, context and result types and the closed set of window components — and share every plugin capability interface with the host, checked by an inventory test (T614, S79)
+- Add `GET /PluginExtensions/ui`, which lists the plugin navigation items and windows the signed-in user is offered, in their language, given what the administrator granted, what is enabled and the user's own permissions, and which no API token can read (T615, S79)
+- Add the plugin window query endpoint, which decides again on every query whether the user may open the window, checks every value sent, runs the plugin with a new read-only reader for at most 10 seconds, caps the answer and allows 60 queries a minute per user and plugin (`PluginExtensions:QueriesPerMinute`), with no API token admitted and no plugin error text returned (T616, S79)
+- Show the items of approved plugins in the navigation bar, each named with its plugin and gathered in one menu past six, and verify the user's face before opening a plugin window that reads incidents (T617, S79)
+- Add the plugin window, where NetRisk itself draws a plugin's text, metrics, tables, details, charts, filters and links from a closed set of components, under a badge that names the plugin (T618, S79)
+- Add the `plugins_require_manifest` setting, off by default, which refuses plugins without a manifest at load on every host and at upload, and list in Admin → Plugins the plugins it would refuse, also at `GET /plugins/without-manifest` for administrators (T619, S79)
+- Check by test that the secret-vault and connector plugins answer the same beside an approved extension plugin, on the API and on the job host, and that an extension plugin goes from its upload to the content of its window (T621, S79)
+- Document the approval of plugins, their windows and the manifest policy in the plugin guide, the threat model and the findings register, and add an authoring guide with a working sample to the plugin SDK (T622, S79)
+- Add `GET /Entities/Skeleton`, which returns only what the agent data classification reads for each entity, is closed to API tokens and gives the data-catalogue marks only to those who may read the catalogue, so agent tools stop downloading every property of every entity (T674, T676, S81)
+
+### Changed
+
+- Classify entities for agent tools, and read `search_entities`, `get_entity` and `get_entity_relationships`, through the entity skeleton, with the same items withheld as before and a reclassification counting from the next call; a server without the endpoint is read as before (T677, T678, T679, S81)
+
+### Fixed
+
+- List the timeline entries recorded on an incident in the `get_incident` agent tool, which never returned them, with each entry's id and version and whether the user wrote it (T662, S80)
+- Report a refused evidence list to an agent as refused instead of as an outage (T661, S80)
+- Approve a plugin that asks for no capability and is signed by a trusted publisher, which failed with a server error because no history entry was written for it (T620, S79)
+
+### Security
+
+- Keep a delete row in the audit log for a deleted file and a deleted incident timeline entry, with what it hung off, when and by whom, and without the file's name or content or the entry's text (T660, T661, T662)
+- Require the administrator's own security key, asked for each decision and accepted once within five minutes, to approve a plugin or an upgrade of one that asks for more, so that an administrator's session alone no longer does and an administrator with no registered key can only reject, revoke or switch off (T620, S79)
+
 ## [2.102.0] - 2026-12-28
 
 ### Added

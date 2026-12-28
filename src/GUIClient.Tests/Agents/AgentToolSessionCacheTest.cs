@@ -21,6 +21,9 @@ namespace GUIClient.Tests.Agents;
 /// 2026-12-22: a read tool answers from the client's cache within one session; a session change (sign-in, expiry) drops
 /// it, so one user's entities never reach the next; an edit and its post-approval checks read the server, and what the
 /// agent writes is in the cache it reads next. Hosts and the assignee list keep their explicit "never a cache" reads.
+/// Unless a test gives its server the entity skeleton (T678), the server is one without it, and every entity read goes
+/// through the cached list; with it, <c>search_entities</c>, <c>get_entity_relationships</c> and the classification ask the
+/// server each time and never download the list.
 /// </summary>
 [TestSubject(typeof(AgentReadToolCatalog))]
 [Collection(ClientServicesAccessorCollection.Name)]
@@ -130,7 +133,12 @@ public class AgentToolSessionCacheTest
     {
         var api = new RefusingRestService();
         var services = new RealClientServices(api);
-        api.Responder = (_, path) => path == "/Entities" ? Json(Tree()) : null;
+        // With a policy active get_entity reads the entity by id before it learns the server has no skeleton (T678).
+        api.Responder = (_, path) => path switch
+        {
+            "/Entities" => Json(Tree()), "/Entities/20" => Json(Tree().Single(e => e.Id == 20)),
+            "/Entities/22" => Json(Tree().Single(e => e.Id == 22)), _ => null
+        };
         var source = new ClientServicesClassificationSource(services.Entities, Substitute.For<IDataCatalogueService>(),
             Substitute.For<IRiskFlagsService>(), services.Hosts, Substitute.For<IAssessmentsService>(),
             Substitute.For<IRiskChainService>());
@@ -149,6 +157,44 @@ public class AgentToolSessionCacheTest
         Assert.Equal(AgentToolErrors.Withheld, withheld.Status);
         Assert.Equal("ok", visible.Status);
         Assert.Equal(1, ListReads(api));
+    }
+
+    /// <summary>T676–T678 through the real REST client: with the skeleton no entity read tool downloads the whole map.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TestWithTheSkeletonNoEntityReadDownloadsTheWholeMapAndTheSameItemsAreWithheld(bool cached)
+    {
+        var api = new RefusingRestService
+        {
+            Skeleton = query => (HttpStatusCode.OK, EntitySkeletonProjection.ToJson(
+                EntitySkeletonProjection.Of(Tree(), Array.Empty<Model.DataCatalogue.DataRecordSummaryDto>(), query)))
+        };
+        var services = new RealClientServices(api);
+        api.Responder = (_, path) => path switch
+        {
+            "/Entities" => Json(Tree()), "/Entities/20" => Json(Tree().Single(e => e.Id == 20)),
+            "/Entities/22" => Json(Tree().Single(e => e.Id == 22)), _ => null
+        };
+        if (cached) await services.Entities.GetAllAsync(); // a warm cache changes nothing: the skeleton is never read from it
+        var listReads = ListReads(api);
+        var rig = AgentReadRig.OverTools(services.Catalog, new AgentClassificationOptions(
+            new ClientServicesClassificationSource(services.Entities, Substitute.For<IDataCatalogueService>(),
+                Substitute.For<IRiskFlagsService>(), services.Hosts, Substitute.For<IAssessmentsService>(),
+                Substitute.For<IRiskChainService>()), () => AgentExclusionPolicy.Default));
+
+        var search = await rig.CallAsync("search_entities", new JsonObject());
+        var children = await rig.CallAsync("get_entity_relationships", new JsonObject { ["entity_id"] = 10 });
+        var withheld = await rig.CallAsync("get_entity", new JsonObject { ["entity_id"] = 20 });
+        var visible = await rig.CallAsync("get_entity", new JsonObject { ["entity_id"] = 22 });
+
+        Assert.Equal(new[] { "ok", "ok", AgentToolErrors.Withheld, "ok" },
+            new[] { search.Status, children.Status, withheld.Status, visible.Status });
+        Assert.All(new[] { search, children, visible }, a => Assert.Contains("Portal", a.Body, StringComparison.Ordinal));
+        Assert.All(new[] { search, children }, a => Assert.Equal(1, (int)a.Structured["withheld_classified_items"]!));
+        Assert.All(new[] { search, children, withheld, visible }, a => Assert.DoesNotContain("Clinic records", a.Body, StringComparison.Ordinal));
+        Assert.Equal(listReads, ListReads(api));
+        Assert.Equal(4, api.Requests.Count(r => r == RefusingRestService.SkeletonRequest)); // one per call
     }
 
     [Fact]

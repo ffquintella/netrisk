@@ -43,7 +43,7 @@ internal sealed class PluginDataTestKit
     public const string OnlyRisks = "only-risks";
     public const string OnlyHosts = "only-hosts";
 
-    private const string Manifest = """
+    private const string ReaderManifest = """
         { "schema": 1, "id": "example.reader", "name": "ExampleReaderPlugin", "version": "1.0.0",
           "publisher": "Supplier A", "provides": ["uiExtension"],
           "capabilities": [
@@ -66,12 +66,15 @@ internal sealed class PluginDataTestKit
     private static readonly PluginApprovalActor Administrator = new(5, "admin5");
 
     private readonly List<LogEvent> _events = [];
+    private readonly string _manifest;
 
-    public PluginDataTestKit()
+    /// <param name="manifest">Another manifest of the same plugin key, name and version, for a test about its windows.</param>
+    public PluginDataTestKit(string? manifest = null)
     {
+        _manifest = manifest ?? ReaderManifest;
         Log = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(new CollectingSink(_events)).CreateLogger();
         Dal = new AuditFailingDalService(new PrincipalDalService(Guid.NewGuid().ToString(), Accessor));
-        Approvals = new PluginApprovalService(Log, Dal);
+        Approvals = new PluginApprovalService(Log, Dal, new AcceptingStepUp());
         Plugins.PluginIsEnabledAsync(PluginName).Returns(true);
         FaceId.IsFaceIDPluginEnabled().Returns(false);
         Seed();
@@ -98,7 +101,7 @@ internal sealed class PluginDataTestKit
     /// <summary>Registers the plugin and grants exactly <paramref name="grants"/>, denying the rest, as an administrator would.</summary>
     public async Task GrantAsync(params (string Capability, PluginCapabilityParameters? Parameters)[] grants)
     {
-        var read = PluginManifestReader.Parse(Encoding.UTF8.GetBytes(Manifest));
+        var read = PluginManifestReader.Parse(Encoding.UTF8.GetBytes(_manifest));
         Assert.True(read.Status == PluginManifestStatus.Valid, read.Error);
         var request = (await Approvals.RegisterAsync(new PluginPackageCandidate(read.Manifest!, read.ManifestJson!,
             read.ManifestSha256!, new string('A', 64), true, "AB12", "ExampleReaderPlugin_1.0.0"), Administrator)).Request;
@@ -109,9 +112,8 @@ internal sealed class PluginDataTestKit
             ManifestSha256 = request.ManifestSha256, AcknowledgeHighRisk = true,
             Decisions = request.Capabilities.Select(c =>
             {
-                var granted = c.Capability == PluginCapabilityIds.UiWindows
-                    ? (c.Capability, null)
-                    : grants.FirstOrDefault(g => g.Capability == c.Capability);
+                var granted = grants.FirstOrDefault(g => g.Capability == c.Capability);
+                if (granted.Item1 is null && c.Capability == PluginCapabilityIds.UiWindows) granted = (c.Capability, null);
                 return new PluginCapabilityDecisionInput
                 {
                     Capability = c.Capability, Grant = granted.Item1 is not null, Parameters = granted.Item2
@@ -136,8 +138,8 @@ internal sealed class PluginDataTestKit
 
     public static readonly string[] AllDataPermissions = ["riskmanagement", "vulnerabilities", "incident_management", "hosts"];
 
-    public PluginDataReaderFactory Factory(PluginDataLimits? limits = null) =>
-        new(Log, Dal, Accessor, Approvals, Plugins, FaceId, Network, limits ?? PluginDataLimits.Default);
+    public PluginDataReaderFactory Factory(PluginDataLimits? limits = null, IPluginApprovalService? approvals = null) =>
+        new(Log, Dal, Accessor, approvals ?? Approvals, Plugins, FaceId, Network, limits ?? PluginDataLimits.Default);
 
     public async Task<PluginQueryInvocation> OpenAsync(string source = Everything, PluginDataLimits? limits = null)
     {

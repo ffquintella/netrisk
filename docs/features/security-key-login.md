@@ -635,8 +635,10 @@ Platform notes, none observed with a physical key:
   T446.
 - Platform passkeys (Windows Hello, Touch ID, phone passkeys). Keys for federated accounts are now a
   second factor only (T495); they never replace the identity provider's credential.
-- Recording in the session how it was authenticated, and requiring a key for a single sensitive
-  action (step-up). The handler would have to carry such a claim through every renewal first.
+- Recording in the session how it was authenticated. The handler would have to carry such a claim
+  through every renewal first. Requiring a key for a single sensitive action (step-up) needs no such
+  claim and is built for one action, approving a plugin, by asking for a fresh assertion each time
+  (`ISecurityKeyStepUpService`, T620, [S79](plugin-extensions.md) D2.4); no other action asks for it.
 - Merging FaceID and security keys into one factor registry.
 
 ## Delivered differently

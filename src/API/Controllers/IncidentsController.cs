@@ -339,6 +339,97 @@ public class IncidentsController(
         }
     }
 
+    /// <summary>The incident's timeline entries, oldest first (S80, T662), under the class's <c>incident_management</c>.</summary>
+    [HttpGet]
+    [Route("{id}/Timeline")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<IncidentTimelineEntryDto>))]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<List<IncidentTimelineEntryDto>>> GetTimelineAsync(int id)
+    {
+        var user = await GetUserAsync();
+
+        try
+        {
+            var entries = await IncidentsService.GetTimelineAsync(id);
+            Logger.Information("User:{User} listed the timeline of incident {Id}", user.Value, id);
+            return Ok(entries);
+        }
+        catch (Exception ex)
+        {
+            return TimelineError(ex, id, "listing the timeline of");
+        }
+    }
+
+    /// <summary>
+    /// Corrects the text of an entry the caller wrote (S80, T662). Authorised as updating the incident; an entry written by
+    /// someone else is a 403 whoever asks, and one that is not of this incident a 404.
+    /// </summary>
+    [HttpPut]
+    [Route("{id}/Timeline/{entryId}")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IncidentTimelineEntryDto))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IncidentTimelineEntryDto>> UpdateTimelineEntryAsync(int id, int entryId,
+        [FromBody] NewIncidentTimelineEntryDto? entry)
+    {
+        var user = await GetUserAsync();
+
+        try
+        {
+            var updated = await IncidentsService.UpdateTimelineEntryAsync(id, entryId, entry?.Text, user);
+            Logger.Information("User:{User} updated timeline entry {EntryId} of incident {Id}", user.Value, entryId, id);
+            return Ok(updated);
+        }
+        catch (Exception ex)
+        {
+            return TimelineError(ex, id, "updating a timeline entry of");
+        }
+    }
+
+    /// <summary>Deletes an entry the caller wrote (S80, T662), refused as <see cref="UpdateTimelineEntryAsync"/> is.</summary>
+    [HttpDelete]
+    [Route("{id}/Timeline/{entryId}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> DeleteTimelineEntryAsync(int id, int entryId)
+    {
+        var user = await GetUserAsync();
+
+        try
+        {
+            await IncidentsService.DeleteTimelineEntryAsync(id, entryId, user);
+            Logger.Information("User:{User} deleted timeline entry {EntryId} of incident {Id}", user.Value, entryId, id);
+            return Ok();
+        }
+        catch (Exception ex)
+        {
+            return TimelineError(ex, id, "deleting a timeline entry of");
+        }
+    }
+
+    private ActionResult TimelineError(Exception exception, int id, string operation)
+    {
+        switch (exception)
+        {
+            case InvalidParameterException ex:
+                return BadRequest(new { error = "invalid_parameter", ex.ParameterName, ex.Message });
+            case PermissionInvalidException ex:
+                Logger.Warning("User:{User} was refused {Operation} incident {Id}: not its author", ex.UserId, operation, id);
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "not_the_author" });
+            case DataNotFoundException:
+                Logger.Warning("Incident {Id}, or its timeline entry, not found", id);
+                return NotFound();
+            default:
+                Logger.Error(exception, "Unknown error {Operation} incident {Id}", operation, id);
+                return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
     [HttpDelete]
     [Route("{id}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<Incident>))]

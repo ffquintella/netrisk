@@ -6,14 +6,16 @@ using ClientServices.Interfaces;
 using DAL.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using Model.Assessments;
+using Model.Exceptions;
 
 namespace GUIClient.Agents;
 
 /// <summary>
 /// M88 (T565, S74 D9, D10): what an agent tool may do with a run's comments and evidence — list a run's evidence, read one
-/// file's content in memory, upload bytes it already holds, set a comment that is not blank, and ask whether the server
-/// takes PDFs. Narrower than <see cref="IAssessmentEvidenceService"/> on purpose: its file-path upload reads the disk, its
-/// delete removes evidence and a blank comment clears one; none is reachable from a tool.
+/// file's content in memory, upload bytes it already holds, set a comment that is not blank, ask whether the server takes
+/// PDFs and, since M108 (T661), delete one file an answer lists. Narrower than <see cref="IAssessmentEvidenceService"/> on
+/// purpose: its file-path upload reads the disk and a blank comment clears one, and neither is reachable from a tool; its
+/// delete takes a server file name, where a tool names a file by its id.
 /// </summary>
 public interface IAgentAssessmentEvidenceStore
 {
@@ -22,6 +24,12 @@ public interface IAgentAssessmentEvidenceStore
     Task<byte[]> ContentAsync(int runId, string uniqueName);
 
     Task<AssessmentAnswerEvidence> UploadAsync(int runId, int questionId, string fileName, byte[] content);
+
+    /// <summary>
+    /// T661: deletes the file <paramref name="evidenceId"/> of this answer, once; one the answer does not list is a
+    /// <see cref="DataNotFoundException"/> and nothing is sent.
+    /// </summary>
+    Task DeleteAsync(int runId, int questionId, int evidenceId);
 
     /// <summary>Sets a comment; a blank one is refused here, so this store can never clear a comment.</summary>
     Task<AssessmentRunAnswer> CommentAsync(int runId, int questionId, string comment);
@@ -49,6 +57,14 @@ public sealed class AgentAssessmentEvidenceStore(IAssessmentEvidenceService evid
 
     public Task<AssessmentAnswerEvidence> UploadAsync(int runId, int questionId, string fileName, byte[] content) =>
         evidence.UploadEvidenceAsync(runId, questionId, fileName, content);
+
+    public async Task DeleteAsync(int runId, int questionId, int evidenceId)
+    {
+        var file = (await evidence.GetRunEvidenceAsync(runId))?
+                   .FirstOrDefault(e => e.Id == evidenceId && e.QuestionId == questionId && evidenceId > 0)
+                   ?? throw new DataNotFoundException("assessment_evidence", $"{runId}/{questionId}/{evidenceId}");
+        await evidence.DeleteEvidenceAsync(runId, questionId, file.UniqueName);
+    }
 
     public Task<AssessmentRunAnswer> CommentAsync(int runId, int questionId, string comment)
     {

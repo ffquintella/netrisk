@@ -11,7 +11,9 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Model.Exceptions;
 using Model.Plugins;
 using MySqlConnector;
+using NSubstitute;
 using Serilog;
+using ServerServices.Auth;
 using ServerServices.Plugins.Approval;
 using ServerServices.Plugins.Manifest;
 using ServerServices.Services;
@@ -69,7 +71,10 @@ public class PluginApprovalConcurrencyMariaDbTests(MariaDbContainerFixture fixtu
         var other = new AnotherAdministrator();
         var dal = new InterceptedDal(fixture, other);
         other.Open = () => dal.GetContext();
-        var service = new PluginApprovalService(new LoggerConfiguration().CreateLogger(), dal);
+        // The key answers (T620): what races here is the save that follows.
+        var key = Substitute.For<ISecurityKeyStepUpService>();
+        key.RedeemAsync(default!, default!, default, default).ReturnsForAnyArgs(StepUpOutcome.Accepted);
+        var service = new PluginApprovalService(new LoggerConfiguration().CreateLogger(), dal, key);
         var request = (await service.RegisterAsync(Candidate(), Admin)).Request;
 
         other.Armed = true;

@@ -127,6 +127,17 @@ public interface IEntitiesService
     public Task<List<Entity>> GetEntitiesAsync(string? entityDefinitionName = null, bool propertyLoad = false);
 
     /// <summary>
+    /// What the agent data classification reads of the entity map (T674, S81): raw values, read from the database in one
+    /// snapshot each time, never interpreted and never cached. Unscoped like <see cref="GetEntitiesAsync"/> — the same
+    /// entities, fewer of their properties.
+    /// </summary>
+    /// <param name="includeCatalogue">
+    /// Whether the caller may read the data catalogue; when not, no data record carries a mark and the answer says so.
+    /// </param>
+    public Task<EntitySkeletonDto> GetSkeletonAsync(EntitySkeletonQuery query, bool includeCatalogue,
+        CancellationToken ct = default);
+
+    /// <summary>
     /// Gets one identy
     /// </summary>
     /// <param name="id"></param>

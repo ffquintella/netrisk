@@ -191,6 +191,18 @@ public class NonIdempotentWritesAreNotRetriedTest : BaseServiceTest
     }
 
     [Fact]
+    public async Task CorrectingOrDeletingAnIncidentTimelineEntryIsSentOnce()
+    {
+        var updating = Retrying();
+        updating.OnStatus(Method.Put, "/Incidents/4/Timeline/9", HttpStatusCode.BadGateway);
+        await SentOnce(updating, () => ResolveWith<IIncidentsService>(updating).UpdateTimelineEntryAsync(4, 9, "Contained"));
+
+        var deleting = Retrying();
+        deleting.OnStatus(Method.Delete, "/Incidents/4/Timeline/9", HttpStatusCode.BadGateway);
+        await SentOnce(deleting, () => ResolveWith<IIncidentsService>(deleting).DeleteTimelineEntryAsync(4, 9));
+    }
+
+    [Fact]
     public async Task ListingIncidentsIsStillRetried()
     {
         var backend = Retrying();

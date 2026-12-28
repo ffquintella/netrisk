@@ -152,6 +152,62 @@ public class DeletionAuditTrailInMemoryTest : InMemoryServiceTestBase
         Assert.All(tasks, t => Assert.Equal((AuditLogAction.Delete, Agent, plan.CorrelationId), (t.Action, t.Actor, t.CorrelationId)));
     }
 
+    // ---- T660–T662: a document, an evidence file and a timeline entry ---------------------------------------------------
+
+    private static NrFile NewFile(int id, string uniqueName) => new()
+    {
+        Id = id, Name = Private + ".pdf", UniqueName = uniqueName, Type = "7", Size = 1234, Timestamp = When, User = 1,
+        Content = [1, 2, 3], EntityId = Unit
+    };
+
+    /// <summary>What it hung off, its type and size, and who removed it; never the content, its name or an entry's text.</summary>
+    [Fact]
+    public async Task TestAFileOrATimelineEntryLeavesOneDurableRowThatNamesWhereItHungAndNeverItsNameOrText()
+    {
+        var ann = new User { Value = 1, Name = "Ann", Type = "local", Lang = "en" };
+        Seed(ctx =>
+        {
+            ctx.Entities.Add(new Entity
+            {
+                Id = Unit, DefinitionName = Model.Entities.EntityDocumentPolicy.BusinessProcessDefinition, DefinitionVersion = "1", Status = "active", Created = When, Updated = When
+            });
+            ctx.Assessments.Add(new Assessment { Id = 20, Name = "Supplier review", EntityId = Unit, Created = When });
+            ctx.AssessmentQuestions.Add(new AssessmentQuestion { Id = 21, AssessmentId = 20, Question = "Backups?" });
+            ctx.AssessmentRuns.Add(new AssessmentRun { Id = 30, AssessmentId = 20, EntityId = Unit });
+            ctx.AssessmentRunAnswers.Add(new AssessmentRunAnswer { Id = 31, AssessmentRunId = 30, AssessmentQuestionId = 21 });
+            ctx.Incidents.Add(new Incident { Id = 70, Name = "I70", Description = "d", EntityId = Unit, Status = 1 });
+            ctx.NrActions.Add(new NrAction
+                { Id = 71, ObjectType = nameof(Incident), IncidentId = 70, UserId = 1, DateTime = When, Message = Private });
+            var document = NewFile(80, "doc-80");
+            document.DocumentedEntityId = Unit;
+            var evidence = NewFile(81, "evidence-81");
+            evidence.AssessmentRunAnswerId = 31;
+            ctx.NrFiles.AddRange(document, evidence);
+        });
+        Assert.Empty(Rows(nameof(NrFile), nameof(NrAction)));
+
+        await GetService<IEntityDocumentsService>().DeleteDocumentAsync(Unit, "doc-80", ann);
+        await GetService<IAssessmentRunEvidenceService>().DeleteEvidenceAsync(30, 21, "evidence-81", ann);
+        await GetService<IIncidentsService>().DeleteTimelineEntryAsync(70, 71, ann);
+
+        var files = Rows(nameof(NrFile)).ToDictionary(r => r.EntityId);
+        Assert.Equal(new[] { 80, 81 }, files.Keys.Order());
+        Assert.Contains($"DocumentedEntityId={Unit}", files[80].OldValue, StringComparison.Ordinal);
+        Assert.Contains("AssessmentRunAnswerId=31", files[81].OldValue, StringComparison.Ordinal);
+        Assert.All(files.Values, r => Assert.Contains("Size=1234; Timestamp=2026-01-01", r.OldValue, StringComparison.Ordinal));
+        var entry = Assert.Single(Rows(nameof(NrAction)));
+        Assert.Equal(71, entry.EntityId);
+        Assert.Contains("IncidentId=70", entry.OldValue, StringComparison.Ordinal);
+        Assert.All(files.Values.Append(entry), r => Assert.Equal((AuditLogAction.Delete, Agent, null), (r.Action, r.Actor, r.NewValue)));
+        Assert.All(files.Values.Append(entry), r =>
+        {
+            Assert.DoesNotContain(Private, r.OldValue, StringComparison.Ordinal);
+            Assert.DoesNotContain("Name=", r.OldValue, StringComparison.Ordinal);
+            Assert.DoesNotContain("Content=", r.OldValue, StringComparison.Ordinal);
+            Assert.DoesNotContain("Message=", r.OldValue, StringComparison.Ordinal);
+        });
+    }
+
     // ---- what the database removes with a risk ------------------------------------------------------------------------
 
     /// <summary>

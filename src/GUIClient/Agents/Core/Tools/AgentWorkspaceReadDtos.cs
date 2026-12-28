@@ -262,13 +262,14 @@ public sealed record AgentAiModelSummary(int Id, string? Name, AiModelKind Kind,
 /// One AI model (GET /AiModels/{id}) and a page of its readings (GET /AiModels/{id}/Readings, voided ones included). Its
 /// overrides are counted only (S80 O5, T656 note).
 /// </summary>
+/// <param name="TotalDependants">M106 (T655): what retire_ai_model counts; only for a user who may retire one.</param>
 public sealed record AgentAiModel(int Id, string? Name, string? Purpose, AiModelKind Kind, AiModelSource Source,
     int? ThirdPartyId, bool ThirdPartyHidden, string? ModelVersion, DateTime? ModelVersionSince, AiModelStatus Status,
     AiModelRiskTier? RiskTier, AiHumanOversight? HumanOversight, int? OwnerId, int? EntityId, int MaxEvaluationAgeDays,
     DateTime? DataDeclaredAt, string? Notes, DateTime? RetiredAt, int? RetiredById, string? RetireReason,
     AgentCappedList<AgentAiModelData> Data, AgentAiModelEvaluation Evaluation, AgentCappedList<int> RiskIds,
     int HiddenRiskCount, int OverrideCount, AgentCappedList<AgentRegisterFinding> Findings,
-    AgentPage<AgentAiModelReading> Readings, DateTime CreatedAt, DateTime? UpdatedAt, string Version);
+    AgentPage<AgentAiModelReading> Readings, DateTime CreatedAt, DateTime? UpdatedAt, string Version, int? TotalDependants);
 
 public sealed record AgentAiModelData(int Id, int EntityId, AiModelDataUsage Usage, bool Catalogued,
     PersonalDataCategory? PersonalData);

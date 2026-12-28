@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
+             xmlns:plugins="clr-namespace:GUIClient.Tools.Plugins"
+             x:DataType="plugins:PluginChartState"
+             x:Class="GUIClient.Views.Plugins.PluginChartView">
+
+    <!-- S79 D4.2 (T618): the code-behind paints both from the host's chart palette, as every other chart of the client. -->
+    <Panel MinHeight="200">
+        <lvc:CartesianChart Name="Lines" IsVisible="False" LegendPosition="Bottom"/>
+        <lvc:PieChart Name="Slices" IsVisible="False" LegendPosition="Right"/>
+    </Panel>
+</UserControl>

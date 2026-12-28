@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ClientServices.Interfaces;
 using GUIClient.Tools.Plugins;
+using GUIClient.Tools.SecurityKeys;
 using GUIClient.ViewModels.Dialogs.Parameters;
 using GUIClient.ViewModels.Dialogs.Results;
 using Model.Plugins;
@@ -18,7 +19,8 @@ namespace GUIClient.ViewModels.Dialogs;
 /// <summary>
 /// Admin → Plugins approval dialog (S79 D2.3, D2.4, T608): what a pending manifest plugin asks for, in the host's words,
 /// with per-capability grant or deny, narrowing, the verified signer beside the declared publisher, the upgrade delta and
-/// the two acknowledgements. What it sends is <see cref="PluginApprovalDraft"/>, tested headless; the server decides.
+/// the two acknowledgements. What it sends is <see cref="PluginApprovalDraft"/>, through <see cref="PluginApprovalSubmission"/>,
+/// which asks the administrator's security key (T620); both are tested headless. The server decides.
 /// </summary>
 public class PluginApprovalDialogViewModel
     : ParameterizedDialogViewModelBaseAsync<DialogResultBase, PluginApprovalDialogParameter>
@@ -42,6 +44,7 @@ public class PluginApprovalDialogViewModel
     public string StrAckUnsigned { get; } = Localizer["PluginApprovalAckUnsigned"];
     public string StrAckHighRisk { get; } = Localizer["PluginApprovalAckHighRisk"];
     public string StrEnableNow { get; } = Localizer["PluginApprovalEnableNow"];
+    public string StrKeyNotice { get; } = Localizer["PluginApprovalKeyNotice"];
     public string StrApprove { get; } = Localizer["Approve"];
     public string StrReject { get; } = Localizer["Reject"];
     public string StrDescription { get; } = Localizer["Description"];
@@ -131,7 +134,7 @@ public class PluginApprovalDialogViewModel
     public string RejectQuestion { get => _rejectQuestion; private set => this.RaiseAndSetIfChanged(ref _rejectQuestion, value); }
 
     private string? _errorMessage;
-    /// <summary>The server's refusal, as it wrote it: it names what changed or what is missing.</summary>
+    /// <summary>Why nothing was saved: the server's refusal as it wrote it, or what the security key said.</summary>
     public string? ErrorMessage
     {
         get => _errorMessage;
@@ -186,34 +189,47 @@ public class PluginApprovalDialogViewModel
 
     private async Task ApproveAsync()
     {
-        await SendAsync(() => PluginsService.DecideApprovalAsync(_request.InstallationId, _draft.ToDecision(EnableNow)));
+        var submission = new PluginApprovalSubmission(PluginsService, AskSecurityKeyAsync);
+        await SendAsync(() => submission.SendAsync(_request.InstallationId, _draft.ToDecision(EnableNow)));
+    }
+
+    /// <summary>The security-key dialog over this one; the challenge and the answer are never logged.</summary>
+    private static async Task<PluginApprovalKeyAnswer> AskSecurityKeyAsync(string optionsJson)
+    {
+        var (serverUrl, allowsInvalidCertificate) = SecurityKeyCeremonyViewModel.ConnectionFacts();
+        var authenticator = GetService<ISecurityKeyAuthenticator>();
+        var (assertion, result) = await SecurityKeyCeremonyViewModel.ShowAsync(null, (prompts, token) =>
+            NativeSecurityKeyStepUp.AnswerAsync(authenticator, optionsJson, serverUrl, allowsInvalidCertificate, prompts, token));
+        return new PluginApprovalKeyAnswer(assertion, SecurityKeyMessages.ForStepUp(result));
     }
 
     private async Task RejectAsync()
     {
         IsConfirmingReject = false;
-        await SendAsync(() => PluginsService.RejectApprovalAsync(_request.InstallationId));
+        await SendAsync(async () =>
+            PluginApprovalSubmissionResult.Of(await PluginsService.RejectApprovalAsync(_request.InstallationId)));
     }
 
-    private async Task SendAsync(Func<Task<PluginApprovalResponse>> call)
+    private async Task SendAsync(Func<Task<PluginApprovalSubmissionResult>> call)
     {
+        ErrorMessage = null;
         await WithBusyAsync(async () =>
         {
             try
             {
-                var response = await call();
-                if (response.Success)
+                var sent = await call();
+                if (sent.Saved)
                 {
                     Close(new DialogResultBase { Action = ResultActions.Ok });
                     return;
                 }
 
-                ErrorMessage = response.Error?.Message is { Length: > 0 } message ? message : Localizer["PluginApprovalFailedMSG"];
+                ErrorMessage = sent.MessageKey is { } key ? Localizer[key] : sent.ServerMessage;
             }
             catch (Exception ex)
             {
                 Logger.Error("Deciding plugin installation {Id} failed: {Message}", _request.InstallationId, ex.Message);
-                ErrorMessage = Localizer["PluginApprovalFailedMSG"];
+                ErrorMessage = Localizer[PluginApprovalSubmissionResult.FailedKey];
             }
         });
     }

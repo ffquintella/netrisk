@@ -9,81 +9,10 @@ using DAL.Entities;
 using DAL.Enums;
 using Model.Authentication;
 using Model.DataCatalogue;
+using Model.Entities;
+using SharedServices.DataPolicy;
 
 namespace GUIClient.Agents;
-
-/// <summary>
-/// The data classes an organisation may keep away from agents (T362, S55 risk table "data leaves the machine"). Each is a
-/// term of the S52 catalogue of a data record (<c>organizationData</c>) or of the S46 security classification:
-/// nothing here invents a classification, it reads the ones NetRisk already keeps.
-/// </summary>
-public enum AgentDataClass
-{
-    /// <summary>S52 <see cref="PersonalDataCategory.Personal"/> — personal data (LGPD art. 5º, I).</summary>
-    PersonalData,
-
-    /// <summary>S52 <see cref="PersonalDataCategory.SensitivePersonal"/> — sensitive personal data (art. 5º, II).</summary>
-    SensitivePersonalData,
-
-    /// <summary>S52 <c>involves_minors</c> — data of children or adolescents (art. 14).</summary>
-    ChildrenData,
-
-    /// <summary>S52 <c>large_volume</c> — a large volume of data (one of the three conditions of flag 5).</summary>
-    LargeVolume,
-
-    /// <summary>S52 <c>strategic_research</c> — strategic research (flag 5).</summary>
-    StrategicResearch,
-
-    /// <summary>S46 — classified at a <c>securityClassificationLevel</c> marked <c>sensitive</c>.</summary>
-    SensitiveClassification
-}
-
-/// <summary>Names and sets of <see cref="AgentDataClass"/>.</summary>
-public static class AgentDataClasses
-{
-    /// <summary>Every class. An item whose classification cannot be established is treated as holding all of them.</summary>
-    public static IReadOnlySet<AgentDataClass> All { get; } = Enum.GetValues<AgentDataClass>().ToHashSet();
-
-    public static IReadOnlySet<AgentDataClass> None { get; } = new HashSet<AgentDataClass>();
-
-    /// <summary>
-    /// What flag 5 (S46, widened by S52 D6) can mean: sensitive personal data, a large volume, strategic research, or a
-    /// sensitive classification. The flag does not say which, so a flagged risk is taken to hold all four (fails closed).
-    /// </summary>
-    public static IReadOnlySet<AgentDataClass> SensitiveDataFlag { get; } = new HashSet<AgentDataClass>
-    {
-        AgentDataClass.SensitivePersonalData, AgentDataClass.LargeVolume, AgentDataClass.StrategicResearch,
-        AgentDataClass.SensitiveClassification
-    };
-
-    private static readonly IReadOnlyDictionary<AgentDataClass, string> Names = new Dictionary<AgentDataClass, string>
-    {
-        [AgentDataClass.PersonalData] = "personal_data",
-        [AgentDataClass.SensitivePersonalData] = "sensitive_personal_data",
-        [AgentDataClass.ChildrenData] = "children_data",
-        [AgentDataClass.LargeVolume] = "large_volume",
-        [AgentDataClass.StrategicResearch] = "strategic_research",
-        [AgentDataClass.SensitiveClassification] = "sensitive_classification"
-    };
-
-    /// <summary>The stored and documented name of a class.</summary>
-    public static string NameOf(AgentDataClass dataClass) => Names[dataClass];
-
-    /// <summary>The localization key of a class's label in the Agents window and the access dialog (all three .resx).</summary>
-    public static string LabelKey(AgentDataClass dataClass) => "AgentDataClass" + dataClass;
-
-    public static bool TryParse(string? name, out AgentDataClass dataClass)
-    {
-        foreach (var (key, value) in Names)
-        {
-            if (!string.Equals(value, name, StringComparison.Ordinal)) continue;
-            dataClass = key;
-            return true;
-        }
-        dataClass = default;
-        return false;
-    }
-}
 
 /// <summary>
 /// Which data classes are withheld from agents (T362). Read on every call from the per-user encrypted settings store
@@ -235,13 +164,22 @@ public sealed record AgentRiskChainTargets(IReadOnlyList<int> Entities, IReadOnl
 /// </summary>
 public interface IAgentClassificationSource
 {
+    /// <summary>
+    /// T677 (S81): what the classification reads of the entities <paramref name="query"/> names, always from the server.
+    /// Null only when the server has no such route (an older one, 404): the scope then reads <see cref="EntitiesAsync"/>
+    /// and <see cref="DataRecordsAsync"/>, as it did before the skeleton existed. Any other failure throws.
+    /// </summary>
+    Task<EntitySkeletonDto?> SkeletonAsync(EntitySkeletonQuery query, CancellationToken cancellationToken);
+
     /// <summary>The entity map: the client's cache, or the server when <paramref name="fresh"/> names why (S55).</summary>
     Task<IReadOnlyList<Entity>> EntitiesAsync(AgentFreshRead? fresh, CancellationToken cancellationToken);
 
     /// <summary>
-    /// True only when <see cref="EntitiesAsync"/> is exactly <see cref="AgentFreshRead.EntityMapAsync"/> over that very
-    /// <paramref name="entities"/> instance, so a list a tool has just read through it, the same way, is what this source
-    /// would have answered (<see cref="AgentClassificationScope.ReadEntitiesAsync"/>). Any other source answers false.
+    /// True only when <see cref="EntitiesAsync"/> is exactly <see cref="AgentFreshRead.EntityMapAsync"/>, and
+    /// <see cref="SkeletonAsync"/> exactly <see cref="IEntitiesService.GetSkeletonFromServerAsync"/>, over that very
+    /// <paramref name="entities"/> instance, so what a tool has just read through it, the same way, is what this source would
+    /// have answered (<see cref="AgentClassificationScope.ReadEntitiesAsync"/>,
+    /// <see cref="AgentClassificationScope.ReadSkeletonAsync"/>). Any other source answers false.
     /// </summary>
     bool ReadsEntitiesFrom(IEntitiesService entities) => false;
 
@@ -280,10 +218,13 @@ public sealed class ClientServicesClassificationSource : IAgentClassificationSou
         _assessments = assessments;
     }
 
+    public Task<EntitySkeletonDto?> SkeletonAsync(EntitySkeletonQuery query, CancellationToken cancellationToken) =>
+        _entities.GetSkeletonFromServerAsync(query);
+
     public async Task<IReadOnlyList<Entity>> EntitiesAsync(AgentFreshRead? fresh, CancellationToken cancellationToken) =>
         await AgentFreshRead.EntityMapAsync(_entities, fresh) ?? throw new InvalidOperationException("no entity list");
 
-    /// <summary>The same instance only: <see cref="EntitiesAsync"/> is its <see cref="AgentFreshRead.EntityMapAsync"/>.</summary>
+    /// <summary>The same instance only: both entity reads above are its own.</summary>
     public bool ReadsEntitiesFrom(IEntitiesService entities) => ReferenceEquals(entities, _entities);
 
     public async Task<IReadOnlyList<DataRecordSummaryDto>> DataRecordsAsync(CancellationToken cancellationToken) =>
@@ -331,6 +272,7 @@ public sealed class UnavailableClassificationSource : IAgentClassificationSource
 
     private static Exception Unavailable() => new InvalidOperationException("no classification source");
 
+    public Task<EntitySkeletonDto?> SkeletonAsync(EntitySkeletonQuery query, CancellationToken cancellationToken) => throw Unavailable();
     public Task<IReadOnlyList<Entity>> EntitiesAsync(AgentFreshRead? fresh, CancellationToken cancellationToken) => throw Unavailable();
     public Task<IReadOnlyList<DataRecordSummaryDto>> DataRecordsAsync(CancellationToken cancellationToken) => throw Unavailable();
     public Task<IReadOnlyCollection<int>> SensitiveDataRiskIdsAsync(CancellationToken cancellationToken) => throw Unavailable();
@@ -365,135 +307,6 @@ public sealed class AgentClassificationOptions
 }
 
 /// <summary>
-/// The classes of each entity (pure): its own — the S46 classification level it points at, and for a data record the S52
-/// catalogue — plus every ancestor's, so whatever sits under a classified node is classified with it. Anything that cannot
-/// be established reads as <see cref="AgentDataClasses.All"/>: S52 D4, "absent is never compliant".
-/// </summary>
-public static class AgentEntityClassifier
-{
-    public const string DataRecordDefinition = "organizationData";
-    public const string LevelDefinition = "securityClassificationLevel";
-    public const string ClassificationProperty = "securityClassification";
-    public const string SensitiveProperty = "sensitive";
-
-    /// <param name="records">The catalogue; null when it could not be read (every data record is then unknown).</param>
-    public static IReadOnlyDictionary<int, IReadOnlySet<AgentDataClass>> Classify(IReadOnlyList<Entity> entities,
-        IReadOnlyList<DataRecordSummaryDto>? records)
-    {
-        var byId = new Dictionary<int, Entity>();
-        foreach (var entity in entities) byId[entity.Id] = entity;
-        // Duplicate rows for one record (not expected: the table is unique per node) are united, never one picked.
-        var catalogue = records?.GroupBy(r => r.EntityId).ToDictionary(g => g.Key, g => (IReadOnlyList<DataRecordSummaryDto>)g.ToList());
-
-        var own = byId.ToDictionary(p => p.Key, p => Own(p.Value, byId, catalogue, records is not null));
-        var effective = new Dictionary<int, IReadOnlySet<AgentDataClass>>();
-        foreach (var id in byId.Keys) effective[id] = Effective(id, byId, own, effective);
-        return effective;
-    }
-
-    private static IReadOnlySet<AgentDataClass> Effective(int id, IReadOnlyDictionary<int, Entity> byId,
-        IReadOnlyDictionary<int, HashSet<AgentDataClass>> own, Dictionary<int, IReadOnlySet<AgentDataClass>> effective)
-    {
-        if (effective.TryGetValue(id, out var known)) return known;
-        var classes = new HashSet<AgentDataClass>();
-        var seen = new HashSet<int>();
-        int? current = id;
-        while (current is { } node)
-        {
-            if (!seen.Add(node) || !byId.TryGetValue(node, out var entity))
-                return AgentDataClasses.All; // a cycle, or a parent that is not on the list
-            if (node != id && effective.TryGetValue(node, out var ancestors))
-            {
-                classes.UnionWith(ancestors);
-                break;
-            }
-            classes.UnionWith(own[node]);
-            current = entity.Parent;
-        }
-        return classes;
-    }
-
-    private static HashSet<AgentDataClass> Own(Entity entity, IReadOnlyDictionary<int, Entity> byId,
-        IReadOnlyDictionary<int, IReadOnlyList<DataRecordSummaryDto>>? catalogue, bool catalogueRead)
-    {
-        var classes = new HashSet<AgentDataClass>();
-        foreach (var property in (entity.EntitiesProperties ?? Array.Empty<EntitiesProperty>())
-                 .Where(p => p.Type == ClassificationProperty))
-        {
-            var value = property.Value?.Trim();
-            if (string.IsNullOrEmpty(value)) continue; // a nullable property saved empty: not classified (S46)
-            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var levelId) ||
-                !byId.TryGetValue(levelId, out var level) || level.DefinitionName != LevelDefinition)
-                return AgentDataClasses.All.ToHashSet();
-            switch (SensitiveMark(level))
-            {
-                case true: classes.Add(AgentDataClass.SensitiveClassification); break;
-                case null: return AgentDataClasses.All.ToHashSet();
-            }
-        }
-
-        if (entity.DefinitionName != DataRecordDefinition) return classes;
-        if (!catalogueRead || catalogue is null || !catalogue.TryGetValue(entity.Id, out var rows))
-            return AgentDataClasses.All.ToHashSet(); // not catalogued, or the catalogue unreadable (S52 D4)
-        foreach (var record in rows)
-        {
-            if (Record(record) is not { } recordClasses) return AgentDataClasses.All.ToHashSet();
-            classes.UnionWith(recordClasses);
-        }
-        return classes;
-    }
-
-    /// <summary>One catalogue row's classes; null when the row says nothing usable (not catalogued, category undeclared).</summary>
-    private static HashSet<AgentDataClass>? Record(DataRecordSummaryDto record)
-    {
-        if (!record.Catalogued || record.PersonalData is null) return null;
-        var classes = new HashSet<AgentDataClass>();
-        switch (record.PersonalData)
-        {
-            case PersonalDataCategory.Personal: classes.Add(AgentDataClass.PersonalData); break;
-            case PersonalDataCategory.SensitivePersonal: classes.Add(AgentDataClass.SensitivePersonalData); break;
-            case PersonalDataCategory.NotPersonal or PersonalDataCategory.Anonymised: break;
-            default: return null;
-        }
-        // Undeclared (or a server too old to say) is taken as declared: the mark that cannot be read is assumed set.
-        if (record.InvolvesMinors is not false) classes.Add(AgentDataClass.ChildrenData);
-        if (record.LargeVolume is not false) classes.Add(AgentDataClass.LargeVolume);
-        if (record.StrategicResearch is not false) classes.Add(AgentDataClass.StrategicResearch);
-        return classes;
-    }
-
-    /// <summary>
-    /// M105 (T652): whether the record holds less after a change than before it — a class taken away, or a record that said
-    /// nothing usable (which counts as every class) saying something. NetRisk derives a risk's flag 5 from these marks, and the
-    /// flag withholds the risk (T362), so a write that lowers them would unlock items an agent may not read. Sensitive personal
-    /// data is personal data too, so declaring "personal" as "sensitive" lowers nothing.
-    /// </summary>
-    internal static bool Lowers(DataRecordSummaryDto before, DataRecordSummaryDto after) => !Held(after).IsSupersetOf(Held(before));
-
-    private static IReadOnlySet<AgentDataClass> Held(DataRecordSummaryDto record)
-    {
-        if (Record(record) is not { } classes) return AgentDataClasses.All;
-        if (classes.Contains(AgentDataClass.SensitivePersonalData)) classes.Add(AgentDataClass.PersonalData);
-        return classes;
-    }
-
-    /// <summary>The level's <c>sensitive</c> mark: absent or blank is false (S46, the property's default), unreadable null.</summary>
-    private static bool? SensitiveMark(Entity level)
-    {
-        var values = (level.EntitiesProperties ?? Array.Empty<EntitiesProperty>())
-            .Where(p => p.Type == SensitiveProperty).Select(p => p.Value?.Trim()).ToList();
-        var sensitive = false;
-        foreach (var value in values)
-        {
-            if (string.IsNullOrEmpty(value)) continue;
-            if (!bool.TryParse(value, out var mark)) return null;
-            sensitive |= mark;
-        }
-        return sensitive;
-    }
-}
-
-/// <summary>
 /// One call's view of the classification (T362): loads what it needs once, lazily, through the source, and answers
 /// whether an item is withheld. Withheld items are counted in the call's <see cref="AgentWithholding"/>; a single item
 /// asked for by id is refused with <see cref="AgentToolErrors.Withheld"/>. Every failure to classify withholds.
@@ -505,6 +318,11 @@ public sealed class AgentClassificationScope
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IReadOnlyDictionary<int, IReadOnlySet<AgentDataClass>>? _entities;
     private bool _entitiesUnavailable;
+
+    /// <summary>
+    /// T677: the classes a closure established, for the ids it answers for and nothing else. Replaced whole, never changed.
+    /// </summary>
+    private IReadOnlyDictionary<int, IReadOnlySet<AgentDataClass>> _answered = new Dictionary<int, IReadOnlySet<AgentDataClass>>();
     private IReadOnlyCollection<int>? _flaggedRisks;
     private bool _flagsUnavailable;
     private readonly Dictionary<int, int?> _hostEntities = new();
@@ -581,7 +399,7 @@ public sealed class AgentClassificationScope
 
         if (entityIds.Count > 0)
         {
-            var entities = await EntityClassesAsync(cancellationToken).ConfigureAwait(false);
+            var entities = await EntityClassesAsync(cancellationToken, asked: entityIds).ConfigureAwait(false);
             if (entities is null) return AgentDataClasses.All;
             foreach (var id in entityIds)
             {
@@ -648,19 +466,93 @@ public sealed class AgentClassificationScope
         return all;
     }
 
+    /// <summary>
+    /// T677, T678 (S81 §4): the skeleton for the caller, always from the server, and classified from that same answer as
+    /// <see cref="ReadEntitiesAsync"/> does from its list. Null when the server has no such route (404), and only then: the
+    /// caller reads the whole map instead. An answer this client cannot read fails the call; nothing is read into it.
+    /// </summary>
+    public async Task<EntitySkeletonDto?> ReadSkeletonAsync(IEntitiesService entities, EntitySkeletonQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var skeleton = await entities.GetSkeletonFromServerAsync(query).ConfigureAwait(false);
+        if (skeleton is null) return null;
+        if (!skeleton.Answers(query)) throw AgentToolErrors.NoAnswerError();
+        if (IsActive && _source.ReadsEntitiesFrom(entities))
+            await AdoptAsync(skeleton, query, cancellationToken).ConfigureAwait(false);
+        return skeleton;
+    }
+
+    /// <summary>
+    /// T678: the rows of <paramref name="query"/>, from the skeleton or, on a server without it, from the whole map read and
+    /// classified exactly as before (<see cref="ReadEntitiesAsync"/>). The map's rows may be more than a closure asks for.
+    /// </summary>
+    public async Task<IReadOnlyList<EntitySkeletonRow>> ReadEntityRowsAsync(IEntitiesService entities, EntitySkeletonQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        if (await ReadSkeletonAsync(entities, query, cancellationToken).ConfigureAwait(false) is { } skeleton) return skeleton.Rows;
+        var all = await ReadEntitiesAsync(entities, cancellationToken).ConfigureAwait(false);
+        return all.Select(e => new EntitySkeletonRow
+        {
+            Id = e.Id, ParentId = e.Parent, Type = e.DefinitionName, Status = e.Status, UpdatedAt = e.Updated,
+            Name = e.EntitiesProperties?.Where(p => p.Type == "name").MinBy(p => p.Id)?.Value
+        }).ToList();
+    }
+
+    /// <summary>
+    /// Takes the classes of an answer the tool has just read, unless a whole reading was made, or failed, before it. Of a
+    /// closure only the ids it answers for are taken; one asked for and not answered does not exist, which is a dangling link:
+    /// every class, as on the whole map.
+    /// </summary>
+    private async Task AdoptAsync(EntitySkeletonDto skeleton, EntitySkeletonQuery query, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_entities is not null || _entitiesUnavailable) return;
+            var classes = AgentEntityClassifier.Classify(skeleton);
+            if (query.IsComplete)
+            {
+                _entities = classes;
+                return;
+            }
+
+            var answered = new Dictionary<int, IReadOnlySet<AgentDataClass>>(_answered);
+            foreach (var id in query.Ids!) answered[id] = AgentDataClasses.All;
+            foreach (var id in skeleton.Answerable!) answered[id] = classes.GetValueOrDefault(id, AgentDataClasses.All);
+            _answered = answered;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <param name="sharedRead">What <see cref="ReadEntitiesAsync"/> just read through the source's own service.</param>
+    /// <param name="asked">
+    /// The ids the caller will look up: answered from a closure when it answers for every one of them. With any other id among
+    /// them the whole skeleton is read, never an answer from partial data.
+    /// </param>
     private async Task<IReadOnlyDictionary<int, IReadOnlySet<AgentDataClass>>?> EntityClassesAsync(CancellationToken cancellationToken,
-        IReadOnlyList<Entity>? sharedRead = null)
+        IReadOnlyList<Entity>? sharedRead = null, IReadOnlyCollection<int>? asked = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (_entities is not null || _entitiesUnavailable) return _entities;
+            if (asked is not null && asked.All(_answered.ContainsKey)) return _answered;
             IReadOnlyList<Entity> entities;
             if (sharedRead is not null) entities = sharedRead;
             else
                 try
                 {
+                    // T677 (S81): what the classification reads and nothing else; the whole map only on a server without it.
+                    var query = EntitySkeletonQuery.Complete();
+                    if (await _source.SkeletonAsync(query, cancellationToken).ConfigureAwait(false) is { } skeleton)
+                    {
+                        if (skeleton.Answers(query)) _entities = AgentEntityClassifier.Classify(skeleton);
+                        else _entitiesUnavailable = true;
+                        return _entities;
+                    }
                     entities = await _source.EntitiesAsync(EntityReads, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

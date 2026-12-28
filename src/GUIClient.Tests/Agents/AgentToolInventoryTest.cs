@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using ClientServices.Interfaces;
+using DAL.Enums;
 using GUIClient.Agents;
 using GUIClient.Agents.EditTools;
 using GUIClient.Agents.ReadTools;
@@ -125,8 +126,11 @@ public class AgentToolInventoryTest
         // add_committee_member and remove_committee_member. M104 (T649, T650): plus create_third_party, update_third_party,
         // delete_third_party, link_third_party and unlink_third_party. M105 (T652–T654): plus save_data_catalogue_record,
         // create_legal_requirement, update_legal_requirement, delete_legal_requirement, create_dpia, update_dpia, link_dpia,
-        // unlink_dpia and retire_dpia.
-        Assert.Equal(110, edits.Count);
+        // unlink_dpia and retire_dpia. M106 (T655, T656): plus create_ai_model, update_ai_model, set_ai_model_data, retire_ai_model,
+        // record_ai_model_reading, void_ai_model_reading, link_ai_model_risk and unlink_ai_model_risk. M108 (T660–T663): plus
+        // delete_entity_document, delete_assessment_evidence, update_incident_timeline_entry, delete_incident_timeline_entry and
+        // retract_risk_flag.
+        Assert.Equal(123, edits.Count);
         Assert.All(edits, t => Assert.IsAssignableFrom<IAgentEditTool>(t));
         Assert.All(Catalog().Where(t => !t.RequiresEdit), t => Assert.False(t is IAgentEditTool, t.Name));
         // Every edit rule refuses the third line, as ThirdLineReadOnlyRequirement does on every API policy.
@@ -155,8 +159,10 @@ public class AgentToolInventoryTest
         // M104 (T649): create_third_party registers a third party — always confirmed, and it spends the budget.
         // M105 (T653, T654): create_legal_requirement and create_dpia — always confirmed, and each spends the budget.
         // save_data_catalogue_record is not one: a record not catalogued yet is refused, so it only ever changes one (T652).
+        // M106 (T655): create_ai_model registers a model — always confirmed, and it spends the budget. A reading is not a new item:
+        // record_ai_model_reading writes on the model, as record_kri_reading does on its indicator.
         Assert.Equal(new[] { "add_assessment_options", "attach_assessment_evidence", "attach_entity_document",
-            "create_assessment", "create_assessment_questions", "create_assessment_run", "create_committee", "create_dpia", "create_entities",
+            "create_ai_model", "create_assessment", "create_assessment_questions", "create_assessment_run", "create_committee", "create_dpia", "create_entities",
             "create_entity", "create_finding", "create_host", "create_incident", "create_kri", "create_legal_requirement", "create_person",
             "create_response_plan", "create_risk",
             "create_third_party", "declare_reassessment_event", "submit_assessment_run" }, creating);
@@ -233,6 +239,11 @@ public class AgentToolInventoryTest
             // M77 (T499): the flag is a code from the catalogue (an integer from 1 to 12) with its own version token; pinned
             // by type although no stem forbids them, so neither can turn into free text or lose AlwaysConfirms.
             ["declare_risk_flag"] = new[]
+            {
+                new DecisionArgument("flag", "integer", true), new DecisionArgument("flags_version", "string", true)
+            },
+            // M108 (T663): the same two, on the tool that takes back a declaration no gate rests on.
+            ["retract_risk_flag"] = new[]
             {
                 new DecisionArgument("flag", "integer", true), new DecisionArgument("flags_version", "string", true)
             },
@@ -341,8 +352,27 @@ public class AgentToolInventoryTest
             ["update_legal_requirement"] = new[] { new DecisionArgument("kind", "string", true, Enum: LegalRequirementKinds) },
             // M105 (T654): when an impact report is due for its next review, a date of the draft; its approval has no argument.
             ["create_dpia"] = new[] { new DecisionArgument("next_review_due_at", "string", true, CreatesItems: true) },
-            ["update_dpia"] = new[] { new DecisionArgument("next_review_due_at", "string", true) }
+            ["update_dpia"] = new[] { new DecisionArgument("next_review_due_at", "string", true) },
+            // M106 (T655): what kind of model it is — one of the section's seven — where it stands — proposed, pilot or production,
+            // never retired, which is retire_ai_model's alone — and the person who answers for it, an integer id checked against
+            // list_risk_assignees and shown by name; every write approved.
+            ["create_ai_model"] = new[]
+            {
+                new DecisionArgument("kind", "string", true, CreatesItems: true, Enum: AiModelKinds),
+                new DecisionArgument("status", "string", true, CreatesItems: true, Enum: AiModelStatuses),
+                new DecisionArgument("owner_id", "integer", true, CreatesItems: true)
+            },
+            ["update_ai_model"] = new[]
+            {
+                new DecisionArgument("kind", "string", true, Enum: AiModelKinds), new DecisionArgument("status", "string", true, Enum: AiModelStatuses),
+                new DecisionArgument("owner_id", "integer", true)
+            }
         };
+
+    /// <summary>M106 (T655): the AI models section's kinds, and the statuses its record form takes, by the names the agent sends.</summary>
+    private static readonly string[] AiModelKinds =
+        { "classification", "forecasting", "generative", "recommendation", "anomaly_detection", "biometric", "other" };
+    private static readonly string[] AiModelStatuses = { "proposed", "pilot", "production" };
 
     /// <summary>M105 (T653): the Legal requirements section's kinds, by the names the agent sends.</summary>
     private static readonly string[] LegalRequirementKinds = { "law", "regulation", "contract", "internal_norm" };
@@ -405,7 +435,15 @@ public class AgentToolInventoryTest
         // M105 (T652–T654, S80): a data record's save, a requirement's change and deletion, an impact report's change, its links and
         // its retirement — always confirmed, outside the budget.
         "save_data_catalogue_record", "update_legal_requirement", "delete_legal_requirement", "update_dpia", "link_dpia", "unlink_dpia",
-        "retire_dpia"
+        "retire_dpia",
+        // M106 (T655, T656, S80): an AI model's change, its data, its retirement, its readings and its risk links — always
+        // confirmed, outside the budget.
+        "update_ai_model", "set_ai_model_data", "retire_ai_model", "record_ai_model_reading", "void_ai_model_reading",
+        "link_ai_model_risk", "unlink_ai_model_risk",
+        // M108 (T660–T663, S80): a document's, an evidence file's and a timeline entry's deletion, an entry's correction and a
+        // declaration taken back — always confirmed, outside the budget.
+        "delete_entity_document", "delete_assessment_evidence", "update_incident_timeline_entry", "delete_incident_timeline_entry",
+        "retract_risk_flag"
     };
 
     /// <summary>
@@ -599,6 +637,7 @@ public class AgentToolInventoryTest
         Assert.Equal(mitigationFields, Properties("plan_risk_mitigation"));
         Assert.Equal(mitigationFields, Properties("update_risk_mitigation"));
         Assert.Equal(new[] { "flag", "flags_version", "reason", "risk_id" }, Properties("declare_risk_flag"));
+        Assert.Equal(new[] { "flag", "flags_version", "reason", "risk_id" }, Properties("retract_risk_flag")); // M108 (T663)
         Assert.Equal(new[] { "reason", "risk_id", "version" }, Properties("request_risk_review"));
         Assert.Equal(new[] { "risk_id" }, Properties("get_risk_flags"));
         Assert.Empty(Properties("list_risk_mitigation_options"));
@@ -616,6 +655,9 @@ public class AgentToolInventoryTest
                      "plan_mitigations and not the third line", Rule("update_risk_mitigation")); // + PUT /Mitigations/{id} (RequireMitigation)
         Assert.Equal("role Administrator or any of accept_mitigation, plan_mitigations", Rule("list_risk_mitigation_options"));
         Assert.Equal("role Administrator or permission riskmanagement and not the third line", Rule("declare_risk_flag"));
+        // M108 (T663): the declaring rule AND the withdrawal route's own (RequireMgmtReviewAccess).
+        Assert.Equal("role Administrator or permission riskmanagement and any of " + string.Join(", ", AgentReadToolCatalog.ReviewPermissions) +
+                     " and not the third line", Rule("retract_risk_flag"));
         Assert.Equal("role Administrator or permission riskmanagement and not the third line", Rule("request_risk_review"));
         Assert.Equal("role Administrator or permission riskmanagement", Rule("get_risk_flags"));
         Assert.False(catalog.Single(t => t.Name == "get_risk_flags").RequiresEdit);
@@ -625,14 +667,21 @@ public class AgentToolInventoryTest
     [Fact]
     public void TestNoToolReachesARouteThatLowersAGate()
     {
-        // M77 (S67 guardrail 1): no tool is named for withdrawing a flag, re-deriving the flags, recording a decision or
-        // clearing a review request — the only routes that lower or settle a gate — and none of the gate tools' names reads
-        // as anything but raising or reading.
+        // M77 (S67 guardrail 1): no tool is named for re-deriving the flags, recording a decision or clearing a review request —
+        // routes that lower or settle a gate — and none of the gate tools' names reads as anything but raising or reading.
+        // M108 (T663) reaches the withdrawal route for the flags no gate rests on, and only for those: retract_risk_flag.
         var names = AgentToolInventory.Reviewed.Keys.ToList();
         foreach (var stem in new[] { "withdraw", "refresh", "rederive", "decision", "decide", "clear", "acknowledge", "waive", "lift" })
             Assert.DoesNotContain(names, n => n.Contains(stem, StringComparison.Ordinal));
         Assert.Contains("declare_risk_flag", names);
         Assert.Contains("request_risk_review", names);
+        // M108 (T663): the flags it takes back are named one by one, and none is a Gate A condition (1, 2, 3, 12) or the flag the
+        // classification policy withholds by (5). AgentEditToolTest runs every code; a flag added to the catalogue is not here
+        // until someone puts it here.
+        Assert.Equal(new[] { "retract_risk_flag" }, names.Where(n => n.Contains("retract", StringComparison.Ordinal)));
+        Assert.Equal(new[] { 4, 6, 7, 8, 9, 10, 11 }, AgentRiskFlagTools.RetractableFlags.Select(c => (int)c).OrderBy(c => c));
+        Assert.DoesNotContain(AgentRiskFlagTools.RetractableFlags, c => Model.RiskFlags.RiskFlagCatalogue.Find(c)!.NonDiscretionary);
+        Assert.DoesNotContain(RiskFlagCode.SensitiveData, AgentRiskFlagTools.RetractableFlags);
         // M102 (S80 D5, D9): the archive has a tool to make it and one to undo it, and none for its quarterly review.
         Assert.Equal(new[] { "archive_risk", "list_risk_archives", "reopen_risk_archive" },
             names.Where(n => n.Contains("archive", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));
@@ -658,12 +707,18 @@ public class AgentToolInventoryTest
                              || n.Contains("data_record", StringComparison.Ordinal) || n.Contains("catalogue", StringComparison.Ordinal))
                 .OrderBy(n => n, StringComparer.Ordinal));
         Assert.DoesNotContain(names, n => n.Contains("approv", StringComparison.Ordinal));
+        // M106 (T655, T656, S80 D8, O5): an AI model is retired and never deleted, its readings are recorded and voided and never
+        // edited, and no tool is named for an override (TestNoToolOverridesAnAiModelReading runs every one of them).
+        Assert.Equal(new[] { "create_ai_model", "get_ai_model", "link_ai_model_risk", "list_ai_models", "record_ai_model_reading",
+                "retire_ai_model", "set_ai_model_data", "unlink_ai_model_risk", "update_ai_model", "void_ai_model_reading" },
+            names.Where(n => n.Contains("ai_model", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.DoesNotContain(names, n => n.Contains("overrid", StringComparison.Ordinal));
     }
 
     [Fact]
     public void TestTheRegisterToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes()
     {
-        // M102–M105 (T642–T654, T659, S80 D4, D8, D9): each schema pinned whole, required arguments included, so a state, a sign-off or
+        // M102–M106 (T642–T656, T659, S80 D4, D8, D9): each schema pinned whole, required arguments included, so a state, a sign-off or
         // the clearing of a field can never be added quietly; each rule the AND of the routes the tool calls.
         const string submit = "role Administrator or permission riskmanagement and claim submit_risks and not the third line";
         const string define = "role Administrator or permission riskmanagement and role Admin or Administrator and not the third line";
@@ -674,6 +729,10 @@ public class AgentToolInventoryTest
                               "personal_data purposes retention_basis retention_period_months retention_requirement_id retention_review_due_at " +
                               "retention_reviewed_at retention_trigger strategic_research transfer_mechanism version";
         const string requirement = "code description kind reference third_party_id title";
+        const string models = "permission ai_governance_manage and not the third line";
+        const string modelRisks = "role Administrator or permission riskmanagement and " + models;
+        const string model = "entity_id human_oversight kind max_evaluation_age_days model_version model_version_since name notes owner_id " +
+                             "purpose risk_tier source status third_party_id";
         const string report = "document_reference next_review_due_at performed_at residual_risk summary title";
         const string supplier = "audit_clause_reference contract_end contract_reference contract_start contracted_rpo_minutes " +
                                 "contracted_rto_minutes country data_portability description entity_id exit_plan exit_plan_reviewed_at " +
@@ -728,7 +787,19 @@ public class AgentToolInventoryTest
             ("link_dpia", "dpia_id entity_id version", "dpia_id entity_id version", catalogue, typeof(AgentDpiaLinkResult)),
             ("unlink_dpia", "dpia_id entity_id version", "dpia_id entity_id version", catalogue, typeof(AgentDpiaLinkResult)),
             ("retire_dpia", "dpia_id expected_dependant_count reason version", "dpia_id expected_dependant_count reason version", catalogue,
-                typeof(AgentEditResult))
+                typeof(AgentEditResult)),
+            // M106: no argument carries a model's output, a person's decision against it, or the rate computed from them.
+            ("create_ai_model", model, "kind max_evaluation_age_days model_version name purpose source", models, typeof(AgentEditResult)),
+            ("update_ai_model", model + " model_id version", "model_id version", models, typeof(AgentEditResult)),
+            ("set_ai_model_data", "data model_id version", "data model_id version", models, typeof(AgentEditResult)),
+            ("retire_ai_model", "expected_dependant_count model_id reason version", "expected_dependant_count model_id reason version", models,
+                typeof(AgentEditResult)),
+            ("record_ai_model_reading", "evidence_reference measured_at method metric model_id period_end period_start sample_size value version",
+                "metric model_id version", models, typeof(AgentAiModelReadingResult)),
+            ("void_ai_model_reading", "model_id reading_id reason version", "model_id reading_id reason version", models,
+                typeof(AgentAiModelReadingResult)),
+            ("link_ai_model_risk", "model_id note risk_id version", "model_id risk_id version", modelRisks, typeof(AgentAiModelRiskLinkResult)),
+            ("unlink_ai_model_risk", "model_id risk_id version", "model_id risk_id version", modelRisks, typeof(AgentAiModelRiskLinkResult))
         };
 
         static string[] Names(string text) => text.Split(' ').OrderBy(n => n, StringComparer.Ordinal).ToArray();
@@ -766,6 +837,15 @@ public class AgentToolInventoryTest
             typeof(AgentThirdPartyLinkResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(new[] { "DpiaId", "EntityId", "Outcome", "Version" },
             typeof(AgentDpiaLinkResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(new[] { "EvaluationState", "Metric", "ModelId", "Outcome", "ReadingId", "Value", "Version" },
+            typeof(AgentAiModelReadingResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(new[] { "ModelId", "Outcome", "RiskId", "Version" },
+            typeof(AgentAiModelRiskLinkResult).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        // The data an AI model uses: up to 100 uses, none being a declaration too, each a record and how it is used.
+        var uses = Catalog().Single(t => t.Name == "set_ai_model_data").InputSchema()["properties"]!["data"]!;
+        Assert.Equal((0, 100), ((int)uses["minItems"]!, (int)uses["maxItems"]!));
+        Assert.Equal(new[] { "entity_id", "usage" }, uses["items"]!["properties"]!.AsObject().Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal(new[] { "entity_id", "usage" }, uses["items"]!["required"]!.AsArray().Select(n => (string)n!).OrderBy(k => k, StringComparer.Ordinal));
         // A data record's two lists: each item pinned whole too, with what it must carry.
         var lists = Catalog().Single(t => t.Name == "save_data_catalogue_record").InputSchema()["properties"]!;
         foreach (var (list, item, needed) in new[]
@@ -817,8 +897,14 @@ public class AgentToolInventoryTest
         // M104 (T649), on the deletion contract: one third party that is not in use. unlink_third_party removes an association.
         ["delete_third_party"] = nameof(IThirdPartiesService.DeleteAsync),
         // M105 (T653), on the deletion contract: one legal requirement nothing cites. retire_dpia deletes no row (D8), and
-        // unlink_dpia removes an association.
-        ["delete_legal_requirement"] = nameof(IDataCatalogueService.DeleteRequirementAsync)
+        // unlink_dpia removes an association. M106 (T655, T656): nor does retire_ai_model delete a row (D8), nor
+        // void_ai_model_reading, and unlink_ai_model_risk removes an association, so M106 adds none.
+        ["delete_legal_requirement"] = nameof(IDataCatalogueService.DeleteRequirementAsync),
+        // M108 (T660–T662), on the deletion contract: one document of a process, one evidence file of an answer, one timeline
+        // entry its author wrote. retract_risk_flag deletes no row: the flag's row keeps the reason and who withdrew it.
+        ["delete_entity_document"] = nameof(IAgentEntityDocumentStore.DeleteAsync),
+        ["delete_assessment_evidence"] = nameof(IAssessmentEvidenceService.DeleteEvidenceAsync),
+        ["delete_incident_timeline_entry"] = nameof(IIncidentsService.DeleteTimelineEntryAsync)
     };
 
     [Fact]
@@ -854,11 +940,13 @@ public class AgentToolInventoryTest
             var services = new object[]
             {
                 f.Risks, f.Findings, f.TeamsService, f.Incidents, f.Assessments, f.Entities, f.Hosts, f.Mitigations, f.Plans,
-                f.Users, f.RiskFlags, f.Signals, f.Documents, // T521: a document is never deleted by an agent
+                f.Users, f.RiskFlags, f.Signals,
+                f.Documents, f.Evidence, // M108 (T660, T661): each deleted by one tool, never by the attach tools
                 f.Governance, // M97 (T628): a mitigation task is cancelled, never deleted
                 f.Register.TailRisk, f.Register.Monitoring, f.Register.DecisionCycle, // M102: the risk-level registers
                 f.Register.ThirdParties, // M104
-                f.Register.DataCatalogue // M105
+                f.Register.DataCatalogue, // M105
+                f.Register.AiModels // M106
             };
             removals.AddRange(services.SelectMany(s => s.ReceivedCalls()).Select(c => c.GetMethodInfo().Name)
                 .Where(m => DeletingVerbs.Any(v => m.StartsWith(v, StringComparison.Ordinal)))
@@ -872,6 +960,8 @@ public class AgentToolInventoryTest
         {
             // M100 (T638): one assessment, shown with its questions, options, runs and answers and approved with the boxes.
             "delete_assessment -> " + nameof(IAssessmentsService.DeleteAssessmentAsync),
+            // M108 (T661): one evidence file of an answer, shown with its question and run and approved with the boxes.
+            "delete_assessment_evidence -> " + nameof(IAssessmentEvidenceService.DeleteEvidenceAsync),
             // M87 (T553): a question and an option of an assessment, each shown with every count it removes and approved
             // with the acknowledgement boxes.
             "delete_assessment_option -> " + nameof(IAssessmentsService.DeleteOptionAsync),
@@ -880,6 +970,8 @@ public class AgentToolInventoryTest
             "delete_assessment_run -> " + nameof(IAssessmentsService.DeleteRunAsync),
             // M79 (T508): the one tool that deletes a record, every call shown with each entity it removes and approved.
             "delete_entity -> " + nameof(IEntitiesService.DeleteAsync),
+            // M108 (T660): one document of a process, shown with its size and process and approved with the permanence box.
+            "delete_entity_document -> " + nameof(IAgentEntityDocumentStore.DeleteAsync),
             // M99 (T635): one finding, shown with its linked risks and what goes with it and approved with the boxes.
             "delete_finding -> " + nameof(IVulnerabilitiesService.DeleteAsync),
             // M91 (T599): one host, shown with its finding and service counts and approved with the acknowledgement boxes.
@@ -887,6 +979,8 @@ public class AgentToolInventoryTest
             // M98 (T629–T631): one incident, one response plan, one task of a plan, each shown with what goes with it and
             // approved with the acknowledgement boxes.
             "delete_incident -> " + nameof(IIncidentsService.DeleteAsync),
+            // M108 (T662): one timeline entry the user wrote, shown whole and approved with the permanence box.
+            "delete_incident_timeline_entry -> " + nameof(IIncidentsService.DeleteTimelineEntryAsync),
             // M105 (T653): one legal requirement nothing cites, shown whole and approved with the permanence box.
             "delete_legal_requirement -> " + nameof(IDataCatalogueService.DeleteRequirementAsync),
             // M99 (T634): one person's record, shown with the count of the fields it erases and approved with both boxes.
@@ -905,6 +999,8 @@ public class AgentToolInventoryTest
             // M102 (T659): the closure goes with the reopening (the server's), and the archive entry stays, as reopened.
             "reopen_risk_archive -> " + nameof(IDecisionCycleService.ReopenArchiveAsync),
             "set_risk_response_plan(clear) -> " + nameof(IRisksService.UnlinkIncidentResponsePlanAsync),
+            // M106 (T656): one association — a risk's link to an AI model. retire_ai_model deletes no row (S80 D8).
+            "unlink_ai_model_risk -> " + nameof(IAiGovernanceService.UnlinkRiskAsync),
             // M105 (T654): one association — what a draft impact report covers. retire_dpia deletes no row (S80 D8).
             "unlink_dpia -> " + nameof(IDataCatalogueService.UnlinkDpiaAsync),
             // M102 (T644): one association — an indicator's link to a risk.
@@ -1290,10 +1386,13 @@ public class AgentToolInventoryTest
     // only; the committee, the person and the votes stay.
     // M104 (T649, S80): delete_third_party — never one in use: its links, assessments and bills of materials refuse it.
     // M105 (T653, S80): delete_legal_requirement — never one a risk, a purpose or a retention rule cites.
+    // M108 (T660–T662, S80): delete_entity_document, delete_assessment_evidence — never one of a submitted run, or someone
+    // else's file for a non-administrator — and delete_incident_timeline_entry — never someone else's entry.
     private static readonly string[] ReviewedDeletions =
     {
-        "delete_assessment", "delete_assessment_option", "delete_assessment_question", "delete_assessment_run",
-        "delete_entity", "delete_finding", "delete_host", "delete_incident", "delete_legal_requirement", "delete_person",
+        "delete_assessment", "delete_assessment_evidence", "delete_assessment_option", "delete_assessment_question",
+        "delete_assessment_run", "delete_entity", "delete_entity_document", "delete_finding", "delete_host", "delete_incident",
+        "delete_incident_timeline_entry", "delete_legal_requirement", "delete_person",
         "delete_response_plan", "delete_response_plan_task",
         "delete_risk", "delete_risk_correlation", "delete_third_party", "remove_committee_member"
     };

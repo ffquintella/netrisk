@@ -36,19 +36,22 @@ public class PluginApprovalAuthorizationTest
         typeof(PluginApprovalsController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Where(m => m.GetCustomAttributes<HttpMethodAttribute>().Any());
 
-    /// <summary>The plugin actions that write approval records: an administrator's decisions, never a token's (D2.2).</summary>
+    /// <summary>
+    /// The plugin actions that write approval records — an administrator's decisions, never a token's (D2.2) — and the list
+    /// of what runs without a manifest (T619).
+    /// </summary>
     private static IEnumerable<MethodInfo> PluginActions() => new[]
     {
         nameof(PluginsController.Upload), nameof(PluginsController.Uninstall), nameof(PluginsController.EnablePlugin),
-        nameof(PluginsController.DisablePlugin)
+        nameof(PluginsController.DisablePlugin), nameof(PluginsController.WithoutManifest)
     }.Select(name => typeof(PluginsController).GetMethod(name)!);
 
-    /// <summary>Every action under test: the eight approval actions, and the upload, uninstall and switches.</summary>
+    /// <summary>Every action under test: the nine approval actions, and the upload, uninstall and switches.</summary>
     private static IEnumerable<(Type Controller, MethodInfo Action)> Guarded() =>
         Actions().Select(a => (typeof(PluginApprovalsController), a))
             .Concat(PluginActions().Select(a => (typeof(PluginsController), a)));
 
-    private static T[] Declared<T>(Type controller, MethodInfo action) where T : Attribute =>
+    internal static T[] Declared<T>(Type controller, MethodInfo action) where T : Attribute =>
         controller.GetCustomAttributes<T>(inherit: true).Concat(action.GetCustomAttributes<T>(inherit: true)).ToArray();
 
     [Fact]
@@ -63,7 +66,7 @@ public class PluginApprovalAuthorizationTest
         Assert.Equal(
         [
             "GET pending", "GET {installationId:int}", "GET {pluginKey}/access-log", "GET {pluginKey}/history",
-            "POST {installationId:int}/decision", "POST {installationId:int}/reject", "POST {installationId:int}/revoke", "POST {installationId:int}/verify"
+            "POST {installationId:int}/decision", "POST {installationId:int}/decision/proof", "POST {installationId:int}/reject", "POST {installationId:int}/revoke", "POST {installationId:int}/verify"
         ], routes);
     }
 
@@ -80,7 +83,7 @@ public class PluginApprovalAuthorizationTest
         }
     }
 
-    private static async Task<IActionResult?> RunScopeFilter(Type controller, MethodInfo action, ClaimsPrincipal user)
+    internal static async Task<IActionResult?> RunScopeFilter(Type controller, MethodInfo action, ClaimsPrincipal user)
     {
         var context = new AuthorizationFilterContext(
             new ActionContext(new DefaultHttpContext { User = user }, new RouteData(), new ActionDescriptor()),
@@ -104,7 +107,7 @@ public class PluginApprovalAuthorizationTest
                 Assert.IsType<ObjectResult>(await RunScopeFilter(controller, action, token)).StatusCode);
     }
 
-    private static async Task<AuthorizationResult> Evaluate(Type controller, MethodInfo action, ClaimsPrincipal user)
+    internal static async Task<AuthorizationResult> Evaluate(Type controller, MethodInfo action, ClaimsPrincipal user)
     {
         var type = typeof(ApiBaseController).Assembly.GetType("API.Security.PermissionPolicyProvider")!;
         var provider = (IAuthorizationPolicyProvider)Activator.CreateInstance(type,
@@ -171,6 +174,21 @@ public class PluginApprovalAuthorizationTest
     }
 
     /// <summary>
+    /// T620: the API registers the security-key step, with one store of pending proofs for the process — a second store
+    /// would refuse every approval. The job host registers neither (<c>PluginSyncJobHostApprovalTest</c>).
+    /// </summary>
+    [Fact]
+    public void TheApiRegistersTheSecurityKeyStepWithOneStore()
+    {
+        var services = ApiServices();
+
+        Assert.Equal(typeof(ServerServices.Auth.SecurityKeyStepUpService),
+            Assert.Single(services, d => d.ServiceType == typeof(ServerServices.Auth.ISecurityKeyStepUpService)).ImplementationType);
+        Assert.Equal(ServiceLifetime.Singleton,
+            Assert.Single(services, d => d.ServiceType == typeof(ServerServices.Auth.SecurityKeyStepUpStore)).Lifetime);
+    }
+
+    /// <summary>
     /// T610 (S79 D3): the API opens plugin readers. The job host, which has no person to read for, does not
     /// (<c>PluginSyncJobHostApprovalTest</c>).
     /// </summary>
@@ -182,7 +200,7 @@ public class PluginApprovalAuthorizationTest
         Assert.Equal(typeof(ServerServices.Plugins.Data.PluginDataReaderFactory), factory.ImplementationType);
     }
 
-    private static ServiceCollection ApiServices()
+    internal static ServiceCollection ApiServices()
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>

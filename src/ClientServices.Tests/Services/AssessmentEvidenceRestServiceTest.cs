@@ -232,6 +232,8 @@ public class AssessmentEvidenceRestServiceTest : BaseServiceTest, IDisposable
             _service.DeleteEvidenceAsync(10, 100, "u-1"));
 
         Assert.Contains("not_the_uploader", thrown.Message);
+        // T661: the status too, so an agent's deletion tells this refusal from a lost answer.
+        Assert.Equal(HttpStatusCode.Forbidden, thrown.StatusCode);
     }
 
     [Theory]

@@ -54,7 +54,7 @@ public static partial class AgentAssessmentRunTools
     public static IReadOnlyList<string> DialogKeys { get; } = new[]
     {
         AnswersSideEffectsKey, EvidenceSideEffectsKey, EvidenceAlreadyAttachedKey, SubmitSideEffectsKey, AckSubmitReadOnlyKey,
-        AckSubmitFindingsKey
+        AckSubmitFindingsKey, DeleteEvidenceSideEffectsKey, AckDeleteEvidencePermanentKey, AckDeleteLastEvidenceKey
     };
 
     public static IAgentTool AttachEvidence(AgentEditServices s) => new AgentEditTool("attach_assessment_evidence",

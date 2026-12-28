@@ -1,12 +1,12 @@
 # Plugin extensions: navigation items, windows and read access to NetRisk data, granted at install time
 
-- Status: **partly built, 2026-12-28.** Built: the manifest and the install-time approval (D1, D2, M92) and
-  the host-mediated data reader (D3, M93), with what differs from the design in the delivery notes at the
-  end. Not built: navigation items, windows and the query endpoint (D4, M94), and M95. **Until M94 nothing
-  in the product calls the reader**: no plugin reads anything yet, and D3's per-user rate limit does not
-  exist. A security claim about D4 or M95 is still a design claim, *to be proven* by the test it names.
-  Pending the product owner's answers to the four open questions at the end, and security-team approval of
-  the integration mechanism (the plugin data API is a new integration point).
+- Status: **built, 2026-12-28.** The manifest and the install-time approval (D1, D2, M92), the host-mediated
+  data reader (D3, M93), navigation items, windows and the query endpoint (D4, M94), and
+  `plugins_require_manifest`, the security key an approval asks for (T620), the compatibility tests and the
+  documentation (M95), with what differs from the design in the delivery notes at the end. No plugin window
+  has been seen in a running client, and no approval was made with a physical key.
+  Pending the product owner's answers to open questions 1, 2 and 4 at the end (3 is answered), and
+  security-team approval of the integration mechanism (the plugin data API is a new integration point).
 - Specification: S79. Decision record: [ADR 0003](../adr/0003-plugin-extensions-declarative-and-granted.md).
   Milestones M92–M95 (Track 14), tasks T602–T622.
 - Scope: `netrisk-plugin-sdk` (`Contracts.Data`, `Contracts.Extensions`), `Model`, `DAL` (four tables
@@ -325,8 +325,9 @@ Only an administrator, through `RequireAdminOnly`, on endpoints that also carry 
 (`PluginApprovalAuthorizationTest.AnApiTokenIs403EvenForAnAdministratorsToken`). The plugin itself has
 no path to its grants: no SDK member reads or changes a grant
 (`PluginDataContractInventoryTest.NoContractMemberChangesAGrant`). S77 found that a role *name* can
-pass `RequireAdminOnly` (T580); approval inherits that gap until T580 closes it. Step-up
-authentication for the decision is open question Q3.
+pass `RequireAdminOnly` (T580); for API tokens that is fixed (NR-2026-040, T582), and no token reaches
+these endpoints in any case. Being an administrator is not enough to approve: the decision also takes that
+administrator's security key (D2.4).
 
 ### D2.3 What the administrator sees
 
@@ -345,7 +346,8 @@ disk.
 - Per window: which data families it reads, so the admin sees what a denial will hide.
 - Two acknowledgements, recorded as events: **unsigned** (the package is not signed by a trusted
   publisher) and **high-risk combination** (any `data.*.read` together with `net.outbound`).
-- Actions: *Approve* (primary), *Reject* (destructive), *Cancel*; an *Enable now* check box.
+- Actions: *Approve* (primary, asks for the security key, D2.4), *Reject* (destructive), *Cancel*; an *Enable now*
+  check box.
 
 ### D2.4 Deciding
 
@@ -359,9 +361,40 @@ one decision per requested capability (`grant` with parameters, or `deny`). The 
 3. refuses an unsigned package without the unsigned acknowledgement and a high-risk combination
    without its acknowledgement;
 4. turns a denied **required** capability into `Rejected` (the dialog warns first);
-5. writes the installation state, every grant row and one event per decision **in one transaction**
+5. unless the decision ended in `Rejected`, redeems the administrator's security-key proof (below);
+6. writes the installation state, every grant row and one event per decision **in one transaction**
    (`PluginGrantRecorder`, the `PermissionGrantRecorder` pattern: called from `AuditableContext` before
    the save, never swallowed), then asks `PluginsService` to reload.
+
+**The security key (T620, Q3).** Every decision that approves — a first installation, an upgrade that asks for
+more (`WideningThroughAnUpgradeNeedsAProof`), a downgrade, a package that asks for nothing
+(`APackageThatAsksForNoCapabilityNeedsAProof`) — needs a fresh assertion from a security key (S60) registered
+on the account of the administrator who decides. An administrator's session alone approves nothing
+(`PluginApprovalStepUpTest.ASessionWithoutAProofCannotApprove`, and over HTTP
+`PluginExtensionEndToEndTest.AnAdministratorsSessionAloneApprovesNothing`).
+
+- `POST /PluginApprovals/{installationId}/decision/proof` takes the decision itself. The server runs steps 1 to 4
+  on it, changes nothing, and answers with a challenge for that account's confirmed keys; the desktop has the key
+  answer it, and sends the answer with the same decision. It is the S60 proof ceremony, user verification included;
+  it creates no session and no token.
+- A proof is **bound** to the account, to the bearer session that asked for it, and to the decision: the package and
+  manifest digests, the installation it replaces, the acknowledgements, *Enable now*, and every capability with the
+  parameters it will be granted (`AProofForAnotherDecisionIsRefused`, `AProofForAnotherInstallationIsRefused`,
+  `AnotherAdministratorsProofIsRefused`, `AProofFromAnotherSessionIsRefused`).
+- It is good for five minutes (`AStaleProofIsRefused`) and for one presentation, whatever the answer
+  (`AReplayedProofIsRefused`, `TwoPresentationsAtOnceAreAcceptedOnce`). Asking again replaces the earlier one.
+- Every presentation writes a `security_key_events` row, `StepUpAccepted` or `StepUpRefused` with the cause. If the
+  row cannot be written, nothing is approved (`AProofThatCannotBeRecordedApprovesNothing`).
+- The refusals are 403: `security_key_required` (the account has no confirmed key), `security_key_proof_required`
+  (none was sent, as an older desktop does) and `security_key_proof_refused` for everything else. The last one does
+  not say which it was; the event row does.
+- **An administrator with no key cannot approve** (`AnAdministratorWithNoConfirmedKeyCannotApprove`). That is the strict
+  reading of the answer to Q3. They can still do everything that only narrows: rejecting, denying a required capability
+  and revoking need no key (`NarrowingAndRevokingNeedNoKey`), so a lost key never keeps a plugin running. Switching a
+  plugin off, and *Verify again*, which restores only what was approved, do not ask for one either.
+- The rule is in `PluginApprovalService.DecideAsync`, not in the endpoint. The job host and the console have no
+  security-key step, and there the service refuses to approve (`AHostThatCannotAskForAKeyApprovesNothing`,
+  `PluginSyncJobHostApprovalTest.TheJobHostCannotApproveAPlugin`).
 
 ### D2.5 Upgrades: only the delta is asked
 
@@ -434,8 +467,9 @@ an unsigned one yields a plugin with **fewer** capabilities. Either way it gains
 
 A new setting, `plugins_require_manifest` (default `false`), refuses legacy plugins at load, as
 `plugins_require_signature` refuses unsigned ones; Admin → Plugins lists what it would refuse before
-anyone turns it on (T619). Defaulting it to `true` would break every installation on upgrade — the
-reasoning NR-2026-027 records for the signature default.
+anyone turns it on (T619, `PluginsRequireManifestTest`). Defaulting it to `true` would break every
+installation on upgrade — the reasoning NR-2026-027 records for the signature default. What it does
+exactly, and when each host applies it, is in the M95 delivery notes.
 
 ### D2.10 Signature policy and plugin sync
 
@@ -526,7 +560,8 @@ are kept until the security team sets a period (see *Security and corporate-norm
 | POST | `/plugins/upload` | admin, no token | unchanged checks; the result gains `ApprovalRequest` for a manifest package |
 | GET | `/PluginApprovals/pending` | admin, no token | pending installations (upload or found on disk) |
 | GET | `/PluginApprovals/{installationId}` | admin, no token | the approval request (D2.3) |
-| POST | `/PluginApprovals/{installationId}/decision` | admin, no token | D2.4 |
+| POST | `/PluginApprovals/{installationId}/decision/proof` | admin, no token | the security-key challenge of a decision (D2.4) |
+| POST | `/PluginApprovals/{installationId}/decision` | admin, no token; to approve, their security key | D2.4 |
 | POST | `/PluginApprovals/{installationId}/reject` | admin, no token | |
 | POST | `/PluginApprovals/{installationId}/revoke` | admin, no token | D2.6 |
 | POST | `/PluginApprovals/{installationId}/verify` | admin, no token | *Verify again* (D2.8) |
@@ -578,7 +613,7 @@ provenance — the signature policy, the trusted-publisher list, approval before
 later, moving extension plugins out of process (*Migration path*, step 5). The reader's contract is
 designed so that step needs no SDK change: every type crossing it is a serialisable, immutable record;
 no member exposes `IQueryable`, an EF entity, `DbContext`, `IServiceProvider` or a host service
-(`PluginDataContractInventoryTest`). NR-2026-027 stays accepted; T622 adds this paragraph to it.
+(`PluginDataContractInventoryTest`). NR-2026-027 stays accepted, and carries a note that says this.
 
 ### D3.3 The reader (`Contracts.Data`, SDK)
 
@@ -833,8 +868,8 @@ an access log). The server:
 
 ## D5 — Threat model
 
-Additions to `docs/security/THREAT_MODEL.md` TB5 (T622). Every test named is to be written by the task
-in brackets; none exists today.
+Every test named exists and belongs to the task in brackets. These rows are in
+[THREAT_MODEL.md](../security/THREAT_MODEL.md) TB5 since T622, which is the copy kept current.
 
 | Threat | Mitigation | Established by |
 |---|---|---|
@@ -847,11 +882,11 @@ in brackets; none exists today.
 | **Manifest stripped** to fall back to legacy | A legacy plugin gets no extension capability; a signed DLL changed fails its signature; `plugins_require_manifest` | `PluginUiCatalogProjectionTest.ALegacyPluginContributesNothing` (T615); `PluginDataReaderFactoryTest.NoReaderForALegacyPlugin` (T611); `PluginsRequireManifestTest` (T619) |
 | **Injection through plugin text** (spoofing, bidi tricks, fake host chrome, hostile links) | Plain-text rendering only; control and format characters removed; length caps; host badge on every plugin window and tooltip; icon allowlist without host icons; links https to granted hosts via `ExternalUrlPolicy` + `ArgumentList`; publisher text boxed in the approval dialog | `PluginTextSanitizerTest.TestBidiOverridesAndControlCharactersAreRemoved` (T602); `PluginUiCatalogProjectionTest.ALabelOverTheCapIsTruncated`, `…AnIconOutsideTheAllowlistFallsBack`, `…AHostIconIsRefused` (T615); `PluginLinkPolicyTest.ANonHttpsOrUngrantedHostLinkIsDropped` (T618) |
 | **Denial of service** (slow plugin, huge results, query floods) | Timeout, call and row budgets, result caps, per-user-and-plugin rate limit | `PluginExtensionQueryTest.ASlowPluginIsCancelledAtTheTimeout`, `…AResultOverTheRowCapIsTruncated`, `…QueriesBeyondTheLimitAre429` (T616); `PluginDataReaderTest.TheEleventhCallExceedsTheBudget` (T611) |
-| **Approval by the wrong party** (non-admin, API token, the plugin) | `RequireAdminOnly` + bare `[RequireApiScope]`; no SDK member touches a grant | `PluginApprovalAuthorizationTest.OnlyAnAdministratorPasses`, `…AnApiTokenIs403EvenForAnAdministratorsToken` (T607); `ControllerAuthorizationInventoryTest` (existing); `PluginDataContractInventoryTest.NoContractMemberChangesAGrant` (T609) |
+| **Approval by the wrong party** (non-admin, API token, the plugin, somebody at an administrator's session) | `RequireAdminOnly` + bare `[RequireApiScope]`; no SDK member touches a grant; approving takes the administrator's own security key, for that decision and once (D2.4) | `PluginApprovalStepUpTest`, `PluginExtensionEndToEndTest.AnAdministratorsSessionAloneApprovesNothing` (T620); `PluginApprovalAuthorizationTest.OnlyAnAdministratorPasses`, `…AnApiTokenIs403EvenForAnAdministratorsToken` (T607); `ControllerAuthorizationInventoryTest` (existing); `PluginDataContractInventoryTest.NoContractMemberChangesAGrant` (T609) |
 | **FaceID bypass** for incidents | The reader evaluates the FaceID assertion | `PluginDataReaderTest.IncidentsNeedAFaceIdTransactionWhenFaceIdIsOn` (T611) |
 | **Side channel through filters** | Typed filters over exposed fields only | `PluginDataContractInventoryTest.EveryFilterIsAFieldOfTheRecord` (T609) |
 | **Audit lost or rewritten** | Decision and event in one transaction; read refused when its row fails; database triggers refuse UPDATE/DELETE | `PluginApprovalServiceTest.ADecisionWhoseEventCannotBeWrittenIsNotCommitted` (T605); `PluginDataAccessAuditTest.AReadWhoseAuditRowFailsIsRefused` (T612); `PluginEventTablesAreAppendOnlyTests` (T603, `DAL.IntegrationTests`, Docker) |
-| **Cross-user leakage through plugin state** (a plugin caching one user's rows and serving them to another) | Stateless contract (ADR 0001), per-invocation reader, per-call instantiation; **not testable from the host** — recorded as a residual risk in the findings register by T622 | — (residual) |
+| **Cross-user leakage through plugin state** (a plugin caching one user's rows and serving them to another) | Stateless contract (ADR 0001), per-invocation reader, per-call instantiation; **not testable from the host** — recorded in the findings register as NR-2026-046 (T622), open and proposed for acceptance | — (residual) |
 
 ## D6 — Backward compatibility
 
@@ -859,13 +894,14 @@ in brackets; none exists today.
   use changes. `LegacyPluginCompatibilityTest` (T606) loads `FixtureVaultPlugin` and
   `FixtureConnectorPlugin` — both manifest-less — with the feature present and asserts load, the
   enabled switch, `GetPluginByNameAsync<T>`, `ResolveConnectorAsync` and the sync catalogue are as they
-  were; T621 observes the two real plugins on the API and the job host.
+  were. T621 compares both, answer for answer, with and without an approved extension beside them, on the API
+  and on the job host; what was seen of the two real plugins is in the M95 delivery notes.
 - **SDK**: two new namespaces and one new capability interface; no existing member changes, so a
   plugin built against the current SDK loads on the new host (binary-compatible, as ADR 0001's
   default-member rule requires). The submodule bump goes through `check-submodule-bump.sh`.
 - **A new extension plugin on an old host**: the old host ignores the resource and loads the assembly
   as legacy, but its `Contracts.dll` lacks `INetriskUiExtensionPlugin`, so the plugin type fails to
-  load and is logged as a load error. The authoring guide (T622) therefore says: put an extension in its
+  load and is logged as a load error. The authoring guide (the SDK's README) therefore says: put an extension in its
   own package, never in the assembly of a vault or connector that must keep working on older hosts.
 - **Adding a manifest to an existing plugin** is a first review of a manifest plugin: the manifest-less
   version keeps serving until the admin decides (D2.5's deferral applies), so there is no outage.
@@ -896,9 +932,10 @@ seen failing on the code before the task; `GUIClient.UiTests` are updated, never
 | T616 | `PluginExtensionQueryTest` (validation, IDOR, timeout, caps, 429, exception text not leaked); `PluginQueryResultProjectionTest` | — |
 | T617 | `PluginNavItemsBuilderTest` — order, overflow at 6, icon fallback; `PluginWindowKeyTest`; resx and class tests; `LintUi` green; UI tests not run | — |
 | T618 | `PluginToneClassMapTest`, `PluginCellFormatterTest`, `PluginLinkPolicyTest`; `LintUi` green; UI tests not run | — |
-| T619 | `PluginsRequireManifestTest` — off: legacy loads; on: legacy refused with the setting named | — |
-| T620 | per Q3 | — |
-| T621 | observation checklist, recorded in the task note | — |
+| T619 | `PluginsRequireManifestTest` — off: legacy loads; on: legacy refused at load, on each host role, and at upload, with the setting named; the listing. `PluginSyncJobHostApprovalTest` (two cases, BackgroundJobs.Tests); `PluginManifestPolicyTextTest` (GUIClient.Tests); controller, authorization and client cases | seen failing with the gate and the upload refusal taken out: 8 of 16 and 2 of 6 |
+| T620 | `PluginApprovalStepUpTest` — the happy path, and refused with nothing changed: no proof, no confirmed key, stale, replayed, presented twice at once, another administrator's proof or key, another session, another decision (six ways), another installation, five bad answers, no step-up service, no person, no event row; narrowing and revoking need none. `PluginExtensionEndToEndTest.AnAdministratorsSessionAloneApprovesNothing` (over HTTP); `PluginSyncJobHostApprovalTest.TheJobHostCannotApproveAPlugin`; `PluginApprovalsControllerTest`, `PluginApprovalAuthorizationTest` (API.Tests); `PluginsRestServiceTest`; `NativeSecurityKeyStepUpTest`, `PluginApprovalSubmissionTest` (GUIClient.Tests); UI tests not run | **red**: 27 of 31 with the enforcement missing, and the HTTP and job host cases with it taken out |
+| T621 | `LegacyPluginCompatibilityTest.TheVaultAndConnectorAnswerTheSameWithAnApprovedExtensionBesideThem` (API host); `PluginSyncJobHostApprovalTest.TheVaultAndConnectorPluginsWorkUnchangedBesideAnApprovedExtension` (job host); `PluginExtensionEndToEndTest` (upload to window state) | — |
+| T622 | `SdkSamplePluginTest` — the authoring guide's sample is accepted, and the host draws what each of its sources answers | — |
 
 ---
 
@@ -911,7 +948,7 @@ Each milestone ships something usable and verifiable on its own.
 | **M92** Manifest and install-time approval | Admins review and decide before a manifest plugin's code runs; tamper detection; legacy unchanged. Usable alone: a plugin that declares only `provides` already gets a reviewed, digest-bound install | T602–T608 | T602, T603, T604 in parallel; T605 after T602+T603; T606 after T604+T605; T607 after T605; T608 after T607 |
 | **M93** Host-mediated data API | Plugin code reads the four families and the caller's permissions, audited and budgeted | T609–T613 | T609 and T610 in parallel with M92; T611 after T606+T609+T610; T612, T613 after T611 |
 | **M94** Navigation items and windows | The user-visible feature | T614–T618 | T614 in parallel with M93; T615 after T605+T614; T616 after T611+T615; T617 after T615; T618 after T616+T617 |
-| **M95** Hardening, compatibility, documentation | `plugins_require_manifest`; step-up (Q3); observed compatibility; documentation | T619–T622 | T619 after T606; T620 after Q3; T621 after T618; T622 last |
+| **M95** Hardening, compatibility, documentation | `plugins_require_manifest`; the security key an approval asks for (Q3); observed compatibility; documentation | T619–T622 | T619 after T606; T620 after Q3; T621 after T618; T622 last |
 
 ## Security and corporate-norm conformity
 
@@ -922,16 +959,16 @@ Against the NRM and G-002 (the secure-development skill). A proposal, subject to
   (no grant, no manifest capability, no scope → nothing); authorization by object through the entity
   scope filter; authorization by profile (the user's role permissions), never by plugin per user; input
   bounded everywhere (manifest, parameters, filters, results); errors logged, never shown (plugin
-  exceptions); approval and every read audited, insert-only enforced by the database; no secret in any
+  exceptions); a fresh security-key assertion to approve a plugin or widen what one may do (§5.3.1, MFA for a
+  change of permissions; T620); approval and every read audited, insert-only enforced by the database; no secret in any
   record, log line or audit row; no secret in the repository; minimal personal data (no identities in
   records, pseudonymous caller handle).
 - **Não conforme (inherited, not introduced):** audit rows live in the production database instance,
   like every audit table in NetRisk (§5.3.1 asks for a separate instance); and NR-2026-027 — a loaded
   plugin runs with the API's authority.
 - **Pendente de aprovação humana:** equipe de segurança — the plugin data API as an integration mechanism, the security
-  premises of this design, and this threat model; product owner — Q1–Q4.
-- **Lacuna de informação:** MFA for "alteração de permissões" (§5.3.1) — NetRisk has no step-up
-  today (Q3); audit retention period (not invented here, rows are kept until the security team sets one); the
+  premises of this design, and this threat model, the security-key step included; product owner — Q1, Q2 and Q4.
+- **Lacuna de informação:** audit retention period (not invented here, rows are kept until the security team sets one); the
   Norma de Controle de Acessos, which may require separation of duties between the admin who uploads
   and the one who approves (not enforced in this design; a setting can add it later).
 
@@ -944,10 +981,12 @@ Against the NRM and G-002 (the secure-development skill). A proposal, subject to
 2. **Should plugins read data without a signed-in user** (a connector or job on the job host)?
    *Recommendation:* not in this track; when needed, bind it to an administrator-chosen service user
    with delegated permissions, the S77 model, so the intersection rule still has a user side.
-3. **Step-up authentication for approvals.** The corporate security norm requires MFA for permission changes and
-   NetRisk has none. *Recommendation:* add T620 — approving or widening a grant requires a fresh
-   security-key assertion (S60) for an administrator who has a key enrolled, refused otherwise; until it
-   ships, the gap is recorded in the findings register.
+3. **Step-up authentication for approvals. Answered on 2026-12-28, as recommended, and built (T620, D2.4).** The
+   corporate security norm requires MFA for permission changes and NetRisk had none for this one (NR-2026-047). The
+   recommendation was: approving or widening a grant requires a fresh security-key assertion (S60) for an administrator
+   who has a key enrolled, refused otherwise. "Refused otherwise" is read strictly: an administrator with **no** key
+   cannot approve either. Letting them go on with a session alone was rejected, because a stolen session of a
+   key-less administrator would approve as before and the gap would only be narrower.
 4. **Unsigned extension plugins.** This design lets an admin approve an unsigned package with an
    explicit, recorded acknowledgement. *Recommendation:* keep that (development and air-gapped
    installations need it), and advise `plugins_require_signature` for production; the stricter
@@ -990,8 +1029,7 @@ Against the NRM and G-002 (the secure-development skill). A proposal, subject to
 
 ## Delivery notes (M93)
 
-- **The SDK part is uncommitted.** `Contracts.Data` is in the working tree of `libs/netrisk-plugin-sdk`; the
-  host does not compile without it, so the submodule commit and the pointer bump go with the host change (T609).
+- **The SDK part** (`Contracts.Data`, T609) shipped with the host change, as a submodule commit and a pointer bump.
 - **Who is asking is decided once.** The principal, the entity scope and the name the audit row carries are
   taken from the request when the reader is opened, not on each call. A plugin runs on whatever thread it
   likes, and a thread without the request resolves to no principal, which the DAL reads as unrestricted
@@ -1031,11 +1069,164 @@ Against the NRM and G-002 (the secure-development skill). A proposal, subject to
   (`PluginRecordQueriesMariaDbTranslationTest`), not by running them on a server; the dialog was not opened in a
   running client; UI tests were not run (S54 §3).
 
+## Delivery notes (M94)
+
+Where S79 was silent or allowed two readings, the stricter one was built.
+
+**SDK (T614)**
+
+- `Contracts.Extensions` is in the working tree of `libs/netrisk-plugin-sdk`, uncommitted: the host does not compile
+  without it, so the submodule commit and the pointer bump go with the host change. The M93 part, `Contracts.Data`, is
+  already committed there.
+- The three capability interfaces that were missing from `sharedTypes` are now listed, and a new omission fails
+  `PluginSharedTypesInventoryTest.EveryCapabilityInterfaceIsShared`. The vocabulary exists in the SDK and in `Model`,
+  which the desktop references instead of the SDK; `TheDesktopsVocabularyIsTheSdks` keeps the two equal.
+- A row's action value is its own member, `PluginRow.ActionValue`, and not a column looked up by name. It is kept whole
+  or dropped, never cut (`ARowsActionValueIsKeptWholeOrDropped`).
+
+**Catalogue (T615)**
+
+- Also hidden: a window that never had a data component, only words and links (D4.5 names one *left* with none), and a
+  window in which two filters share a key (`AWindowLeftWithNoDataIsHidden`, `AWindowWithAnAmbiguousFilterIsHidden`).
+- An API token, the background principal and a principal without a user id get an empty catalogue and no query
+  (`OnlyAPersonHasACatalogue`, `PluginExtensionAuthorizationTest.ApiTokensAreRefused`).
+
+**Query (T616)**
+
+- **The rate limit is asked by the query service**, not by the rate-limiting middleware D3.7 names: that middleware runs
+  before authentication and knows no user. It counts refused queries too, cannot be switched off and is at most 600 a
+  minute (`QueriesBeyondTheLimitAre429`, `TheConfiguredLimitIsAlwaysALimit`). It is kept in memory, per process.
+- **Only the plugin's own spelling of its key is answered.** The database finds the row under any case or accent, so each
+  spelling would have been another full limit (`AnotherSpellingOfThePluginsKeyDoesNotAnswer`).
+- **The plugin runs apart from the request**: on another thread, with the request's ambient context withheld, so neither
+  the caller's token nor the request's services are within its reach through the ambient accessor
+  (`ThePluginFindsNoAmbientRequest`). This is hygiene, not a sandbox (D3.2).
+- A new plugin instance serves each query, found by manifest key and approved version, never by name, and is disposed when
+  the query really ends. Its reader is closed when the host stops waiting (`AReaderKeptPastTheQueryIsClosed`).
+- **Refusals and failures are different answers.** A query refused before the plugin runs is 403, 404, 422 or 429; a plugin
+  that fails, runs out of time or may not read what it needs is 200 with an `outcome` and none of its words
+  (`ThePluginsExceptionTextNeverLeavesTheHost`). An undeclared parameter or filter is 422. A declared source that no
+  remaining component draws is 403 (`ASourceNothingDrawsIsRefused`).
+- Caps the design left open: 6 series, 1,000 points, 40 pairs in a `detail`, 1 MiB for the whole answer.
+- **`detail` labels come from the plugin's answer**, cleaned and cut, because schema 1 declares none for it. So do
+  metric labels when the manifest declares no metrics.
+
+**Navigation (T617)**
+
+- The face is verified inside `ShowPluginWindow`, so opening a window from a table row asks for it as well
+  (`AWindowThatReadsIncidentsOpensOnlyAfterTheFaceIsVerified`). The server asks again at every read.
+- The catalogue is emptied at each sign-in. A refresh that fails keeps the user's own items, and an answer to an earlier
+  user's request is dropped (`PluginUiCatalogTest`).
+- The icon allowlist is applied again in the desktop, and `PluginIconAllowlistTest.NoAllowedIconIsOneTheHostUses` scans the
+  client's source, so a host screen that starts using an allowed icon fails the build.
+- The *Plugin: name* badge is in the window's header, and the name is also in the operating system's title text, which
+  cannot draw a badge.
+- **Deviation from IX-7:** a plugin window does not remember its size and position. They are stored by window type, and
+  every plugin window is the same type.
+
+**Window (T618)**
+
+- Components are drawn in the declared order, except that tables and charts sit below the scrolling part, since the UI
+  standard allows no `DataGrid` inside a `ScrollViewer` (§5.6); two or more of them become tabs.
+- Filters are sent by an *Apply* button and not at each key press, to spare the rate limit. A window with a blank
+  required filter asks for it before it reads anything (`ARequiredFilterIsAskedForBeforeAnythingIsRead`).
+- A refused or failed query clears what was on screen, and reopening a window for another record clears the first one
+  before it asks (`ARefusedQueryClearsWhatWasDrawn`, `ReopeningShowsTheNewRecordAndNotTheOldOne`). Every failure is told
+  in the host's words.
+- Links: `https` on its own port, no user name, exactly one of the granted hosts, checked when drawn and at the click
+  (`ANonHttpsOrUngrantedHostLinkIsDropped`).
+- A pie draws the first series; past six slices, the smallest become *Other*. Copying from a plugin's table is off, since
+  no component exports.
+- **Not delivered:** a `link` whose address comes from a row (D4.2). Schema 1 has no member that declares it, so only the
+  manifest's own links are drawn.
+
+**Not observed.** No window was opened in a running client, no query ran against a MariaDB server, and the UI tests were
+updated and compiled but not run (S54 §3). The end-to-end observation is T621.
+
+## Delivery notes (M95)
+
+T619 to T622 are built. T620 followed the other three, once Q3 was answered.
+
+**`plugins_require_manifest` (T619)**
+
+- A row in `settings`, read like `plugins_require_signature`: `true`, `1` or `yes`, in any case, is on; no row or any other
+  value is off (`AnyOtherValueLeavesItOff`). It has no seed row and no switch in the desktop, as the signature policy has
+  none.
+- **A setting that cannot be read counts as off**, with a Warning, as for the signature policy
+  (`ASettingThatCannotBeReadIsTreatedAsOffAndLogged`). Failing closed would take the vault and connector plugins down
+  with the `settings` table.
+- It is read once per load pass and once per upload, so it takes effect at the next load: *Reload* in Admin → Plugins on
+  the API, and on the job host at its next start or when plugin sync next changes something. A plugin that is already
+  loaded keeps running until then, and the list says which it is.
+- The signature policy still runs first, and a plugin it refuses is not in the list
+  (`APluginTheSignaturePolicyRefusesIsNotListed`).
+- **Beyond D2.9: an upload is refused too**, with a message that names the setting. Accepting it would have removed the
+  installed version and then loaded nothing (`AnUploadWithoutAManifestIsRefusedWhileThePolicyIsOnAndTheInstalledVersionStays`).
+- The list is `GET /plugins/without-manifest`, for administrators and closed to API tokens, shown in Admin → Plugins under
+  the plugins. It is the API's own view: a plugin that only the job host's local folder holds is refused there and shows in
+  that host's log.
+- **Limits.** While the policy is on, a refused plugin is not loaded, so it cannot be removed from the screen; the same is
+  true of one the signature policy refuses. On the job host, a synced copy it refused stays reported as `load-failed` until
+  that host restarts, even after the policy is turned off.
+
+**The security key of an approval (T620)**
+
+- The design is D2.4. The step itself is a service of its own, `ISecurityKeyStepUpService`, that knows nothing about
+  plugins: it takes an account, a session and a digest of what is about to happen, and runs the S60 proof ceremony. It is
+  the first use of a key for a single action, which S60 had left out of scope.
+- **Who can approve now.** An administrator needs a confirmed security key. Registering one moves a password account to
+  signing in with the key (S60), and a federated administrator needs another administrator to require or register theirs
+  (T495). With `authentication:securityKey:enabled` off nobody can register a key, so only administrators who already hold
+  one can approve. An installation whose administrators have none approves no manifest plugin until one is registered.
+- **In the desktop only.** The dialog says that approving asks for the key, and opens the same key window as the sign-in,
+  with its limits: YubiKeys only (T541), and on Windows NetRisk has to run as administrator (T540). There is no browser page
+  for this step, unlike sign-in and registration.
+- An older desktop sends no proof and shows the server's refusal, which says to update it. It cannot approve.
+- Pending proofs are in the memory of the API process, like S60's ceremonies: with several API instances, the challenge and
+  the decision must reach the same one, and a restart in between means approving again.
+- Found and fixed on the way: a package that asks for no capability and is signed by a trusted publisher could not be
+  approved, because the decision wrote no event and the recorder refuses an unrecorded change. The approval is now an event
+  of its own, `Granted` with no capability (`APackageThatAsksForNoCapabilityNeedsAProof`).
+- **Not covered.** A plugin **without** a manifest has no approval to protect: an administrator's session alone still
+  uploads and enables one, unless `plugins_require_manifest` or `plugins_require_signature` is on. An administrator's
+  session can also create another administrator, who can register a key of their own and approve with it.
+
+**Compatibility and end to end (T621)**
+
+- The vault and connector fixtures answer the same with and without an approved extension beside them, on the API
+  (`LegacyPluginCompatibilityTest`) and on the job host through plugin sync (`PluginSyncJobHostApprovalTest`).
+- `PluginExtensionEndToEndTest` takes the fixture extension from its upload to the state of its window: the API is composed
+  by its own bootstrapper and answers on a loopback port, and the client is the desktop's own REST service, catalogue,
+  navigation items and window state. A tile shows the number the analyst's entity scope allows, the read is in the access
+  log, and revoking the grant clears the window. Doubled: the database provider, the sign-in, the administrator's security
+  key (software that answers the API's own challenge, T620) and TLS.
+- **Two released versions of the real vault plugin** were installed on the API host by hand: both loaded with no approval
+  asked, resolved as a vault and were listed as having no manifest. This needs a host built as a release is: they refer to
+  a `Contracts` version that a plain debug build does not reach, because that plugin's build stamps its version on
+  `Contracts` as well. The authoring guide warns against that. The real connector plugin is loaded by
+  `LegacyPluginCompatibilityTest.TheRealTenablePluginLoadsAsBefore`, on the API host.
+
+**Documentation (T622)**
+
+- [plugins.md](plugins.md), the threat model's TB5, a note on NR-2026-027, NR-2026-046 and NR-2026-047 in the findings
+  register, and the authoring guide in the SDK's README with a sample that `SdkSamplePluginTest` builds, loads and asks.
+- The SDK changes, with `Contracts.Extensions` of M94, are in the submodule's working tree: not committed, and the pointer
+  is not bumped.
+
+**Not observed.** No plugin window was opened in a running client, no approval was made with a physical security key,
+nothing ran against a MariaDB server or in real
+containers, the real plugins were not run on the job host, and the UI tests were not run (S54 §3).
+
 ## Residual risks and follow-ups
 
 - In-process plugins are not contained (D3.2); grants are a contract plus an audit trail.
-- Cross-user leakage through plugin state cannot be tested from the host (D5, last row).
-- `RequireAdminOnly`'s role-name gap (S77, T580) applies to approval until T580 lands.
+- Cross-user leakage through plugin state cannot be tested from the host (D5, last row): NR-2026-046, open and
+  proposed for acceptance.
+- The security key protects the approval, not every way to run a plugin's code: a plugin without a manifest is uploaded
+  and enabled with an administrator's session alone unless `plugins_require_manifest` is on (T620, T619).
+- A plugin that ignores cancellation keeps its thread after the host stopped waiting. The rate limit is what bounds how
+  many it can hold; nothing in the process can end it.
+- The rate limit is counted per API process, so several instances of the API multiply it.
 - A plugin window shows data as of its last query; there is no push. A revoked grant shows "no longer
   available" on the next query, not instantly.
 - Approval is interactive only. A console command for unattended (Puppet) approval is a deliberate

@@ -1,8 +1,11 @@
 using System.Collections.Generic;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using API.Controllers;
 using DAL.Enums;
 using JetBrains.Annotations;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Model.Exceptions;
@@ -17,7 +20,7 @@ namespace API.Tests.APITests;
 
 /// <summary>
 /// T607 (S79 D2.4–D2.8, D2.12): the approval endpoints delegate to the approval service in the signed-in administrator's
-/// name, hand the file side of every outcome to the plugins service, and map each refusal to 404, 409 or 422.
+/// name, hand the file side of every outcome to the plugins service, and map each refusal to 403, 404, 409 or 422.
 /// </summary>
 [TestSubject(typeof(PluginApprovalsController))]
 public class PluginApprovalsControllerTest : BaseControllerTest
@@ -92,6 +95,52 @@ public class PluginApprovalsControllerTest : BaseControllerTest
         _ = _plugins.DidNotReceiveWithAnyArgs().SetPluginEnabledStatusAsync(default!, default);
     }
 
+    /// <summary>
+    /// T620: both calls name the same administrator, bearer session and address, which is what a proof is bound to; a
+    /// request with no bearer token has no session to name.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheChallengeAndTheDecisionCarryTheSameAdministratorAndSession(bool bearer)
+    {
+        var http = API.Tests.Mock.MockedHttpContextAccessor.Create().HttpContext!;
+        http.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("10.1.2.3");
+        if (bearer)
+            http.Request.Headers.Authorization = "Bearer " + new JwtSecurityTokenHandler().WriteToken(
+                new JwtSecurityToken(claims: [new Claim(JwtRegisteredClaimNames.Jti, "session-1")]));
+        var controller = ResolveController<PluginApprovalsController>(s =>
+        {
+            s.AddSingleton(_approvals);
+            s.AddSingleton(_plugins);
+            s.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = http });
+        });
+        var decision = Decision();
+        var challenge = new PluginApprovalProofChallenge { Required = true, ProofId = "proof-1", OptionsJson = "{}" };
+        var actors = new List<PluginApprovalActor>();
+        _approvals.BeginDecisionProofAsync(Id, decision, Arg.Do<PluginApprovalActor>(actors.Add)).Returns(challenge);
+        _approvals.DecideAsync(Id, decision, Arg.Do<PluginApprovalActor>(actors.Add)).Returns(Outcome(PluginInstallationState.Approved));
+
+        var asked = await controller.DecisionProof(Id, decision);
+        await controller.Decide(Id, decision);
+
+        Assert.Same(challenge, Assert.IsType<OkObjectResult>(asked.Result).Value);
+        Assert.Equal(2, actors.Count);
+        Assert.Equal(actors[0], actors[1]);
+        Assert.Equal((1, bearer ? "session-1" : null, "10.1.2.3"), (actors[0].UserId!.Value, actors[0].SessionJti, actors[0].ClientAddress));
+    }
+
+    [Fact]
+    public async Task AChallengeRefusedForWantOfAKeyIs403()
+    {
+        _approvals.BeginDecisionProofAsync(Id, Arg.Any<PluginApprovalDecision>(), Arg.Any<PluginApprovalActor>())
+            .ThrowsAsync(new PluginApprovalRefusedException(PluginApprovalRefusedException.SecurityKeyRequired, "register a key"));
+
+        var error = ErrorOf((await _controller.DecisionProof(Id, Decision())).Result, 403);
+
+        Assert.Equal(PluginApprovalRefusedException.SecurityKeyRequired, error.Code);
+    }
+
     [Fact]
     public async Task EnableNowSwitchesOnAnApprovedPluginAndRecordsIt()
     {
@@ -124,6 +173,9 @@ public class PluginApprovalsControllerTest : BaseControllerTest
     [InlineData(PluginApprovalRefusedException.Widens, 422)]
     [InlineData(PluginApprovalRefusedException.UnsignedAcknowledgementRequired, 422)]
     [InlineData(PluginApprovalRefusedException.NotFound, 404)]
+    [InlineData(PluginApprovalRefusedException.SecurityKeyRequired, 403)]
+    [InlineData(PluginApprovalRefusedException.SecurityKeyProofRequired, 403)]
+    [InlineData(PluginApprovalRefusedException.SecurityKeyProofRefused, 403)]
     public async Task ARefusedDecisionMapsToItsStatusAndAppliesNothing(string code, int status)
     {
         var decision = Decision();

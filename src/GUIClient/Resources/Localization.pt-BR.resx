@@ -11112,11 +11112,44 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     <data name="PluginApprovalFailedMSG" xml:space="preserve">
         <value>A decisão não foi salva.</value>
     </data>
+    <data name="PluginApprovalKeyNotice" xml:space="preserve">
+        <value>A aprovação pede a sua chave de segurança.</value>
+    </data>
+    <data name="PluginApprovalKeyRequiredMSG" xml:space="preserve">
+        <value>Somente um administrador com uma chave de segurança registrada pode aprovar um plugin, e a sua conta não tem nenhuma. Registre uma na sua janela de usuário ou rejeite o plugin.</value>
+    </data>
+    <data name="PluginApprovalKeyRefusedMSG" xml:space="preserve">
+        <value>A confirmação com a chave de segurança não foi aceita, então nada foi aprovado. Aprove novamente e use a sua chave.</value>
+    </data>
+    <data name="SecurityKeyStepUpFailedMSG" xml:space="preserve">
+        <value>A chave de segurança não conseguiu confirmar esta ação, então nada foi alterado. Tente novamente.</value>
+    </data>
     <data name="PluginApprovalPendingHeader" xml:space="preserve">
         <value>Aguardando aprovação</value>
     </data>
     <data name="PluginApprovalReview" xml:space="preserve">
         <value>Revisar</value>
+    </data>
+    <data name="PluginManifestPolicyHeader" xml:space="preserve">
+        <value>Plugins sem manifesto</value>
+    </data>
+    <data name="PluginManifestPolicyOffMSG" xml:space="preserve">
+        <value>Estes plugins rodam com toda a autoridade do servidor e nunca foram aprovados aqui. Definir plugins_require_manifest como true os recusa na próxima recarga, junto com todo cofre de segredos e conector que eles fornecem.</value>
+    </data>
+    <data name="PluginManifestPolicyOnMSG" xml:space="preserve">
+        <value>A configuração plugins_require_manifest está ligada: o servidor não carrega plugin sem manifesto. Instale uma versão que tenha um, ou desligue a configuração.</value>
+    </data>
+    <data name="PluginManifestPolicyWouldBeRefused" xml:space="preserve">
+        <value>Em execução; seria recusado</value>
+    </data>
+    <data name="PluginManifestPolicyRefusedAtReload" xml:space="preserve">
+        <value>Em execução; recusado na próxima recarga</value>
+    </data>
+    <data name="PluginManifestPolicyRefused" xml:space="preserve">
+        <value>Recusado</value>
+    </data>
+    <data name="PluginManifestPolicyNotLoaded" xml:space="preserve">
+        <value>Não carregado</value>
     </data>
     <data name="PluginHistoryTitleFMT" xml:space="preserve">
         <value>Histórico de {0}</value>
@@ -11192,6 +11225,72 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
     </data>
     <data name="PluginAccessOutcomeFailed" xml:space="preserve">
         <value>Falhou</value>
+    </data>
+    <data name="PluginNavTooltip" xml:space="preserve">
+        <value>{0} — plugin {1}</value>
+    </data>
+    <data name="PluginWindowBadge" xml:space="preserve">
+        <value>Plugin: {0}</value>
+    </data>
+    <data name="PluginWindowOpenRow" xml:space="preserve">
+        <value>Abrir</value>
+    </data>
+    <data name="PluginWindowNothingFound" xml:space="preserve">
+        <value>Nada a mostrar.</value>
+    </data>
+    <data name="PluginWindowTable" xml:space="preserve">
+        <value>Tabela</value>
+    </data>
+    <data name="PluginWindowChart" xml:space="preserve">
+        <value>Gráfico</value>
+    </data>
+    <data name="PluginChartOther" xml:space="preserve">
+        <value>Outros</value>
+    </data>
+    <data name="PluginWindowNotOfferedMSG" xml:space="preserve">
+        <value>Esta janela de plugin não está mais disponível para você. O plugin pode estar desativado, ou um administrador pode ter mudado o que ele pode mostrar.</value>
+    </data>
+    <data name="PluginWindowInvalidInputMSG" xml:space="preserve">
+        <value>Um valor não foi aceito. Confira os filtros e tente de novo.</value>
+    </data>
+    <data name="PluginWindowRateLimitedMSG" xml:space="preserve">
+        <value>Requisições demais a este plugin. Aguarde um minuto e tente de novo.</value>
+    </data>
+    <data name="PluginWindowUnreachableMSG" xml:space="preserve">
+        <value>O servidor não foi alcançado ou não respondeu como esperado. Tente de novo.</value>
+    </data>
+    <data name="PluginWindowUnavailableMSG" xml:space="preserve">
+        <value>Estes dados não estão disponíveis: o plugin ou a sua conta não pode lê-los, ou a sua verificação facial expirou.</value>
+    </data>
+    <data name="PluginWindowFailedMSG" xml:space="preserve">
+        <value>O plugin não conseguiu responder. O motivo está no log do servidor.</value>
+    </data>
+    <data name="PluginWindowTimedOutMSG" xml:space="preserve">
+        <value>O plugin demorou demais para responder. Tente de novo ou restrinja os filtros.</value>
+    </data>
+    <data name="PluginWindowTruncatedMSG" xml:space="preserve">
+        <value>Nem tudo é mostrado: o plugin respondeu com mais do que uma janela mostra.</value>
+    </data>
+    <data name="PluginWindowFillFiltersMSG" xml:space="preserve">
+        <value>Preencha os filtros obrigatórios e escolha Aplicar.</value>
+    </data>
+    <data name="PluginFilterRequiredMSG" xml:space="preserve">
+        <value>'{0}' é obrigatório.</value>
+    </data>
+    <data name="PluginFilterTooLongMSG" xml:space="preserve">
+        <value>'{0}' pode ter no máximo {1} caracteres.</value>
+    </data>
+    <data name="PluginFilterNotNumberMSG" xml:space="preserve">
+        <value>'{0}' deve ser um número inteiro.</value>
+    </data>
+    <data name="PluginFilterNotOfferedMSG" xml:space="preserve">
+        <value>'{0}' não é um dos valores oferecidos.</value>
+    </data>
+    <data name="PluginFilterNotDateMSG" xml:space="preserve">
+        <value>'{0}' não é uma data.</value>
+    </data>
+    <data name="FaceVerificationUnavailableMSG" xml:space="preserve">
+        <value>A verificação facial não pôde ser iniciada porque faltam recursos do aplicativo.</value>
     </data>
     <data name="Under Review" xml:space="preserve">
         <value>Em Revisão</value>
@@ -12090,4 +12189,30 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="AgentAckRetireDpiaPermanentMSG" xml:space="preserve"><value>Entendo que aposentar este relatório de impacto é permanente e que o NetRisk não consegue trazê-lo de volta.</value></data>
   <data name="AgentAckRetireDpiaApprovedMSG" xml:space="preserve"><value>Entendo que este relatório está aprovado e que a aprovação dele deixa de contar.</value></data>
   <data name="AgentAckRetireDpiaCoverageMSG" xml:space="preserve"><value>Entendo que os registros de dados e processos listados acima deixam de ser cobertos por este relatório.</value></data>
+  <data name="AgentItemKindAiModel" xml:space="preserve"><value>Modelo de IA</value></data>
+  <data name="AgentCreateAiModelSideEffectsMSG" xml:space="preserve"><value>O modelo começa não avaliado, sem vínculo com risco e com os dados não declarados. Enquanto estiver em piloto ou produção, ele conta no painel da metodologia, e o que falta é um achado.</value></data>
+  <data name="AgentUpdateAiModelSideEffectsMSG" xml:space="preserve"><value>Os achados sobre este modelo, as métricas que ele deve reportar e o painel da metodologia são recalculados a partir do novo registro. Um modelo de uma entidade só é visto por quem pode ver essa entidade.</value></data>
+  <data name="AgentSetAiModelDataSideEffectsMSG" xml:space="preserve"><value>A lista acima substitui o que o modelo declara sobre os seus dados, e a declaração fica com a data de hoje. Os registros de dados permanecem como estão.</value></data>
+  <data name="AgentRetireAiModelSideEffectsMSG" xml:space="preserve"><value>A aposentadoria não pode ser desfeita: nenhuma tela coloca o modelo em uso de novo. Ele permanece como evidência com dados, leituras, vínculos com riscos, motivo e histórico, não aceita alteração e sai do painel da metodologia.</value></data>
+  <data name="AgentRecordAiModelReadingSideEffectsMSG" xml:space="preserve"><value>A leitura avalia a versão atual do modelo, e os achados e o painel da metodologia a acompanham. Uma leitura nunca é editada: a errada é anulada com um motivo.</value></data>
+  <data name="AgentVoidAiModelReadingSideEffectsMSG" xml:space="preserve"><value>A leitura permanece no histórico com o motivo e quem a anulou, e deixa de contar: a métrica volta a uma leitura anterior ou a não avaliada.</value></data>
+  <data name="AgentLinkAiModelRiskSideEffectsMSG" xml:space="preserve"><value>O risco passa a envolver este modelo. O NetRisk deriva a flag de IA (11) no risco na próxima reconciliação; a flag classifica o risco e não decide nada.</value></data>
+  <data name="AgentUnlinkAiModelRiskSideEffectsMSG" xml:space="preserve"><value>O risco e o modelo permanecem como estão. A flag de IA (11) que o NetRisk derivou deste vínculo é removida na próxima reconciliação quando nada mais a sustenta.</value></data>
+  <data name="AgentAckAiModelRelaxedMSG" xml:space="preserve"><value>Entendo que esta alteração exige menos do modelo: um nível de risco menor, menos revisão humana, leituras que valem por mais tempo ou um status fora de uso.</value></data>
+  <data name="AgentAckAiModelEvaluationRestartsMSG" xml:space="preserve"><value>Entendo que a avaliação é da versão em uso desde o início mostrado acima: o que foi medido antes dele não conta.</value></data>
+  <data name="AgentAckAiModelDataRemovedMSG" xml:space="preserve"><value>Confirmo que o modelo deixa de usar os dados mostrados acima como removidos.</value></data>
+  <data name="AgentAckRetireAiModelPermanentMSG" xml:space="preserve"><value>Entendo que aposentar este modelo de IA é permanente e que o NetRisk não consegue trazê-lo de volta.</value></data>
+  <data name="AgentAckRetireAiModelInUseMSG" xml:space="preserve"><value>Entendo que este modelo está em piloto ou produção e deixa de contar como em uso.</value></data>
+  <data name="AgentAckRetireAiModelRisksMSG" xml:space="preserve"><value>Entendo que os riscos mostrados acima mantêm o vínculo com este modelo apenas como evidência: ele deixa de contar como componente de IA desses riscos, e o NetRisk deixa de derivar dele a flag de IA (11) na próxima reconciliação.</value></data>
+  <data name="AgentAckVoidAiModelReadingPermanentMSG" xml:space="preserve"><value>Entendo que anular esta leitura é permanente.</value></data>
+  <data name="AgentAckUnlinkAiModelRiskMSG" xml:space="preserve"><value>Confirmo que este risco deixa de envolver este modelo de IA.</value></data>
+  <data name="AgentDeleteDocumentSideEffectsMSG" xml:space="preserve"><value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia do arquivo para restaurar. O processo e seus outros documentos permanecem como estão. O NetRisk registra quem o excluiu e quando, sem o nome nem o conteúdo do arquivo.</value></data>
+  <data name="AgentAckDeleteDocumentPermanentMSG" xml:space="preserve"><value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o documento.</value></data>
+  <data name="AgentDeleteEvidenceSideEffectsMSG" xml:space="preserve"><value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia do arquivo para restaurar. A resposta, seu comentário e seus outros arquivos permanecem como estão, e a execução continua aberta. O NetRisk registra quem o excluiu e quando, sem o nome nem o conteúdo do arquivo.</value></data>
+  <data name="AgentAckDeleteEvidencePermanentMSG" xml:space="preserve"><value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar o arquivo de evidência.</value></data>
+  <data name="AgentAckDeleteLastEvidenceMSG" xml:space="preserve"><value>Entendo que este é o único arquivo de evidência da resposta e que ela fica sem evidência.</value></data>
+  <data name="AgentUpdateTimelineEntrySideEffectsMSG" xml:space="preserve"><value>A entrada mantém seu autor e sua data e passa a mostrar o novo texto. O NetRisk guarda no registro de auditoria o texto anterior e o posterior a esta correção.</value></data>
+  <data name="AgentDeleteTimelineEntrySideEffectsMSG" xml:space="preserve"><value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. O incidente e as outras entradas da sua linha do tempo permanecem como estão. O NetRisk registra quem excluiu a entrada e quando, sem o texto dela.</value></data>
+  <data name="AgentAckDeleteTimelineEntryPermanentMSG" xml:space="preserve"><value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar a entrada da linha do tempo.</value></data>
+  <data name="AgentRetractRiskFlagSideEffectsMSG" xml:space="preserve"><value>A justificativa acima, o seu nome e a data tomam o lugar da nota da declaração no risco. Um sinalizador que o próprio NetRisk deriva continua ativo até que sua base deixe de existir, e esta retirada reavalia os sinalizadores derivados para este risco, como faz a rotina noturna. Nenhuma condição que impeça o risco de ser aceito, renovado, encerrado ou excluído é retirada.</value></data>
 </root>

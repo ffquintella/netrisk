@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using Contracts;
+using Contracts.Extensions;
 using Contracts.Importers;
 using Contracts.Secrets;
 using JetBrains.Annotations;
@@ -67,6 +68,15 @@ public class PluginIdentityCheckTest
         var refusal = PluginIdentityCheck.Refusal(Manifest(provides), [Plugin<INetriskSecretVaultPlugin>()]);
 
         Assert.Contains("secretVault", refusal);
+    }
+
+    /// <summary>T614: a plugin that draws windows says so in the manifest the administrator read.</summary>
+    [Fact]
+    public void AnUndeclaredUiExtensionIsRefused()
+    {
+        Assert.Contains("uiExtension",
+            PluginIdentityCheck.Refusal(Manifest("secretVault"), [Plugin<INetriskUiExtensionPlugin>()]));
+        Assert.Null(PluginIdentityCheck.Refusal(Manifest("uiExtension"), [Plugin<INetriskUiExtensionPlugin>()]));
     }
 
     [Fact]

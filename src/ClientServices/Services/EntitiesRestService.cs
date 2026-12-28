@@ -241,47 +241,79 @@ public class EntitiesRestService(
     private static IEnumerable<(int Id, string Type, string Value)> Properties(Entity e) =>
         (e.EntitiesProperties ?? []).Select(p => (p.Id, p.Type, p.Value)).Order();
 
-    public async Task<Entity?> GetByIdFromServerAsync(int entityId)
+    public Task<Entity?> GetByIdFromServerAsync(int entityId)
     {
-        var route = $"/Entities/{entityId.ToString(CultureInfo.InvariantCulture)}";
+        var id = entityId.ToString(CultureInfo.InvariantCulture);
+        return ReadFromServerAsync<Entity>(new RestRequest($"/Entities/{id}"), $"entity {id}");
+    }
+
+    /// <summary>
+    /// The versioned route of the entity skeleton, never <c>/Entities/Skeleton</c>: a server without the skeleton binds that
+    /// one to <c>/Entities/{id}</c> and answers 400, the answer of a refused query, instead of the 404 that means "no such
+    /// route" and is the only answer that lets the caller read the whole map (S81 D7).
+    /// </summary>
+    private const string SkeletonRoute = "/Entities/Skeleton/v1";
+
+    /// <summary>T676: fresh like <see cref="_freshReads"/>, and kept apart per agent for the same reason.</summary>
+    private readonly RequestCoalescer<SkeletonKey, EntitySkeletonDto?> _skeletonReads = new(CoalescingMode.ShareNext);
+
+    private readonly record struct SkeletonKey(string Query, string? AgentId, string? AgentName);
+
+    public Task<EntitySkeletonDto?> GetSkeletonFromServerAsync(EntitySkeletonQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var key = new SkeletonKey(query.ToString(), AgentCallContext.Current, AgentCallContext.CurrentDeclaredName);
+        return _skeletonReads.RunAsync(key, () =>
+        {
+            var request = new RestRequest(SkeletonRoute);
+            foreach (var (name, value) in query.Parameters()) request.AddQueryParameter(name, value);
+            return ReadFromServerAsync<EntitySkeletonDto>(request, "the entity skeleton");
+        });
+    }
+
+    /// <summary>
+    /// One GET with the current session, past the cache: null on a 404, and every other failure — refused, unanswered or
+    /// unreadable — thrown with the status it carried.
+    /// </summary>
+    private async Task<T?> ReadFromServerAsync<T>(RestRequest request, string what) where T : class
+    {
         // Error-reporting client: a 404 comes back as a response to read, not as an exception without a body.
         using var client = RestService.GetClient(reportErrorResponses: true);
-        var request = new RestRequest(route);
 
-        RestResponse<Entity> response;
+        RestResponse<T> response;
         try
         {
-            response = await client.ExecuteGetAsync<Entity>(request);
+            response = await client.ExecuteGetAsync<T>(request);
         }
         catch (HttpRequestException ex)
         {
-            Logger.Error("Error getting entity {Id} from the server message: {Message}", entityId, ex.Message);
-            throw new RestComunicationException($"Error getting entity {entityId}", ex);
+            Logger.Error("Error getting {What} from the server message: {Message}", what, ex.Message);
+            throw new RestComunicationException($"Error getting {what}", ex);
         }
 
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
 
         if (response.StatusCode == 0)
         {
-            Logger.Error("Getting entity {Id} did not reach the server: {Message}", entityId, response.ErrorMessage);
-            throw new RestComunicationException($"Error getting entity {entityId}",
+            Logger.Error("Getting {What} did not reach the server: {Message}", what, response.ErrorMessage);
+            throw new RestComunicationException($"Error getting {what}",
                 response.ErrorException ?? new HttpRequestException(response.ErrorMessage));
         }
 
         if (!response.IsSuccessStatusCode)
         {
             if (response.StatusCode == HttpStatusCode.Unauthorized) authenticationService.DiscardAuthenticationToken();
-            Logger.Error("Getting entity {Id} was refused with {Status}", entityId, (int)response.StatusCode);
+            Logger.Error("Getting {What} was refused with {Status}", what, (int)response.StatusCode);
             // The status travels as the production client's ThrowOnAnyError would carry it, so callers map it the same way.
-            throw new RestComunicationException($"Error getting entity {entityId}",
+            throw new RestComunicationException($"Error getting {what}",
                 new HttpRequestException($"Request failed with status code {response.StatusCode}", null, response.StatusCode));
         }
 
         if (response.Data is null)
         {
-            Logger.Error("Getting entity {Id} answered an unreadable body", entityId);
-            throw new RestComunicationException($"Error getting entity {entityId}",
-                response.ErrorException ?? new InvalidOperationException("The server answered an empty or unreadable entity."));
+            Logger.Error("Getting {What} answered an unreadable body", what);
+            throw new RestComunicationException($"Error getting {what}",
+                response.ErrorException ?? new InvalidOperationException("The server answered an empty or unreadable body."));
         }
 
         return response.Data;

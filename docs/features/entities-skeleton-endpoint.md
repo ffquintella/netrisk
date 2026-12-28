@@ -1,8 +1,10 @@
 # Esqueleto de entidades para a classificação das ferramentas de agente
 
-- Status: **proposta de design, nada implementado, nenhuma decisão tomada pelo dono do produto.** Spec sugerida S81
-  (Track 11). Base: árvore de trabalho de 2026-12-22, incluindo o follow-up ainda não commitado do T572
-  (`GetEntitiesAsync` com `AsNoTracking`; o `GetByDefinitionFromServerAsync` dele foi removido pela emenda abaixo).
+- Status: **implementado (T674, T676–T679), não liberado para produção.** Em 2026-12-28 o dono do produto adotou os
+  valores recomendados de D1–D8 (§7); **a aprovação da equipe de segurança e do DPO continua exigida antes de produção**.
+  T675 (índice) e T680 (medição) seguem abertas. O que mudou em relação ao desenho está na §9. Spec S81 (Track 11).
+  Base do desenho: árvore de trabalho de 2026-12-22, incluindo o follow-up do T572 (`GetEntitiesAsync` com
+  `AsNoTracking`; o `GetByDefinitionFromServerAsync` dele foi removido pela emenda abaixo).
 - **Emenda de 2026-12-22 (decisão do dono do produto, S55):** as leituras de agente podem usar o cache do cliente, salvo
   onde houver marca explícita (`AgentFreshRead`); I3, a tabela da §3 e a §6 foram ajustadas. Nada mais aqui foi decidido.
 - Escopo: `API`, `ServerServices`, `Model`, `DAL` (índice opcional), `ClientServices`, `SharedServices`,
@@ -27,7 +29,7 @@ homologação com base **mascarada**.
 
 **I1 — Mesma decisão.** O decisor continua único: `AgentEntityClassifier.Classify` + `AgentExclusionPolicy.Excludes`. O
 servidor **nunca interpreta** valores; só seleciona linhas. O classificador lê exatamente
-(`GUIClient/Agents/Core/AgentDataClassification.cs`, `Own`, `Effective`, `Record`, `SensitiveMark`):
+(`SharedServices/DataPolicy/AgentEntityClassifier.cs`, `Own`, `Effective`, `Record`, `SensitiveMark`):
 
 | Fonte | Campo | Regra hoje (fail-closed = todas as classes) |
 |---|---|---|
@@ -74,7 +76,8 @@ Nenhum outro tipo de propriedade sai, nunca; `sensitive` só em linhas de nível
 
 ## 3. Contrato proposto
 
-`GET /Entities/Skeleton` — um endpoint serve os três tools e o escopo de classificação.
+`GET /Entities/Skeleton` — um endpoint serve os três tools e o escopo de classificação. O desktop chama a mesma ação por
+`GET /Entities/Skeleton/v1`, e o fallback depende disso (§9, item 1).
 
 | Parâmetro | Tipo | Efeito |
 |---|---|---|
@@ -97,7 +100,8 @@ EntitySkeletonCatalogue { bool catalogued; PersonalDataCategory? personalData; b
                           bool? largeVolume; bool? strategicResearch } // nulos quando não catalogado, como DataRecordSummaryDto
 ```
 
-- **Respostas:** 200; 400 (I8); 401; 403. **Nunca 404**: id inexistente só não aparece; 404 = servidor antigo (fallback, §4).
+- **Respostas:** 200; 400 (I8); 401; 403; 500 sem corpo próprio, como o resto do controller. **Nunca 404**: id inexistente só não aparece; 404 em
+  `/Entities/Skeleton/v1` = servidor antigo (fallback, §4).
 - **Ordem** por `id`. **Sem paginação:** a herança precisa da árvore num só snapshot; tamanho linear em N ou no fecho.
   **Versão:** `schemaVersion`, campos só aditivos; outra versão = ilegível (I2). Valores crus sem truncar (D6).
 
@@ -133,7 +137,7 @@ serviço, `Cache-Control: no-store`, uma linha de log com modo, campos e contage
 só com `CREATE INDEX IF NOT EXISTS`, sem transação; `Data/{n}.sql` com o insert em `__EFMigrationsHistory` (`ON DUPLICATE
 KEY UPDATE`) e o `db_version` na transação; `targetVersion` = próximo livre (hoje 140); passam os três testes de upgrade.
 
-**ClientServices.** `IEntitiesService.GetSkeletonFromServerAsync(EntitySkeletonQuery)`: `RestRequest("/Entities/Skeleton")`,
+**ClientServices.** `IEntitiesService.GetSkeletonFromServerAsync(EntitySkeletonQuery)`: `RestRequest("/Entities/Skeleton/v1")`,
 coalescedor `ShareNext` com chave (consulta, agente) como `_freshReads`; `null` **só** para 404 (rota ausente); 401 descarta o
 token; qualquer outra falha lança `RestComunicationException`. Não toca o cache de memória.
 
@@ -181,7 +185,11 @@ Testes de UI não são rodados (S54 §3).
 invalidação), não a cada passo; o esqueleto deixa de ser necessário pela velocidade por chamada e passa a valer pelo tamanho
 e memória dessa primeira carga, pelas leituras marcadas e pela minimização (I7) — a T680 mede se ainda compensa.
 
-## 7. Decisões em aberto (equipe de segurança; DPO informado)
+## 7. Decisões (adotadas em 2026-12-28; equipe de segurança e DPO ainda por aprovar)
+
+**Em 2026-12-28 o dono do produto adotou os valores recomendados abaixo para D1–D8, e o código os segue.** Isso autoriza a
+implementação, não a liberação: **a aprovação da equipe de segurança, com o DPO, continua exigida antes de produção**, e
+qualquer decisão deles que difira muda o código.
 
 - **D1 Audiência `RequireValidUser`** (paridade com `ListAll`). Rejeitado: permissão de módulo — não reduz exposição e
   reteria tudo para quem só usa riscos.
@@ -192,10 +200,10 @@ e memória dessa primeira carga, pelas leituras marcadas e pela minimização (I
   decisão é de um estado tão ou mais recente que o conteúdo. Rejeitado: `detail=true` (alarga o contrato).
 - **D6 Valores crus sem truncar.** Alternativa: valor longo tratado como ilegível (só retém a mais).
 - **D7 Fallback em 404** durante descompasso de versões. Rejeitado: reter tudo (agente inútil). **D8 Índice:** janela e
-  `EXPLAIN` antes; o v1 funciona sem ele.
-- Portões: mudança num controle de segurança e verificação de segurança antes de produção.
+  `EXPLAIN` antes; o v1 funciona sem ele. **Não criado:** não havia MariaDB em que rodar o `EXPLAIN` (T675 aberta).
+- Portões, todos **pendentes**: mudança num controle de segurança e verificação de segurança antes de produção.
 
-## 8. Roadmap e changelog sugeridos (não editados; IDs a confirmar na hora)
+## 8. Roadmap e changelog sugeridos (texto da proposta; o estado atual está em `ROADMAP.md`)
 
 ```markdown
 ### [M109] Entity classification skeleton for agent tools
@@ -222,3 +230,31 @@ CHANGELOG, `## [Unreleased]`:
 ### Changed
 - Classify entities for agent tools, and read `search_entities`, `get_entity` and `get_entity_relationships`, through the entity skeleton with the same withheld items as before (T677, T678, T679, S81)
 ```
+
+## 9. Notas de implementação (2026-12-28)
+
+1. **Um servidor antigo responde 400, não 404, a `/Entities/Skeleton`:** o caminho casa com `GET /Entities/{id}` e o texto
+   não vira inteiro. Com a rota do desenho, o fallback de D7 nunca dispararia e o agente ficaria sem entidades. A mesma ação
+   atende também `/Entities/Skeleton/v1`, que um servidor antigo não casa e responde 404. Rejeitado: tratar 400 como rota
+   ausente, porque 400 também é a resposta a uma consulta inválida. Prova: `EntitiesSkeletonControllerTest`, pelo pipeline real.
+2. **Os parâmetros são lidos crus da consulta**, não por binding: `ids=` vazio é 400 (com binding viraria "ausente", isto é, o
+   mapa completo) e um `ids` repetido vale inteiro.
+3. **Os três tools e a classificação sempre perguntam ao servidor.** O esqueleto não é cacheado, então uma reclassificação
+   vale na chamada seguinte também para as leituras sem marca, que a emenda de 2026-12-22 deixava ver com até 60 minutos de
+   atraso. O custo é um pedido pequeno por passo no lugar do mapa em cache. Num servidor antigo volta a valer a emenda.
+4. **`get_entity` num servidor antigo** responde pelo mapa em cache, nunca com a entidade fresca classificada por um mapa mais
+   velho; a leitura por id feita antes é descartada.
+5. **Grafia do nome da propriedade:** a collation do MariaDB ignora caixa e espaço final, e o classificador não. O serviço
+   procura cada valor pela grafia guardada, então uma linha que só a collation casou não sai
+   (`EntitySkeletonMariaDbQueriesTest`).
+
+| Afirmação | Prova |
+|---|---|
+| Mesmas classes que o mapa inteiro, nos dois modos, com e sem catálogo; nada além do contrato; sem cache | `EntitySkeletonEquivalenceTest` |
+| SQL traduzido pelo provedor MariaDB, só as colunas do contrato | `EntitySkeletonMariaDbQueriesTest` (sem banco) |
+| Audiência, fechado a tokens, catálogo só para quem o lê, limites da entrada, `no-store` | `EntitiesSkeletonControllerTest` |
+| `null` só em 404, uma leitura por agente, nada do cache | `EntitySkeletonRestServiceTest` |
+| Mesmos itens, contagens e erros nos três tools, com as duas fontes | `AgentEntitySkeletonReadsTest`, `AgentDataClassExclusionTest` e `AgentDataClassExclusionOnAnOlderServerTest` |
+
+**Não provado:** a transação de leitura num MariaDB real — `EntitySkeletonMariaDbTests` (`DAL.IntegrationTests`) existe e
+compila, mas não foi executado, porque exige Docker; ganho em bytes e tempo (T680); nada foi observado num desktop em execução.

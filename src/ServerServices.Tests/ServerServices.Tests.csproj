@@ -19,6 +19,9 @@
     <PackageReference Include="xunit.v3" />
     <!-- T446: the desktop's WebAuthn message code below writes the attestation object with it. -->
     <PackageReference Include="System.Formats.Cbor" />
+    <!-- T621: what the desktop's Avalonia-free plugin window code below is built on. -->
+    <PackageReference Include="ReactiveUI" />
+    <PackageReference Include="Material.Icons" />
   </ItemGroup>
   <ItemGroup>
     <!-- T446: the desktop builds clientDataJSON and the credential JSON itself. These three Avalonia-free GUIClient files
@@ -26,6 +29,12 @@
     <Compile Include="..\GUIClient\Tools\SecurityKeys\ISecurityKeyAuthenticator.cs" LinkBase="DesktopSecurityKeys" />
     <Compile Include="..\GUIClient\Tools\SecurityKeys\NativeClientOrigin.cs" LinkBase="DesktopSecurityKeys" />
     <Compile Include="..\GUIClient\Tools\SecurityKeys\WebAuthnMessages.cs" LinkBase="DesktopSecurityKeys" />
+    <!-- T621 (S79): the desktop's catalogue, navigation items and window state, driven against the real API by
+         PluginExtensionEndToEndTest. The same files GUIClient.Tests compiles. -->
+    <Compile Include="..\GUIClient\Tools\Plugins\*.cs" LinkBase="DesktopPlugins" />
+    <Compile Include="..\GUIClient\Tools\PluginFieldState.cs" LinkBase="DesktopPlugins" />
+    <!-- T679 (S81): the skeleton the desktop's agent tool tests serve, held to the real service by EntitySkeletonEquivalenceTest. -->
+    <Compile Include="..\GUIClient.Tests\Agents\EntitySkeletonProjection.cs" LinkBase="DesktopAgents" />
   </ItemGroup>
   <ItemGroup>
     <!-- T602/T604 (S79): manifest fixtures, one valid and one per broken rule, read by PluginManifestReaderTest.
@@ -75,6 +84,10 @@
     <ProjectReference Include="..\Plugins\FixtureExtensionPlugin\FixtureExtensionPlugin.csproj"
                       ReferenceOutputAssembly="false"
                       Private="false" />
+    <!-- The sample of the SDK's authoring guide (T622, S79). Build order only, as above. -->
+    <ProjectReference Include="..\..\libs\netrisk-plugin-sdk\samples\ExampleBoardPlugin\ExampleBoardPlugin.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false" />
   </ItemGroup>
   <!--
     Stages the built plugin beside the test binaries, where SecretVaultPluginLoadingTest copies it
@@ -113,6 +126,14 @@
           DestinationFolder="$(OutDir)PluginFixtures.Extension"
           SkipUnchangedFiles="true"
           Condition="Exists('%(ExtensionPluginFixture.FullPath)')" />
+    <ItemGroup>
+      <SdkSamplePlugin
+        Include="$(MSBuildThisFileDirectory)..\..\libs\netrisk-plugin-sdk\samples\ExampleBoardPlugin\bin\$(Configuration)\$(TargetFramework)\ExampleBoardPlugin.dll;$(MSBuildThisFileDirectory)..\..\libs\netrisk-plugin-sdk\samples\ExampleBoardPlugin\bin\$(Configuration)\$(TargetFramework)\ExampleBoardPlugin.deps.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SdkSamplePlugin)"
+          DestinationFolder="$(OutDir)PluginFixtures.Sample"
+          SkipUnchangedFiles="true"
+          Condition="Exists('%(SdkSamplePlugin.FullPath)')" />
   </Target>
   <!--
     The real Tenable connector plugin (plugin repo T22, parity of S5 §3), built in its own repository and never

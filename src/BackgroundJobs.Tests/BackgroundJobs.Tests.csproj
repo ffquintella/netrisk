@@ -28,6 +28,10 @@
     <ProjectReference Include="..\Plugins\FixtureExtensionPlugin\FixtureExtensionPlugin.csproj"
                       ReferenceOutputAssembly="false"
                       Private="false" />
+    <!-- The connector fixture, which has no manifest (T621, S79). Build order only, as above. -->
+    <ProjectReference Include="..\Plugins\FixtureConnectorPlugin\FixtureConnectorPlugin.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false" />
   </ItemGroup>
   <!-- Stages the built fixture plugin beside the test binaries, where the test packages it as the API would serve it. -->
   <Target Name="StageVaultPluginFixture" AfterTargets="Build">
@@ -47,5 +51,13 @@
           DestinationFolder="$(OutDir)PluginFixtures.Extension"
           SkipUnchangedFiles="true"
           Condition="Exists('%(ExtensionPluginFixture.FullPath)')" />
+    <ItemGroup>
+      <ConnectorPluginFixture
+        Include="$(MSBuildThisFileDirectory)..\Plugins\FixtureConnectorPlugin\bin\$(Configuration)\$(TargetFramework)\FixtureConnectorPlugin.dll;$(MSBuildThisFileDirectory)..\Plugins\FixtureConnectorPlugin\bin\$(Configuration)\$(TargetFramework)\FixtureConnectorPlugin.deps.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ConnectorPluginFixture)"
+          DestinationFolder="$(OutDir)PluginFixtures.Connector"
+          SkipUnchangedFiles="true"
+          Condition="Exists('%(ConnectorPluginFixture.FullPath)')" />
   </Target>
 </Project>

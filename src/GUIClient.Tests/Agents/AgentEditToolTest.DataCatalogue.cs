@@ -10,6 +10,7 @@ using GUIClient.Agents.EditTools;
 using GUIClient.Agents.ReadTools;
 using GUIClient.Tools.Track9;
 using Model.DataCatalogue;
+using SharedServices.DataPolicy;
 using Xunit;
 
 namespace GUIClient.Tests.Agents;

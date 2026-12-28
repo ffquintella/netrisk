@@ -121,11 +121,16 @@ public abstract class JobHostPluginSyncHarness : IDisposable
     }
 
     /// <summary>The fixture plugin as the API's catalogue would offer it; <paramref name="readme"/> makes a new version.</summary>
-    protected (PluginSyncPackage Entry, byte[] Zip) Package(string readme)
+    protected (PluginSyncPackage Entry, byte[] Zip) Package(string readme) => Package("PluginFixtures", PluginName, readme);
+
+    /// <summary>A staged fixture as the API's catalogue would offer it.</summary>
+    protected static (PluginSyncPackage Entry, byte[] Zip) Package(string staged, string pluginName, string? readme = null)
     {
+        var source = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, staged);
+        Assert.True(Directory.Exists(source), $"The {staged} fixture was not staged.");
         var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var file in Directory.GetFiles(_fixture)) files[Path.GetFileName(file)] = File.ReadAllBytes(file);
-        files["README.txt"] = Encoding.UTF8.GetBytes(readme);
+        foreach (var file in Directory.GetFiles(source)) files[Path.GetFileName(file)] = File.ReadAllBytes(file);
+        if (readme is not null) files["README.txt"] = Encoding.UTF8.GetBytes(readme);
 
         var described = files.Select(f => new PluginSyncFile
         {
@@ -135,9 +140,9 @@ public abstract class JobHostPluginSyncHarness : IDisposable
         var entry = new PluginSyncPackage
         {
             PackageDigest = PluginSyncDigest.Package(described),
-            AssemblyName = PluginName + ".dll",
-            InstallDirectory = PluginName + ".20261202152756",
-            Plugins = [new PluginSyncPluginIdentity { Name = PluginName, Version = "1.0.0" }],
+            AssemblyName = pluginName + ".dll",
+            InstallDirectory = pluginName + ".20261202152756",
+            Plugins = [new PluginSyncPluginIdentity { Name = pluginName, Version = "1.0.0" }],
             TotalBytes = described.Sum(f => f.Bytes),
             Files = described
         };

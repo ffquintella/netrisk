@@ -56,6 +56,25 @@ internal sealed class RefusingRestService : IRestService
     /// <summary>(method, path) to (status, JSON body); null answers <see cref="Status"/> with a problem document.</summary>
     public Func<string, string, (HttpStatusCode Status, string Body)?>? Responder { get; set; }
 
+    /// <summary>
+    /// T678: what <c>GET /Entities/Skeleton/v1</c> answers to the query it is asked. Null is a server without the route: 404,
+    /// as any path it does not have. It takes precedence over <see cref="Responder"/>.
+    /// </summary>
+    public Func<Model.Entities.EntitySkeletonQuery, (HttpStatusCode Status, string Body)>? Skeleton { get; set; }
+
+    public const string SkeletonRequest = "GET /Entities/Skeleton/v1";
+
+    private (HttpStatusCode Status, string Body)? AnswerSkeleton(HttpRequestMessage request)
+    {
+        if ($"{request.Method} {request.RequestUri!.AbsolutePath}" != SkeletonRequest) return null;
+        if (Skeleton is null) return (HttpStatusCode.NotFound, "");
+        var sent = Uri.UnescapeDataString(request.RequestUri.Query).TrimStart('?').Split('&').Select(p => p.Split('='))
+            .ToDictionary(p => p[0], p => p[1]);
+        Assert.True(Model.Entities.EntitySkeletonQuery.TryParse(sent.GetValueOrDefault("ids"), sent.GetValueOrDefault("children"),
+            sent.GetValueOrDefault("fields"), out var query, out _, out var refused), refused);
+        return Skeleton(query!);
+    }
+
     // The reliable client is the same plain client: on a 403 production's wrapper does not retry either.
     public RestClient GetClient(IAuthenticator? autenticator = null, bool ignoreTimeVerification = false,
         bool reportErrorResponses = false) =>
@@ -74,7 +93,7 @@ internal sealed class RefusingRestService : IRestService
                 ? string.Join("|", values) : null);
             owner.AgentNameHeaders.Enqueue(request.Headers.TryGetValues(Model.Agents.AgentContextHeader.DeclaredNameHeader,
                 out var names) ? string.Join("|", names) : null);
-            var (status, body) = owner.Responder?.Invoke(request.Method.Method, path)
+            var (status, body) = owner.AnswerSkeleton(request) ?? owner.Responder?.Invoke(request.Method.Method, path)
                                  ?? (owner.Status, "{\"title\":\"Forbidden\",\"detail\":\"vault:v1:9:c2VjcmV0 server text\"}");
             return Task.FromResult(new HttpResponseMessage(status)
             {
@@ -108,6 +127,8 @@ internal sealed class RealClientServices
             new ExploitationSignalsRestService(rest),
             new RiskFlagsRestService(rest))
         {
+            // M108 (T660): the documents list over the same transport.
+            Documents = new AgentEntityDocumentStore(new EntityDocumentsRestService(rest, new FilesRestService(rest, authentication))),
             // M101 (T640, T641): the Risk Governance workspace's clients over the same transport.
             Workspace = new AgentWorkspaceServices(new TreatmentEconomicsRestService(rest), new TailRiskRestService(rest),
                 new MonitoringRestService(rest), new DecisionCycleRestService(rest), new ThirdPartiesRestService(rest),
@@ -322,6 +343,8 @@ internal static class AgentReadToolArguments
         ["search_entities"] = "{}",
         ["get_entity"] = "{\"entity_id\":1}",
         ["get_entity_relationships"] = "{\"entity_id\":1}",
+        // M108 (T660): the entity's documents, by id and file name.
+        ["list_entity_documents"] = "{\"entity_id\":1}",
         // M99 (T632): the person's records; person 3 is the one the read fixtures hold.
         ["search_people"] = "{}",
         ["get_person"] = "{\"person_id\":3}",
@@ -546,6 +569,11 @@ internal sealed class AgentReadFixtures
             }
         });
         incidents.GetIncidentResponsPlanIdsByIdAsync(1).Returns(new List<int> { 1 });
+        // M108 (T662): the incident's recorded timeline, whose text is what people typed.
+        incidents.GetTimelineAsync(1).Returns(_ => Task.FromResult(new List<IncidentTimelineEntryDto>
+        {
+            new() { Id = 1, IncidentId = 1, At = new DateTime(2026, 4, 1, 10, 0, 0), UserId = 4, Text = "Rotated " + Vault + " " + Injection }
+        }));
 
         var plans = Substitute.For<IIncidentResponsePlansService>();
         var plan = new IncidentResponsePlan
@@ -597,7 +625,7 @@ internal sealed class AgentReadFixtures
         var evidence = Substitute.For<IAssessmentEvidenceService>();
         evidence.GetRunEvidenceAsync(1).Returns(new List<AssessmentAnswerEvidence>
         {
-            new() { QuestionId = 1, Name = "policy.pdf", UniqueName = "unique-download-handle", Type = "application/pdf", Size = 10 }
+            new() { Id = 1, QuestionId = 1, Name = "policy.pdf", UniqueName = "unique-download-handle", Type = "application/pdf", Size = 10 }
         });
 
         var entities = Substitute.For<IEntitiesService>();
@@ -627,7 +655,18 @@ internal sealed class AgentReadFixtures
         users.GetAllAsync(Arg.Any<bool>()).Returns(_ => Task.FromResult(Assignees.ToList()));
 
         return new AgentReadServices(risks, mitigations, findings, incidents, plans, assessments, evidence, entities, hosts,
-            users, Signals(), RiskFlags()) { Workspace = Workspace.Services() };
+            users, Signals(), RiskFlags()) { Workspace = Workspace.Services(), Documents = Documents() };
+    }
+
+    /// <summary>M108 (T660): one document of entity 1, whose name carries an injection.</summary>
+    private static IAgentEntityDocumentList Documents()
+    {
+        var documents = Substitute.For<IAgentEntityDocumentList>();
+        documents.ListAsync(1).Returns(_ => Task.FromResult(new List<Model.Entities.EntityDocument>
+        {
+            new() { Id = 1, EntityId = 1, Name = "Manual " + Injection + ".pdf", UniqueName = "unique-document-handle", Size = 10 }
+        }));
+        return documents;
     }
 
     /// <summary>M101 (T640, T641): the Risk Governance workspace's records, one of each.</summary>
@@ -820,6 +859,7 @@ internal static class AgentReadWorstCase
             Id = i, Actions = i == 1 ? Many(a => Fill(new NrAction { Id = a })) : new List<NrAction>()
         })));
         incidents.GetIncidentResponsPlanIdsByIdAsync(Arg.Any<int>()).Returns(_ => Many(i => i));
+        incidents.GetTimelineAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(Many(i => Fill(new IncidentTimelineEntryDto { Id = i, UserId = 1 }))));
 
         var plans = Substitute.For<IIncidentResponsePlansService>();
         plans.GetAllAsync().Returns(_ => Many(i => Fill(new IncidentResponsePlan { Id = i })));
@@ -849,7 +889,9 @@ internal static class AgentReadWorstCase
             DAL.Enums.AssessmentAnswerType.MultipleChoice, AgentStructureFake.Rule(q == 1 ? 2 : q - 1, "equals", Text),
             Enumerable.Range(1, 60).Select(o => AgentStructureFake.Option(q * 100 + o, Text + o, 10, Text, o)).ToArray()))));
         var evidence = Substitute.For<IAssessmentEvidenceService>();
-        evidence.GetRunEvidenceAsync(Arg.Any<int>()).Returns(_ => Many(i => Fill(new AssessmentAnswerEvidence { QuestionId = i })));
+        evidence.GetRunEvidenceAsync(Arg.Any<int>()).Returns(_ => Many(i => Fill(new AssessmentAnswerEvidence { Id = i, QuestionId = i })));
+        var documents = Substitute.For<IAgentEntityDocumentList>();
+        documents.ListAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(Many(i => Fill(new Model.Entities.EntityDocument { Id = i, EntityId = 1 }))));
 
         var entities = Substitute.For<IEntitiesService>();
         Entity Oversized(int i)
@@ -909,7 +951,7 @@ internal static class AgentReadWorstCase
             }));
 
         return AgentReadToolCatalog.Create(new AgentReadServices(risks, mitigations, findings, incidents, plans, assessments,
-            evidence, entities, hosts, users, signals, flags) { Workspace = AgentWorkspaceWorstCase.Services() },
+            evidence, entities, hosts, users, signals, flags) { Workspace = AgentWorkspaceWorstCase.Services(), Documents = documents },
             new RiskOverviewAgentTools(riskIndex).Tools);
     }
 }

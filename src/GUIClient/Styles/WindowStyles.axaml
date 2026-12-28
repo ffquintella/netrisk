@@ -392,6 +392,13 @@
         <Setter Property="Foreground" Value="{DynamicResource NrTextSecondary}"/>
     </Style>
 
+    <!-- The number of a metric tile, under its label (plugin windows, S79 D4.2). -->
+    <Style Selector="TextBlock.metric_value">
+        <Setter Property="FontSize" Value="22"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Foreground" Value="{DynamicResource NrTextPrimary}"/>
+    </Style>
+
     <!-- Severity breakdown line under a metric. -->
     <Style Selector="TextBlock.metric_detail">
         <Setter Property="FontSize" Value="11"/>
@@ -751,6 +758,11 @@
 
     <Style Selector="avalonia|MaterialIcon.warning">
         <Setter Property="Foreground" Value="{DynamicResource NrStatusWarning}"/>
+    </Style>
+
+    <!-- The fourth tone beside success, warning and danger (plugin windows, S79 D4.2). -->
+    <Style Selector="avalonia|MaterialIcon.info">
+        <Setter Property="Foreground" Value="{DynamicResource NrStatusInfo}"/>
     </Style>
 
     <!-- Hairline container outline — the neutral 1px border used to separate a panel or a list

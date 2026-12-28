@@ -1,5 +1,6 @@
 using Contracts;
 using Contracts.Connectors;
+using Contracts.Extensions;
 using Contracts.Importers;
 using Contracts.Secrets;
 
@@ -13,8 +14,9 @@ namespace ServerServices.Plugins.Manifest;
 public static class PluginIdentityCheck
 {
     /// <summary>The capability interfaces the host knows, each with the <c>provides</c> value that declares it.</summary>
-    private static readonly (Type Interface, string Provides)[] CapabilityInterfaces =
+    internal static readonly (Type Interface, string Provides)[] CapabilityInterfaces =
     [
+        (typeof(INetriskUiExtensionPlugin), "uiExtension"),
         (typeof(INetriskSecretVaultPlugin), "secretVault"),
         (typeof(INetriskIntegrationConnectorPlugin), "integrationConnector"),
         (typeof(INetriskVulnerabilityImporterPlugin), "vulnerabilityImporter"),

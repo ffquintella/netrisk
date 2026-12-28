@@ -35,8 +35,8 @@ namespace DAL.Auditing;
 /// The entity map is in whole since S68 (T510): the hierarchy, the status and every property value, a person's included,
 /// capped and with secret-like keys redacted by <see cref="EntityPropertyTrail"/>.
 ///
-/// Five types are in for their removal only (T658, <see cref="DeletionAuditedTypes"/>), and the rows a deletion takes with it
-/// by database cascade are in through <see cref="CascadeDeletionTrail"/>.
+/// Seven types are in for their removal only (T658, T660–T662, <see cref="DeletionAuditedTypes"/>), and the rows a deletion
+/// takes with it by database cascade are in through <see cref="CascadeDeletionTrail"/>.
 /// </summary>
 public class GovernanceAuditInterceptor : SaveChangesInterceptor
 {
@@ -218,6 +218,9 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
     /// no word of the agent that did it. Not a full dump: descriptions, comments, notes and people stay out, since a
     /// deletion must not leave five years of them behind (LGPD art. 6, III). Read by no route yet: the per-record trail
     /// serves <see cref="AuditedTypes"/> under the risk permission, which is not the one that reads these.
+    /// T660–T662 (S80, M108): a file (a process's document, an answer's evidence, any other attachment) and an action (an
+    /// incident's timeline entry) as well: what it hung off, when, by whom, its type and size; never the content, never the file's
+    /// name or an entry's text, either of which can carry personal data.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> DeletionAuditedTypes =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
@@ -249,6 +252,18 @@ public class GovernanceAuditInterceptor : SaveChangesInterceptor
                 nameof(IncidentResponsePlanTask.Id), nameof(IncidentResponsePlanTask.PlanId),
                 nameof(IncidentResponsePlanTask.Name), nameof(IncidentResponsePlanTask.TaskType),
                 nameof(IncidentResponsePlanTask.ExecutionOrder)
+            ],
+            [nameof(NrFile)] =
+            [
+                nameof(NrFile.Id), nameof(NrFile.Type), nameof(NrFile.Size), nameof(NrFile.Timestamp), nameof(NrFile.User),
+                nameof(NrFile.ViewType), nameof(NrFile.EntityId), nameof(NrFile.DocumentedEntityId),
+                nameof(NrFile.AssessmentRunAnswerId), nameof(NrFile.RiskId), nameof(NrFile.MitigationId),
+                nameof(NrFile.IncidentId), nameof(NrFile.IncidentResponsePlanId), nameof(NrFile.RiskAcceptanceId)
+            ],
+            [nameof(NrAction)] =
+            [
+                nameof(NrAction.Id), nameof(NrAction.ObjectType), nameof(NrAction.IncidentId), nameof(NrAction.DateTime),
+                nameof(NrAction.UserId)
             ]
         };
 

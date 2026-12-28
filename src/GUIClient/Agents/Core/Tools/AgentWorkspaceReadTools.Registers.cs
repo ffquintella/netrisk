@@ -263,7 +263,8 @@ public static partial class AgentWorkspaceReadTools
             "tier, human oversight, owner and entity ids, maximum evaluation age, notes, retirement, the data it uses (by " +
             "entity id, with usage and personal-data category), its evaluation and each metric's state, the risks it is " +
             "linked to by id, how many overrides it has, findings, its version, and a page of its readings, newest first " +
-            "(voided ones included).",
+            "(voided ones included). For a user who may retire AI models, also total_dependants (how many risks it is linked to, " +
+            "those this user may not see included), which retire_ai_model takes as expected_dependant_count.",
             AiModelRead,
             AgentSchema.Object(AgentSchema.Id("model_id", "The AI model id."),
                 AgentReadToolCatalog.NestedPage("reading_page", "readings"), AgentReadToolCatalog.ItemsPerPage),
@@ -299,6 +300,7 @@ public static partial class AgentWorkspaceReadTools
                             AgentReadMap.Title(r.ModelVersion), r.MeasuredAt, r.PeriodStart, r.PeriodEnd, r.SampleSize,
                             r.OverrideCount, AgentReadMap.Title(r.Method), AgentReadMap.Title(r.EvidenceReference),
                             r.RecordedById, r.CreatedAt, r.VoidedAt, r.VoidedById, AgentReadMap.Text(r.VoidReason))),
-                    m.CreatedAt, m.UpdatedAt, AgentVersions.AiModel(m));
+                    m.CreatedAt, m.UpdatedAt, AgentVersions.AiModel(m),
+                    EditTools.AgentWritePermissions.AiModelWrite.IsHeldBy(call.User) ? risks.Count + m.HiddenRiskCount : null);
             });
 }

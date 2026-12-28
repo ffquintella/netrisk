@@ -7,6 +7,7 @@
              xmlns:converters="clr-namespace:GUIClient.Converters"
              xmlns:views="clr-namespace:GUIClient.Views"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             xmlns:plugins="clr-namespace:GUIClient.Tools.Plugins"
              xmlns:dvm="clr-namespace:GUIClient.ViewModels" x:DataType="dvm:NavigationBarViewModel" x:Class="GUIClient.Views.NavigationBar"
              Name="NavigationUserControl">
     
@@ -163,6 +164,50 @@
                         IsEnabled="{Binding CanOpenAdministration}"
                         Command="{Binding BtAdministrationClicked}">
                     <material:MaterialIcon Kind="Cog" Width="20" Height="20"/>
+                </Button>
+            </Border>
+            <!-- S79 D4.3 (T617): what the installed plugins offer this user. Host-drawn: a plugin gives a label and picks an
+                 icon from the host's allowlist. Up to six buttons, then one menu. -->
+            <Border Name="PluginSeparator" Classes="outline" BorderThickness="1 0 0 0" CornerRadius="0" Margin="6 8"
+                    IsVisible="{Binding HasPluginNavItems}"/>
+            <ItemsControl Name="PluginItems" ItemsSource="{Binding PluginNavItems}" IsVisible="{Binding HasPluginNavButtons}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="plugins:PluginNavItemViewModel">
+                        <Border ToolTip.Tip="{Binding Tooltip}" Classes="tooltip">
+                            <Button Classes="nav-base nav-icon" Command="{Binding Open}"
+                                    AutomationProperties.Name="{Binding Tooltip}">
+                                <material:MaterialIcon Kind="{Binding Icon}" Width="20" Height="20"/>
+                            </Button>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border ToolTip.Tip="{Binding StrPlugins}" Classes="tooltip" IsVisible="{Binding HasPluginNavOverflow}">
+                <Button Name="BtnPlugins" Classes="nav-base nav-icon" AutomationProperties.Name="{Binding StrPlugins}">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                            <ScrollViewer MaxHeight="400">
+                                <ItemsControl ItemsSource="{Binding PluginNavItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="plugins:PluginNavItemViewModel">
+                                            <Button Classes="link" Margin="0 4" Command="{Binding Open}">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <material:MaterialIcon Kind="{Binding Icon}" Width="16" Height="16"/>
+                                                    <TextBlock Text="{Binding Tooltip}"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Flyout>
+                    </Button.Flyout>
+                    <material:MaterialIcon Kind="Puzzle" Width="20" Height="20"/>
                 </Button>
             </Border>
             <Button Name="BtnAccount" Classes="nav-base nav-account"

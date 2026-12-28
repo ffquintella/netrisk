@@ -20,7 +20,9 @@ namespace GUIClient.Tests.Agents;
 /// One step of one agent call reads the entity tree once, shared by the tool and the call's classification. S55 as amended:
 /// a read tool takes the client's cached list; an edit, and the step after the user's approval, read the server's
 /// (<see cref="AgentFreshRead"/>), so a change made while the dialog was open still refuses. A source that does not read the
-/// tool's own service, or a scope that could not classify, keeps failing closed exactly as before.
+/// tool's own service, or a scope that could not classify, keeps failing closed exactly as before. T678: with a server that
+/// has the entity skeleton, search_entities, get_entity and get_entity_relationships read that instead of the tree; what is
+/// particular to it is in <see cref="AgentEntitySkeletonReadsTest"/>.
 /// </summary>
 [TestSubject(typeof(AgentClassificationScope))]
 public class AgentEntityTreeReadsTest
@@ -42,6 +44,9 @@ public class AgentEntityTreeReadsTest
 
     private static int SingleReads(IEntitiesService entities) =>
         entities.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.GetByIdFromServerAsync));
+
+    private static int SkeletonReads(IEntitiesService entities) =>
+        entities.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IEntitiesService.GetSkeletonFromServerAsync));
 
     /// <summary>Approves every dialog and records how many downloads the step before it made.</summary>
     private static ScriptedPrompter Approving(ClassifiedWorld world, Action<int> atDialog, Action? meanwhile = null) => new()
@@ -84,6 +89,7 @@ public class AgentEntityTreeReadsTest
         Assert.Equal(beforeDialog, atDialog);
         Assert.Equal(total, TreeReads(world.EntitiesService));
         Assert.Equal(0, CachedReads(world.EntitiesService)); // marked fresh (AgentFreshRead.Edit, .AfterApproval): never the cache
+        Assert.Equal(0, SkeletonReads(world.EntitiesService)); // the edit tools still read the tree, and classify from it
     }
 
     /// <summary>
@@ -106,12 +112,15 @@ public class AgentEntityTreeReadsTest
     }
 
     [Theory]
-    [InlineData("move_entity", 2, 5)]
-    [InlineData("attach_entity_document", 2, 4)]
-    public async Task TestASourceThatDoesNotDeclareTheToolsServiceKeepsReadingItsOwnCopy(string tool, int beforeDialog, int total)
+    [InlineData("move_entity", false, 2, 5)]
+    [InlineData("attach_entity_document", false, 2, 4)]
+    [InlineData("move_entity", true, 1, 3)] // T677: the classification's own copy is the skeleton, no longer the tree
+    [InlineData("attach_entity_document", true, 1, 2)]
+    public async Task TestASourceThatDoesNotDeclareTheToolsServiceKeepsReadingItsOwnCopy(string tool, bool skeleton,
+        int beforeDialog, int total)
     {
         // ClassifiedWorld's own source wraps the same production source but declares nothing: nothing is shared with it.
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = skeleton };
         var atDialog = -1;
 
         var answer = await world.Rig(Approving(world, n => atDialog = n)).CallAsync(tool, world.EditArguments(tool, excluded: false));
@@ -119,17 +128,22 @@ public class AgentEntityTreeReadsTest
         Assert.Equal("ok", answer.Status);
         Assert.Equal(beforeDialog, atDialog);
         Assert.Equal(total, TreeReads(world.EntitiesService));
+        Assert.Equal(2, SkeletonReads(world.EntitiesService)); // one per step, before and after the dialog; 404 on the older server
     }
 
+    /// <summary>
+    /// T678: a server without the skeleton answers 404 and the three tools read the cached tree as they did; get_entity has
+    /// by then read the entity by id, and leaves that aside, so content and classification still come from one read.
+    /// </summary>
     [Theory]
-    [InlineData("get_entity", "{\"entity_id\":22}")]
-    [InlineData("get_entity_relationships", "{\"entity_id\":10}")]
-    [InlineData("search_entities", "{}")]
-    [InlineData("search_people", "{}")]                     // M99 (T632)
-    [InlineData("get_person", "{\"person_id\":50}")]        // M99 (T632): what delete_person counts reads the same download
-    public async Task TestAnEntityReadToolReadsTheCachedTreeOnceAndNeverTheServer(string tool, string arguments)
+    [InlineData("get_entity", "{\"entity_id\":22}", 1)]
+    [InlineData("get_entity_relationships", "{\"entity_id\":10}", 0)]
+    [InlineData("search_entities", "{}", 0)]
+    [InlineData("search_people", "{}", 0)]                     // M99 (T632)
+    [InlineData("get_person", "{\"person_id\":50}", 0)]        // M99 (T632): what delete_person counts reads the same download
+    public async Task TestOnAnOlderServerAnEntityReadToolReadsTheCachedTreeOnce(string tool, string arguments, int byId)
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = false };
 
         var answer = await SharingRig(world).CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
 
@@ -137,7 +151,26 @@ public class AgentEntityTreeReadsTest
         Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
         Assert.Equal(1, CachedReads(world.EntitiesService)); // the tool and its classification share one list
         Assert.Equal(0, TreeReads(world.EntitiesService));   // before the S55 amendment: one server download per call
-        Assert.Equal(0, SingleReads(world.EntitiesService));
+        Assert.Equal(byId, SingleReads(world.EntitiesService));
+    }
+
+    [Theory]
+    [InlineData("get_entity", "{\"entity_id\":22}", 0, 1, 1)]
+    [InlineData("get_entity_relationships", "{\"entity_id\":10}", 0, 0, 1)]
+    [InlineData("search_entities", "{}", 0, 0, 1)]
+    [InlineData("search_people", "{}", 1, 0, 0)] // the people tools still read the tree (S81 §4, a follow-up)
+    [InlineData("get_person", "{\"person_id\":50}", 1, 0, 0)]
+    public async Task TestAnEntityReadToolReadsOneSkeletonAndNoTree(string tool, string arguments, int cached, int byId, int skeletons)
+    {
+        var world = new ClassifiedWorld();
+
+        var answer = await SharingRig(world).CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
+
+        Assert.Equal("ok", answer.Status);
+        Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
+        Assert.Equal((cached, 0, byId, skeletons), (CachedReads(world.EntitiesService), TreeReads(world.EntitiesService),
+            SingleReads(world.EntitiesService), SkeletonReads(world.EntitiesService))); // the tool and its classification share one
+        await world.Catalogue.DidNotReceive().GetRecordsAsync(Arg.Is<bool>(_ => skeletons == 1)); // the marks came with it
     }
 
     // ---- S55 as amended: a read tool answers from the cached list, policy active or not ---------------------------------
@@ -171,11 +204,14 @@ public class AgentEntityTreeReadsTest
     }
 
     [Theory]
-    [InlineData("application")]
-    [InlineData("Application")] // the tool has always ignored case
-    public async Task TestWithNothingExcludedSearchByTypeFiltersTheCachedList(string type)
+    [InlineData("application", true)]
+    [InlineData("Application", true)] // the tool has always ignored case
+    [InlineData("application", false)]
+    [InlineData("Application", false)]
+    public async Task TestWithNothingExcludedSearchByTypeFiltersWhatItRead(string type, bool skeleton)
     {
         var world = NothingExcluded();
+        world.ServesSkeleton = skeleton;
 
         var answer = await SharingRig(world).CallAsync("search_entities", new JsonObject { ["type"] = type });
 
@@ -183,34 +219,51 @@ public class AgentEntityTreeReadsTest
         Assert.Contains("Portal", answer.Body, StringComparison.Ordinal);
         Assert.Contains(ClassifiedWorld.Marker + " clinic", answer.Body, StringComparison.Ordinal); // nothing is excluded
         Assert.DoesNotContain(ClassifiedWorld.Marker + " module", answer.Body, StringComparison.Ordinal); // another type
-        Assert.Equal(1, CachedReads(world.EntitiesService));
+        Assert.Equal(skeleton ? 0 : 1, CachedReads(world.EntitiesService));
         Assert.Equal(0, TreeReads(world.EntitiesService));
     }
 
+    /// <summary>get_entity_relationships needed the whole map even with nothing to classify; now it asks for the entity's own.</summary>
     [Fact]
-    public async Task TestWithAPolicyActiveGetEntityStillClassifiesThroughTheTreeAndWithholds()
+    public async Task TestWithNothingExcludedTheRelationshipsAreReadWithoutTheTree()
     {
-        var world = new ClassifiedWorld(); // the default policy: entity 20 sits at a sensitive level
+        var world = NothingExcluded();
+
+        var answer = await SharingRig(world).CallAsync("get_entity_relationships", new JsonObject { ["entity_id"] = 20 });
+
+        Assert.Equal("ok", answer.Status);
+        Assert.Contains("Org", answer.Body, StringComparison.Ordinal);                             // the parent
+        Assert.Contains(ClassifiedWorld.Marker + " module", answer.Body, StringComparison.Ordinal); // the child: nothing is excluded
+        Assert.Equal(0, CachedReads(world.EntitiesService) + TreeReads(world.EntitiesService));
+        Assert.Equal(1, SkeletonReads(world.EntitiesService));
+    }
+
+    [Fact]
+    public async Task TestOnAnOlderServerGetEntityStillClassifiesThroughTheTreeAndWithholds()
+    {
+        var world = new ClassifiedWorld { ServesSkeleton = false }; // the default policy: entity 20 sits at a sensitive level
 
         var answer = await SharingRig(world).CallAsync("get_entity", new JsonObject { ["entity_id"] = 20 });
 
         Assert.Equal(AgentToolErrors.Withheld, answer.Status);
         Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
         Assert.Equal(1, CachedReads(world.EntitiesService));
-        Assert.Equal(0, TreeReads(world.EntitiesService) + SingleReads(world.EntitiesService));
+        Assert.Equal(0, TreeReads(world.EntitiesService));
     }
 
-    [Fact]
-    public async Task TestWithAPolicyActiveSearchByTypeStillReadsTheTreeAndExcludesTheClassified()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TestWithAPolicyActiveSearchByTypeExcludesTheClassified(bool skeleton)
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = skeleton };
 
         var answer = await SharingRig(world).CallAsync("search_entities", new JsonObject { ["type"] = "application" });
 
         Assert.Equal("ok", answer.Status);
         Assert.Contains("Portal", answer.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
-        Assert.Equal(1, CachedReads(world.EntitiesService));
+        Assert.Equal(skeleton ? 0 : 1, CachedReads(world.EntitiesService));
         Assert.Equal(0, TreeReads(world.EntitiesService));
     }
 

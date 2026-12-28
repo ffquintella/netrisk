@@ -187,6 +187,8 @@ public static class AgentToolInventory
     private const string CommitteeRule = KriDefinitionRule; // ConstitutePolicy = RequireAdminOnly
     private const string ThirdPartyWriteRule = "permission third_party_manage" + NotThirdLine; // [PermissionAuthorize]
     private const string DataCatalogueWriteRule = "permission data_catalogue_manage" + NotThirdLine; // [PermissionAuthorize]
+    private const string AiModelWriteRule = "permission ai_governance_manage" + NotThirdLine; // [PermissionAuthorize]
+    private const string AiModelRiskLinkRule = RiskRule + " and " + AiModelWriteRule; // RequireRiskmanagement, stricter (T656)
 
     public static IReadOnlyDictionary<string, ReviewedAgentTool> Reviewed { get; } = new[]
     {
@@ -217,6 +219,8 @@ public static class AgentToolInventory
         new ReviewedAgentTool("search_entities", "module Entities (asset)", false),
         new ReviewedAgentTool("get_entity", "module Entities (asset)", false),
         new ReviewedAgentTool("get_entity_relationships", "module Entities (asset)", false),
+        // T660 (S80): GET /Entities/{id}/Documents (valid user, the server's scope check): ids and file names, no content.
+        new ReviewedAgentTool("list_entity_documents", "module Entities (asset)", false),
         // T632 (S80): the same GET /Entities, the person's records only, the name only; get_person reads what
         // delete_person counts only for a user who holds its rule.
         new ReviewedAgentTool("search_people", "module Entities (asset)", false),
@@ -317,8 +321,13 @@ public static class AgentToolInventory
         // (RiskFlagsController.ReadPolicy = RequireRiskmanagement), mirrored exactly; a read.
         new ReviewedAgentTool("get_risk_flags", RiskRule, false),
         // PUT /RiskFlags/Risks/{id}/Flags/{code}: RequireRiskmanagement (ReadPolicy). Only ever raises a condition; the
-        // withdrawal (RequireMgmtReviewAccess), the re-derivation and the decisions are not offered to an agent.
+        // re-derivation, the decisions and the withdrawal of a Gate A condition are not offered to an agent.
         new ReviewedAgentTool("declare_risk_flag", RiskRule + NotThirdLine, true, AlwaysConfirms: true),
+        // M108 (T663, S80): the same reads and POST …/Flags/{code}/Withdraw (DecisionPolicy = RequireMgmtReviewAccess: any
+        // review_* claim). Never a Gate A condition (1, 2, 3, 12) nor the sensitive-data flag (5): refused by code.
+        new ReviewedAgentTool("retract_risk_flag", RiskRule +
+            " and any of review_insignificant, review_low, review_medium, review_high, review_veryhigh" + NotThirdLine, true,
+            AlwaysConfirms: true),
         // POST /Risks/{id}/RequestReview (RiskGovernanceController, RequireRiskmanagement) and the risk version's reads.
         new ReviewedAgentTool("request_risk_review", RiskRule + NotThirdLine, true, AlwaysConfirms: true),
 
@@ -536,6 +545,35 @@ public static class AgentToolInventory
         new ReviewedAgentTool("link_dpia", DataCatalogueWriteRule, true, AlwaysConfirms: true),
         new ReviewedAgentTool("unlink_dpia", DataCatalogueWriteRule, true, AlwaysConfirms: true),
         new ReviewedAgentTool("retire_dpia", DataCatalogueWriteRule, true, AlwaysConfirms: true),
+        // T655, T656 (M106): GET /AiModels, /AiModels/{id} and /AiModels/{id}/Readings (RequireAiGovernanceRead, which the
+        // permission below opens); POST /AiModels, PUT /AiModels/{id}, POST /AiModels/{id}/Retire, PUT /AiModels/{id}/Data, POST
+        // /AiModels/{id}/Readings and …/Readings/{readingId}/Void ([PermissionAuthorize("ai_governance_manage")]). POST
+        // /AiModels/{id}/Overrides and …/Overrides/{overrideId}/Void, under the same permission, record a person's own decision
+        // against a model's output: no tool (S80 O5, TestNoToolOverridesAnAiModelReading).
+        new ReviewedAgentTool("create_ai_model", AiModelWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("update_ai_model", AiModelWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("set_ai_model_data", AiModelWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("retire_ai_model", AiModelWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("record_ai_model_reading", AiModelWriteRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("void_ai_model_reading", AiModelWriteRule, true, AlwaysConfirms: true),
+        // GET /Risks, PUT and DELETE /AiModels/{id}/Risks/{riskId} (RiskPolicy = RequireRiskmanagement): linking edits the risk.
+        // The inventory's permission is asked too, stricter than the route.
+        new ReviewedAgentTool("link_ai_model_risk", AiModelRiskLinkRule, true, AlwaysConfirms: true),
+        new ReviewedAgentTool("unlink_ai_model_risk", AiModelRiskLinkRule, true, AlwaysConfirms: true),
+
+        // ---- M108 (S80) the records inside a record. T660: GET /Entities and /Entities/{id}/Documents (valid user) and DELETE
+        // /Entities/{id}/Documents/{name} ([PermissionAuthorize(entities_manage)]): a reviewed deletion with a box. The list is
+        // above, with the entity reads; retract_risk_flag (T663) with the gate tools.
+        new ReviewedAgentTool("delete_entity_document", "permission entities_manage" + NotThirdLine, true, AlwaysConfirms: true),
+        // T661: the run, question, answer and evidence reads and DELETE runs/{runId}/questions/{qid}/evidence/{name}
+        // (RequireAssessmentAccess; the server adds the uploader or an administrator): a reviewed deletion with boxes.
+        new ReviewedAgentTool("delete_assessment_evidence", AssessmentRule + NotThirdLine, true, AlwaysConfirms: true),
+        // T662: GET /Incidents, GET, PUT and DELETE /Incidents/{id}/Timeline[/{entryId}] (class incident_management; the server
+        // adds the entry's author, with no exception): a correction and a reviewed deletion, both always confirmed.
+        new ReviewedAgentTool("update_incident_timeline_entry", "permission incident_management" + NotThirdLine, true,
+            AlwaysConfirms: true),
+        new ReviewedAgentTool("delete_incident_timeline_entry", "permission incident_management" + NotThirdLine, true,
+            AlwaysConfirms: true),
 
         // ---- M101 (S80 D4) the Risk Governance workspace, read. Each rule is the read policy of the section's routes, the
         // same audience the workspace shows the section to (Track9WorkspaceAccess); a read, so the third line may run it.

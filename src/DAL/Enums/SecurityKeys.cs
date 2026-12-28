@@ -54,5 +54,11 @@ public enum SecurityKeyEventType
     EnrolmentCodeRefused = 14,
 
     /// <summary>The console break-glass operation <c>user resetSignIn</c> (T443).</summary>
-    ConsoleReset = 15
+    ConsoleReset = 15,
+
+    /// <summary>A fresh assertion authorised one action, named in <c>detail</c> (T620: approving a plugin).</summary>
+    StepUpAccepted = 16,
+
+    /// <summary>A step-up proof was refused; the cause is in <c>detail</c>, never in the answer.</summary>
+    StepUpRefused = 17
 }

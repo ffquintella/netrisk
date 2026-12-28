@@ -72,6 +72,25 @@ public interface IIncidentsService
     public Task<IncidentTimelineEntryDto> AddTimelineEntryAsync(int incidentId, string? text, User user);
 
     /// <summary>
+    /// The entries of an incident's timeline, oldest first (T662, S80). DataNotFoundException for an incident that does not
+    /// exist or is outside the caller's entity scope.
+    /// </summary>
+    public Task<List<IncidentTimelineEntryDto>> GetTimelineAsync(int incidentId);
+
+    /// <summary>
+    /// Replaces the text of an entry <paramref name="user"/> wrote (T662, S80); its author and its time stay, the incident is
+    /// not touched, and the text it replaces is kept in the incident's history. Text is refused as by
+    /// <see cref="AddTimelineEntryAsync"/>. PermissionInvalidException for an entry written by someone else, an administrator
+    /// included; DataNotFoundException for one that is not an entry of this incident, or an incident out of scope.
+    /// </summary>
+    public Task<IncidentTimelineEntryDto> UpdateTimelineEntryAsync(int incidentId, int entryId, string? text, User user);
+
+    /// <summary>
+    /// Deletes an entry <paramref name="user"/> wrote (T662, S80), refused as by <see cref="UpdateTimelineEntryAsync"/>.
+    /// </summary>
+    public Task DeleteTimelineEntryAsync(int incidentId, int entryId, User user);
+
+    /// <summary>
     /// Delete an incident
     /// </summary>
     /// <param name="id"></param>

@@ -26,8 +26,9 @@ public sealed record AgentEntityDocumentResult(string Outcome, string ItemType, 
 /// attached to a business process through the Entities screen's own calls (chunk staging, then
 /// <c>POST /Entities/{id}/Documents</c>). The bytes read once are the bytes hashed, shown and sent; every attachment is
 /// confirmed on screen; nothing is overwritten or deleted. The server decides entities_manage, the scope and the type.
+/// M108 (T660) adds the list and the delete beside it (<c>AgentEntityDocumentTools.Deletion.cs</c>).
 /// </summary>
-public static class AgentEntityDocumentTools
+public static partial class AgentEntityDocumentTools
 {
     public const string FileArgument = "file";
     public const int MaxFileArgumentLength = 4096;
@@ -217,6 +218,7 @@ public static class AgentEntityDocumentTools
                         changes.Select(c => c.Field).ToList());
                 }, alreadyAttached is null ? SideEffectsKey : AlreadyAttachedSideEffectsKey, itemId: id, writeBudgetSpent: true);
             }, createsItems: true, resultType: typeof(AgentEntityDocumentResult));
+        yield return Delete(s);
     }
 
     /// <summary>A failure that is not the server's answer: no status, a dropped connection, a time-out.</summary>

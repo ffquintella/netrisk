@@ -82,6 +82,75 @@ public class EntitiesController: ApiBaseController
     }
 
     /// <summary>
+    /// The entity skeleton (T674, S81): of each entity, only what the agent data classification reads — with
+    /// <c>fields=summary</c>, its name, status and last update too. The entities are the ones <see cref="ListAll"/> answers
+    /// to the same caller, under the same class-level <c>RequireValidUser</c> and unscoped like it; the catalogue marks go
+    /// only to whoever <c>GET /DataCatalogue/Records</c> admits. Closed to API tokens: it serves the desktop session, and an
+    /// integration reads <c>/Systemic/v1</c> (<c>EntitiesSkeletonControllerTest</c>).
+    ///
+    /// Never a 404: an id that does not exist is simply not among the rows. The second route is the one the desktop calls,
+    /// because a server older than this action binds the first to <see cref="GetOne"/> and answers 400, which would read
+    /// as a refused query instead of as the 404 of a route it does not have (S81 D7).
+    /// </summary>
+    /// <param name="ids">Up to 100 comma-separated entity ids; not sent, every entity.</param>
+    /// <param name="children">With <paramref name="ids"/>, whether their direct children come too.</param>
+    /// <param name="fields"><c>classification</c> (default) or <c>summary</c>.</param>
+    [HttpGet]
+    [Route("Skeleton")]
+    [Route("Skeleton/v1")]
+    [RequireApiScope]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(EntitySkeletonDto))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<EntitySkeletonDto>> GetSkeleton([FromServices] IAuthorizationService authorization,
+        [FromQuery] string? ids = null, [FromQuery] string? children = null, [FromQuery] string? fields = null,
+        CancellationToken ct = default)
+    {
+        var user = GetUser();
+        // The classification it feeds is decided on the current state, so no copy may outlive the answer (S81 I3).
+        Response.Headers.CacheControl = "no-store";
+
+        if (!EntitySkeletonQuery.TryParse(Sent("ids", ids), Sent("children", children), Sent("fields", fields),
+                out var query, out var error, out var message))
+        {
+            Logger.Warning("User:{User} asked for an entity skeleton with an invalid query: {Error}", user.Value, error);
+            return BadRequest(new { error, message });
+        }
+
+        try
+        {
+            // The named policy itself, so there is no second copy of who reads the catalogue. The request goes along as the
+            // resource, as the authorization middleware passes it.
+            var catalogue = await authorization.AuthorizeAsync(User, HttpContext, DataCatalogueController.ReadPolicy);
+            var skeleton = await _entitiesService.GetSkeletonAsync(query!, catalogue.Succeeded, ct);
+
+            // Counts only: an id, a name or a value here would copy the map into the log (S81 I7).
+            Logger.Information(
+                "User:{User} read the entity skeleton: {Mode}, {Asked} id(s) asked for, fields {Fields}, catalogue {Catalogue}, {Rows} row(s)",
+                user.Value, query!.IsComplete ? "complete" : "closure", query.Ids?.Count ?? 0, query.Fields,
+                skeleton.CatalogueIncluded, skeleton.Rows.Count);
+            return Ok(skeleton);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw; // the caller left; nothing failed here
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "Unknown error while reading the entity skeleton: {Message}", ex.Message);
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    /// <summary>
+    /// A query parameter as the request sent it. Model binding reads <c>?ids=</c> as not sent and <c>?ids=1&amp;ids=2</c> as
+    /// <c>1</c>: the first would answer every entity to a query for none, the second would drop one without a word.
+    /// </summary>
+    private string? Sent(string name, string? bound) =>
+        Request.Query.TryGetValue(name, out var raw) ? raw.ToString() : bound;
+
+    /// <summary>
     /// Whether the caller may set risk-context properties: the permission, or the Admin role that
     /// <c>PermissionAuthorizationHandler</c> admits for every permission.
     /// </summary>

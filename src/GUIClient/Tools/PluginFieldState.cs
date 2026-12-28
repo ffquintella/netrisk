@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using Model.Plugins;
 using Model.Secrets;
 
 namespace GUIClient.Tools;
@@ -25,11 +26,41 @@ public sealed class PluginFieldState : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    private PluginFieldState(VaultFieldSpecView spec, string? initialValue)
+    private readonly bool _isFilter;
+    private readonly string _initialValue;
+
+    private PluginFieldState(VaultFieldSpecView spec, string? initialValue, bool isFilter = false, bool isDate = false)
     {
         Spec = spec;
-        _value = initialValue ?? spec.DefaultValue ?? string.Empty;
+        _isFilter = isFilter;
+        IsDate = isDate;
+        _initialValue = initialValue ?? spec.DefaultValue ?? string.Empty;
+        _value = _initialValue;
     }
+
+    /// <summary>
+    /// A filter of a plugin window (S79 D4.2, T618): the same field, blank until the user fills it. <c>date</c> exists only
+    /// there, which is why it is a flag here and not a fifth <see cref="VaultFieldKind"/>.
+    /// </summary>
+    public static PluginFieldState ForFilter(PluginUiFieldView field) =>
+        new(new VaultFieldSpecView
+        {
+            Key = field.Key, Label = field.Label, Help = field.Help, Required = field.Required,
+            MaxLength = PluginQueryInput.MaxValueLength,
+            Kind = field.Kind switch
+            {
+                PluginUiFilterKind.Choice => VaultFieldKind.Choice,
+                PluginUiFilterKind.Toggle => VaultFieldKind.Toggle,
+                PluginUiFilterKind.Number => VaultFieldKind.Number,
+                _ => VaultFieldKind.Text
+            }
+        },
+            // A check box has no blank look: one that must be answered starts as the "no" it shows.
+            field is { Kind: PluginUiFilterKind.Toggle, Required: true } ? "false" : null,
+            isFilter: true, isDate: field.Kind == PluginUiFilterKind.Date)
+        {
+            Options = field.Options.Select(o => new VaultFieldOptionView { Value = o.Value, Label = o.Label }).ToList()
+        };
 
     public VaultFieldSpecView Spec { get; }
 
@@ -46,7 +77,9 @@ public sealed class PluginFieldState : INotifyPropertyChanged
 
     public int MaxLength => Spec.MaxLength;
 
-    public bool IsText => Spec.Kind == VaultFieldKind.Text;
+    public bool IsText => Spec.Kind == VaultFieldKind.Text && !IsDate;
+
+    public bool IsDate { get; }
 
     /// <summary>A closed list: a combo, because every acceptable value is in it.</summary>
     public bool IsClosedChoice => Spec.Kind == VaultFieldKind.Choice && !Spec.AllowCustomValue;
@@ -85,6 +118,9 @@ public sealed class PluginFieldState : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Back to how the field was when the screen opened.</summary>
+    public void Reset() => Value = _initialValue;
+
     /// <summary>The check box's binding target.</summary>
     public bool BoolValue
     {
@@ -99,6 +135,27 @@ public sealed class PluginFieldState : INotifyPropertyChanged
             ? parsed
             : 0;
         set => Value = ((long)value).ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// What the spinner shows. A blank filter is blank: showing 0 would read as a filter that is set and is not sent.
+    /// </summary>
+    public decimal? SpinnerValue
+    {
+        get => _isFilter && _value.Length == 0 ? null : NumberValue;
+        set
+        {
+            if (value is not null) NumberValue = value.Value;
+            else if (_isFilter) Value = string.Empty;
+        }
+    }
+
+    /// <summary>The calendar's binding target, stored in the one form the server reads.</summary>
+    public DateTime? DateValue
+    {
+        get => DateTime.TryParseExact(_value, PluginQueryInput.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None,
+            out var date) ? date : null;
+        set => Value = value?.ToString(PluginQueryInput.DateFormat, CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
     /// <summary>The combo's binding target, matched to the option list by value.</summary>
@@ -189,6 +246,10 @@ public sealed class PluginFieldState : INotifyPropertyChanged
                 Error = string.Format(localize("VaultPluginFieldNotNumberMSG"), Label);
                 return false;
 
+            case VaultFieldKind.Text when IsDate && DateValue is null:
+                Error = string.Format(localize("PluginFilterNotDateMSG"), Label);
+                return false;
+
             case VaultFieldKind.Text when Malformed(value):
                 Error = string.Format(localize(Spec.Format == VaultFieldFormat.NoWhitespace
                     ? "VaultPluginFieldNoSpacesMSG"
@@ -244,7 +305,8 @@ public sealed class PluginFieldState : INotifyPropertyChanged
     {
         foreach (var name in (string[])
                  [
-                     nameof(Value), nameof(BoolValue), nameof(NumberValue), nameof(SelectedOption),
+                     nameof(Value), nameof(BoolValue), nameof(NumberValue), nameof(SpinnerValue), nameof(DateValue),
+                     nameof(SelectedOption),
                      nameof(Options), nameof(OptionValues), nameof(Error), nameof(HasError)
                  ])
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

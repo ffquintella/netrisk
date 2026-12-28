@@ -185,6 +185,36 @@ public sealed class PluginApprovalDecision
     public bool AcknowledgeHighRisk { get; set; }
 
     public bool EnableNow { get; set; }
+
+    /// <summary>
+    /// The administrator's security-key answer to the challenge issued for this very decision (T620). Needed by every
+    /// decision that approves; ignored by one that ends in a rejection.
+    /// </summary>
+    public PluginApprovalProof? Proof { get; set; }
+}
+
+/// <summary>A security key's answer to one <see cref="PluginApprovalProofChallenge"/> (S79 D2.4, T620). Single-use.</summary>
+public sealed class PluginApprovalProof
+{
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>The WebAuthn assertion, as the authenticator response JSON.</summary>
+    public string Assertion { get; set; } = string.Empty;
+}
+
+/// <summary>What <c>POST /PluginApprovals/{installationId}/decision/proof</c> answers for a decision the server checked.</summary>
+public sealed class PluginApprovalProofChallenge
+{
+    /// <summary>False when the decision ends in a rejection, which only narrows and so needs no key.</summary>
+    public bool Required { get; set; }
+
+    /// <summary>Sent back as <see cref="PluginApprovalProof.Id"/>. Never logged.</summary>
+    public string? ProofId { get; set; }
+
+    /// <summary>The <c>PublicKeyCredentialRequestOptions</c> JSON the key answers.</summary>
+    public string? OptionsJson { get; set; }
+
+    public int ExpiresInSeconds { get; set; }
 }
 
 /// <summary>The body of <c>POST /PluginApprovals/{installationId}/revoke</c>: one capability, or <c>all</c>.</summary>
@@ -207,7 +237,7 @@ public sealed class PluginApprovalResult
     public string Message { get; set; } = string.Empty;
 }
 
-/// <summary>A refusal the API returns with 409 or 422: a stable code and a sentence.</summary>
+/// <summary>A refusal the API returns with 403, 404, 409 or 422: a stable code and a sentence.</summary>
 public sealed class PluginApprovalError
 {
     public string Code { get; set; } = string.Empty;
@@ -260,4 +290,12 @@ public sealed class PluginApprovalResponse
     public PluginApprovalError? Error { get; init; }
 
     public bool Success => Result is not null;
+}
+
+/// <summary>What the desktop client gets back when it asks for a decision's challenge: the challenge, or the refusal.</summary>
+public sealed class PluginApprovalProofResponse
+{
+    public PluginApprovalProofChallenge? Challenge { get; init; }
+
+    public PluginApprovalError? Error { get; init; }
 }

@@ -1,4 +1,5 @@
 using Mapster;
+using DAL.Context;
 using DAL.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
@@ -246,20 +247,12 @@ public class IncidentsService(
     {
         ArgumentNullException.ThrowIfNull(user);
 
-        var entry = text?.Trim() ?? "";
-        if (entry.Length == 0)
-            throw new InvalidParameterException("text", "A timeline entry needs text.");
-        if (entry.Length > IncidentTimelineEntryDto.MaxTextLength)
-            throw new InvalidParameterException("text",
-                $"A timeline entry holds at most {IncidentTimelineEntryDto.MaxTextLength} characters.");
-        if (entry.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))
-            throw new InvalidParameterException("text", "A timeline entry cannot carry control characters.");
+        var entry = TimelineText(text);
 
         await using var dbContext = DalService.GetContext();
 
         // Through the scoped context (Track 2): an incident outside the caller's entities is "not found", never appended to.
-        if (!await dbContext.Incidents.AnyAsync(x => x.Id == incidentId))
-            throw new DataNotFoundException("Incidents", "Incident not found");
+        await EnsureVisibleAsync(dbContext, incidentId);
 
         // Append-only: the incident row itself is not touched, so its last update (and an agent's version of it) stays.
         var action = new NrAction
@@ -273,11 +266,113 @@ public class IncidentsService(
         dbContext.NrActions.Add(action);
         await dbContext.SaveChangesAsync();
 
-        return new IncidentTimelineEntryDto
-        {
-            Id = action.Id, IncidentId = incidentId, At = action.DateTime, UserId = action.UserId, Text = entry
-        };
+        return TimelineEntry(action, incidentId);
     }
+
+    // ---- T662 (S80, M108): reading, correcting and removing one entry -------------------------------------------------
+
+    /// <summary>The field prefix of the incident's trail row for a corrected entry; the entry's id follows it.</summary>
+    public const string TimelineEntryAuditField = "TimelineEntry:";
+
+    public async Task<List<IncidentTimelineEntryDto>> GetTimelineAsync(int incidentId)
+    {
+        await using var dbContext = DalService.GetContext();
+        await EnsureVisibleAsync(dbContext, incidentId);
+
+        var actions = await TimelineOf(dbContext, incidentId).AsNoTracking()
+            .OrderBy(a => a.DateTime).ThenBy(a => a.Id).ToListAsync();
+        return actions.Select(a => TimelineEntry(a, incidentId)).ToList();
+    }
+
+    public async Task<IncidentTimelineEntryDto> UpdateTimelineEntryAsync(int incidentId, int entryId, string? text, User user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        var entry = TimelineText(text);
+
+        await using var dbContext = DalService.GetContext();
+        var action = await OwnTimelineEntryAsync(dbContext, incidentId, entryId, user, "update_incident_timeline_entry");
+        if (action.Message == entry) return TimelineEntry(action, incidentId);
+
+        // Who wrote it and when stay: a correction changes the words, not the moment they describe. What they said before is
+        // kept in the incident's own trail (GET /Incidents/{id}/History), in the same save, as for its other text fields.
+        dbContext.AuditLogs.Add(new AuditLog
+        {
+            EntityType = nameof(Incident),
+            EntityId = incidentId,
+            Field = $"{TimelineEntryAuditField}{entryId}",
+            OldValue = action.Message,
+            NewValue = entry,
+            Action = DAL.Enums.AuditLogAction.Update,
+            UserId = dbContext.AuditUserId,
+            Actor = dbContext.AuditActor.Length <= 64 ? dbContext.AuditActor : dbContext.AuditActor[..64],
+            OccurredAt = DateTime.UtcNow,
+            CorrelationId = Guid.NewGuid().ToString("N")[..32]
+        });
+        action.Message = entry;
+        await dbContext.SaveChangesAsync();
+
+        return TimelineEntry(action, incidentId);
+    }
+
+    public async Task DeleteTimelineEntryAsync(int incidentId, int entryId, User user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        await using var dbContext = DalService.GetContext();
+        dbContext.NrActions.Remove(
+            await OwnTimelineEntryAsync(dbContext, incidentId, entryId, user, "delete_incident_timeline_entry"));
+        await dbContext.SaveChangesAsync();
+    }
+
+    /// <summary>An incident outside the caller's entities is the same "not found" as a missing one.</summary>
+    private static async Task EnsureVisibleAsync(AuditableContext dbContext, int incidentId)
+    {
+        if (!await dbContext.Incidents.AnyAsync(x => x.Id == incidentId))
+            throw new DataNotFoundException("Incidents", "Incident not found");
+    }
+
+    /// <summary>
+    /// The incident's own entries. <c>nr_actions</c> also holds every finding's actions, so both the incident and the object
+    /// type are matched: no id reaches a row that is not an entry of this incident.
+    /// </summary>
+    private static IQueryable<NrAction> TimelineOf(AuditableContext dbContext, int incidentId) =>
+        dbContext.NrActions.Where(a => a.IncidentId == incidentId && a.ObjectType == nameof(Incident));
+
+    /// <summary>
+    /// The entry, tracked, when the caller wrote it. One written by someone else, or whose author is no longer recorded, is
+    /// refused whoever asks, an administrator included: the timeline is a record of who reported what, and nobody rewrites
+    /// what another person reported.
+    /// </summary>
+    private static async Task<NrAction> OwnTimelineEntryAsync(AuditableContext dbContext, int incidentId, int entryId, User user,
+        string operation)
+    {
+        await EnsureVisibleAsync(dbContext, incidentId);
+        var action = await TimelineOf(dbContext, incidentId).FirstOrDefaultAsync(a => a.Id == entryId)
+                     ?? throw new DataNotFoundException("nr_actions", $"{incidentId}/{entryId}");
+
+        if (action.UserId is not { } author || author != user.Value)
+            throw new PermissionInvalidException("timeline_entry_author", user.Value, operation);
+        return action;
+    }
+
+    /// <summary>The text as stored: trimmed, and refused rather than cut when it is empty, over-long or carries controls.</summary>
+    private static string TimelineText(string? text)
+    {
+        var entry = text?.Trim() ?? "";
+        if (entry.Length == 0)
+            throw new InvalidParameterException("text", "A timeline entry needs text.");
+        if (entry.Length > IncidentTimelineEntryDto.MaxTextLength)
+            throw new InvalidParameterException("text",
+                $"A timeline entry holds at most {IncidentTimelineEntryDto.MaxTextLength} characters.");
+        if (entry.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))
+            throw new InvalidParameterException("text", "A timeline entry cannot carry control characters.");
+        return entry;
+    }
+
+    private static IncidentTimelineEntryDto TimelineEntry(NrAction action, int incidentId) => new()
+    {
+        Id = action.Id, IncidentId = incidentId, At = action.DateTime, UserId = action.UserId, Text = action.Message ?? ""
+    };
 
     /// <summary>
     /// Stage 9.2 (S42 §5.4): an incident is an <c>Incident</c> or a <c>NearMiss</c>. Any other number

@@ -22,6 +22,10 @@
 > first. NR-2026-038 is now enforced for delegated tokens (T585) and stays **open** for legacy tokens until
 > `api_tokens_scope_confinement` is set to `enforce`. Later the same day, NR-2026-038, 040, 042, 043 and 044 were
 > observed against a running API and a throwaway MariaDB (T594); each entry says what was seen.
+> **Updated 2026-12-28:** NR-2026-046 (Medium, a plugin can keep one user's records and show them to another) and
+> NR-2026-047 (Medium, no step-up authentication when plugin capabilities are approved) raised by the S79 design and
+> registered as **open** (T622). NR-2026-027 has a note on what plugin grants do not change. Later the same day,
+> NR-2026-047 was fixed (T620), with regression tests seen failing first; NR-2026-046 stays open.
 > Severity by the [OWASP Risk Rating Methodology](https://owasp.org/www-community/OWASP_Risk_Rating_Methodology) — likelihood × impact, stated per finding rather than asserted.
 > Method and boundaries: [THREAT_MODEL.md](THREAT_MODEL.md) · Requirement-by-requirement checklist: [ASVS_L2_CHECKLIST.md](ASVS_L2_CHECKLIST.md) · Burn-down: [BURN_DOWN.md](BURN_DOWN.md)
 
@@ -55,12 +59,12 @@ the reason stated — the same discipline the product's own risk-acceptance feat
 |---|---|---|---|---|
 | Critical | 3 | 3 | 0 | 0 |
 | High | 12 | 12 | 0 | 0 |
-| Medium | 23 | 21 | 1 | 1 |
+| Medium | 25 | 22 | 2 | 1 |
 | Low | 5 | 4 | 0 | 1 |
 | Informational | 2 | 0 | 0 | 2 |
-| **Total** | **45** | **40** | **1** | **4** |
+| **Total** | **47** | **41** | **2** | **4** |
 
-**Open:** NR-2026-038.
+**Open:** NR-2026-038, NR-2026-046.
 **Accepted:** NR-2026-024, NR-2026-027, NR-2026-029, NR-2026-030.
 
 Track 8 closed the five findings Track 7 left open — 008b, 017, 025, 028 and 032 — each with a
@@ -793,6 +797,15 @@ what the code now does.
   or the signing key, and it does not verify the plugin's *behaviour*. The acceptance stands on the
   same reasoning as before — installing a plugin is trusting the operator who installed it — and the
   review date is unchanged at each minor release.
+* **Capability grants do not change the blast radius (S79, noted 2026-12-28).** An extension plugin is approved
+  capability by capability, reads records through a host reader bound to the signed-in user, and leaves a row for each
+  read. That is a contract for honest plugins and an audit trail, **not a sandbox**: the plugin is still .NET code in the
+  API process, and it can reach the connection string, the master key file and any type in the process without asking the
+  host. A denied capability means "the host will not do this for the plugin", never "the plugin cannot do this". What the
+  approval adds against a hostile plugin is earlier than the grants: no code of a package with a manifest runs before an
+  administrator accepted it (`PluginInstallationLifecycleTest.AManifestPluginIsNotLoadedBeforeApproval`), and
+  `plugins_require_manifest`, off by default, extends that to every plugin (`PluginsRequireManifestTest`). Rows per
+  threat: [THREAT_MODEL.md](THREAT_MODEL.md) TB5.
 
 ---
 
@@ -1001,6 +1014,25 @@ what the code now does.
 * **Regression tests:** [`ServerServices.Tests/ContextTests/AuditableContextTest.cs`](../../src/ServerServices.Tests/ContextTests/AuditableContextTest.cs) `TestTheTokenHashNeverReachesTheTrail`, `TestATokensLastUseIsNotAudited`, with the control `TestAnyOtherChangeToATokenIsStillAudited`; `ApiTokensServiceDelegationTest.TestTouchWritesAtMostOncePerMinute`; `ApiTokenAuthenticationHandlerTest.TestTheUseIsRecordedWithTheCallersAddress`.
 * **Not observed at runtime.** `last_used_ip` is personal data when the owner is a person (S77 Q10, DPO to confirm).
 
+### NR-2026-046 — A plugin can keep one user's records and show them to another *(Medium, open — residual risk proposed for acceptance)*
+* **Tier:** Plugins · [`src/ServerServices/Plugins/Extensions/PluginExtensionService.cs`](../../src/ServerServices/Plugins/Extensions/PluginExtensionService.cs) · **Task:** T622 (S79 D5)
+* **Severity:** Medium, proposed by the author of this entry and rated by nobody else (likelihood: low — it takes an approved plugin that breaks the SDK's first rule, by mistake or on purpose; impact: high — risks, hosts, vulnerabilities or incidents outside the second user's entity scope or permissions, in a window that looks right).
+* **Established by reading the code.** The host gives a query a new plugin instance and a reader of the signed-in user's own, and closes the reader when the query ends. It does not give it a new process: a static field, a file or a database of the plugin's own outlives the instance, and the queries of different people run in the same process at the same time. A plugin that caches rows in one of those serves them to whoever asks next.
+* **What holds it today.** Two queries never share an instance (`PluginInstallationLifecycleTest.AnExtensionIsCreatedOnlyForItsApprovedKeyAndVersion`); a reader kept past its query refuses (`PluginExtensionQueryTest.AReaderKeptPastTheQueryIsClosed`); each person reaches the plugin as a pseudonym of their own, so a plugin that must keep something can key it by person (`PluginDataReaderFactoryTest.ThePseudonymIsStablePerUserAndNeverComparableAcrossPlugins`). The rule itself — keep no state, never cache a record — is in the SDK's contract and authoring guide, and is **not enforced**.
+* **Why no test closes it.** The host sees the answer, not where it came from: it cannot tell a row read now for this user from one remembered from another. The access log does not show it either: it records reads, and a remembered row is not read again.
+* **What closing it requires.** Extension plugins out of the API process (S79 D4.8, step 5), in one that does not outlive a user's query. Until then it is **proposed for acceptance** on the ground of NR-2026-027 — an administrator who approves a plugin trusts its author — and that decision is the owner's; nobody has taken it yet.
+* **Consequence until then.** Review a plugin's source, or its author, before granting it `data.*` where people have different entity scopes.
+
+### NR-2026-047 — Approving a plugin's capabilities asked for no fresh proof of identity *(Medium, fixed)*
+* **Tier:** ServerServices, API · [`src/ServerServices/Plugins/Approval/PluginApprovalService.cs`](../../src/ServerServices/Plugins/Approval/PluginApprovalService.cs) `RequireProofAsync` · [`src/ServerServices/Auth/SecurityKeyStepUpService.cs`](../../src/ServerServices/Auth/SecurityKeyStepUpService.cs) · **Task:** T620 (S79 Q3)
+* **Severity:** Medium, proposed by the author of this entry and rated by nobody else (likelihood: low — needs an administrator's live session, such as an unlocked desktop; impact: high — it lets a plugin's code into the API process and grants it read access).
+* **Established by reading the code**, and by S79's own conformity review: the corporate security norm requires multi-factor authentication for a change of permissions (§5.3.1). Then by the tests below, **seen failing on the pre-fix behaviour**: an administrator's session was enough, and the acknowledgements of the approval dialog are confirmations, not proof.
+* **Fix.** A decision that approves — a first installation, an upgrade that asks for more, a downgrade — is refused (403) without a fresh S60 assertion, user verification included, from a confirmed security key of the administrator who decides. The proof is bound to the account, the bearer session and a digest of the whole decision; it is good for five minutes and one presentation, and each presentation is a `security_key_events` row without which nothing is approved. An administrator with **no** key cannot approve: the product owner answered Q3 as recommended, and "refused otherwise" is read strictly. The rule is in the service, so the job host and the console, which have no such step, approve nothing. What only narrows — reject, revoke, switch off — asks for no key.
+* **Regression tests:** [`ServerServices.Tests/Plugins/PluginApprovalStepUpTest.cs`](../../src/ServerServices.Tests/Plugins/PluginApprovalStepUpTest.cs) `ASessionWithoutAProofCannotApprove`, `AnAdministratorWithNoConfirmedKeyCannotApprove`, `AStaleProofIsRefused`, `AReplayedProofIsRefused`, `TwoPresentationsAtOnceAreAcceptedOnce`, `AnotherAdministratorsProofIsRefused`, `AnotherAdministratorsKeyIsRefused`, `AProofFromAnotherSessionIsRefused`, `AProofForAnotherDecisionIsRefused`, `AProofForAnotherInstallationIsRefused`, `AnAnswerTheCeremonyRefusesIsRefused`, `WideningThroughAnUpgradeNeedsAProof`, `AProofThatCannotBeRecordedApprovesNothing`, with the control `NarrowingAndRevokingNeedNoKey`; over HTTP, `PluginExtensionEndToEndTest.AnAdministratorsSessionAloneApprovesNothing`; on the job host, `PluginSyncJobHostApprovalTest.TheJobHostCannotApproveAPlugin`.
+* **Residual.** The fix protects the approval, not every way to run a plugin's code. A plugin **without** a manifest has no approval, so an administrator's session alone still uploads and enables one while `plugins_require_manifest` and `plugins_require_signature` are off, their default. And an administrator's session can create another administrator, who can register a key and approve with it.
+* **Not observed at runtime.** The keys in the tests are software; no approval was made with a physical key, in a running client or on a MariaDB server.
+* **Related, not part of this entry:** issuing an API token asks for no fresh proof either (S77 Q5).
+
 ---
 
 ## Triage into milestones 7.2–7.5
@@ -1010,8 +1042,8 @@ Every finding above is assigned, per §7.1.3.
 | Milestone | Findings |
 |---|---|
 | **7.2** Dependency & supply chain | NR-2026-031 (SBOM). Baseline scan: `dotnet list package --vulnerable --include-transitive` reported **no** vulnerable package across all 33 projects on 2026-08-26 — see [baseline-2026-08-26.md](baseline-2026-08-26.md). |
-| **7.3** AuthN/AuthZ & secrets | NR-2026-001, 002, 003, 007, 008, 008b, 009, 010, 012, 018, 025, 028, 033, 034, 035, 037, 038, 039 |
-| **7.4** Data protection & transport | NR-2026-004, 005, 011, 013, 014, 015, 016, 019, 020, 026, 032 |
+| **7.3** AuthN/AuthZ & secrets | NR-2026-001, 002, 003, 007, 008, 008b, 009, 010, 012, 018, 025, 028, 033, 034, 035, 037, 038, 039, 047 |
+| **7.4** Data protection & transport | NR-2026-004, 005, 011, 013, 014, 015, 016, 019, 020, 026, 032, 046 |
 | **7.5** Continuous security | The gates that keep the above from recurring: `security.yml` (CodeQL, gitleaks, vulnerable-dependency, submodule provenance), [SECURITY.md](../../SECURITY.md), [TRIAGE_SLA.md](TRIAGE_SLA.md), [BURN_DOWN.md](BURN_DOWN.md) |
 | **Risk-accepted** | NR-2026-024, 029, 030 (informational/low, reasons stated), NR-2026-027 (documented acceptance; the proposed provenance mitigation was implemented in Track 8 and the acceptance still stands) |
 | **Raised by the ASVS sweep** | NR-2026-032, plus four requirements deliberately *not* raised as findings — password length/composition, breached-password lookup, anti-caching headers, XSD validation of scan files. The reasons are in [ASVS_L2_CHECKLIST.md](ASVS_L2_CHECKLIST.md), so silence there is not mistaken for oversight. |

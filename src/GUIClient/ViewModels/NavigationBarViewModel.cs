@@ -2,23 +2,21 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Reactive;
-using System.Resources;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using ClientServices.Interfaces;
 using GUIClient.Views;
 using GUIClient.Models;
 using GUIClient.Tools;
 using GUIClient.Tools.Navigation;
+using GUIClient.Tools.Plugins;
 using Microsoft.AspNetCore.Authentication;
 using Model.Authentication;
 using Model.Configuration;
-using MsBox.Avalonia;
-using MsBox.Avalonia.Dto;
-using MsBox.Avalonia.Enums;
 using ReactiveUI;
 using RxVoid = ReactiveUI.Primitives.RxVoid;
 
@@ -49,6 +47,7 @@ public class NavigationBarViewModel: ViewModelBase
     public ReactiveCommand<RxVoid, RxVoid> BtTrack9Clicked { get; }
 
     public string StrNotifications => Localizer["Notifications"];
+    public string StrPlugins => Localizer["Plugins"];
 
 
     #endregion
@@ -68,6 +67,7 @@ public class NavigationBarViewModel: ViewModelBase
     private bool _hasIncidentsPermission = false;
     private string? _loggedUser;
     private Timer? timer;
+    private Timer? _pluginTimer;
     private CancellationTokenSource _cts = new CancellationTokenSource();
     
     #endregion
@@ -232,6 +232,16 @@ public class NavigationBarViewModel: ViewModelBase
         get => _hasUnreadNotifications;
         set => this.RaiseAndSetIfChanged(ref _hasUnreadNotifications, value);
     }
+
+    /// <summary>The items of the plugins this user is offered (S79 D4.3), after the built-in module buttons.</summary>
+    public ObservableCollection<PluginNavItemViewModel> PluginNavItems { get; } = new();
+
+    public bool HasPluginNavItems => PluginNavItems.Count > 0;
+
+    /// <summary>Whether the plugin items are one menu instead of one button each.</summary>
+    public bool HasPluginNavOverflow => PluginNavItemsBuilder.Overflows(PluginNavItems);
+
+    public bool HasPluginNavButtons => HasPluginNavItems && !HasPluginNavOverflow;
     
     
     #endregion
@@ -258,6 +268,7 @@ public class NavigationBarViewModel: ViewModelBase
 
     private IMessagesService MessagesService { get; } = GetService<IMessagesService>();
     private PluginManager PluginManager { get; } = GetService<PluginManager>();
+    private PluginUiCatalog PluginUiCatalog { get; } = GetService<PluginUiCatalog>();
     
     #endregion
     
@@ -305,7 +316,8 @@ public class NavigationBarViewModel: ViewModelBase
         {
             Logger.Error(ex, "Error while opening incidents flow.");
         });
-        
+
+        PluginUiCatalog.Changed += OnPluginUiChanged;
     }
     
     #endregion
@@ -316,7 +328,24 @@ public class NavigationBarViewModel: ViewModelBase
     {
         UpdateAuthenticationStatus();
         timer = new Timer(UpdateNotifications, null, 0, 10000); // 10 seconds
+
+        _ = PluginUiCatalog.StartSessionAsync();
+        _pluginTimer?.Dispose();
+        _pluginTimer = new Timer(_ => _ = PluginUiCatalog.RefreshAsync(), null, PluginUiCatalog.RefreshEvery,
+            PluginUiCatalog.RefreshEvery);
     }
+
+    private void OnPluginUiChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
+    {
+        PluginNavItems.Clear();
+        foreach (var item in PluginNavItemsBuilder.Build(PluginUiCatalog.Current, Localizer["PluginNavTooltip"],
+                     key => ReactiveCommand.Create(() => Navigation.ShowPluginWindow(key, null))))
+            PluginNavItems.Add(item);
+
+        this.RaisePropertyChanged(nameof(HasPluginNavItems));
+        this.RaisePropertyChanged(nameof(HasPluginNavOverflow));
+        this.RaisePropertyChanged(nameof(HasPluginNavButtons));
+    });
     
     public async void UpdateAuthenticationStatus()
     {
@@ -370,6 +399,9 @@ public class NavigationBarViewModel: ViewModelBase
         _cts.Dispose();
         timer?.Dispose();
         timer = null;
+        PluginUiCatalog.Changed -= OnPluginUiChanged;
+        _pluginTimer?.Dispose();
+        _pluginTimer = null;
         base.Dispose();
     }
     
@@ -412,45 +444,8 @@ public class NavigationBarViewModel: ViewModelBase
 
     public async Task ExecuteOpenIncidentsAsync()
     {
-        var requireFaceId = await PluginManager.IsFaceIdEnabledAsync();
-        
-        if (requireFaceId)
-        {
-            try
-            {
-                var faceIdWindow = new VerifyFaceID
-                {
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner
-                };
+        if (!await new FaceVerification(MainWindowProvider, PluginManager).ConfirmAsync()) return;
 
-                var faceIdViewModel = new VerifyFaceIDViewModel(faceIdWindow);
-
-                faceIdWindow.DataContext = faceIdViewModel;
-
-                await faceIdWindow.ShowDialog(MainWindowProvider.GetActiveWindow());
-
-                if (!faceIdViewModel.IsFaceIdVerified)
-                {
-                    return; // User did not verify Face ID, do not proceed
-                }
-            }
-            catch (MissingManifestResourceException ex)
-            {
-                Logger.Error(ex, "Face ID resources are missing or incorrectly embedded.");
-
-                var msgError = MessageBoxManager.GetMessageBoxStandard(new MessageBoxStandardParams
-                {
-                    ContentTitle = Localizer["Error"],
-                    ContentMessage = "Face ID could not be initialized due to missing application resources.",
-                    Icon = Icon.Error,
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner
-                });
-
-                await msgError.ShowAsync();
-                return;
-            }
-        }
-        
         Navigation.NavigateTo(AvaliableViews.Incidents);
     }
 

@@ -7,16 +7,22 @@ using DAL.Enums;
 using Microsoft.EntityFrameworkCore;
 using Model.Exceptions;
 using Model.Plugins;
+using ServerServices.Auth;
 using ServerServices.Plugins.Manifest;
 using ServerServices.Services;
 using Tools;
+using Tools.Security;
 using ILogger = Serilog.ILogger;
 
 namespace ServerServices.Plugins.Approval;
 
 /// <inheritdoc cref="IPluginApprovalService"/>
-/// <remarks>Covered guard by guard by <c>PluginApprovalServiceTest</c> (T605).</remarks>
-public class PluginApprovalService(ILogger logger, IDalService dalService)
+/// <remarks>
+/// Covered guard by guard by <c>PluginApprovalServiceTest</c> (T605), and the security-key step by
+/// <c>PluginApprovalStepUpTest</c> (T620).
+/// </remarks>
+/// <param name="stepUp">Asks the administrator's security key. A host without it (the job host, the console) approves nothing.</param>
+public class PluginApprovalService(ILogger logger, IDalService dalService, ISecurityKeyStepUpService? stepUp = null)
     : ServiceBase(logger, dalService), IPluginApprovalService
 {
     private static readonly PluginInstallationState[] ActiveStates =
@@ -238,9 +244,13 @@ public class PluginApprovalService(ILogger logger, IDalService dalService)
         return await ViewAsync(db, await FindAsync(db, installationId));
     }
 
-    public async Task<PluginApprovalOutcome> DecideAsync(int installationId, PluginApprovalDecision decision, PluginApprovalActor actor)
+    /// <summary>A decision that passed every check: what it will write, and whether that approves or rejects.</summary>
+    private sealed record DecisionReview(PluginInstallation Installation, PluginInstallation? Active,
+        IReadOnlyList<PlannedDecision> Plan, bool Rejected, bool HighRisk);
+
+    /// <summary>D2.4 steps 1 to 3, shared by the challenge and the decision so both refuse the same things.</summary>
+    private static async Task<DecisionReview> ReviewAsync(AuditableContext db, int installationId, PluginApprovalDecision decision)
     {
-        await using var db = Open(actor);
         var installation = await FindAsync(db, installationId);
         RequireState(installation, PluginApprovalRefusedException.NotPending, PluginInstallationState.PendingApproval);
         if (!DigestEquals(installation.ManifestSha256, decision.ManifestSha256))
@@ -255,7 +265,6 @@ public class PluginApprovalService(ILogger logger, IDalService dalService)
                 "The plugin requires a capability this NetRisk does not support, so it cannot be approved. Reject it.");
 
         var plan = Plan(installation, deltas, decision);
-        var now = DateTime.UtcNow;
         var granted = plan.Where(p => p.Decision == PluginCapabilityDecision.Granted).Select(p => p.Grant.Capability).ToList();
         var rejected = plan.Any(p => p.Grant.Required && p.Decision != PluginCapabilityDecision.Granted);
         var highRisk = granted.Any(PluginCapabilityIds.IsDataRead) && granted.Contains(PluginCapabilityIds.NetOutbound);
@@ -267,6 +276,84 @@ public class PluginApprovalService(ILogger logger, IDalService dalService)
             throw Refused(PluginApprovalRefusedException.HighRiskAcknowledgementRequired,
                 "The plugin would read data and call an outside service. Acknowledge that combination before approving it.");
 
+        return new DecisionReview(installation, active, plan, rejected, highRisk);
+    }
+
+    public async Task<PluginApprovalProofChallenge> BeginDecisionProofAsync(int installationId, PluginApprovalDecision decision,
+        PluginApprovalActor actor)
+    {
+        await using var db = Open(actor);
+        var review = await ReviewAsync(db, installationId, decision);
+        if (review.Rejected) return new PluginApprovalProofChallenge { Required = false };
+
+        var (service, party) = StepUpFor(actor);
+        var challenge = await service.BeginAsync(party, ActionOf(review, decision)) ?? throw NoSecurityKey();
+        return new PluginApprovalProofChallenge
+        {
+            Required = true, ProofId = challenge.ProofId, OptionsJson = challenge.OptionsJson,
+            ExpiresInSeconds = challenge.ExpiresInSeconds
+        };
+    }
+
+    private (ISecurityKeyStepUpService Service, StepUpParty Party) StepUpFor(PluginApprovalActor actor) =>
+        stepUp is not null && actor.UserId is { } userId
+            ? (stepUp, new StepUpParty(userId, actor.Name, actor.SessionJti, actor.ClientAddress))
+            : throw Refused(PluginApprovalRefusedException.SecurityKeyProofRequired,
+                "Approving a plugin needs an administrator's security key, which cannot be asked for here.");
+
+    /// <summary>
+    /// T620: this administrator's own key answered this decision's challenge, just now and for the first time. Every path
+    /// that makes a grant wider ends here; <c>RegisterAsync</c> only carries over what was already approved (D2.5).
+    /// </summary>
+    private async Task RequireProofAsync(DecisionReview review, PluginApprovalDecision decision, PluginApprovalActor actor)
+    {
+        var (service, party) = StepUpFor(actor);
+        switch (await service.RedeemAsync(party, ActionOf(review, decision), decision.Proof?.Id, decision.Proof?.Assertion))
+        {
+            case StepUpOutcome.Accepted:
+                return;
+            case StepUpOutcome.NoSecurityKey:
+                throw NoSecurityKey();
+            case StepUpOutcome.ProofMissing:
+                throw Refused(PluginApprovalRefusedException.SecurityKeyProofRequired,
+                    "Approving a plugin needs your security key. Update the NetRisk client if it did not ask for it.");
+            default:
+                throw Refused(PluginApprovalRefusedException.SecurityKeyProofRefused,
+                    "The security-key confirmation was not accepted, so nothing was approved. Approve again and use your key.");
+        }
+    }
+
+    private static PluginApprovalRefusedException NoSecurityKey() => Refused(PluginApprovalRefusedException.SecurityKeyRequired,
+        "Approving a plugin needs a security key, and your account has none. Register one first, or reject the plugin.");
+
+    /// <summary>
+    /// What a proof is bound to (T620): the package, the installation it replaces, and each capability as it will be
+    /// written, with its parameters. Anything that would write something else is another decision.
+    /// </summary>
+    private static StepUpAction ActionOf(DecisionReview review, PluginApprovalDecision decision)
+    {
+        var installation = review.Installation;
+        var content = JsonSerializer.Serialize(new object?[]
+        {
+            "plugin-approval", installation.Id, installation.PackageSha256, installation.ManifestSha256, review.Active?.Id,
+            decision.AcknowledgeUnsigned, decision.AcknowledgeHighRisk, decision.EnableNow,
+            review.Plan.OrderBy(p => p.Grant.Capability, StringComparer.Ordinal).Select(p => new object?[]
+            {
+                p.Grant.Capability, (int)p.Decision, PluginCapabilityRules.Canonical(p.Parameters), p.CarriedOver
+            }).ToArray()
+        });
+        return new StepUpAction($"plugin installation {installation.Id}", HashTool.CreateSha256(content));
+    }
+
+    public async Task<PluginApprovalOutcome> DecideAsync(int installationId, PluginApprovalDecision decision, PluginApprovalActor actor)
+    {
+        await using var db = Open(actor);
+        var review = await ReviewAsync(db, installationId, decision);
+        var (installation, _, plan, rejected, highRisk) = review;
+        // Last of the guards, so a proof is spent only on a decision that would otherwise be taken.
+        if (!rejected) await RequireProofAsync(review, decision, actor);
+
+        var now = DateTime.UtcNow;
         foreach (var step in plan)
         {
             Decide(step.Grant, step.Decision, step.Parameters, actor, now);
@@ -295,6 +382,9 @@ public class PluginApprovalService(ILogger logger, IDalService dalService)
                 db.PluginGrantEvents.Add(Event(installation, PluginGrantEventKind.UnsignedAcknowledged, actor, now));
             if (highRisk)
                 db.PluginGrantEvents.Add(Event(installation, PluginGrantEventKind.HighRiskAcknowledged, actor, now));
+            // A package that asks for nothing has no capability to record a decision about: the approval is its own event.
+            if (plan.Count == 0)
+                db.PluginGrantEvents.Add(Event(installation, PluginGrantEventKind.Granted, actor, now));
 
             foreach (var other in await db.PluginInstallations
                          .Where(i => i.PluginKey == installation.PluginKey && i.Id != installation.Id && ActiveStates.Contains(i.State))
@@ -456,14 +546,36 @@ public class PluginApprovalService(ILogger logger, IDalService dalService)
         await using var db = Open();
         var active = await db.PluginInstallations.AsNoTracking()
             .Where(i => i.PluginKey == pluginKey && ActiveStates.Contains(i.State)).OrderByDescending(i => i.Id).FirstOrDefaultAsync();
-        return active is null
-            ? null
-            : new PluginActiveInstallation
-            {
-                InstallationId = active.Id, PluginKey = active.PluginKey, PluginName = active.PluginName,
-                CallerSalt = active.CallerSalt, Manifest = ManifestOf(active)
-            };
+        return active is null ? null : ActiveInstallation(active);
     }
+
+    public async Task<IReadOnlyList<PluginActiveInstallation>> GetActiveInstallationsAsync()
+    {
+        await using var db = Open();
+        var active = await db.PluginInstallations.AsNoTracking().Where(i => ActiveStates.Contains(i.State)).ToListAsync();
+
+        var installations = new List<PluginActiveInstallation>();
+        foreach (var installation in active.GroupBy(i => i.PluginKey, StringComparer.Ordinal).Select(g => g.MaxBy(i => i.Id)!)
+                     .OrderBy(i => i.PluginName, StringComparer.Ordinal).ThenBy(i => i.Id))
+        {
+            try
+            {
+                installations.Add(ActiveInstallation(installation));
+            }
+            catch (InvalidOperationException ex)
+            {
+                Logger.Error(ex, "Plugin installation {InstallationId} is left out: its stored manifest does not read", installation.Id);
+            }
+        }
+
+        return installations;
+    }
+
+    private static PluginActiveInstallation ActiveInstallation(PluginInstallation active) => new()
+    {
+        InstallationId = active.Id, PluginKey = active.PluginKey, PluginName = active.PluginName,
+        CallerSalt = active.CallerSalt, Manifest = ManifestOf(active)
+    };
 
     public async Task<IReadOnlyDictionary<string, PluginCapabilityParameters>?> GetGrantsInForceAsync(int installationId)
     {

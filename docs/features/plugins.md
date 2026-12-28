@@ -21,19 +21,33 @@ Extensibility layer built on the external [`netrisk-plugin-sdk`](../../libs/netr
   from any loader — on an installation with two plugins of one capability, that is the wrong one.
 - `GetEnabledPluginsAsync<T>` — every switched-on plugin of a capability
 - `SetPluginEnabledStatusAsync`
+- `GetPluginsWithoutManifestAsync` — what `plugins_require_manifest` would refuse, or refused (see below)
+- `CreateUiExtensionAsync` — a new instance of an approved extension plugin, by its manifest key and approved version
+
+[`IPluginApprovalService`](../../src/ServerServices/Plugins/Approval/IPluginApprovalService.cs) holds the decisions about
+plugins that carry a manifest, and `IPluginExtensionService` serves their windows.
 
 ## API
 
-[`PluginsController`](../../src/API/Controllers/PluginsController.cs):
+[`PluginsController`](../../src/API/Controllers/PluginsController.cs). *Admin* is an administrator; the actions marked †
+also refuse every API token:
 
-| Verb | Route | Purpose |
-|------|-------|---------|
-| GET | `/plugins` | List plugins |
-| GET | `/plugins/Info` | Metadata |
-| GET | `/plugins/{pluginName}/Enabled` | Enabled state |
-| POST | `/plugins/{pluginName}/Enabled` | Toggle enabled |
-| POST | `/plugins/upload` | Install a plugin package (admin only) — see below |
-| DELETE | `/plugins/{pluginName}` | Remove an installed plugin (admin only) — see below |
+| Verb | Route | Who | Purpose |
+|------|-------|---|---------|
+| GET | `/plugins` | any user | List plugins |
+| GET | `/plugins/info` | any user | Whether the plugin service is running |
+| GET | `/plugins/exists/{pluginName}` | any user | Whether a plugin is loaded |
+| GET | `/plugins/is_enabled/{pluginName}` | any user | Enabled state |
+| GET | `/plugins/enable/{pluginName}`, `/plugins/disable/{pluginName}` | admin † | Switch a plugin on or off |
+| GET | `/plugins/reload` | admin | Load the plugins again |
+| GET | `/plugins/without-manifest` | admin † | Plugins without a manifest, and the policy about them — see below |
+| POST | `/plugins/upload` | admin † | Install a plugin package — see below |
+| DELETE | `/plugins/{pluginName}` | admin † | Remove an installed plugin — see below |
+
+[`PluginApprovalsController`](../../src/API/Controllers/PluginApprovalsController.cs) (`/PluginApprovals`, admin †) lists what
+waits for approval, takes the decision (approving asks for the administrator's security key), revokes, checks the files again, and shows a plugin's history and data access log.
+[`PluginExtensionsController`](../../src/API/Controllers/PluginExtensionsController.cs) (`/PluginExtensions`, any user †)
+serves the navigation items and windows the user is offered, and the queries behind them.
 
 ## Installing a plugin package
 
@@ -115,8 +129,67 @@ what to change, and a house error string would leave the operator with nothing t
 **This is not a new trust boundary.** A loaded plugin runs in the API process with the API's full
 authority, so uploading one is running code on the server — exactly as privileged as copying a DLL
 into the directory by hand, which is what this replaces. The endpoint is administrator-only, an
-installed plugin arrives **disabled**, and the `plugins_require_signature` policy still applies at
-load time.
+installed plugin arrives **disabled**, the `plugins_require_signature` policy still applies at
+load time, and a package that carries a manifest is not loaded until it is approved (next section).
+
+## Plugins with a manifest: approval and windows
+
+A plugin can embed a `netrisk-plugin.json` manifest that says who it is and which capabilities it asks for: navigation
+items, windows, reading risks, vulnerabilities, incidents, hosts or the user's own permissions, and calling named servers.
+Such a plugin is **not loaded on any host until an administrator decides**. Full design and threat model:
+[Plugin extensions](plugin-extensions.md) (S79).
+
+1. **Upload** the package. It is listed as waiting for approval, and nothing of it runs.
+2. **Review** it: Admin → Plugins opens the request with what the plugin declares, who signed it, and each capability with
+   what it means. Grant or deny each one; a grant can be narrowed (fewer rows, fewer fields, some entities only) and never
+   widened. An unsigned package, and one that combines reading data with calling servers, each need their own
+   acknowledgement.
+3. **Approve with your security key.** NetRisk asks for the key of your own account, and the answer counts once, for the
+   decision on the screen, for five minutes. An administrator with no registered key cannot approve; register one in your
+   user window first ([Security-key sign-in](security-key-login.md)). Rejecting, revoking and switching off never ask for it.
+   On Windows, NetRisk must be running as administrator to use the key.
+4. **Enable** it, like any plugin. Its items then appear in the navigation bar of the people who hold the permission of the
+   data its windows read.
+
+NetRisk draws the windows; no plugin code runs in the desktop. Every read is made for the signed-in user, inside that
+user's permissions and entity scope and inside the grant, and is recorded in the plugin's *History* dialog, *Data access*
+tab. The approval covers the exact files that were reviewed: if one changes, the plugin stops loading. An update that asks
+for nothing new and comes from the same trusted publisher keeps the earlier answers; any other is reviewed, while the
+installed version keeps serving.
+
+**What an approval is not.** It is not a sandbox. The plugin's code runs in the API process with the API's authority, and a
+denied capability means the host will not do it for the plugin (NR-2026-027). Approve a plugin as you would install software
+on the server.
+
+## Refusing plugins without a manifest
+
+A plugin with no manifest — every plugin written before this feature, the vault and connector plugins included — loads as it
+always did, with nothing reviewed. The setting `plugins_require_manifest` refuses them instead. **It is off by default.**
+
+1. **Look first.** Admin → Plugins lists them under *Plugins without a manifest*, with what would happen to each. Every
+   secret vault and connector they provide stops with them, so install a version that has a manifest before going on.
+2. **Turn it on**, on the database both hosts share. As for `plugins_require_signature`, there is no switch in the
+   desktop:
+
+   ```sql
+   INSERT INTO settings (name, value) VALUES ('plugins_require_manifest', 'true')
+     ON DUPLICATE KEY UPDATE value = 'true';
+   ```
+
+   `true`, `1` and `yes` turn it on; anything else, or no row, is off.
+3. **Reload.** On the API, *Reload* in Admin → Plugins applies it. On the job host, restart it, or wait: once the API has
+   dropped the plugins, plugin sync removes its copies after two polls.
+
+| While it is on | |
+|---|---|
+| Loading | A plugin without a manifest is refused on the API, the job host and the console client, with an Error in the log that names the file and the setting |
+| Uploading | Such a package is refused with a message that names the setting, and the installed version stays |
+| A setting that cannot be read | Counts as off, with a Warning, as for the signature policy |
+| Removing a refused plugin | Not possible from the screen, because it is not loaded: delete its directory, or turn the setting off first |
+| Turning it off again | *Reload* brings the plugins back as they were. A job host that reported one as `load-failed` keeps saying so until it restarts |
+
+The list is what the API has. A plugin that exists only in the job host's own `Plugins/` folder is refused there too, and
+shows only in that host's log.
 
 ## Removing a plugin
 
@@ -217,9 +290,14 @@ discovers it by that interface:
 | Report import | `Contracts.Importers.INetriskVulnerabilityImporterPlugin` | Ingesting scanner reports |
 | Deduplication | `Contracts.Importers.IDeduplicationStrategyPlugin` | Finding identity strategies |
 | Secret vault | `Contracts.Secrets.INetriskSecretVaultPlugin` | Resolving a stored secret *reference* to a live credential — see [External secret vaults](secret-vaults.md) |
+| Integration connector | `Contracts.Connectors.INetriskIntegrationConnectorPlugin` | Pulling assets, findings and scores from a vendor API on a schedule |
+| UI extension | `Contracts.Extensions.INetriskUiExtensionPlugin` | Navigation items and windows; only for a plugin with an approved manifest — see [Plugin extensions](plugin-extensions.md) |
+
+How to write one, with a sample of an extension plugin, is in the
+[SDK's README](../../libs/netrisk-plugin-sdk/README.md).
 
 Adding a capability means adding its interface to the SDK submodule and listing it in
-`PluginsService.LoadPluginsAsync`'s `sharedTypes`. **Do not ship `Contracts.dll` beside a plugin**: the
+`PluginsService.SharedPluginTypes`; `PluginSharedTypesInventoryTest` fails on one that is missing. **Do not ship `Contracts.dll` beside a plugin**: the
 loader would give it a second copy of the shared interfaces, the plugin's interface would stop being
 the host's, `IsAssignableFrom` would return false, and the plugin would be silently ignored. Reference
 Contracts with `Private="false"` and `ExcludeAssets="runtime"`, as
@@ -239,6 +317,9 @@ assembly.
 - Delete from the administration screen, including a duplicate installation
 - Install once on the API; the background-job host mirrors every loaded plugin by plugin sync
 - Per-plugin enable/disable without redeploy
+- Approval, capability by capability, before a plugin that carries a manifest first runs
+- Navigation items and windows from approved plugins, drawn by NetRisk, with audited read-only data access
+- An optional policy that refuses plugins without a manifest, and the list of what it would refuse
 - Generic typed plugin resolution (`GetPluginAsync<T>`)
 - Consumers guard calls with `IsFaceIDPluginEnabled`-style checks and throw `PluginDisabledException` when a dependent feature is disabled
 - SDK contract lives in the [`netrisk-plugin-sdk`](../../libs/netrisk-plugin-sdk) submodule
@@ -270,6 +351,14 @@ assembly.
   `BackgroundJobs.Tests/PluginSync/PluginSyncJobHostTest.cs` — the receiver's verification and the job
   host's fallback to its local folder; the API side is covered by `API.Tests/APITests/PluginSyncControllerTest.cs`,
   `API.Tests/Security/PluginSyncAuthorizationTest.cs` and `PluginSyncTokenConfinementTest.cs`
+- `ServerServices.Tests/Plugins/PluginsRequireManifestTest.cs` — `plugins_require_manifest`: off by default, on for each
+  host role, uploads, the list, and back off again; `PluginSyncJobHostApprovalTest` has the job host's side
+- `ServerServices.Tests/Plugins/LegacyPluginCompatibilityTest.cs` — the vault and connector plugins answer the same with an
+  approved extension beside them
+- `ServerServices.Tests/Plugins/PluginExtensionEndToEndTest.cs` — an extension from its upload to the state of its window,
+  through the real API over HTTP and the desktop's own code
+- `ServerServices.Tests/Plugins/SdkSamplePluginTest.cs` — the sample of the SDK's authoring guide
+- the approval, the data reader and the windows: the tests listed per task in [Plugin extensions](plugin-extensions.md)
 
 ## Common Exceptions
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Model.Authentication;
 using Model.Plugins;
 
 namespace ServerServices.Plugins.Manifest;
@@ -39,6 +40,20 @@ public static partial class PluginCapabilityRules
         "hosts" => PluginCapabilityIds.HostsRead,
         "permissions" => PluginCapabilityIds.PermissionsRead,
         _ => throw new ArgumentOutOfRangeException(nameof(family), family, "Not a data family.")
+    };
+
+    /// <summary>
+    /// The permission of the module whose records <paramref name="capability"/> reads, or null for a capability that reads
+    /// no module's records. The reader decides by it and the window catalogue hides by it, so the two cannot disagree.
+    /// </summary>
+    public static string? ModulePermission(string capability) => capability switch
+    {
+        PluginCapabilityIds.RisksRead => ModulePermissions.For(ApplicationModule.Risks),
+        PluginCapabilityIds.VulnerabilitiesRead => ModulePermissions.For(ApplicationModule.Vulnerabilities),
+        PluginCapabilityIds.IncidentsRead => ModulePermissions.For(ApplicationModule.Incidents),
+        PluginCapabilityIds.HostsRead => ModulePermissions.For(ApplicationModule.Hosts),
+        _ when !PluginCapabilityIds.IsRecordRead(capability) => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(capability), capability, "No module is declared for this data family.")
     };
 
     [GeneratedRegex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")]

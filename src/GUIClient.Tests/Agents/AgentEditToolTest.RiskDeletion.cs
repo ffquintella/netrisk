@@ -350,7 +350,8 @@ public partial class AgentEditToolTest
         bool governance = true)
     {
         var services = new AgentReadServices(f.Risks, f.Mitigations, f.Findings, f.Incidents, f.Plans, f.Assessments,
-            f.Evidence, f.Entities, f.Hosts, f.Users, f.Signals, f.RiskFlags) { Governance = governance ? f.Governance : null };
+            f.Evidence, f.Entities, f.Hosts, f.Users, f.Signals, f.RiskFlags)
+            { Governance = governance ? f.Governance : null, Documents = f.Documents };
         return AgentReadRig.OverTools(AgentReadToolCatalog.Create(services, Array.Empty<IAgentTool>()), user);
     }
 

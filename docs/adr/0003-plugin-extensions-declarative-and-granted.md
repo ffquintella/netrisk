@@ -1,9 +1,10 @@
 # ADR 0003 — Plugins extend the desktop declaratively, under capabilities an administrator grants at install time
 
 - Date: 2026-12-18
-- Status: **proposed** — awaiting the product owner's answers to S79's open questions and security team
-  approval of the plugin data API as an integration mechanism. The approval (M92) and the data reader
-  (M93) are built; navigation items and windows (M94) are not.
+- Status: **proposed** — awaiting the product owner's answers to S79's open questions 1, 2 and 4 and security team
+  approval of the plugin data API as an integration mechanism. The approval (M92), the data reader (M93),
+  the navigation items and windows (M94) and the hardening milestone (M95) are built, with the
+  security-key step an approval asks for (T620, S79's Q3, answered).
 - Scope: `netrisk-plugin-sdk` (`Contracts.Data`, `Contracts.Extensions`), `Model`, `DAL`,
   `ServerServices`, `API`, `BackgroundJobs` (load gate only), `ClientServices`, `GUIClient`
 - Specification: [docs/features/plugin-extensions.md](../features/plugin-extensions.md) (S79),
@@ -141,11 +142,15 @@ recorded acknowledgement, and `plugins_require_signature` remains the production
 - The SDK gains `Contracts.Data` and `Contracts.Extensions`; no existing member changes. An extension
   plugin needs a host at least as new as S79; on an older host it fails to load and must not share an
   assembly with a vault or connector.
-- NR-2026-027 stays accepted, with a note that capability grants do not change its blast radius.
+- Approving takes the administrator's own security key, answered for that decision (T620). An administrator
+  without one can reject and revoke, and cannot approve.
+- NR-2026-027 stays accepted, with a note that capability grants do not change its blast radius. One
+  finding is open beside it: NR-2026-046, a plugin that keeps one user's records can show them to
+  another. NR-2026-047, an approval asked for no fresh proof of identity, is fixed (T620).
 
 ## Implementation order
 
 M92 (manifest, tables, approval, load gate, admin dialog) → M93 (reader, audit, outbound) → M94
 (SDK UI contract, catalogue, query endpoint, navigation section, window renderer) → M95
-(`plugins_require_manifest`, step-up per Q3, compatibility observation, documentation). Task-level
+(`plugins_require_manifest`, the security key of an approval, compatibility observation, documentation). Task-level
 detail, tests and parallelism are in S79.

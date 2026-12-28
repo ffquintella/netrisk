@@ -151,7 +151,13 @@ public sealed record AgentFindingLifecycleEntry(DateTime ChangedAt, string? From
 
 public sealed record AgentFindingLifecycle(int FindingId, AgentPage<AgentFindingLifecycleEntry> History);
 
-public sealed record AgentTimelineEntry(DateTime At, string Event, int? UserId, string? Text);
+/// <param name="EntryId">
+/// T662: the id of a recorded entry (event "action"), which update_ and delete_incident_timeline_entry take with its
+/// <paramref name="Version"/>; null for what the incident's own dates say.
+/// </param>
+/// <param name="WrittenByYou">T662: whether the signed-in user wrote the entry: only its author changes or deletes it.</param>
+public sealed record AgentTimelineEntry(DateTime At, string Event, int? UserId, string? Text, int? EntryId = null,
+    string? Version = null, bool? WrittenByYou = null);
 
 public sealed record AgentIncidentSummary(int Id, string Code, string Name, string? Category, string Kind, int Status,
     DateTime ReportDate, DateTime? StartDate, DateTime LastUpdate, int? AssignedToId, int? ImpactedEntityId);
@@ -161,7 +167,7 @@ public sealed record AgentIncidentDetail(int Id, string Code, string Name, strin
     int? AssignedToId, int? EntityId, int? ImpactedEntityId, int? ReportEntityId, string? ReportedBy, string? Description,
     string? Report, string? Impact, string? Cause, string? Solution, string? Recommendations, string? Notes,
     IReadOnlyList<int> ResponsePlanIds, AgentPage<AgentTimelineEntry> Timeline, string Version, int? TotalDependants = null,
-    AgentIncidentDependants? Dependants = null);
+    AgentIncidentDependants? Dependants = null, int? TotalTimelineEntries = null);
 
 /// <summary>
 /// T629 (S80 D1, D3): what delete_incident removes with an incident and what refuses it, by count and id only — for a user
@@ -252,9 +258,24 @@ public sealed record AgentAssessmentDependants(int Total, int Questions, IReadOn
     int Runs, IReadOnlyList<int> RunIds, IReadOnlyList<int> SubmittedRunIds, int Answers, int EvidenceFiles,
     int AnswerRiskLinks);
 
-public sealed record AgentAssessmentEvidence(int QuestionId, string Name, string? ContentType, int Size, DateTime UploadedAt);
+/// <summary>
+/// An evidence file: what it is called and its size, never its content. T661: <c>EvidenceId</c>, <c>Version</c> and
+/// <c>AnswerFiles</c> — how many files its answer holds, delete_assessment_evidence's expected_file_count — are additive; the
+/// first two are null from a server that does not name its files by id.
+/// </summary>
+public sealed record AgentAssessmentEvidence(int QuestionId, string Name, string? ContentType, int Size, DateTime UploadedAt,
+    int? EvidenceId = null, string? Version = null, int? AnswerFiles = null);
 
 public sealed record AgentAssessmentEvidenceList(int RunId, AgentCappedList<AgentAssessmentEvidence> Evidence);
+
+/// <summary>
+/// T660: one document of a business process — its id, its file name and the version delete_entity_document takes. Never its
+/// content, its size, who attached it or its server file name. The id and version are null from a server that gives no id.
+/// </summary>
+public sealed record AgentEntityDocument(int? DocumentId, string Name, string? Version);
+
+/// <summary>T660: a process's documents; <see cref="TotalDocuments"/> is delete_entity_document's expected_document_count.</summary>
+public sealed record AgentEntityDocuments(int EntityId, int TotalDocuments, AgentCappedList<AgentEntityDocument> Documents);
 
 public sealed record AgentEntitySummary(int Id, string Type, string? Name, string? Status, int? ParentId, DateTime Updated);
 

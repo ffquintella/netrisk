@@ -15,12 +15,7 @@ public sealed record PluginSignaturePolicy(bool RequireSignature, IReadOnlyList<
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var require = false;
-        if (await settings.ConfigurationKeyExistsAsync(PluginsService.RequireSignatureSetting))
-        {
-            var value = await settings.GetConfigurationKeyValueAsync(PluginsService.RequireSignatureSetting);
-            require = (value ?? string.Empty).Trim().ToLowerInvariant() is "true" or "1" or "yes";
-        }
+        var require = await PluginPolicySwitch.IsOnAsync(settings, PluginsService.RequireSignatureSetting);
 
         var trusted = Array.Empty<string>();
         if (await settings.ConfigurationKeyExistsAsync(PluginsService.TrustedPublishersSetting))

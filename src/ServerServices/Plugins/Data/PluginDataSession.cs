@@ -24,9 +24,9 @@ internal sealed record PluginDataServices(IDalService Dal, IPluginApprovalServic
 internal sealed record PluginDataPrincipal(ClaimsPrincipal User, int UserId, EntityScope Scope)
 {
     /// <summary>The <c>Admin</c> role, as <c>PermissionAuthorizationHandler</c> asks it — not the role named Administrator.</summary>
-    public bool IsAdministrator => User.HasClaim(ClaimTypes.Role, "Admin");
+    public bool IsAdministrator => PluginCallers.IsAdministrator(User);
 
-    public bool Holds(string permission) => IsAdministrator || User.HasClaim("Permission", permission);
+    public bool Holds(string permission) => PluginCallers.Holds(User, permission);
 }
 
 /// <summary>What a call may do once every check passed: the grant's terms and what is left of the row budget.</summary>
@@ -39,14 +39,6 @@ internal sealed record PluginDataAuthority(PluginCapabilityParameters Grant, int
 /// </summary>
 internal sealed class PluginDataSession
 {
-    private static readonly IReadOnlyDictionary<string, ApplicationModule> Modules = new Dictionary<string, ApplicationModule>
-    {
-        [PluginCapabilityIds.RisksRead] = ApplicationModule.Risks,
-        [PluginCapabilityIds.VulnerabilitiesRead] = ApplicationModule.Vulnerabilities,
-        [PluginCapabilityIds.IncidentsRead] = ApplicationModule.Incidents,
-        [PluginCapabilityIds.HostsRead] = ApplicationModule.Hosts
-    };
-
     private readonly PluginDataServices _services;
     private readonly PluginActiveInstallation _installation;
     private readonly IReadOnlySet<string> _declared;
@@ -322,9 +314,9 @@ internal sealed class PluginDataSession
         if (capability != PluginCapabilityIds.NetOutbound && !_declared.Contains(capability))
             return (PluginDataAccessOutcome.DeniedGrant, null);
 
-        if (!PluginCapabilityIds.IsRecordRead(capability)) return (PluginDataAccessOutcome.Allowed, grant);
+        if (PluginCapabilityRules.ModulePermission(capability) is not { } permission) return (PluginDataAccessOutcome.Allowed, grant);
 
-        if (!_principal.Holds(ModulePermissions.For(Modules[capability]))) return (PluginDataAccessOutcome.DeniedPermission, null);
+        if (!_principal.Holds(permission)) return (PluginDataAccessOutcome.DeniedPermission, null);
 
         if (capability == PluginCapabilityIds.IncidentsRead &&
             !await FaceIdTransactionCheck.IsSatisfiedAsync(_principal.User, _services.FaceId))

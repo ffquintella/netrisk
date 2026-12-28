@@ -34,11 +34,12 @@ public class EntityDocumentsService(ILogger logger, IDalService dalService, IFil
         var rows = await db.NrFiles.AsNoTracking()
             .Where(f => f.DocumentedEntityId == entityId)
             .OrderBy(f => f.Timestamp).ThenBy(f => f.Id)
-            .Select(f => new { f.Name, f.UniqueName, f.Type, f.Timestamp, f.User, f.Size })
+            .Select(f => new { f.Id, f.Name, f.UniqueName, f.Type, f.Timestamp, f.User, f.Size })
             .ToListAsync();
 
         return rows.Select(r => new EntityDocument
         {
+            Id = r.Id,
             Name = r.Name,
             UniqueName = r.UniqueName,
             Type = r.Type is not null && typeNames.TryGetValue(r.Type, out var typeName) ? typeName : r.Type,
@@ -102,6 +103,7 @@ public class EntityDocumentsService(ILogger logger, IDalService dalService, IFil
 
         return new EntityDocument
         {
+            Id = file.Id,
             Name = listing.Name,
             UniqueName = listing.UniqueName,
             Type = listing.Type,
@@ -123,20 +125,23 @@ public class EntityDocumentsService(ILogger logger, IDalService dalService, IFil
         await EnsureDocumentableAsync(db, entityId);
 
         // Matched on the entity too, so this route cannot reach any other attachment.
-        var fileId = await db.NrFiles
+        var target = await db.NrFiles
                          .Where(f => f.UniqueName == uniqueName && f.DocumentedEntityId == entityId)
-                         .Select(f => (int?)f.Id)
+                         .Select(f => new { f.Id, f.Type, f.Size, f.Timestamp, f.User, f.ViewType, f.EntityId })
                          .FirstOrDefaultAsync()
                      ?? throw new DataNotFoundException("entity_documents", $"{entityId}/{uniqueName}");
 
-        // Removed by key, so the blob is not read only to be deleted.
+        // Removed by key, so the blob is not read only to be deleted; with the columns the durable delete row names (T660:
+        // GovernanceAuditInterceptor.DeletionAuditedTypes), which are neither the content nor the file's name.
         db.NrFiles.Remove(new NrFile
         {
-            Id = fileId, Name = string.Empty, UniqueName = string.Empty, Content = [], DocumentedEntityId = entityId
+            Id = target.Id, Name = string.Empty, UniqueName = string.Empty, Content = [], DocumentedEntityId = entityId,
+            Type = target.Type, Size = target.Size, Timestamp = target.Timestamp, User = target.User,
+            ViewType = target.ViewType, EntityId = target.EntityId
         });
         await db.SaveChangesAsync();
 
-        Logger.Information("User {User} deleted document {File} of entity {Entity}", user.Value, fileId, entityId);
+        Logger.Information("User {User} deleted document {File} of entity {Entity}", user.Value, target.Id, entityId);
     }
 
     /// <summary>

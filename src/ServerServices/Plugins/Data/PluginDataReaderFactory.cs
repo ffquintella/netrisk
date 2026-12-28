@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Contracts.Data;
 using Microsoft.AspNetCore.Http;
-using Model.Findings;
 using Model.Plugins;
 using Serilog;
 using ServerServices.Interfaces;
@@ -51,7 +50,7 @@ public sealed class PluginDataReaderFactory : IPluginDataReaderFactory
         ArgumentNullException.ThrowIfNull(target);
 
         var http = _httpContextAccessor.HttpContext;
-        if (PersonBehind(http?.User) is not { } person) return Refused(target, "the request is not a signed-in user's");
+        if (PluginCallers.PersonBehind(http?.User) is not { } person) return Refused(target, "the request is not a signed-in user's");
 
         // A legacy plugin has no installation row at all, so it stops here: no manifest, no reader (S79 D2.9).
         var installation = await _services.Approvals.GetActiveInstallationAsync(target.PluginKey);
@@ -89,21 +88,6 @@ public sealed class PluginDataReaderFactory : IPluginDataReaderFactory
     internal static string Pseudonym(string callerSalt, int userId) => Convert.ToHexStringLower(
         HMACSHA256.HashData(Encoding.UTF8.GetBytes(callerSalt),
             Encoding.UTF8.GetBytes(userId.ToString(CultureInfo.InvariantCulture))).AsSpan(0, 16));
-
-    /// <summary>
-    /// The person signed in, or null. An API token acts for an integration and not for somebody looking at a window, and the
-    /// host's own principal is unrestricted: neither may be what a plugin reads as.
-    /// </summary>
-    private static (ClaimsPrincipal User, int UserId)? PersonBehind(ClaimsPrincipal? user)
-    {
-        if (user?.Identity is not { IsAuthenticated: true }) return null;
-        if (BackgroundServiceHttpContextAccessor.IsBackgroundPrincipal(user)) return null;
-        if (user.Identities.Any(i => i.AuthenticationType == ApiTokenClaims.SchemeName)) return null;
-        return int.TryParse(user.FindFirst(ClaimTypes.Sid)?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var userId) &&
-               userId > 0
-            ? (user, userId)
-            : null;
-    }
 
     private PluginQueryInvocation? Refused(PluginQueryTarget target, string why)
     {

@@ -2097,23 +2097,31 @@ grants, shortens or refuses it. Design, trust model and threat table:
 > spec: S80
 > depends-on: M96, M101
 
-- [ ] T655 Add the `create_ai_model`, `update_ai_model`, `retire_ai_model` and `set_ai_model_data` agent tools over `IAiGovernanceService`, retiring being the deletion (S80 D8)
-- [ ] T656 Add the `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk` and `unlink_ai_model_risk` agent tools (S80)
-  - note: an override of a reading overrides a control and awaits the product owner (S80 O5)
+- [x] T655 Add the `create_ai_model`, `update_ai_model`, `retire_ai_model` and `set_ai_model_data` agent tools over `IAiGovernanceService`, retiring being the deletion (S80 D8)
+  - note: the rule is the write routes' `ai_governance_manage`, not third line. `create_ai_model` is a new item, proposed unless told otherwise, and spends the budget; a name a visible model has, retired ones included, answers `already_exists`, and one a withheld model has is refused without its id. `update_ai_model` keeps every field left out and clears none; a new version starts the evaluation again and asks a box, and so does asking less of the model (a lower tier, less review, readings current for longer, or out of use). `set_ai_model_data` replaces the list, asks a box for what goes, and refuses a model that uses a withheld record. `retire_ai_model` is on the M96 contract (`total_dependants` of `get_ai_model`, added here and returned only to a user who may retire), takes a reason and, for a model still linked to risks, shows them by id and number and asks a box for them. Implemented and tested on 2026-12-28, not committed; not seen running; UI tests not run (S54 §3); agent retirement awaits the security team and DPO, S80 O4
+  - note: the product owner decided on 2026-12-28 that a model still linked to risks is retired after a box, as `retire_kri` and `retire_dpia` do, and not refused. The server keeps the links of a retired model as evidence and derives no AI flag (11) from them, so the dialog says that they are kept and no longer count, never that they are removed (`TestRetiringALinkedAiModelShowsItsRisksByIdAndAsksTheirBox`)
+  - note: naming a vendor needs the third-party register's read, which `ai_governance_manage` alone does not open; the server refuses it for a user who holds only that
+- [x] T656 Add the `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk` and `unlink_ai_model_risk` agent tools (S80)
+  - note: all four are always confirmed and outside the budget. The readings are under T655's rule: one is recorded for the current version only, the same one answers `already_recorded`, and a voiding takes a reason and a box and stays in the history. The human override rate takes no value, since NetRisk computes it from the overrides people recorded. The link routes ask for risk management, not `ai_governance_manage`, so the two link tools ask for both. A risk already linked answers `already_linked` and keeps its note, a removal always asks a box, and a retired model's links take no change. Implemented and tested on 2026-12-28, not committed; not seen running; UI tests not run (S54 §3)
+  - note: an override of a reading overrides a control and awaits the product owner (S80 O5). No tool records, voids or reads one; `TestNoToolOverridesAnAiModelReading` holds it
 
 ### [M108] Agent sub-record CRUD: evidence, documents, timeline entries and flags
 > outcome: Every record an agent can attach to an item — assessment evidence, entity documents, incident timeline entries and risk flags — can also be listed, and removed or corrected wherever the screen and the server allow it, one per call, a removal reviewed on screen and the content never returned to the agent.
 > spec: S80, S55
 > depends-on: M96
 
-- [ ] T660 Add the `list_entity_documents` read tool and the `delete_entity_document` agent tool over `IEntityDocumentsService.GetDocumentsAsync` and `DeleteDocumentAsync`, naming ids and file names only and never returning the file content (S80 D3)
-- [ ] T661 Add the `delete_assessment_evidence` agent tool over `IAssessmentEvidenceService.DeleteEvidenceAsync`, the run, the question and the evidence id required, always confirmed (S80)
-- [ ] T662 Add the `update_incident_timeline_entry` and `delete_incident_timeline_entry` agent tools, a server method added first where `IIncidentsService` has none, an entry written by someone else refused for a non-owner (S80)
-  - note: `IIncidentsService` has `AddTimelineEntryAsync` only today, so this adds a server capability the desktop does not have either
-- [ ] T663 Add the `retract_risk_flag` agent tool, the counterpart of `declare_risk_flag`, only where the flag's lifecycle allows a retraction and recording the reason (S80)
-  - note: if the flag lifecycle forbids it, record the exclusion in the coverage matrix and close this task
-- [ ] T664 Extend the CRUD coverage matrix test of T626 with a row for each sub-record kind, so a record the agent can add but not list, correct or remove fails the build unless it is on the exclusion list with a reason (S80 D6)
+- [x] T660 Add the `list_entity_documents` read tool and the `delete_entity_document` agent tool over `IEntityDocumentsService.GetDocumentsAsync` and `DeleteDocumentAsync`, naming ids and file names only and never returning the file content (S80 D3)
+  - note: the list holds an interface with no way to a content (`IAgentEntityDocumentList`), and the deletion takes the document's id, which the client resolves to the server's file name. The documents route now returns each document's id. The deletion is on the M96 contract: nothing hangs off a file, so the count it takes is the process's documents (`total_documents`), and the dialog shows how many stay. Implemented and tested on 2026-12-28, not committed; not seen running; UI tests not run (S54 §3); agent deletion awaits the security team and DPO, S80 O4
+- [x] T661 Add the `delete_assessment_evidence` agent tool over `IAssessmentEvidenceService.DeleteEvidenceAsync`, the run, the question and the evidence id required, always confirmed (S80)
+  - note: on the M96 contract, with the assessment, run, question and evidence all named, so an id alone reaches no other answer's file. The server's rules are told before the user is asked: an open run, the person who attached the file or an administrator, and an answer that names no entity outside the user's scope. The answer's last file asks a box more. `list_assessment_evidence` gains `evidence_id`, `version` and `answer_files`, and lists at most 100 files of a run. Implemented and tested on 2026-12-28, not committed; not seen running; UI tests not run (S54 §3); agent deletion awaits the security team and DPO, S80 O4
+- [x] T662 Add the `update_incident_timeline_entry` and `delete_incident_timeline_entry` agent tools, a server method added first where `IIncidentsService` has none, an entry written by someone else refused for a non-owner (S80)
+  - note: `IIncidentsService` had `AddTimelineEntryAsync` only, so this added `GET /Incidents/{id}/Timeline` and `PUT` and `DELETE /Incidents/{id}/Timeline/{entryId}`, under the incident management permission and with no schema change; the desktop has no screen for them yet
+  - note: only the author changes or deletes an entry, administrators included, on the server and in the tools. A correction keeps the author and the date and leaves the text before and after in the audit log. `get_incident` never listed the recorded entries, since they were not loaded; it now does, with `entry_id`, `version`, `written_by_you` and `total_timeline_entries`. Implemented and tested on 2026-12-28, not committed; not seen running; UI tests not run (S54 §3); agent deletion awaits the security team and DPO, S80 O4
+- [x] T663 Add the `retract_risk_flag` agent tool, the counterpart of `declare_risk_flag`, only where the flag's lifecycle allows a retraction and recording the reason (S80)
+  - note: built for the flags no gate rests on (4 and 6 to 11). The Gate A conditions (1, 2, 3 and 12) and the sensitive-data flag (5), which decides what an agent may read, are refused before the risk is read and are the matrix's recorded exclusion (`risk_gate_flag`). It amends the S67 row that offered no withdrawal, which the product owner has not confirmed. It asks for a management-review permission, as the route does, and takes a reason, which replaces the declaration's note. Implemented and tested on 2026-12-28, not committed; not seen running; UI tests not run (S54 §3)
+- [x] T664 Extend the CRUD coverage matrix test of T626 with a row for each sub-record kind, so a record the agent can add but not list, correct or remove fails the build unless it is on the exclusion list with a reason (S80 D6)
   - note: the finding notes are left out on purpose — an implementation for them is already under way and they are reconciled with it rather than planned again here; the findings themselves were completed in M99 (T635, T636)
+  - note: five kinds: `entity_document`, `assessment_evidence`, `incident_timeline_entry`, `risk_flag` and `risk_gate_flag`. The recorded exclusions are the update of a file (a file is replaced, never edited), the update of a flag's declaration, and every removal of a gate flag. A test names the finding notes as the one kind left outside. Implemented and tested on 2026-12-28, not committed; not seen running; UI tests not run (S54 §3)
 
 ### [M107] Agent CRUD completion: documentation and release
 > outcome: The agent product guide and the MCP spec describe the full tool set, the security review covers every new deletion, and the tools were seen running before the milestone closes.
@@ -2131,14 +2139,20 @@ grants, shortens or refuses it. Design, trust model and threat table:
 > spec: S81
 > depends-on: M64
 
-- [ ] T674 Add `GET /Entities/Skeleton`: only what the classifier reads, catalogue marks for catalogue readers, unscoped like the map (S81)
+- [x] T674 Add `GET /Entities/Skeleton`: only what the classifier reads, catalogue marks for catalogue readers, unscoped like the map (S81)
+  - note: the action also answers `/Entities/Skeleton/v1`, which the desktop calls: an older server answers 400, not 404, to `/Entities/Skeleton`, so the 404-only fallback would never have run
+  - note: the read transaction was not run on a real MariaDB: `EntitySkeletonMariaDbTests` compiles and needs Docker, which was not running; `EntitySkeletonMariaDbQueriesTest` covers the SQL without a database
 - [ ] T675 Add `idx_entities_properties_type_entity` through an idempotent numbered upgrade if `EXPLAIN` shows the scan (S81)
-- [ ] T676 Add `GetSkeletonFromServerAsync` to the REST client with per-agent fresh coalescing and a 404-only fallback (S81)
-- [ ] T677 Move the pure entity classifier to SharedServices and classify from the skeleton in the agent classification scope (S81)
-- [ ] T678 Read `search_entities`, `get_entity` and `get_entity_relationships` through the skeleton (S81)
-- [ ] T679 Prove the skeleton withholds exactly what the whole-map path withholds, server to tool (S81)
+  - note: not added, because `EXPLAIN` could not be run: no MariaDB and no Docker daemon was available; no index covers `type` today, so check it on a masked homologation copy together with T680
+- [x] T676 Add `GetSkeletonFromServerAsync` to the REST client with per-agent fresh coalescing and a 404-only fallback (S81)
+- [x] T677 Move the pure entity classifier to SharedServices and classify from the skeleton in the agent classification scope (S81)
+- [x] T678 Read `search_entities`, `get_entity` and `get_entity_relationships` through the skeleton (S81)
+  - note: the edit, people and document tools still read the whole map
+  - note: nothing was observed on a running desktop; UI tests not run (S54 §3)
+- [x] T679 Prove the skeleton withholds exactly what the whole-map path withholds, server to tool (S81)
 - [ ] T680 Measure bytes and server time of both paths on a masked homologation copy and record them (S81)
-  - note: each task waits for the security team's decision on S81 D1–D8 in `docs/features/entities-skeleton-endpoint.md` §7
+  - note: not measured; it needs a masked homologation copy, so the size and time gained are still unknown
+  - note: the product owner adopted the recommended defaults of S81 D1–D8 on 2026-12-28 (`docs/features/entities-skeleton-endpoint.md` §7); the security team's and the DPO's sign-off is still required before production
 
 ## Track 12 — Platform Currency
 
@@ -2251,9 +2265,9 @@ by an administrator when the plugin is installed, before its code first runs. De
 threat model: [docs/features/plugin-extensions.md](docs/features/plugin-extensions.md) (S79) and
 [ADR 0003](docs/adr/0003-plugin-extensions-declarative-and-granted.md).
 
-**Status: proposed on 2026-12-18; nothing is built.** Pending the product owner's answers to S79's
-four open questions (whose permissions a plugin may read, reads without a signed-in user, step-up for
-approvals, unsigned extension plugins) and security-team approval of the plugin data API as an integration
+**Status: proposed on 2026-12-18; M92 to M95 are built.** Pending the product owner's answers to three of S79's
+open questions (whose permissions a plugin may read, reads without a signed-in user, unsigned extension
+plugins; the fourth, step-up for approvals, is answered and built as T620) and security-team approval of the plugin data API as an integration
 mechanism. The decisions S79 takes:
 
 - the manifest is embedded in the signed `*Plugin.dll` and read without loading it;
@@ -2317,11 +2331,16 @@ mechanism. The decisions S79 takes:
 > spec: S79
 > depends-on: M93
 
-- [ ] T614 Add `Contracts.Extensions` to the SDK — `INetriskUiExtensionPlugin.QueryAsync`, its request, context and result types and the closed component vocabulary — and list it in `sharedTypes` with an inventory test (S79)
-- [ ] T615 Project a manifest's navigation items and windows into a per-user, per-culture catalogue — grants, enabled state, module and required permissions, caps, icon allowlist, sanitised text — served at `GET /PluginExtensions/ui`, closed to API tokens (S79)
-- [ ] T616 Add the query endpoint: re-authorise the window, check the source belongs to it, validate parameters and filter values, invoke the plugin with a fresh reader under the timeout, validate and cap the result, rate-limit per user and plugin, closed to API tokens (S79)
-- [ ] T617 Add the plugin section to the navigation bar and `INavigationService.ShowPluginWindow`, singletons keyed by plugin and window, with the face-verification step before a window that reads incidents (S79)
-- [ ] T618 Render the closed component set — text, metrics, table, detail, chart, filters, link — in a host `PluginWindow`, through the tone-to-class and size maps, with every string bound and every class defined (S79)
+- [x] T614 Add `Contracts.Extensions` to the SDK — `INetriskUiExtensionPlugin.QueryAsync`, its request, context and result types and the closed component vocabulary — and list it in `sharedTypes` with an inventory test (S79)
+  - note: the SDK change is in the submodule working tree, not committed, and the pointer is not bumped; the three capability interfaces missing from `sharedTypes` were added; a row carries its action value in a member of its own
+- [x] T615 Project a manifest's navigation items and windows into a per-user, per-culture catalogue — grants, enabled state, module and required permissions, caps, icon allowlist, sanitised text — served at `GET /PluginExtensions/ui`, closed to API tokens (S79)
+  - note: stricter than S79 where it was open: a window that shows only words and links, or whose filters share a key, is not offered, and a request that is not a person's gets an empty catalogue
+- [x] T616 Add the query endpoint: re-authorise the window, check the source belongs to it, validate parameters and filter values, invoke the plugin with a fresh reader under the timeout, validate and cap the result, rate-limit per user and plugin, closed to API tokens (S79)
+  - note: the limit is asked by the query service and not by the rate-limiting middleware, which runs before authentication, and is counted per API process; a refused query is 403, 404, 422 or 429 and a plugin that fails or runs out of time is 200 with an `outcome`; a plugin that ignores cancellation keeps its thread; not run against a MariaDB server
+- [x] T617 Add the plugin section to the navigation bar and `INavigationService.ShowPluginWindow`, singletons keyed by plugin and window, with the face-verification step before a window that reads incidents (S79)
+  - note: the face check is inside `ShowPluginWindow`, so a row that opens a window asks too; plugin windows do not remember their size and position, unlike the other windows (IX-7), because that is stored by window type; not seen in a running client; UI tests updated, not run (S54 §3)
+- [x] T618 Render the closed component set — text, metrics, table, detail, chart, filters, link — in a host `PluginWindow`, through the tone-to-class and size maps, with every string bound and every class defined (S79)
+  - note: a link whose address comes from a row (S79 D4.2) is not delivered, because schema 1 cannot declare it; tables and charts sit below the scrolling part of the window, as tabs when there are several; not seen in a running client; UI tests updated, not run (S54 §3)
 
 ### [M95] Plugin extension hardening, compatibility and documentation
 > outcome: An installation can refuse plugins without a manifest; approving a capability meets the
@@ -2331,11 +2350,16 @@ mechanism. The decisions S79 takes:
 > spec: S79
 > depends-on: M94
 
-- [ ] T619 Add the `plugins_require_manifest` setting, off by default, that refuses manifest-less plugins at load, and list in Admin → Plugins the plugins it would refuse (S79)
-- [ ] T620 Require a fresh security-key assertion to approve or widen a plugin grant for an administrator with a key enrolled (S79)
-  - note: scheduled only if S79 open question Q3 is answered as recommended
-- [ ] T621 Observe the secret-vault and connector plugins unchanged on the API and the job host with the feature present, and the fixture extension plugin end to end from upload to a rendered window (S79)
-- [ ] T622 Document the feature: `plugins.md`, the threat model's TB5 rows, a note on NR-2026-027 that grants do not change its blast radius, the cross-user state residual risk in the findings register, and the SDK authoring guide with the manifest-embedding snippet and a sample (S79)
+- [x] T619 Add the `plugins_require_manifest` setting, off by default, that refuses manifest-less plugins at load, and list in Admin → Plugins the plugins it would refuse (S79)
+  - note: an upload without a manifest is refused too, so the installed version stays; a setting that cannot be read counts as off, as for `plugins_require_signature`; no switch in the desktop; a refused plugin cannot be removed from the screen while the policy is on, and the job host keeps reporting a refused copy as `load-failed` until it restarts; UI tests not run (S54 §3)
+- [x] T620 Require a fresh security-key assertion to approve or widen a plugin grant for an administrator with a key enrolled (S79)
+  - note: S79 Q3 was answered as recommended, and "refused otherwise" is read strictly: an administrator with no confirmed key cannot approve at all, only reject, revoke and switch off; with `authentication:securityKey:enabled` off nobody new can register one
+  - note: closes NR-2026-047; a plugin without a manifest has no approval, so an administrator's session alone still uploads one unless `plugins_require_manifest` or `plugins_require_signature` is on, and it can still create another administrator
+  - note: in the desktop only, YubiKeys only (T541), and on Windows only when NetRisk runs as administrator (T540); pending proofs are in the memory of one API process; not observed with a physical key, in a running client or on a MariaDB server; the MariaDB concurrency test of approvals compiles with the change and was not run (no Docker); UI tests not run (S54 §3)
+- [x] T621 Observe the secret-vault and connector plugins unchanged on the API and the job host with the feature present, and the fixture extension plugin end to end from upload to a rendered window (S79)
+  - note: observed by tests, up to the state the window draws from, through the real API over HTTP and the desktop's own code; the window itself was not seen in a running client, and nothing ran against a MariaDB server or real containers; the real vault plugin was tried on the API host only, where it needs a host whose `Contracts` carries the release version
+- [x] T622 Document the feature: `plugins.md`, the threat model's TB5 rows, a note on NR-2026-027 that grants do not change its blast radius, the cross-user state residual risk in the findings register, and the SDK authoring guide with the manifest-embedding snippet and a sample (S79)
+  - note: the residual risk is NR-2026-046, open and proposed for acceptance, a decision nobody has taken yet; the SDK's README and sample are in the submodule working tree, not committed, and the pointer is not bumped
 
 ## Backlog
 

@@ -15,7 +15,7 @@ namespace GUIClient.Tests.Agents;
 /// <summary>
 /// M77 (T499, S67): the gate tools. get_risk_flags reads and explains a risk's flags and Gate A; declare_risk_flag and
 /// request_risk_review only ever raise — a declaration with a written reason, a review request — each confirmed on screen
-/// with what NetRisk will do; and no tool reaches a route that withdraws a flag, re-derives the flags, records a decision or
+/// with what NetRisk will do; and no tool reaches a route that withdraws a gate condition, re-derives the flags, records a decision or
 /// clears a review request.
 /// </summary>
 public partial class AgentEditToolTest
@@ -232,6 +232,9 @@ public partial class AgentEditToolTest
     [InlineData("declare_risk_flag", "decision")]
     [InlineData("request_risk_review", "review_requested")]
     [InlineData("request_risk_review", "clear")]
+    [InlineData("retract_risk_flag", "gate_a")]
+    [InlineData("retract_risk_flag", "acknowledge")]
+    [InlineData("retract_risk_flag", "decision")]
     public async Task TestTheGateToolsRefuseAnyUndeclaredArgumentWithoutEchoingIt(string tool, string name)
     {
         var (rig, f, prompter) = Approved();
@@ -248,13 +251,11 @@ public partial class AgentEditToolTest
     public async Task TestNoEditToolEverReachesARouteThatLowersOrSettlesAGate()
     {
         // Every edit tool run once with its arguments, approved on screen: the flags service sees only reads and the one
-        // declaration declare_risk_flag makes; the review service only the request. No withdrawal (RequireMgmtReviewAccess),
-        // no re-derivation (which can revert a derived flag), no decision, no clearing of a review request — by any tool.
-        var lowering = new[]
-        {
-            nameof(IRiskFlagsService.WithdrawAsync), nameof(IRiskFlagsService.RefreshAsync),
-            nameof(IRiskFlagsService.RecordDecisionAsync)
-        };
+        // declaration declare_risk_flag makes; the review service only the request. No re-derivation (which can revert a
+        // derived flag), no decision, no clearing of a review request — by any tool. M108 (T663): the withdrawal route is
+        // retract_risk_flag's alone, once, and only for a flag no gate rests on: every other code is refused before anything is
+        // read (TestRetractRiskFlagNeverTakesBackAGateConditionOrTheSensitiveDataFlag runs each).
+        var lowering = new[] { nameof(IRiskFlagsService.RefreshAsync), nameof(IRiskFlagsService.RecordDecisionAsync) };
         foreach (var tool in new AgentEditFixtures().Catalog().Select(t => t.Name))
         {
             var f = new AgentEditFixtures();
@@ -264,6 +265,12 @@ public partial class AgentEditToolTest
 
             var flagCalls = f.RiskFlags.ReceivedCalls().Select(c => c.GetMethodInfo().Name).ToList();
             Assert.DoesNotContain(flagCalls, n => lowering.Contains(n));
+            Assert.Equal(tool == "retract_risk_flag" ? 1 : 0, flagCalls.Count(n => n == nameof(IRiskFlagsService.WithdrawAsync)));
+            Assert.All(f.Withdrawals, w =>
+            {
+                Assert.Contains(w.Code, AgentRiskFlagTools.RetractableFlags);
+                Assert.False(Model.RiskFlags.RiskFlagCatalogue.Find(w.Code)!.NonDiscretionary, tool);
+            });
             Assert.Equal(tool == "declare_risk_flag" ? 1 : 0, flagCalls.Count(n => n == nameof(IRiskFlagsService.DeclareAsync)));
             // Reads are allowed (delete_risk counts tasks, acceptances and decisions; cancel_mitigation_task reads the
             // task); the only governance writes are the review request and the task cancellation, each by its own tool.
@@ -287,6 +294,7 @@ public partial class AgentEditToolTest
 
     [Theory]
     [InlineData("declare_risk_flag")]
+    [InlineData("retract_risk_flag")]
     [InlineData("request_risk_review")]
     public async Task TestEachGateWriteRunsInsideTheAgentsHeaderScopeAndTheThirdLineIsForbidden(string tool)
     {

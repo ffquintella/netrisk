@@ -55,6 +55,9 @@ public sealed class RecoveringPluginsService(IPluginsService inner, IMissingPlug
 
     public Task<IReadOnlyList<ConnectorCandidate>> GetConnectorsAsync() => inner.GetConnectorsAsync();
 
+    public Task<Contracts.Extensions.INetriskUiExtensionPlugin?> CreateUiExtensionAsync(string pluginKey, string version) =>
+        inner.CreateUiExtensionAsync(pluginKey, version);
+
     public Task<PluginInstallResult> InstallPluginPackageAsync(Stream package, string fileName) =>
         inner.InstallPluginPackageAsync(package, fileName);
 
@@ -69,6 +72,8 @@ public sealed class RecoveringPluginsService(IPluginsService inner, IMissingPlug
     public Task<PluginUninstallResult> UninstallPluginAsync(string pluginName) => inner.UninstallPluginAsync(pluginName);
 
     public IReadOnlyList<LoadedPluginDirectory> GetLoadedDirectories() => inner.GetLoadedDirectories();
+
+    public Task<PluginsWithoutManifestView> GetPluginsWithoutManifestAsync() => inner.GetPluginsWithoutManifestAsync();
 
     public long CatalogueGeneration => inner.CatalogueGeneration;
 }

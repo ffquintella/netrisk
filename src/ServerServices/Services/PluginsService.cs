@@ -1,5 +1,7 @@
 using Contracts;
 using Contracts.Connectors;
+using Contracts.Extensions;
+using Contracts.Importers;
 using Contracts.Secrets;
 using System.IO.Compression;
 using McMaster.NETCore.Plugins;
@@ -31,8 +33,26 @@ public class PluginsService: ServiceBase, IPluginsService
     /// </summary>
     private readonly HashSet<string> _directoriesEverLoaded = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The types a plugin shares with the host: every capability interface of the SDK, and the HTTP client the host hands
+    /// in. Listing them is documentation rather than strictly necessary — they all live in Contracts.dll and sharing any
+    /// type shares the whole assembly — but the next capability may not, and a plugin whose interface is loaded twice
+    /// fails an IsAssignableFrom check with no message that says why. A capability interface missing here fails
+    /// <c>PluginSharedTypesInventoryTest</c> (T614).
+    /// </summary>
+    internal static readonly Type[] SharedPluginTypes =
+    [
+        typeof(INetriskPlugin), typeof(INetriskModelPlugin), typeof(INetriskFaceIDPlugin),
+        typeof(INetriskVulnerabilityClassificationPlugin), typeof(INetriskVulnerabilityImporterPlugin),
+        typeof(IDeduplicationStrategyPlugin), typeof(INetriskSecretVaultPlugin), typeof(INetriskIntegrationConnectorPlugin),
+        typeof(INetriskUiExtensionPlugin), typeof(IPluginHttpClient)
+    ];
+
     /// <summary>What the last load pass loaded, for the plugin sync catalogue (T395); replaced whole, never mutated.</summary>
     private IReadOnlyList<LoadedPluginDirectory> _loadedDirectories = [];
+
+    /// <summary>The assemblies without a manifest the last load pass met, loaded or refused (T619); replaced whole.</summary>
+    private IReadOnlyList<PluginWithoutManifestView> _withoutManifest = [];
 
     private long _catalogueGeneration;
     private ISettingsService SettingsService { get; }
@@ -48,6 +68,12 @@ public class PluginsService: ServiceBase, IPluginsService
     /// <summary>SHA-256 thumbprints of the publishers this installation trusts. Empty means any
     /// valid signature is accepted, which still proves the file was not swapped after signing.</summary>
     public const string TrustedPublishersSetting = "plugins_trusted_publishers";
+
+    /// <summary>
+    /// Whether a plugin without a manifest is refused rather than loaded (S79 D2.9, T619). Off by default for the reason
+    /// <see cref="RequireSignatureSetting"/> is: every plugin that exists today has none.
+    /// </summary>
+    public const string RequireManifestSetting = "plugins_require_manifest";
 
     private readonly PluginSignatureVerifier _signatureVerifier;
 
@@ -95,6 +121,25 @@ public class PluginsService: ServiceBase, IPluginsService
         }
     }
     
+    /// <summary>
+    /// Whether <see cref="RequireManifestSetting"/> is on, for one load pass or one upload. Unreadable is off and logged,
+    /// the rule of <see cref="ReadSignaturePolicyAsync"/>: refusing would take every vault and connector plugin down
+    /// with the settings table, and a plugin without a manifest gains nothing by loading that it did not have before.
+    /// </summary>
+    private async Task<bool> ReadRequireManifestAsync()
+    {
+        try
+        {
+            return await PluginPolicySwitch.IsOnAsync(SettingsService, RequireManifestSetting);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning("Could not read '{Setting}', so plugins without a manifest are loaded: {Message}",
+                RequireManifestSetting, ex.Message);
+            return false;
+        }
+    }
+
     private List<PluginDll> GetPluginsDlls()
     {
         var dlls = new List<PluginDll>();
@@ -269,6 +314,7 @@ public class PluginsService: ServiceBase, IPluginsService
     private async Task LoadPassAsync()
     {
         var (requireSignature, trustedPublishers) = await ReadSignaturePolicyAsync();
+        var requireManifest = await ReadRequireManifestAsync();
 
         var pDlls = GetPluginsDlls();
         var packageDigests = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -276,6 +322,7 @@ public class PluginsService: ServiceBase, IPluginsService
         var pluginLoaders = new List<LoadedPluginAssembly>();
         var plugins = new List<string>();
         var loadedKeys = new HashSet<string>(StringComparer.Ordinal);
+        var withoutManifest = new List<PluginWithoutManifestView>();
 
         foreach (var pDll in pDlls)
         {
@@ -322,6 +369,21 @@ public class PluginsService: ServiceBase, IPluginsService
             if (gate.Skip) continue;
             var manifest = gate.Manifest;
 
+            PluginWithoutManifestView? legacy = null;
+            if (manifest is null)
+            {
+                legacy = WithoutManifest(pDll.Path);
+                withoutManifest.Add(legacy);
+
+                if (requireManifest)
+                {
+                    Log.Error(
+                        "REFUSING plugin assembly {Path}: it carries no manifest and the '{Setting}' policy requires one. " +
+                        "Install a version with a manifest, or turn the policy off.", pDll.Path, RequireManifestSetting);
+                    continue;
+                }
+            }
+
             // One copy per plugin key in a pass: two would answer every lookup with an undefined choice (D2.1).
             if (manifest is not null && loadedKeys.Contains(manifest.Id))
             {
@@ -333,19 +395,7 @@ public class PluginsService: ServiceBase, IPluginsService
 
             try
             {
-                // REMEMBER TO ADD THE PLUGINS INTERFACES HERE
-                var pluginLoader = PluginLoader.CreateFromAssemblyFile(pDll.Path, sharedTypes: new[]
-                {
-                    typeof(INetriskPlugin), typeof(INetriskModelPlugin), typeof(INetriskFaceIDPlugin),
-                    // Secret-vault capability. Listing it is documentation rather than strictly
-                    // necessary — every one of these lives in Contracts.dll and sharing any type
-                    // shares the whole assembly — but the next capability may not, and a plugin
-                    // whose interface is loaded twice fails an IsAssignableFrom check with no
-                    // message that says why.
-                    typeof(INetriskSecretVaultPlugin), typeof(IPluginHttpClient),
-                    // Integration-connector capability (T6).
-                    typeof(INetriskIntegrationConnectorPlugin)
-                });
+                var pluginLoader = PluginLoader.CreateFromAssemblyFile(pDll.Path, sharedTypes: SharedPluginTypes);
                 var loadedFrom = Path.GetDirectoryName(pDll.Path) ?? string.Empty;
                 if (manifest is null) pluginLoaders.Add(new LoadedPluginAssembly(pluginLoader, loadedFrom));
                 else manifestLoader = pluginLoader;
@@ -399,8 +449,12 @@ public class PluginsService: ServiceBase, IPluginsService
                 loadedDirectories.Add(new LoadedPluginDirectory(Path.GetFullPath(loadedFrom),
                     Path.GetFileName(pDll.Path), identities, signature.IsSigned, signature.Thumbprint));
 
-
-                
+                if (legacy is not null && identities.Count > 0)
+                {
+                    legacy.Name = string.Join(", ", identities.Select(i => i.Name));
+                    legacy.Version = string.Join(", ", identities.Select(i => i.Version).Distinct());
+                    legacy.IsLoaded = true;
+                }
             }
             catch (Exception e)
             {
@@ -412,10 +466,29 @@ public class PluginsService: ServiceBase, IPluginsService
         Volatile.Write(ref _pluginLoaders, pluginLoaders);
         Volatile.Write(ref _plugins, plugins);
         Volatile.Write(ref _loadedDirectories, loadedDirectories);
+        Volatile.Write(ref _withoutManifest, withoutManifest);
         Interlocked.Increment(ref _catalogueGeneration);
         Volatile.Write(ref _initialized, true);
     }
     
+    private static PluginWithoutManifestView WithoutManifest(string assemblyPath) => new()
+    {
+        Name = Path.GetFileNameWithoutExtension(assemblyPath),
+        AssemblyName = Path.GetFileName(assemblyPath),
+        PackageName = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(assemblyPath)) ?? string.Empty).Name
+    };
+
+    public async Task<PluginsWithoutManifestView> GetPluginsWithoutManifestAsync()
+    {
+        if (!IsInitialized()) await LoadPluginsAsync();
+
+        return new PluginsWithoutManifestView
+        {
+            RequireManifest = await PluginPolicySwitch.IsOnAsync(SettingsService, RequireManifestSetting),
+            Plugins = Volatile.Read(ref _withoutManifest).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList()
+        };
+    }
+
     /// <summary>What the load gate decided for one assembly: skip it, or load it (with its manifest, or as a legacy plugin).</summary>
     private readonly record struct GateVerdict(bool Skip, PluginManifest? Manifest);
 
@@ -920,6 +993,24 @@ public class PluginsService: ServiceBase, IPluginsService
         return found;
     }
 
+    public async Task<INetriskUiExtensionPlugin?> CreateUiExtensionAsync(string pluginKey, string version)
+    {
+        if (!IsInitialized()) await LoadPluginsAsync();
+
+        // By manifest key and not by name: a plugin without a manifest can call itself anything, and it was approved as nothing.
+        foreach (var loaded in _pluginLoaders.Where(l => l.PluginKey is not null && l.PluginKey == pluginKey))
+        foreach (var type in LoadableTypes(loaded.Loader).Where(t => typeof(INetriskUiExtensionPlugin).IsAssignableFrom(t)))
+        {
+            if (!TryCreate(type, loaded.Directory, out var created, out _, out var createdVersion, out _)) continue;
+            if (created is INetriskUiExtensionPlugin extension && createdVersion == version) return extension;
+
+            Log.Warning("Extension plugin {Key} is loaded as version {Loaded}, and the approved one is {Approved}: not used",
+                pluginKey, createdVersion, version);
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Overrides the plugins root. Set it to keep plugins outside the deployed application
     /// directory -- a mounted volume in a container, a path a test owns -- and leave it unset for
@@ -1277,7 +1368,14 @@ public class PluginsService: ServiceBase, IPluginsService
         var assemblies = Directory.GetFiles(directory, "*" + PluginPackageInstaller.PluginAssemblySuffix);
         var manifests = assemblies.Select(a => (Path: a, Read: PluginManifestReader.ReadFromAssembly(a)))
             .Where(m => m.Read.Status != PluginManifestStatus.Legacy).ToList();
-        if (manifests.Count == 0) return null;
+        if (manifests.Count == 0)
+        {
+            // Accepting it would replace the installed version and then load nothing.
+            if (await ReadRequireManifestAsync())
+                throw new PackageRefusedException($"This server refuses plugins without a manifest ('{RequireManifestSetting}'). " +
+                                                  "Upload a version of the plugin that carries one, or turn the setting off.");
+            return null;
+        }
 
         if (manifests.Count > 1 || assemblies.Length > 1)
             throw new PackageRefusedException("A package with a manifest must carry exactly one plugin assembly.");

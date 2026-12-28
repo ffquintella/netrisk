@@ -294,6 +294,25 @@ public class AgentScreenGuardTest
                      })
                 arguments[name] = value;
         }
+        if (tool is "create_ai_model" or "update_ai_model")
+        {
+            // M106 (T655): the whole of a model's record, its vendor, its owner and its entity included.
+            foreach (var (name, value) in new (string, JsonNode)[]
+                     {
+                         ("name", "Payment screening, next"), ("purpose", "Agent text for purpose"), ("kind", "anomaly_detection"),
+                         ("source", "vendor"), ("third_party_id", 2), ("model_version", "3.0"), ("model_version_since", "2026-01-20"),
+                         ("status", "pilot"), ("risk_tier", "limited"), ("human_oversight", "every_output"), ("owner_id", 5), ("entity_id", 2),
+                         ("max_evaluation_age_days", 120), ("notes", "Agent text for notes")
+                     })
+                arguments[name] = value;
+        }
+        if (tool == "set_ai_model_data")
+        {
+            // M106 (T655): the first declaration, which has a row of its own.
+            f.Register.ModelOf(1).DataDeclaredAt = null;
+            arguments["version"] = f.Register.AiModelVersion();
+        }
+        if (tool == "record_ai_model_reading") (arguments["period_start"], arguments["period_end"]) = ("2026-01-10", "2026-01-24");
         // M103 (T648): a member change while a decision is open names the decision too.
         if (tool is "add_committee_member" or "remove_committee_member") f.Register.OpenDecision(94, 1);
         return arguments;
@@ -387,6 +406,13 @@ public class AgentScreenGuardTest
             // M105 (T654): the kind describes the link; presence names the link itself.
             Assert.Equal(new[] { prompt.Changes[0].Field }, rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
             Assert.Equal(2, prompt.Changes.Count);
+            return;
+        }
+        if (tool is AgentAiModelTools.LinkToolName or AgentAiModelTools.UnlinkToolName)
+        {
+            // M106 (T656): the note describes the link; presence names the link itself.
+            Assert.Equal(new[] { prompt.Changes[0].Field }, rig.Rig.Presence.Unacknowledged(prompt.Item)!.Fields);
+            Assert.Equal(AgentAiModelTools.LinkNoteField, Assert.Single(prompt.Changes.Skip(1)).Field);
             return;
         }
         if (AgentFindingBatchTools.ToolNames.Contains(tool) || AgentRiskLinkTools.BatchToolNames.Contains(tool))
@@ -623,11 +649,15 @@ public class AgentScreenGuardTest
 
     [Theory]
     [InlineData("add_incident_timeline_entry", AgentItemKinds.Incident)]
+    [InlineData("update_incident_timeline_entry", AgentItemKinds.Incident)] // M108 (T662): nor does an entry of its own
+    [InlineData("delete_incident_timeline_entry", AgentItemKinds.Incident)]
     [InlineData("add_finding_note", AgentItemKinds.Finding)]
     public async Task TestAnAppendIsShownButNeverMakesAnOpenFormsCopyStale(string tool, string kind)
     {
-        // The form read its copy before the agent's append; the append leaves the record and its version untouched.
-        var rig = AgentReadRig.OverAllFixtures(edits: new AgentEditFixtures());
+        // The form read its copy before the agent's append; the append leaves the record and its version untouched. The user
+        // approves what asks: a change of an entry always does (M108).
+        var rig = AgentReadRig.OverAllFixtures(edits: new AgentEditFixtures(),
+            prompter: new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) });
         var item = new AgentItemRef(kind, 1);
         var guard = new AgentSaveGuard(rig.Rig.Presence, item, rig.Rig.Time.GetUtcNow().AddSeconds(-1));
 

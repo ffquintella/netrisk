@@ -103,6 +103,7 @@ public abstract class InMemoryServiceTestBase
         services.AddTransient<IIrpAutomationService, IrpAutomationService>();
         services.AddTransient<IAssessmentsService, AssessmentsService>();
         services.AddTransient<IAssessmentRunEvidenceService, AssessmentRunEvidenceService>();
+        services.AddTransient<IEntityDocumentsService, EntityDocumentsService>();
         services.AddTransient<IAssessmentRiskLinksService, AssessmentRiskLinksService>();
         services.AddTransient<IAssessmentRunSubmissionService, AssessmentRunSubmissionService>();
         services.AddTransient<IStatisticsService, StatisticsService>();
@@ -130,6 +131,8 @@ public abstract class InMemoryServiceTestBase
         services.AddTransient<IPluginsService, PluginsService>();
         // S79 (T605): the approval store the load gate and the approval endpoints share, on this test's database.
         services.AddTransient<ServerServices.Plugins.Approval.IPluginApprovalService, ServerServices.Plugins.Approval.PluginApprovalService>();
+        // T620: the administrators of these tests hold a key that answers; PluginApprovalStepUpTest runs the real step.
+        services.AddSingleton<ServerServices.Auth.ISecurityKeyStepUpService, AcceptingStepUp>();
         services.AddTransient<IDeduplicationService, DeduplicationService>();
         services.AddTransient<IImporterRegistry, ImporterRegistry>();
         services.AddTransient<ISlaService, SlaService>();

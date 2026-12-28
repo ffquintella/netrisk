@@ -1,9 +1,9 @@
 # Agent tools: completing create, read, update and delete across every item kind
 
-> spec S80 · milestones M96–M107 · tasks T625–T659 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
+> spec S80 · milestones M96–M108 · tasks T625–T664 · extends S55 ([agent-mcp-server.md](agent-mcp-server.md)) · builds on S78
 > ([agent-host-lifecycle-tools.md](agent-host-lifecycle-tools.md)), the always-confirmed write model of M72 and the version check every
 > edit tool already makes ·
-> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and, on 2026-12-28, its `delete_finding`, `create_finding` and `update_finding_fields` (T635, T636), M100 (T637–T639) and M101 (T640, T641), and, on 2026-12-28, M102 (T642–T646, T659), M103 (T647, T648), M104 (T649–T651) and M105 (T652–T654, not committed), not seen running; the product-owner decisions in "Open questions" are not taken.**
+> status: **proposal, 2026-12-18 — implemented: the five finding batch tools of T667 and T668 (see "Tools") and, on 2026-12-22, M96 — the deletion contract (T625) and the coverage matrix test (T626) — M97 (T627, T628), M98 (T629–T631), M99's people tools (T632–T634) and, on 2026-12-28, its `delete_finding`, `create_finding` and `update_finding_fields` (T635, T636), M100 (T637–T639) and M101 (T640, T641), and, on 2026-12-28, M102 (T642–T646, T659), M103 (T647, T648), M104 (T649–T651), M105 (T652–T654), M106 (T655, T656, not committed) and M108 (T660–T664, not committed), not seen running; the product-owner decisions in "Open questions" are not taken.**
 
 ## Problem
 
@@ -54,6 +54,9 @@ turn on: the agent is the user and never more, and a deletion is always reviewed
 - **D1 — One deletion contract, built once.** Every delete tool takes the item's `version` and the expected count of what goes with
   it (the `delete_host` shape, S78), is declared `alwaysConfirms`, lists the dependants in the dialog, and re-reads the item after the
   approval. A tool that cannot name its dependants does not ship. This is M96 and everything after it only fills the contract in.
+  *How a leaf record reads it (M108):* nothing hangs off a file or a timeline entry, so its count is the records of its kind on the
+  same parent, itself included. The dialog shows how many stay (N → N − 1), and another record added, removed or swapped while it was
+  open is stale. The alternative, no count at all, was rejected: the count is what shows that the agent read the list.
 - **D2 — Physical deletion stays what the screen does.** The server has no soft delete (no `IsDeleted` on the entities); the tools do
   what the matching desktop action does and say so in the dialog. They never add a soft-delete flag.
 - **D3 — Ids to the agent, names to the user.** The convention of S78 holds: a result carries ids and the dialog carries names, so the
@@ -101,8 +104,8 @@ milestone adds it first, with the API action and its permission.
 | M103 (built) | `create_committee`, `update_committee`, `retire_committee`, `add_committee_member`, `remove_committee_member` | `IDecisionCycleService` (exist) |
 | M104 (built) | `create_third_party`, `update_third_party`, `delete_third_party`, `link_third_party`, `unlink_third_party` | `IThirdPartiesService` (exist); an entity only, since the register links no third party to a risk |
 | M105 (built) | `save_data_catalogue_record`; `create_`, `update_`, `delete_legal_requirement`; `create_dpia`, `update_dpia`, `retire_dpia`, `link_dpia`, `unlink_dpia` | `IDataCatalogueService` (exist); a record already catalogued only, and never one that says less of its data |
-| M106 | `create_ai_model`, `update_ai_model`, `retire_ai_model`, `set_ai_model_data`, `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk`, `unlink_ai_model_risk` | `IAiGovernanceService` (exist) |
-| M108 | `list_entity_documents`, `delete_entity_document`; `delete_assessment_evidence`; `update_`, `delete_incident_timeline_entry`; `retract_risk_flag` | `IEntityDocumentsService`, `IAssessmentEvidenceService` (exist); the timeline entry methods are **new**; finding notes are left to the findings work already in progress |
+| M106 (built) | `create_ai_model`, `update_ai_model`, `retire_ai_model`, `set_ai_model_data`, `record_ai_model_reading`, `void_ai_model_reading`, `link_ai_model_risk`, `unlink_ai_model_risk` | `IAiGovernanceService` (exist); the two link tools also ask for risk management, as their routes do |
+| M108 (built) | `list_entity_documents`, `delete_entity_document`; `delete_assessment_evidence`; `update_`, `delete_incident_timeline_entry`; `retract_risk_flag` | `IEntityDocumentsService`, `IAssessmentEvidenceService`, `IRiskFlagsService.WithdrawAsync` (exist); **new** `IIncidentsService.GetTimelineAsync`, `UpdateTimelineEntryAsync` and `DeleteTimelineEntryAsync` over `GET /Incidents/{id}/Timeline` and `PUT` and `DELETE /Incidents/{id}/Timeline/{entryId}`; finding notes are left to the findings work already in progress |
 
 Every server method above exists. M100 found the assessment delete already on the server and the screen, so it added no route and no
 permission: it replaced the service's delete, which removed the questions one by one before the assessment, with one transaction,
@@ -132,9 +135,13 @@ carries them as they are; the other sections use named policies, which the inven
 - Bulk delete: one item per call, as for hosts. The finding batch tools of T667 and T668 edit findings or remove links; they delete no record.
 - Casting a committee vote, approving an impact report and reviewing an archive entry: approvals and sign-offs are never tools (D5).
   Opening or withdrawing a committee decision and overriding an AI-model reading are held for the product owner (O5); until then
-  they are on the exclusion list.
+  they are on the exclusion list, and `TestNoToolOverridesAnAiModelReading` holds the second.
 - The third party's assessments, their answers and its bills of materials (T651, O5), and the sub-processors and data locations it
   declares: they are recorded in the Third parties section only.
+- Editing a file: a document or an evidence file is deleted and another attached, never changed (T664). Returning a file's content.
+- Withdrawing a Gate A condition (flags 1, 2, 3 and 12) or the sensitive-data flag (5): the first lowers a gate (D5), the second
+  decides what an agent may read (T362). They stay on the risk's flags in NetRisk (T663).
+- Changing or deleting a timeline entry someone else wrote, for an administrator too (T662).
 - Cataloguing a data record for the first time, and lowering what a record says of its data (M105): both decide what an agent may
   read, so they stay in the Data catalogue section. So does citing a requirement from a risk, which S80 does not list.
 
@@ -176,9 +183,12 @@ carries them as they are; the other sections use named policies, which the inven
 - **O4** — The agent deletion of risks, incidents and people awaits the security team and DPO, as S78 does for hosts: deleting personal data is a
   decision about retention and the right to erasure, not only a permission. `delete_risk` (T627), `delete_incident` (T629), `delete_person` (T634), `delete_finding` (T635), `delete_assessment` (T638) and
   `delete_assessment_run` (T639) — answers can hold personal data — are built and still await it, as do `delete_risk_correlation`
-  (T642), `retire_kri` (T643), `retire_committee` (T647), `delete_third_party` (T649), `delete_legal_requirement` (T653) and `retire_dpia` (T654), which delete
+  (T642), `retire_kri` (T643), `retire_committee` (T647), `delete_third_party` (T649), `delete_legal_requirement` (T653), `retire_dpia` (T654) and `retire_ai_model` (T655), which delete
   or end a register's record: the first two hold no personal data, a retired committee keeps its members' names, a third party's tax
-  id may identify a person, and a retired impact report stays as evidence. `get_person` withholds every
+  id may identify a person, and a retired impact report and a retired AI model stay as evidence. `delete_entity_document` (T660),
+  `delete_assessment_evidence` (T661) and `delete_incident_timeline_entry` (T662) await it too: a file or an entry can hold personal
+  data, and the audit log keeps who deleted it and when, without its name or text. It does keep the text before and after a timeline
+  entry's correction (`update_incident_timeline_entry`), which is part of the same decision. `get_person` withholds every
   contact field while `EntityPropertyPolicy.WithholdPersonalContactData` is on; `update_person` writes contact data it never returns.
 
 ## Code
@@ -453,4 +463,100 @@ holds only that permission (`TestACounterpartyThisUserMayNotReadIsRefusedByTheSe
 the server only after the approval; and a report's summary is held to the 20 lines every agent text is. Tests:
 `AgentEditToolTest.DataCatalogue.cs`, `.LegalRequirements.cs`, `.Dpias.cs` and `.Registers.cs`, over
 `AgentRegisterTestSupport.DataCatalogue.cs`, plus the shared inventory, matrix, escalation, exclusion, stale-world, arguments and
+screen-guard tests.
+
+M106 (T655, T656) is `Tools/AgentAiModelTools.cs` (the record, its data and its retirement) with its `.Readings.cs` and `.Links.cs`
+partials, over the `IAiGovernanceService` methods the AI models section uses. Six tools ask what their routes ask,
+`ai_governance_manage`, never the third line; that permission also grants the reads. All eight always confirm; `create_ai_model`
+spends the write budget. Tests: `TestAReviewToolLackingAnyPermissionOfItsRuleIsHiddenAndRefusedBeforeTheApi` and
+`TestTheRegisterToolsTakeExactlyTheirArgumentsAndMirrorTheirRoutes`.
+
+- **No tool overrides a reading** (D5, O5). An override is the record that a person decided against a model's output, and its routes
+  are under the same permission as the readings, so the permission does not keep an agent from it: no tool records, voids or reads one.
+  The human override rate is a reading and stays available, because NetRisk computes it from what people recorded; a value typed for it
+  is refused. Tests: `TestNoToolOverridesAnAiModelReading`, `TestTheHumanOverrideRateIsComputedByNetRiskFromWhatPeopleRecorded`,
+  `TestTheHumanOverrideRateTakesItsPeriodAndSampleAndNoTypedValue`.
+- **The two link tools ask for two permissions.** Their routes ask for risk management, since a link edits the risk, and not for
+  `ai_governance_manage`. Both are asked, which is stricter than the route. The alternatives were rejected: `ai_governance_manage` alone
+  would offer a tool the server refuses, and risk management alone would let an agent change the inventory of a user who does not
+  manage it.
+- **A model linked to risks is retired after a box** (the product owner's decision of 2026-12-28), as `retire_kri` and `retire_dpia`
+  do. The dialog shows the linked risks by id (50 at most, then how many more) and how many this user may not see, and asks a box for
+  them. The server keeps the links of a retired model as evidence and stops deriving the AI flag (11) from them
+  (`RiskFlagsService`), so the dialog says that they are kept and no longer count, never that they are removed. The first version
+  refused such a model; that was rejected because an agent then had to unlink each risk first, which does remove the evidence. A link
+  to a risk withheld from agents still refuses the call (T362). Tests:
+  `TestRetiringALinkedAiModelShowsItsRisksByIdAndAsksTheirBox`, `TestALinkedAiModelIsRetiredOnlyWhenTheRisksBoxIsTickedToo`,
+  `TestAModelLinkedOnlyToRisksTheUserMayNotSeeCountsThemAndAsksTheBox`,
+  `TestTheDialogNamesAtMostFiftyRisksCountsTheRestAndComparesThemAll`,
+  `TestALinkedAiModelIsRetiredByAUserWhoMayNotReadTheRiskRegister`,
+  `TestAModelLinkedToAWithheldRiskIsNotRetiredAndTheRefusalNamesNothing`.
+- **Retiring is on the M96 contract**, with the `total_dependants` this milestone adds to `get_ai_model`, given only to a user who may
+  retire, and a required reason. The dialog says the declared data is kept and asks a box more for a model in use. The contract gained
+  a check of the reason before the user is asked, for the texts the server refuses. Tests:
+  `TestRetireAiModelShowsWhatIsKeptAndAsksAnotherBoxWhenItIsInUse`, `TestATextThatCarriesAPersonsOwnDataIsRefusedWithoutRepeatingIt`,
+  `TestTheReadsCountDependantsOnlyForAUserWhoMayDeleteOrRetire`.
+- **A new version starts the evaluation again.** The start sent is the new version's, or none, and the server then sets now; the old
+  start is never sent with a new version, since it would count the old readings for it. It asks a box. Tests:
+  `TestANewModelVersionStartsItsEvaluationAgainAndTheUserTicksIt`, `TestANewModelVersionStartsAfterTheOneItReplaces`,
+  `TestMovingTheStartOfTheSameVersionAlsoAsksTheBoxSinceItDropsReadings`.
+- **Asking less of a model asks a box**: a lower tier, less review by people, readings current for longer, or a status out of use. An
+  undeclared tier counts as high, as the server reads it. Test: `TestAChangeThatAsksLessOfTheModelAsksABox`.
+- **The data list replaces the declaration.** Each record is named in the dialog, a box is asked for what goes, and an empty list
+  declares that the model uses no catalogued data. A model that uses a withheld record is refused whole, since a list that cannot name
+  it would remove it. Tests: `TestSetAiModelDataReplacesTheListAndShowsEachRecordByName`,
+  `TestAnEmptyListDeclaresThatTheModelUsesNoData`, `TestADeclarationThatTouchesAWithheldRecordIsRefusedWhole`.
+- **A link that exists is never written over**: linking again would replace its note, so the tool answers `already_linked`. A retired
+  model's links take no change, though the server would remove one, because they are why the model is kept. Tests:
+  `TestARiskAlreadyLinkedIsAnsweredAndItsNoteIsNeverWrittenOver`, `TestUnlinkingARiskShowsTheNoteThatGoesAndAlwaysAsksItsBox`,
+  `TestAWithheldRiskIsAnsweredTheSameWhetherOrNotTheModelIsLinkedToIt`.
+
+Residuals: the routes take no version, so a change made in the instant between the last read and the write is overwritten;
+`ai_governance_manage` alone does not open the third-party register, so naming a vendor is refused by the server for a user who holds
+only that permission (`TestAVendorThisUserMayNotReadIsRefusedByTheServer`); an owner of the third line is refused only after the
+approval; and an update, a data declaration or an unlink whose answer was lost is reported as not confirmed, while the other five are
+found by a read-back. Tests: `AgentEditToolTest.AiModels.cs` and `.Registers.cs`, over `AgentRegisterTestSupport.AiModels.cs`, plus
+the shared inventory, matrix, escalation, exclusion, stale-world, arguments and screen-guard tests.
+
+M108 (T660–T664) is `Tools/AgentEntityDocumentTools.Deletion.cs`, `AgentAssessmentRunTools.EvidenceDeletion.cs`,
+`AgentIncidentTimelineTools.cs` and `AgentRiskFlagTools.Retract.cs`. The three deletions are on the M96 contract, which gained a path
+of more than one parent (a run, a question and a file), a check of the parent's data class before the record is looked for, and a rule
+that reads the signed-in user. All six tools but the list always confirm, and none spends the write budget.
+
+- **No tool returns a file's content.** The list holds `IAgentEntityDocumentList`, an interface with no way to a content, and answers
+  each document's id, file name and version. A deletion takes the id, which the client resolves to the server's file name; that name
+  opens the file, so no answer of these tools carries it. Tests: `TestNoToolThatListsOrDeletesAFileReadsOrReturnsItsContent`,
+  `TestListEntityDocumentsAnswersIdsAndFileNamesAndNothingElseOfAFile`,
+  `TestTheDocumentStoreDeletesTheFileItsIdNamesOnThisProcessAndSendsNothingForAnyOther`,
+  `TestTheEvidenceStoreDeletesTheFileItsIdNamesOnThisAnswerAndSendsNothingForAnyOther`.
+- **A record is reached through its parent.** An id of another process, answer or incident is `not_found`, and a withheld parent
+  answers `withheld` for every id, so neither tells which records exist. Tests:
+  `TestASubRecordOfAnotherParentIsNotFoundAndNeverSaysWhereItIs`, `TestAWithheldParentNeverTellsWhichRecordsItHolds`.
+- **The server's rules are told before the user is asked, and checked again after.** An evidence file goes only from an open run, by
+  the person who attached it or an administrator, and stays when its answer names an entity the user may not see. The answer's last
+  file asks a box more. Tests: `TestEvidenceOfARunThatIsNotOpenIsRefusedBeforeTheDialogAndAgainAfterIt`,
+  `TestEvidenceSomeoneElseAttachedIsDeletedOnlyByAnAdministrator`, `TestEvidenceOfAnAnswerNamingAnEntityTheUserMayNotSeeStays`,
+  `TestTheLastEvidenceOfAnAnswerAsksASecondBox`.
+- **A timeline entry is its author's.** The server refuses everyone else, administrators included, because the timeline is what each
+  person recorded while the incident ran; a wrong entry of someone else's is answered with an entry of one's own. The alternative, an
+  administrator's exception as evidence has, was rejected for that reason. A correction keeps the author and the date and leaves the
+  text before and after in the audit log. Tests:
+  `TestAnotherPersonsTimelineEntryIsRefusedToEveryoneButItsAuthorAdministratorsIncluded`,
+  `TestATimelineEntryWithNoAuthorBelongsToNobody` and, on the server, `IncidentTimelineInMemoryTest`.
+- **`get_incident` lists the recorded entries**, which it never did: they were not loaded. Each carries its id, its version and
+  whether the user wrote it. Test: `TestGetIncidentTellsEachEntrysIdVersionAndWhetherTheUserWroteItAndCountsWhatADeletionCounts`.
+- **`retract_risk_flag` takes back only what no gate rests on**: flags 4 and 6 to 11, listed one by one so a flag added to the
+  catalogue is not retractable until someone decides it is. The others are refused before the risk is read. This amends the S67 row
+  that offered no withdrawal. The alternative, excluding the whole kind, was rejected because an agent could then declare such a flag
+  by mistake and not undo it. It asks for a management-review permission, which declaring does not. Tests:
+  `TestRetractRiskFlagNeverTakesBackAGateConditionOrTheSensitiveDataFlag`,
+  `TestEveryGateConditionOfTheCatalogueIsOutsideTheRetractableFlags`, `TestRetractRiskFlagNeedsAReviewPermission`,
+  `TestRetractRiskFlagSaysTheFlagStaysSetWhenNetRiskStillDerivesIt`.
+- **The matrix has a row per sub-record kind** (T664), the gate flags being a kind of their own with a recorded exclusion. Test:
+  `TestEverySubRecordKindIsARowOfTheMatrixAndOnlyTheFindingNotesStayOutsideIt`.
+
+Residuals: the routes take no version, so a change made in the instant between the last read and the write is overwritten; an open
+documents panel does not refresh by itself after an agent's deletion; `list_assessment_evidence` lists at most 100 files of a run and
+says when it cut the list, so a file past them is deleted in the run viewer; and the desktop has no screen that corrects or deletes a
+timeline entry. Tests: `AgentEditToolTest.SubRecords.cs`, plus the shared contract, inventory, matrix, escalation, exclusion and
 screen-guard tests.

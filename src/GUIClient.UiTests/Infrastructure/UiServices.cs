@@ -71,6 +71,9 @@ public sealed class UiServices : IServiceProvider
             Double<IFaceIDService>(),
             Double<IMemoryCacheService>()));
 
+        // S79 D4.4 (T617): the navigation bar and the router share the plugin catalogue; its server is a double.
+        services.AddSingleton(_ => new GUIClient.Tools.Plugins.PluginUiCatalog(Double<IPluginsService>()));
+
         // Track 11 (S55): MainWindow hosts AgentStatusBar, whose view-model resolves AgentCoworkService. It is
         // built for real, over doubles and no tools: the server stays off, so nothing listens on a port.
         services.AddSingleton(_ => new GUIClient.Agents.AgentCoworkService(

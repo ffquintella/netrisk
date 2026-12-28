@@ -113,6 +113,7 @@ public class EntityDocumentsServiceInMemoryTest : InMemoryServiceTestBase
         Assert.Equal(Process, stored.DocumentedEntityId);
         Assert.Equal((int)FileCollectionType.EntityDocumentFile, stored.ViewType);
         Assert.Equal("procedure.pdf", stored.Name);
+        Assert.Equal(stored.Id, created.Id);
         _files.Received(1).CompleteChunkedUpload(Arg.Any<NrFile>(), StagingId, 1, Manager,
             EntityDocumentPolicy.MaxDocumentBytes);
     }
@@ -201,6 +202,8 @@ public class EntityDocumentsServiceInMemoryTest : InMemoryServiceTestBase
         var listed = await _svc.GetDocumentsAsync(Process);
 
         Assert.Equal(["u-1", "u-2"], listed.Select(d => d.UniqueName).OrderBy(u => u).ToList());
+        // T660: each names its own nr_files row, by which an agent names it.
+        Assert.All(listed, d => Assert.Equal(StoredFiles().Single(f => f.UniqueName == d.UniqueName).Id, d.Id));
         Assert.All(listed, d => Assert.Equal("application/pdf", d.Type));
         Assert.All(listed, d => Assert.Equal(Process, d.EntityId));
     }

@@ -346,9 +346,39 @@ public static class AgentWritePermissions
     public static AgentToolPermission DataCatalogueWrite { get; } = AgentToolPermission.Granted("data_catalogue_manage")
         .And(AgentToolPermission.NotThirdLine);
 
+    // T655, T656 (S80 D4): the reads of /AiModels (RequireAiGovernanceRead, which this permission opens by itself), GET
+    // /Entities/{id} and /Users/Listings (valid user) and the writes of a model's record, data and readings, overrides apart
+    // ([PermissionAuthorize(ai_governance_manage)]). A call that names a vendor also reads GET /ThirdParties/{id}
+    // (RequireThirdPartyRead), which this permission does not open: the server refuses that call for who may not read it.
+    public static AgentToolPermission AiModelWrite { get; } = AgentToolPermission.Granted("ai_governance_manage")
+        .And(AgentToolPermission.NotThirdLine);
+
+    // T656 (S80 D4): GET /Risks, PUT and DELETE /AiModels/{id}/Risks/{riskId} (RequireRiskmanagement): linking edits the risk.
+    // The inventory's own permission is asked too, so no user links through an agent a model they may not maintain.
+    public static AgentToolPermission AiModelRiskLink { get; } = AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")
+        .And(AgentToolPermission.Granted("ai_governance_manage")).And(AgentToolPermission.NotThirdLine);
+
     // T659 (S80 D9): GET /RiskArchive/Risks/{riskId}, POST /RiskArchive/Risks/{riskId} and …/Reopen (RequireCloseRisk): the
     // same effect as close_risk, under the same rule.
     public static AgentToolPermission RiskArchive { get; } = CloseRisk;
+
+    // T660 (S80 D4): GET /Entities and GET /Entities/{id}/Documents (valid user, the server's scope check) and DELETE
+    // /Entities/{id}/Documents/{name} ([PermissionAuthorize(entities_manage)]): the documents panel's delete.
+    public static AgentToolPermission DeleteEntityDocument { get; } = Entity;
+
+    // T661 (S80 D4): GET /Assessments/{id}/runs and /questions, the run's answers and evidence and DELETE
+    // runs/{runId}/questions/{qid}/evidence/{name} (RequireAssessmentAccess); the server then asks for the uploader or an
+    // administrator, which the tool checks before the user is asked.
+    public static AgentToolPermission DeleteAssessmentEvidence { get; } = Assessment;
+
+    // T662 (S80 D4): GET /Incidents, GET /Incidents/{id}/Timeline and PUT and DELETE /Incidents/{id}/Timeline/{entryId}: the
+    // class's [PermissionAuthorize(incident_management)]; the server then asks for the entry's author, administrator or not.
+    public static AgentToolPermission IncidentTimelineEntry { get; } = Incident;
+
+    // T663 (S80 D4): GET /Risks and /RiskFlags/Risks/{id} (RequireRiskmanagement) and POST /RiskFlags/Risks/{id}/Flags/{code}/
+    // Withdraw (DecisionPolicy = RequireMgmtReviewAccess: any review_* claim, no role) — more than declaring asks.
+    public static AgentToolPermission RetractRiskFlag { get; } = AgentToolPermission.RoleOrPermission("Administrator", "riskmanagement")
+        .And(AgentToolPermission.AnyOf(ReadTools.AgentReadToolCatalog.ReviewPermissions)).And(AgentToolPermission.NotThirdLine);
 }
 
 /// <summary>
@@ -428,6 +458,11 @@ public static class AgentEditToolCatalog
             .Concat(AgentThirdPartyTools.Edits(s))
             // M105 (T652–T654, S80): a data-catalogue record, a legal requirement and an impact report — never its approval.
             .Concat(AgentDataCatalogueTools.Edits(s)).Concat(AgentLegalRequirementTools.Edits(s)).Concat(AgentDpiaTools.Edits(s))
+            // M106 (T655, T656, S80): an AI model, its data, readings and risk links — never an override of its output.
+            .Concat(AgentAiModelTools.Edits(s))
+            // M108 (T662, S80): an incident's timeline entry corrected and deleted by who wrote it. A process document's delete
+            // (T660), an evidence file's (T661) and a flag's retraction (T663) live with the tools that make them, above.
+            .Concat(AgentIncidentTimelineTools.Edits(s))
             .ToList();
 
     private static readonly (string, System.Text.Json.Nodes.JsonObject, bool) VersionArgument =
@@ -873,7 +908,8 @@ public static class AgentEditToolCatalog
 
         yield return new AgentEditTool("add_incident_timeline_entry",
             "Append one dated entry to an incident's timeline: text only, stamped now as the signed-in user. Entries are " +
-            "appended; nothing else of the incident changes and existing entries are never edited.",
+            "appended; nothing else of the incident changes and no existing entry is touched (update_incident_timeline_entry " +
+            "corrects one).",
             AgentWritePermissions.IncidentTimeline,
             AgentSchema.Object(AgentSchema.Id("incident_id", "The incident id."),
                 ("text", new System.Text.Json.Nodes.JsonObject
@@ -917,7 +953,7 @@ public static class AgentEditToolCatalog
     public static string IncidentName(int year, int sequence) =>
         "SI-" + year.ToString(CultureInfo.InvariantCulture) + "-" + sequence.ToString("0000.##", CultureInfo.InvariantCulture);
 
-    private static async Task<Incident> FreshIncident(AgentEditServices s, int id)
+    internal static async Task<Incident> FreshIncident(AgentEditServices s, int id)
     {
         // IIncidentsService has no single-incident read; the list is what EditIncidentViewModel edits.
         var all = await s.Incidents.GetAllAsync() ?? throw AgentToolErrors.NoAnswerError();
@@ -934,6 +970,8 @@ public static class AgentEditToolCatalog
         yield return AgentAssessmentRunTools.CreateRun(s);
         yield return AgentAssessmentRunTools.AnswerQuestions(s);
         yield return AgentAssessmentRunTools.AttachEvidence(s);
+        // T661 (S80): one evidence file deleted on the deletion contract.
+        yield return AgentAssessmentRunTools.DeleteEvidence(s);
         yield return AgentAssessmentRunTools.SubmitRun(s);
 
         yield return new AgentEditTool("comment_assessment_run",

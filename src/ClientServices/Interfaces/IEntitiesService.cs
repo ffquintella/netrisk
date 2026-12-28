@@ -64,6 +64,17 @@ public interface IEntitiesService
     public Task<Entity?> GetByIdFromServerAsync(int entityId);
 
     /// <summary>
+    /// T676: what the agent data classification reads of the entities (<c>GET /Entities/Skeleton/v1</c>, S81), always read
+    /// from the API with the current session: neither reads nor writes the cache. Concurrent callers of the same agent with
+    /// the same query share one request sent after each of their calls. Null only when the server has no such route (404),
+    /// so the caller may read the whole map instead; any other failure throws and is never a reason to (S81 D7).
+    /// </summary>
+    /// <exception cref="RestComunicationException">
+    /// Refused (the status in an inner <c>HttpRequestException</c>), unanswered or unreadable.
+    /// </exception>
+    public Task<EntitySkeletonDto?> GetSkeletonFromServerAsync(EntitySkeletonQuery query);
+
+    /// <summary>
     /// Creates a new entity
     /// </summary>
     /// <param name="entityDto"></param>

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    An extension plugin with an embedded netrisk-plugin.json and no behaviour, built so ServerServices.Tests
+    An extension plugin with an embedded netrisk-plugin.json and one small query, built so ServerServices.Tests
     can read a real manifest out of a real assembly and drive the install-time approval (T604, S79). Same
     reasoning as FixtureVaultPlugin: only an assembly loaded off disk proves the loader path. Test
     scaffolding, not a feature.

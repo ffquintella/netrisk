@@ -20,6 +20,7 @@ using Model.DTO;
 using Model.Entities;
 using Model.RiskFlags;
 using Model.RiskIndex;
+using SharedServices.DataPolicy;
 using NSubstitute;
 using Xunit;
 
@@ -33,6 +34,12 @@ namespace GUIClient.Tests.Agents;
 [TestSubject(typeof(AgentClassificationScope))]
 public class AgentDataClassExclusionTest
 {
+    /// <summary>
+    /// T679 (S81): whether the server has <c>GET /Entities/Skeleton</c>. Every case here runs with it, and again without it in
+    /// <see cref="AgentDataClassExclusionOnAnOlderServerTest"/>, over the whole map: the same items, counts and refusals.
+    /// </summary>
+    protected virtual bool ServesSkeleton => true;
+
     // ---- excluded items, by every read tool -------------------------------------------------------------------------
 
     /// <summary>Every read tool asked by id for a withheld item (each a different reason it is withheld).</summary>
@@ -56,6 +63,8 @@ public class AgentDataClassExclusionTest
         { "get_entity", "{\"entity_id\":30}" },                              // catalogued sensitive personal data (S52)
         { "get_entity", "{\"entity_id\":32}" },                              // not catalogued: fails closed
         { "get_entity_relationships", "{\"entity_id\":20}" },
+        { "list_entity_documents", "{\"entity_id\":20}" },                   // M108 (T660): a withheld entity's file names
+        { "list_entity_documents", "{\"entity_id\":21}" },
         { "get_host", "{\"host_id\":2}" },
         { "get_risk_overview", "{\"node_ref\":\"e:20\"}" },
         { "list_risk_overview_children", "{\"node_ref\":\"e:20\"}" },
@@ -69,7 +78,7 @@ public class AgentDataClassExclusionTest
     [MemberData(nameof(WithheldReads))]
     public async Task TestAnExcludedItemIsNeverReturnedByAnyReadTool(string tool, string arguments)
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var answer = await world.Rig().CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
 
         Assert.True(answer.IsError, answer.Body);
@@ -98,7 +107,7 @@ public class AgentDataClassExclusionTest
     public async Task TestEverySearchWithholdsExcludedItemsAndCountsThem(string tool, string arguments, string visible,
         int withheld)
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var answer = await world.Rig().CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
 
         Assert.False(answer.IsError, answer.Body);
@@ -116,7 +125,7 @@ public class AgentDataClassExclusionTest
     {
         // The count is taken before the query is matched, so it is the same whatever is asked: text found only in withheld
         // items lists nothing, text found only in a visible one lists it, and neither moves the count.
-        var rig = new ClassifiedWorld().Rig();
+        var rig = new ClassifiedWorld { ServesSkeleton = ServesSkeleton }.Rig();
         var hidden = await rig.CallAsync(tool, new JsonObject { ["query"] = ClassifiedWorld.Marker });
         var visible = await rig.CallAsync(tool, new JsonObject { ["query"] = "Portal" });
 
@@ -131,7 +140,7 @@ public class AgentDataClassExclusionTest
     public async Task TestAVisibleEntityNeverNamesAWithheldOne()
     {
         // Admissions (40) points at the health records (30, withheld) and the public catalogue (31) through 'data'.
-        var answer = await new ClassifiedWorld().Rig().CallAsync("get_entity", new JsonObject { ["entity_id"] = 40 });
+        var answer = await new ClassifiedWorld { ServesSkeleton = ServesSkeleton }.Rig().CallAsync("get_entity", new JsonObject { ["entity_id"] = 40 });
 
         Assert.False(answer.IsError, answer.Body);
         var data = answer.Data!["properties"]!["items"]!.AsArray()
@@ -145,7 +154,7 @@ public class AgentDataClassExclusionTest
     [InlineData("get_risk_overview", "{}")]
     public async Task TestTheOverviewPathNeverNamesAWithheldNode(string tool, string arguments)
     {
-        var answer = await new ClassifiedWorld().Rig().CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
+        var answer = await new ClassifiedWorld { ServesSkeleton = ServesSkeleton }.Rig().CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
 
         Assert.False(answer.IsError, answer.Body);
         Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
@@ -176,7 +185,7 @@ public class AgentDataClassExclusionTest
     [MemberData(nameof(ExistingItemEditTools))]
     public async Task TestNoEditToolTouchesAnExcludedItem(string tool)
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var answer = await world.Rig().CallAsync(tool, world.EditArguments(tool, excluded: true));
 
         Assert.True(answer.IsError, answer.Body);
@@ -202,6 +211,7 @@ public class AgentDataClassExclusionTest
         { "get_entity", "{\"entity_id\":31}" },
         { "get_entity", "{\"entity_id\":33}" },
         { "get_entity_relationships", "{\"entity_id\":22}" },
+        { "list_entity_documents", "{\"entity_id\":22}" },                // M108 (T660)
         { "get_person", "{\"person_id\":50}" },                           // M99 (T632)
         { "get_host", "{\"host_id\":1}" },
         { "get_risk_overview", "{\"node_ref\":\"e:22\"}" },
@@ -214,7 +224,7 @@ public class AgentDataClassExclusionTest
     [MemberData(nameof(VisibleReads))]
     public async Task TestAnIncludedItemIsReturnedAsBefore(string tool, string arguments)
     {
-        var answer = await new ClassifiedWorld().Rig().CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
+        var answer = await new ClassifiedWorld { ServesSkeleton = ServesSkeleton }.Rig().CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
 
         Assert.False(answer.IsError, answer.Body);
         Assert.Equal("ok", answer.Status);
@@ -226,7 +236,7 @@ public class AgentDataClassExclusionTest
     public async Task TestAnEditToolStillWritesAnIncludedItem(string tool)
     {
         // Approved on screen: a creation always asks (T354), and the other tools write the same with or without asking.
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var answer = await world.Rig(new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) })
             .CallAsync(tool, world.EditArguments(tool, excluded: false));
 
@@ -244,7 +254,7 @@ public class AgentDataClassExclusionTest
     {
         // A user with a single entity claim gets every new record filed there (AuditableContext, Track 2): here the clinic
         // application, whose security level is sensitive. The client cannot see the claim before it writes.
-        var world = new ClassifiedWorld { FileNewItemsUnder = 20 };
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton, FileNewItemsUnder = 20 };
         var rig = world.Rig(new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) });
 
         var answer = await rig.CallAsync(tool, world.EditArguments(tool, excluded: false));
@@ -269,7 +279,7 @@ public class AgentDataClassExclusionTest
     {
         // Risk 1 is visible; linking it to a withheld entity would withhold it (and file it under that data), and naming a
         // withheld risk as its successor would put that risk in front of the agent. Both are refused, before any dialog.
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
         var arguments = world.EditArguments(tool, excluded: false);
         arguments[argument] = withheld;
@@ -290,7 +300,7 @@ public class AgentDataClassExclusionTest
     [Fact]
     public async Task TestCloseRiskRefusesASuccessorThatBecameWithheldWhileTheDialogWasOpen()
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var successor = new Risk { Id = 6, Subject = "Portal follow-up", Status = "New", EntityId = 22,
             LastUpdate = new DateTime(2026, 2, 6) };
         world.Risks.Add(successor);
@@ -327,7 +337,7 @@ public class AgentDataClassExclusionTest
     [Fact]
     public async Task TestDeleteEntityRefusesASubtreeThatBecameWithheldWhileTheDialogWasOpen()
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         world.Entities.Add(Entity(23, "applicationModule", "Portal API", 22));
         var prompter = ReclassifyingThePortal(world);
         var arguments = new JsonObject
@@ -358,7 +368,7 @@ public class AgentDataClassExclusionTest
     [InlineData("unlink_risk_from_finding")]
     public async Task TestARiskLinkToolRefusesAnItemThatBecameWithheldWhileTheDialogWasOpen(string tool)
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var prompter = ReclassifyingThePortal(world);
         var arguments = world.EditArguments(tool, excluded: false);
         if (!tool.EndsWith("_entity", StringComparison.Ordinal))
@@ -389,7 +399,7 @@ public class AgentDataClassExclusionTest
     {
         // M91 (T597–T599): the portal (22) — the new host's entity, or the entity of the host changed or deleted — is
         // reclassified while the dialog is open; a fresh classification view at the write refuses it.
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var prompter = ReclassifyingThePortal(world);
 
         var answer = await world.Rig(prompter).CallAsync(tool, world.EditArguments(tool, excluded: false));
@@ -405,7 +415,7 @@ public class AgentDataClassExclusionTest
     {
         // M99 (T635): the portal (22), the finding's entity, is reclassified while the dialog is open; a fresh classification
         // view at the write refuses it.
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var prompter = ReclassifyingThePortal(world);
 
         var answer = await world.Rig(prompter).CallAsync("delete_finding", world.EditArguments("delete_finding", excluded: false));
@@ -421,7 +431,7 @@ public class AgentDataClassExclusionTest
     {
         // T658: the portal (22), the entity of the task's risk, is reclassified while the dialog is open; the task and the risk
         // read as before, so only a fresh classification view at the write refuses it.
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var prompter = ReclassifyingThePortal(world);
 
         var answer = await world.Rig(prompter).CallAsync("cancel_mitigation_task",
@@ -438,7 +448,7 @@ public class AgentDataClassExclusionTest
     {
         // M99 (T635, S80 D3): the portal finding is visible, the risk linked to it is not: the dialog would name the risk and
         // the count would reveal it, so the deletion is withheld — whatever count the agent passes, and it names nothing.
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var finding = world.Findings.First(f => f.Id == 1);
         finding.Risks.Add(world.Risks.First(r => r.Id == 2));
         var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
@@ -463,7 +473,7 @@ public class AgentDataClassExclusionTest
     {
         // M99 (T636): the portal (22) — the new finding's application, or the one of the finding changed — is reclassified while
         // the dialog is open; a fresh classification view at the write refuses it.
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var prompter = ReclassifyingThePortal(world);
 
         var answer = await world.Rig(prompter).CallAsync(tool, world.EditArguments(tool, excluded: false));
@@ -482,7 +492,7 @@ public class AgentDataClassExclusionTest
     public async Task TestNoFindingToolNamesAWithheldHostOrApplication(string tool, string argument, int withheld)
     {
         // M99 (T636, S80 D3): refused before the dialog, and before the search for a duplicate could say what is filed there.
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
         var arguments = world.EditArguments(tool, excluded: false);
         arguments[argument] = withheld;
@@ -500,7 +510,7 @@ public class AgentDataClassExclusionTest
     public async Task TestAFindingTheServerFilesUnderAWithheldEntityReturnsNoIdOrVersion()
     {
         // M99 (T636): a user with one entity claim gets a finding with no application filed there: here the clinic's.
-        var world = new ClassifiedWorld { FileNewItemsUnder = 20 };
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton, FileNewItemsUnder = 20 };
         var arguments = world.EditArguments("create_finding", excluded: false);
         arguments.Remove("entity_id");
 
@@ -523,7 +533,7 @@ public class AgentDataClassExclusionTest
         // creation goes on — and with no answer from the server, 3 is not taken for the finding this call made.
         var world = new ClassifiedWorld
         {
-            FindingCreationFailure = noAnswer ? new Model.Exceptions.RestComunicationException("Error creating vulnerability",
+            ServesSkeleton = ServesSkeleton, FindingCreationFailure = noAnswer ? new Model.Exceptions.RestComunicationException("Error creating vulnerability",
                 new System.Net.Http.HttpRequestException("timed out")) : null
         };
         var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
@@ -545,7 +555,7 @@ public class AgentDataClassExclusionTest
     public async Task TestCreateHostNamesNoWithheldHostThatSharesAnAddress(string? ip, string? fqdn)
     {
         // M91 (T597, S78 D9): the clinic's host (entity 20, withheld) has the address: the answer is withheld, never its id.
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var clinic = world.Hosts.First(h => h.Id == 2);
         (clinic.Ip, clinic.Fqdn) = ("203.0.113.40", "clinic01.example.com");
         var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
@@ -566,7 +576,7 @@ public class AgentDataClassExclusionTest
     {
         // M89 (S76 D7): the run is classified before its answers are read, so "no saved answer" says nothing about a
         // withheld run (question 9 is answered in no run of this world).
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var arguments = world.EditArguments("link_risk_to_assessment_answer", excluded: true);
         arguments["question_id"] = 9;
 
@@ -580,7 +590,7 @@ public class AgentDataClassExclusionTest
     [Fact]
     public async Task TestMoveEntityRefusesAParentThatBecameWithheldWhileTheDialogWasOpen()
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var prompter = ReclassifyingThePortal(world);
 
         var answer = await world.Rig(prompter).CallAsync("move_entity", world.EditArguments("move_entity", excluded: false));
@@ -594,7 +604,7 @@ public class AgentDataClassExclusionTest
     [Fact]
     public async Task TestCloseRiskWritesWhenTheSuccessorStaysVisibleThroughTheDialog()
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         world.Risks.Add(new Risk { Id = 6, Subject = "Portal follow-up", Status = "New", EntityId = 22,
             LastUpdate = new DateTime(2026, 2, 6) });
         var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
@@ -610,7 +620,7 @@ public class AgentDataClassExclusionTest
     [Fact]
     public async Task TestAnIncidentTimelineEntryIsNeverAppendedToAWithheldIncident()
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var answer = await world.Rig(new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) })
             .CallAsync("add_incident_timeline_entry", world.EditArguments("add_incident_timeline_entry", excluded: true));
 
@@ -618,10 +628,36 @@ public class AgentDataClassExclusionTest
         world.AssertNothingWritten();
     }
 
+    /// <summary>
+    /// M108 (T660–T662): a withheld parent answers withheld for a record it holds and for one it does not, so its children's
+    /// ids cannot be told apart from ids that do not exist.
+    /// </summary>
+    [Theory]
+    [InlineData("delete_entity_document", "document_id")]
+    [InlineData("delete_assessment_evidence", "evidence_id")]
+    [InlineData("update_incident_timeline_entry", "entry_id")]
+    [InlineData("delete_incident_timeline_entry", "entry_id")]
+    public async Task TestAWithheldParentNeverTellsWhichRecordsItHolds(string tool, string argument)
+    {
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
+        var prompter = new ScriptedPrompter { OnWrite = (_, _) => Task.FromResult(true) };
+        var held = world.EditArguments(tool, excluded: true);
+        var absent = (JsonObject)held.DeepClone();
+        absent[argument] = 9999;
+
+        var ofHeld = await world.Rig(prompter).CallAsync(tool, held);
+        var ofAbsent = await world.Rig(prompter).CallAsync(tool, absent);
+
+        Assert.Equal(AgentToolErrors.Withheld, ofHeld.Status);
+        Assert.Equal(ofHeld.Body, ofAbsent.Body);
+        Assert.Empty(prompter.WritePrompts);
+        world.AssertNothingWritten();
+    }
+
     [Fact]
     public async Task TestWithNothingExcludedEveryItemIsReturned()
     {
-        var world = new ClassifiedWorld { Policy = AgentExclusionPolicy.None };
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton, Policy = AgentExclusionPolicy.None };
         var rig = world.Rig();
 
         Assert.Equal("ok", (await rig.CallAsync("get_risk", new JsonObject { ["risk_id"] = 2 })).Status);
@@ -638,7 +674,7 @@ public class AgentDataClassExclusionTest
         // Personal data plus the floor: the contacts record (33) goes, and so does sensitive personal data (30, the floor);
         // the sensitive security level (20) stays, because that class is not excluded now. The uncatalogued record (32)
         // still goes: unknown is every class.
-        var world = new ClassifiedWorld { Policy = AgentExclusionPolicy.Of(new[] { AgentDataClass.PersonalData }) };
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton, Policy = AgentExclusionPolicy.Of(new[] { AgentDataClass.PersonalData }) };
         var rig = world.Rig();
 
         Assert.Equal(AgentToolErrors.Withheld, (await rig.CallAsync("get_entity", new JsonObject { ["entity_id"] = 33 })).Status);
@@ -652,10 +688,8 @@ public class AgentDataClassExclusionTest
     [Fact]
     public async Task TestAnUnreadableCatalogueWithholdsEveryDataRecordAndWhatLinksToOne()
     {
-        // A user who cannot read GET /DataCatalogue/Records (403): no data record can be classified.
-        var world = new ClassifiedWorld();
-        world.Catalogue.GetRecordsAsync(Arg.Any<bool>()).Returns<Task<List<DataRecordSummaryDto>>>(_ =>
-            throw new HttpRequestException("Forbidden", null, System.Net.HttpStatusCode.Forbidden));
+        // A user who cannot read GET /DataCatalogue/Records (403, or a skeleton that says so): no data record can be classified.
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton, RefusesCatalogue = true };
         var rig = world.Rig();
 
         Assert.Equal(AgentToolErrors.Withheld, (await rig.CallAsync("get_entity", new JsonObject { ["entity_id"] = 31 })).Status);
@@ -666,7 +700,7 @@ public class AgentDataClassExclusionTest
     [Fact]
     public async Task TestAnUnreadableEntityListWithholdsEveryLinkedItem()
     {
-        var world = new ClassifiedWorld { FailEntities = true };
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton, FailEntities = true };
         var rig = world.Rig();
 
         Assert.Equal(AgentToolErrors.Withheld, (await rig.CallAsync("get_host", new JsonObject { ["host_id"] = 1 })).Status);
@@ -679,7 +713,7 @@ public class AgentDataClassExclusionTest
     [Fact]
     public async Task TestUnreadableRiskFlagsWithholdEveryRisk()
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         world.Flags.GetFlaggedAsync(Arg.Any<RiskFlagCode?>(), Arg.Any<bool?>()).Returns<Task<List<FlaggedRiskDto>>>(_ =>
             throw new HttpRequestException("Server error", null, System.Net.HttpStatusCode.InternalServerError));
         var rig = world.Rig();
@@ -702,7 +736,7 @@ public class AgentDataClassExclusionTest
     {
         // Risk 5 has no EntityId: the GUI's "Entity" field wrote risk_to_entity, which reaches the client only as the
         // chain's Legacy link to the health records (30). Finding 4 names no entity or host, only risk 5.
-        var answer = await new ClassifiedWorld().Rig().CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
+        var answer = await new ClassifiedWorld { ServesSkeleton = ServesSkeleton }.Rig().CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
 
         Assert.Equal(AgentToolErrors.Withheld, answer.Status);
         Assert.DoesNotContain(ClassifiedWorld.Marker, answer.Body, StringComparison.Ordinal);
@@ -713,7 +747,7 @@ public class AgentDataClassExclusionTest
     [InlineData("search_findings", "4")]
     public async Task TestASearchDropsAndCountsAnItemLinkedThroughTheGuiRiskAssociation(string tool, string hidden)
     {
-        var answer = await new ClassifiedWorld().Rig().CallAsync(tool, new JsonObject());
+        var answer = await new ClassifiedWorld { ServesSkeleton = ServesSkeleton }.Rig().CallAsync(tool, new JsonObject());
 
         Assert.DoesNotContain(hidden, ListedIds(answer));
         Assert.True((int)answer.Structured["withheld_classified_items"]! >= 1);
@@ -726,7 +760,7 @@ public class AgentDataClassExclusionTest
     [InlineData("add_finding_note", "{\"finding_id\":4,\"note\":\"x\"}")]
     public async Task TestNoEditToolTouchesAnItemLinkedThroughTheGuiRiskAssociation(string tool, string arguments)
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var answer = await world.Rig().CallAsync(tool, JsonNode.Parse(arguments)!.AsObject());
 
         Assert.Equal(AgentToolErrors.Withheld, answer.Status);
@@ -739,7 +773,7 @@ public class AgentDataClassExclusionTest
     public async Task TestARiskWhoseChainCannotBeReadIsWithheld(bool failChains, bool redactedHost)
     {
         // A chain read refused or failed, or a host link hidden from this user: the risk cannot be classified.
-        var world = new ClassifiedWorld { FailChains = failChains };
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton, FailChains = failChains };
         if (redactedHost) world.ChainLinks[1] = new[] { new Model.Risks.Chain.RiskChainLinkDto { Id = 9, RiskId = 1, IsRedacted = true, TargetType = "host" } };
         var rig = world.Rig();
 
@@ -756,7 +790,7 @@ public class AgentDataClassExclusionTest
         Assert.Same(AgentClassificationOptions.Unconfigured,
             new AgentToolCall(null!, null!).ClassificationOptions);
 
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var rig = AgentReadRig.OverTools(world.Tools(), AgentClassificationOptions.Unconfigured, AgentReadRig.Everything());
         Assert.Equal(AgentToolErrors.Withheld, (await rig.CallAsync("get_risk", new JsonObject { ["risk_id"] = 1 })).Status);
         Assert.Equal(AgentToolErrors.Withheld, (await rig.CallAsync("get_entity", new JsonObject { ["entity_id"] = 22 })).Status);
@@ -798,7 +832,7 @@ public class AgentDataClassExclusionTest
     [Fact]
     public async Task TestAnEmptyStoredPolicyStillWithholdsSensitivePersonalData()
     {
-        var world = new ClassifiedWorld { Policy = AgentExclusionPolicy.Parse("") };
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton, Policy = AgentExclusionPolicy.Parse("") };
         var rig = world.Rig();
 
         Assert.Equal(AgentToolErrors.Withheld, (await rig.CallAsync("get_entity", new JsonObject { ["entity_id"] = 30 })).Status);
@@ -882,7 +916,7 @@ public class AgentDataClassExclusionTest
         Assert.DoesNotContain(AgentToolInventory.Reviewed.Keys.Except(letThrough), name =>
             System.Text.RegularExpressions.Regex.IsMatch(name, policyWords));
 
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         foreach (var tool in letThrough)
         {
             var arguments = world.Tools().Single(t => t.Name == tool).InputSchema()["properties"]!.AsObject();
@@ -910,7 +944,7 @@ public class AgentDataClassExclusionTest
     [Fact]
     public async Task TestTheActivityPanelShowsAWithheldCallAsSuch()
     {
-        var world = new ClassifiedWorld();
+        var world = new ClassifiedWorld { ServesSkeleton = ServesSkeleton };
         var rig = world.Rig();
         await rig.CallAsync("get_risk", new JsonObject { ["risk_id"] = 2 });
 
@@ -953,6 +987,12 @@ public class AgentDataClassExclusionTest
         };
 }
 
+/// <summary>T679: every case of <see cref="AgentDataClassExclusionTest"/> against a server without the entity skeleton (S81 D7).</summary>
+public class AgentDataClassExclusionOnAnOlderServerTest : AgentDataClassExclusionTest
+{
+    protected override bool ServesSkeleton => false;
+}
+
 /// <summary>
 /// A small organisation with every reason an item is withheld: a sensitive security level (S46), catalogued sensitive
 /// personal data (S52), an uncatalogued data record, flag 5 on a risk, inheritance from a parent, and a host's entity.
@@ -964,6 +1004,19 @@ internal sealed class ClassifiedWorld
 
     public AgentExclusionPolicy Policy { get; set; } = AgentExclusionPolicy.Default;
     public bool FailEntities { get; set; }
+
+    /// <summary>The user may not read the data catalogue: its own read is refused, and the skeleton carries no mark of it.</summary>
+    public bool RefusesCatalogue { get; set; }
+
+    /// <summary>T678: whether the server has the entity skeleton; an older one answers 404, which the client reads as null.</summary>
+    public bool ServesSkeleton { get; set; } = true;
+
+    /// <summary>What the server answers a skeleton query instead of this world's own skeleton; null for that one.</summary>
+    public Func<EntitySkeletonQuery, EntitySkeletonDto?>? SkeletonAnswer { get; set; }
+
+    /// <summary>This world's skeleton as the server says it (<see cref="EntitySkeletonProjection"/>).</summary>
+    public EntitySkeletonDto Skeleton(EntitySkeletonQuery query) =>
+        EntitySkeletonProjection.Of(Entities, RefusesCatalogue ? null : Records, query);
 
     /// <summary>T354: the entity the server files a new risk or incident under (the user's single claim), or none.</summary>
     public int? FileNewItemsUnder { get; set; }
@@ -1129,6 +1182,12 @@ internal sealed class ClassifiedWorld
             (link.EntityId, link.Kind, link.EntityName) = tool == "link_dpia"
                 ? (31, DpiaLinkKind.DataRecord, "Public catalogue")
                 : (record.EntityId, DpiaLinkKind.DataRecord, record.Name);
+        // M106: a model of the portal's using its data record, or one of the health records'.
+        foreach (var model in Register.Models)
+        {
+            (model.EntityId, model.Name) = excluded ? (30, $"{Marker} model {model.Id}") : (22, $"Portal model {model.Id}");
+            foreach (var use in model.Data) (use.EntityId, use.Name) = (record.EntityId, record.Name);
+        }
         var subject = excluded ? 2 : 1;
         if (tool == "reopen_risk_archive") (Register.Archives[0].RiskId, Risks.First(r => r.Id == subject).Status) = (subject, "Closed");
         var arguments = tool == "save_data_catalogue_record"
@@ -1141,7 +1200,9 @@ internal sealed class ClassifiedWorld
                 (arguments!["kind"], arguments["third_party_id"]) = ("contract", 2);
                 break;
             case "save_risk_correlation": arguments!["risk_a_id"] = other; break;
-            case "create_kri" or "create_committee" or "create_third_party": arguments!["entity_id"] = excluded ? 20 : 22; break;
+            case "set_ai_model_data": arguments!["data"] = new JsonArray(AgentRegisterFake.DataUse(record.EntityId, "output")); break;
+            case "link_ai_model_risk": arguments!["risk_id"] = 6; break; // a risk of the portal's: only the model decides here
+            case "create_kri" or "create_committee" or "create_third_party" or "create_ai_model": arguments!["entity_id"] = excluded ? 20 : 22; break;
             case "link_third_party" or "unlink_third_party": arguments!["entity_id"] = 31; break; // a data record anybody may see
             case "add_committee_member": arguments!["user_id"] = 7; break; // this world's one listed person
             case "link_kri_risk": arguments!["risk_id"] = 6; break;
@@ -1248,7 +1309,13 @@ internal sealed class ClassifiedWorld
         RisksService.GetRiskCloseReasons().Returns(_ => new List<CloseReason> { new() { Value = 1, Name = "Mitigated" } });
         RisksService.GetProbabilitiesAsync().Returns(_ => Task.FromResult<List<Likelihood>?>(new List<Likelihood> { new() { Value = 1, Name = "Rare" } }));
         RisksService.GetImpactsAsync().Returns(_ => Task.FromResult<List<Impact>?>(new List<Impact> { new() { Value = 1, Name = "Minor" } }));
-        Flags.GetRiskFlagsAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new RiskFlagsStateDto { RiskId = c.Arg<int>() }));
+        Flags.GetRiskFlagsAsync(Arg.Any<int>()).Returns(c => Task.FromResult(FlagsOf(c.Arg<int>())));
+        // M108 (T663): the declaration retract_risk_flag takes back.
+        Flags.WithdrawAsync(Arg.Any<int>(), Arg.Any<RiskFlagCode>(), Arg.Any<string>()).Returns(c =>
+        {
+            Dependent.Remove(c.ArgAt<int>(0));
+            return Task.FromResult(FlagsOf(c.ArgAt<int>(0)));
+        });
         // T658: a deletion reads the item back, so each one below lands in the lists it reads: a deleted plan answers 404.
         var gonePlans = new HashSet<int>();
         var goneTasks = new HashSet<int>();
@@ -1394,6 +1461,16 @@ internal sealed class ClassifiedWorld
         });
         IncidentsService.AddTimelineEntryAsync(Arg.Any<int>(), Arg.Any<string>())
             .Returns(c => Task.FromResult(new IncidentTimelineEntryDto { Id = 1, IncidentId = c.ArgAt<int>(0) }));
+        // M108 (T662): each incident's recorded timeline: one entry of the signed-in user.
+        IncidentsService.GetTimelineAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            Timeline.Where(e => e.IncidentId == c.Arg<int>()).ToList()));
+        IncidentsService.UpdateTimelineEntryAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>()).Returns(c => Task.FromResult(
+            new IncidentTimelineEntryDto { Id = c.ArgAt<int>(1), IncidentId = c.ArgAt<int>(0), UserId = AgentRig.UserId, Text = c.ArgAt<string>(2) }));
+        IncidentsService.DeleteTimelineEntryAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            Timeline.RemoveAll(e => e.Id == c.ArgAt<int>(1));
+            return Task.CompletedTask;
+        });
 
         // M100 (T637): and every assessment create_assessment made through the structure fake, as the server lists it.
         AssessmentsService.GetAssessmentsAsync().Returns(_ => Task.FromResult<List<Assessment>?>(Assessments
@@ -1453,10 +1530,14 @@ internal sealed class ClassifiedWorld
         });
         AssessmentsService.When(a => a.UpdateAssessmentRun(Arg.Any<AssessmentRunDto>()))
             .Do(c => Runs.First(r => r.Id == c.Arg<AssessmentRunDto>().Id).Comments = c.Arg<AssessmentRunDto>().Comments);
-        Evidence.GetRunEvidenceAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new List<AssessmentAnswerEvidence>
+        Evidence.GetRunEvidenceAsync(Arg.Any<int>()).Returns(c => Task.FromResult(new[] { EvidenceOf(c.Arg<int>()) }
+            .Where(e => !GoneEvidence.Contains(e.UniqueName)).ToList()));
+        // M108 (T661): an evidence file deleted, through the tools' narrow store.
+        Evidence.DeleteEvidenceAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string>()).Returns(c =>
         {
-            new() { QuestionId = 1, Name = c.Arg<int>() == 1 ? "portal.pdf" : Marker + ".pdf", Type = "application/pdf" }
-        }));
+            GoneEvidence.Add(c.ArgAt<string>(2));
+            return Task.CompletedTask;
+        });
         // M88 (T564, T565): the comment save, the evidence upload of bytes and the file types the evidence tool asks for.
         Evidence.SaveCommentAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>())
             .Returns(c => Task.FromResult(new AssessmentRunAnswer { Id = 12, AssessmentRunId = c.ArgAt<int>(0), AssessmentQuestionId = c.ArgAt<int>(1) }));
@@ -1469,6 +1550,9 @@ internal sealed class ClassifiedWorld
         EntitiesService.GetAllAsync(Arg.Any<string?>(), Arg.Any<bool>()).Returns(c => Task.FromResult(Entities
             .Where(e => c.ArgAt<string?>(0) is not { } type || e.DefinitionName == type).ToList()));
         EntitiesService.GetByIdFromServerAsync(Arg.Any<int>()).Returns(c => Entities.FirstOrDefault(e => e.Id == c.Arg<int>()));
+        EntitiesService.GetSkeletonFromServerAsync(Arg.Any<EntitySkeletonQuery>()).Returns(c =>
+            SkeletonAnswer is { } answer ? answer(c.Arg<EntitySkeletonQuery>())
+            : ServesSkeleton ? Skeleton(c.Arg<EntitySkeletonQuery>()) : null);
         EntitiesService.SaveEntityAsync(Arg.Any<EntityDto>()).Returns(c => Task.FromResult<Entity?>(Entities.First(e => e.Id == c.Arg<EntityDto>().Id)));
         // M79: the types this world's entities have, the creation (filed where it was asked) and the deletion.
         EntitiesService.GetEntitiesConfigurationAsync().Returns(_ => Task.FromResult(EntityConfiguration()));
@@ -1480,7 +1564,13 @@ internal sealed class ClassifiedWorld
             Entities.Add(created);
             return Task.FromResult<Entity?>(created);
         });
-        DocumentsService.ListAsync(Arg.Any<int>()).Returns(_ => Task.FromResult(new List<EntityDocument>()));
+        DocumentsService.ListAsync(Arg.Any<int>()).Returns(c => Task.FromResult(
+            AttachedDocuments.Where(d => d.EntityId == c.Arg<int>()).ToList()));
+        DocumentsService.DeleteAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(c =>
+        {
+            AttachedDocuments.RemoveAll(d => d.Id == c.ArgAt<int>(1));
+            return Task.CompletedTask;
+        });
         DocumentsService.UploadAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<byte[]>()).Returns(c => Task.FromResult(
             new EntityDocument { Name = c.ArgAt<string>(1), UniqueName = "doc-1", Size = c.ArgAt<byte[]>(2).Length, EntityId = c.ArgAt<int>(0) }));
         EntitiesService.DeleteAsync(Arg.Any<int>()).Returns(c =>
@@ -1522,6 +1612,7 @@ internal sealed class ClassifiedWorld
         Catalogue.GetRecordsAsync(Arg.Any<bool>()).Returns(_ =>
         {
             Interlocked.Increment(ref ClassificationReads);
+            if (RefusesCatalogue) throw new HttpRequestException("Forbidden", null, System.Net.HttpStatusCode.Forbidden);
             return Task.FromResult(Records.ToList());
         });
         Flags.GetFlaggedAsync(Arg.Any<RiskFlagCode?>(), Arg.Any<bool?>()).Returns(_ =>
@@ -1591,7 +1682,7 @@ internal sealed class ClassifiedWorld
     public IReadOnlyList<IAgentTool> Tools() =>
         AgentReadToolCatalog.Create(
                 new AgentReadServices(RisksService, Mitigations, FindingsService, IncidentsService, Plans, AssessmentsService,
-                    Evidence, EntitiesService, HostsService, Users, Signals, Flags),
+                    Evidence, EntitiesService, HostsService, Users, Signals, Flags) { Documents = DocumentsService },
                 new RiskOverviewAgentTools(RiskIndex).Tools)
             .Concat(AgentEditToolCatalog.Create(new AgentEditServices(RisksService, FindingsService, Teams, IncidentsService,
                 AssessmentsService, EntitiesService, HostsService, Mitigations, Plans, Users, Flags, Signals, Governance)
@@ -1658,6 +1749,25 @@ internal sealed class ClassifiedWorld
                 ["risk_id"] = risk.Id, ["task_id"] = TaskFor(risk.Id).Id, ["version"] = AgentVersions.MitigationTask(TaskFor(risk.Id))
             },
             "add_incident_timeline_entry" => new JsonObject { ["incident_id"] = incident.Id, ["text"] = "Contained" },
+            // M108 (T660–T663): the entry the signed-in user wrote on incident 1 or on the withheld incident 2; a document of the
+            // process attach_entity_document takes; the one evidence file of the same runs; flag 6, declared on risk 1 or 2.
+            "update_incident_timeline_entry" => new JsonObject
+            {
+                ["incident_id"] = incident.Id, ["entry_id"] = TimelineEntryOf(incident.Id).Id,
+                ["version"] = AgentVersions.TimelineEntry(TimelineEntryOf(incident.Id)), ["text"] = "Contained at the gateway"
+            },
+            "delete_incident_timeline_entry" => new JsonObject
+            {
+                ["incident_id"] = incident.Id, ["entry_id"] = TimelineEntryOf(incident.Id).Id,
+                ["version"] = AgentVersions.TimelineEntry(TimelineEntryOf(incident.Id)), ["expected_entry_count"] = 1
+            },
+            "delete_entity_document" => DocumentDeletionArguments(excluded ? 41 : 42, excluded ? 20 : 22),
+            "delete_assessment_evidence" => new JsonObject
+            {
+                ["assessment_id"] = 1, ["run_id"] = run.Id, ["question_id"] = 1, ["evidence_id"] = EvidenceOf(run.Id).Id,
+                ["version"] = AgentVersions.AssessmentEvidence(run.Id, EvidenceOf(run.Id)), ["expected_file_count"] = 1
+            },
+            "retract_risk_flag" => RetractArguments(risk.Id),
             // M98 (T629–T631): incident 1 or the withheld incident 2; plan 2 (no task) or plan 1, whose second task is
             // withheld with its assignee (counted: two tasks); plan 1's task assigned to the visible person or to the clinic.
             "delete_incident" => new JsonObject
@@ -1954,6 +2064,67 @@ internal sealed class ClassifiedWorld
         return new JsonObject { ["name"] = "Carla Dias", ["parent_id"] = unitId };
     }
 
+    // ---- M108: the sub-records, one of each on a visible and on a withheld parent ----------------------------------------
+
+    /// <summary>What GET /Entities/{id}/Documents lists: the withheld clinic application's and its module's, and the portal's.</summary>
+    public List<EntityDocument> AttachedDocuments { get; } = new()
+    {
+        new() { Id = 201, EntityId = 20, Name = Marker + ".pdf", UniqueName = "doc-201", Size = 10 },
+        new() { Id = 211, EntityId = 21, Name = Marker + ".pdf", UniqueName = "doc-211", Size = 10 },
+        new() { Id = 221, EntityId = 22, Name = "Portal manual.pdf", UniqueName = "doc-221", Size = 10 }
+    };
+
+    public List<IncidentTimelineEntryDto> Timeline { get; } = new()
+    {
+        new() { Id = 101, IncidentId = 1, UserId = AgentRig.UserId, Text = "Portal isolated", At = new DateTime(2026, 11, 1, 9, 0, 0) },
+        new() { Id = 102, IncidentId = 2, UserId = AgentRig.UserId, Text = Marker, At = new DateTime(2026, 11, 2, 9, 0, 0) }
+    };
+
+    private IncidentTimelineEntryDto TimelineEntryOf(int incidentId) => Timeline.First(e => e.IncidentId == incidentId);
+
+    /// <summary>The evidence files a DELETE took away, by unique name.</summary>
+    private HashSet<string> GoneEvidence { get; } = new(StringComparer.Ordinal);
+
+    private static AssessmentAnswerEvidence EvidenceOf(int runId) => new()
+    {
+        Id = 300 + runId, QuestionId = 1, Name = runId == 1 ? "portal.pdf" : Marker + ".pdf", UniqueName = "evidence-" + runId,
+        Type = "application/pdf", OwnerId = AgentRig.UserId
+    };
+
+    /// <summary>The risks flag 6 is declared on; none until retract_risk_flag's arguments ask for it.</summary>
+    private HashSet<int> Dependent { get; } = new();
+
+    private RiskFlagsStateDto FlagsOf(int riskId) => new()
+    {
+        RiskId = riskId,
+        Flags = Dependent.Contains(riskId)
+            ? new List<RiskFlagStateDto> { new() { Code = RiskFlagCode.SystemicSinglePointOfFailure, IsSet = true, Declared = true } }
+            : new List<RiskFlagStateDto>()
+    };
+
+    private JsonObject RetractArguments(int riskId)
+    {
+        Dependent.Add(riskId);
+        return new JsonObject
+        {
+            ["risk_id"] = riskId, ["flags_version"] = AgentVersions.RiskFlags(riskId, FlagsOf(riskId)),
+            ["flag"] = (int)RiskFlagCode.SystemicSinglePointOfFailure, ["reason"] = "A second site now takes over"
+        };
+    }
+
+    private JsonObject DocumentDeletionArguments(int processId, int parentId)
+    {
+        AttachArguments(processId, parentId);
+        if (AttachedDocuments.All(d => d.EntityId != processId))
+            AttachedDocuments.Add(new EntityDocument { Id = processId * 10, EntityId = processId, Name = "Manual.pdf", UniqueName = "doc-" + processId });
+        var document = AttachedDocuments.First(d => d.EntityId == processId);
+        return new JsonObject
+        {
+            ["entity_id"] = processId, ["document_id"] = document.Id, ["version"] = AgentVersions.EntityDocument(document),
+            ["expected_document_count"] = 1
+        };
+    }
+
     private JsonObject AttachArguments(int processId, int parentId)
     {
         if (Entities.All(e => e.Id != processId))
@@ -2011,8 +2182,9 @@ internal sealed class ClassifiedWorld
             or nameof(IVulnerabilitiesService.CreateAsync)) +
         IncidentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IIncidentsService.UpdateAsync)
             or nameof(IIncidentsService.CreateAsync) or nameof(IIncidentsService.AddTimelineEntryAsync)
-            // M98 (T629): an incident deletion.
-            or nameof(IIncidentsService.DeleteAsync)) +
+            // M98 (T629): an incident deletion. M108 (T662): a timeline entry changed or deleted.
+            or nameof(IIncidentsService.DeleteAsync) or nameof(IIncidentsService.UpdateTimelineEntryAsync)
+            or nameof(IIncidentsService.DeleteTimelineEntryAsync)) +
         AssessmentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAssessmentsService.CreateRunAnswer)
             or nameof(IAssessmentsService.UpdateAssessmentRun) or nameof(IAssessmentsService.SaveRunAnswerAsync)
             or nameof(IAssessmentsService.SaveDraftAnswerAsync) or nameof(IAssessmentsService.CreateAssessmentRunAsync)
@@ -2025,7 +2197,8 @@ internal sealed class ClassifiedWorld
             or nameof(IAssessmentsService.Delete) or nameof(IAssessmentsService.CreateAsync)) +
         EntitiesService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IEntitiesService.SaveEntityAsync)
             or nameof(IEntitiesService.CreateEntityAsync) or nameof(IEntitiesService.DeleteAsync)) +
-        DocumentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IAgentEntityDocumentStore.UploadAsync)) +
+        DocumentsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IAgentEntityDocumentStore.UploadAsync)
+            or nameof(IAgentEntityDocumentStore.DeleteAsync)) +
         HostsService.ReceivedCalls().Count(c => c.GetMethodInfo().Name is nameof(IHostsService.UpdateHostAsync)
             or nameof(IHostsService.Create) or nameof(IHostsService.DeleteHostAsync) or nameof(IHostsService.Delete)
             or nameof(IHostsService.UpdateAsync)) +
@@ -2098,6 +2271,9 @@ internal sealed class ClassifiedWorld
 
         public Task<AgentRiskChainTargets> RiskChainAsync(int riskId, CancellationToken cancellationToken) =>
             _production.RiskChainAsync(riskId, cancellationToken);
+
+        public Task<EntitySkeletonDto?> SkeletonAsync(EntitySkeletonQuery query, CancellationToken cancellationToken) =>
+            world.FailEntities ? throw new HttpRequestException("unreachable") : _production.SkeletonAsync(query, cancellationToken);
 
         public Task<IReadOnlyList<Entity>> EntitiesAsync(AgentFreshRead? fresh, CancellationToken cancellationToken) =>
             world.FailEntities ? throw new HttpRequestException("unreachable") : _production.EntitiesAsync(fresh, cancellationToken);

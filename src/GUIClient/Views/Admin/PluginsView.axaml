@@ -17,6 +17,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" Text="{Binding StrTitle}" FontSize="24" Margin="10" Classes="header"/>
@@ -62,7 +63,21 @@
             </DataGrid>
         </StackPanel>
 
-        <DataGrid Grid.Row="3" ItemsSource="{Binding PluginsList}">
+        <!-- S79 D2.9 (T619): what plugins_require_manifest refuses, or would refuse if it were turned on. -->
+        <StackPanel Grid.Row="3" Margin="10 0 10 8" IsVisible="{Binding HasPluginsWithoutManifest}">
+            <TextBlock Classes="sectionCaption" Text="{Binding StrWithoutManifestHeader}"/>
+            <TextBlock Classes="notice" Margin="0 0 0 8" Text="{Binding WithoutManifestHint}"/>
+            <DataGrid ItemsSource="{Binding PluginsWithoutManifest}" IsReadOnly="True" MaxHeight="160">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="{Binding StrName}" Binding="{Binding Name}"/>
+                    <DataGridTextColumn Header="{Binding StrVersion}" Binding="{Binding Version}"/>
+                    <DataGridTextColumn Header="{Binding StrPackage}" Binding="{Binding Package}"/>
+                    <DataGridTextColumn Header="{Binding StrStatus}" Binding="{Binding Status}" Width="*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </StackPanel>
+
+        <DataGrid Grid.Row="4" ItemsSource="{Binding PluginsList}">
             <DataGrid.Columns>
                 <DataGridTextColumn IsReadOnly="True" 
                                     Header="{Binding StrName}" 

@@ -32,12 +32,24 @@ public interface IPluginsService
     /// </returns>
     public Task<PluginUninstallResult> UninstallPluginAsync(string pluginName);
 
+    /// <summary>The plugins without a manifest, and whether the server's <c>plugins_require_manifest</c> refuses them (S79, T619).</summary>
+    public Task<PluginsWithoutManifestView> GetPluginsWithoutManifestAsync();
+
     // ---- S79 D2 (T608): install-time approval of manifest plugins ----
 
     /// <summary>The manifest plugins waiting for an administrator's decision.</summary>
     public Task<List<PluginApprovalRequestView>> GetPendingApprovalsAsync();
 
-    /// <summary>Decides every requested capability of a pending installation; a refusal carries the server's sentence.</summary>
+    /// <summary>
+    /// Asks the server for the security-key challenge of a decision (T620). The server checks the decision first, so a
+    /// refusal here is the one the decision itself would get. Not required for a decision that ends in a rejection.
+    /// </summary>
+    public Task<PluginApprovalProofResponse> BeginApprovalProofAsync(int installationId, PluginApprovalDecision decision);
+
+    /// <summary>
+    /// Decides every requested capability of a pending installation; a refusal carries the server's sentence. A decision
+    /// that approves carries the answer to its <see cref="BeginApprovalProofAsync"/> challenge.
+    /// </summary>
     public Task<PluginApprovalResponse> DecideApprovalAsync(int installationId, PluginApprovalDecision decision);
 
     public Task<PluginApprovalResponse> RejectApprovalAsync(int installationId);
@@ -53,4 +65,16 @@ public interface IPluginsService
 
     /// <summary>One page of what a plugin read or was refused, newest first (S79 D3.7, T612).</summary>
     public Task<PluginDataAccessPage> GetAccessLogAsync(string pluginKey, int page = 1, int pageSize = 50);
+
+    // ---- S79 D4 (T617, T618): plugin navigation items and windows ----
+
+    /// <summary>The plugins' navigation items and windows this user is offered, in the app's language.</summary>
+    public Task<PluginUiCatalogView> GetUiCatalogAsync();
+
+    /// <summary>
+    /// The data of one source of a plugin window. A refusal (not offered any more, invalid value, too many queries) comes
+    /// back as <see cref="PluginQueryResponse.Error"/>; only an expired session and an unreachable server throw.
+    /// </summary>
+    public Task<PluginQueryResponse> QueryPluginAsync(string pluginKey, string windowId, string sourceId,
+        PluginQueryInput input, CancellationToken cancellationToken = default);
 }

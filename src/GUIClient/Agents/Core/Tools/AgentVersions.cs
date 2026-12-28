@@ -104,6 +104,22 @@ public static class AgentVersions
         i.LastUpdate, i.Status, i.Name, i.Description, i.Impact, i.Cause, i.Solution, i.Recommendations, i.Notes, i.Report,
         i.AssignedToId, (int)i.Kind);
 
+    /// <summary>
+    /// T662: an incident timeline entry's version — its text, author and moment, all of which get_incident returns. Tagged, so
+    /// it never equals its incident's token.
+    /// </summary>
+    public static string TimelineEntry(Model.DTO.IncidentTimelineEntryDto e) =>
+        AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.IncidentTimelineEntry, e.Id), e.IncidentId, e.At, e.UserId, e.Text);
+
+    /// <summary>T660: a process document's version — its process and file name, which is all list_entity_documents returns.</summary>
+    public static string EntityDocument(Model.Entities.EntityDocument d) =>
+        AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.EntityDocument, d.Id), d.EntityId, d.Name);
+
+    /// <summary>T661: an evidence file's version — its run and every field list_assessment_evidence returns of it.</summary>
+    public static string AssessmentEvidence(int runId, Model.Assessments.AssessmentAnswerEvidence e) =>
+        AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.AssessmentEvidence, e.Id), runId, e.QuestionId, e.Name, e.Type,
+            e.Size, e.Timestamp);
+
     public static string AssessmentRun(AssessmentRun r) =>
         AgentItemVersion.Of(new AgentItemRef(AgentItemKinds.AssessmentRun, r.Id), r.Status, r.Comments, r.AnalystId,
             r.ProgressPercentage, r.RunDate);

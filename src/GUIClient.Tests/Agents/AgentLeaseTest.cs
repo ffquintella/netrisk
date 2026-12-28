@@ -485,6 +485,7 @@ public class AgentLeaseTest
     [InlineData("plan_risk_mitigation")]
     [InlineData("update_risk_mitigation")]
     [InlineData("declare_risk_flag")]
+    [InlineData("retract_risk_flag")]
     [InlineData("request_risk_review")]
     [InlineData("create_response_plan")]
     [InlineData("update_response_plan")]
@@ -523,6 +524,7 @@ public class AgentLeaseTest
     [InlineData("create_assessment_run")]
     [InlineData("answer_assessment_questions")]
     [InlineData("attach_assessment_evidence")]
+    [InlineData("delete_assessment_evidence")]
     [InlineData("submit_assessment_run")]
     public async Task TestEachAssessmentRunToolRunsOnlyUnderAReadWriteLease(string tool)
     {

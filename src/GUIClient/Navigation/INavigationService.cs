@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using Avalonia.Controls;
 using GUIClient.Models;
+using GUIClient.Tools.Plugins;
 
 namespace GUIClient.Navigation;
 
@@ -28,6 +30,13 @@ public interface INavigationService
     /// <param name="dataContextFactory">Builds the view-model, only when a new window is needed.</param>
     void ShowAuxiliaryWindow<TWindow>(System.Func<object> dataContextFactory)
         where TWindow : Window, new();
+
+    /// <summary>
+    /// Shows a plugin's window (S79 D4.3), auxiliary or modal as its manifest declares: one live instance per plugin and
+    /// window, activated with the new <paramref name="parameters"/> when it is already open. A window the user is not
+    /// offered says so in a toast; one that reads incidents opens only after the face verification the Incidents module asks.
+    /// </summary>
+    void ShowPluginWindow(PluginWindowKey key, IReadOnlyDictionary<string, string>? parameters);
 
     /// <summary>Shows a modal window owned by the active window.</summary>
     void ShowModalWindow<TWindow>(System.Func<object> dataContextFactory)

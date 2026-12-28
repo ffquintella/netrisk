@@ -1,0 +1,216 @@
+<views:AuxiliaryWindowBase xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
+        xmlns:views="clr-namespace:GUIClient.Views"
+        xmlns:controls="clr-namespace:GUIClient.Views.Controls"
+        xmlns:pluginViews="clr-namespace:GUIClient.Views.Plugins"
+        xmlns:behaviors="clr-namespace:GUIClient.Behaviors"
+        xmlns:vm="clr-namespace:GUIClient.ViewModels.Plugins"
+        xmlns:plugins="clr-namespace:GUIClient.Tools.Plugins"
+        mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
+        x:DataType="vm:PluginWindowViewModel"
+        x:Class="GUIClient.Views.Plugins.PluginWindow"
+        Title="{Binding WindowTitle}" CanResize="True" WindowStartupLocation="CenterOwner">
+
+    <!-- S79 D4 (T618): every plugin window is this one. The plugin declared the components and sent the values; the host
+         draws both, as plain text, in its own classes. One template per component kind, and no other kind is drawn. -->
+    <Window.DataTemplates>
+        <DataTemplate DataType="plugins:PluginTextState">
+            <StackPanel Margin="0 0 0 10">
+                <TextBlock Classes="sectionCaption" Text="{Binding Title}" IsVisible="{Binding HasTitle}"/>
+                <TextBlock Classes="hint" Text="{Binding Text}"/>
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="plugins:PluginLinkState">
+            <Button Classes="link" Margin="0 0 0 10" HorizontalAlignment="Left" ToolTip.Tip="{Binding Url}"
+                    Command="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).BtOpenLinkClicked}"
+                    CommandParameter="{Binding}">
+                <TextBlock Text="{Binding Label}"/>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate DataType="plugins:PluginFiltersState">
+            <Border Classes="formCard">
+                <StackPanel>
+                    <TextBlock Classes="sectionCaption" Text="{Binding Title}" IsVisible="{Binding HasTitle}"/>
+                    <controls:PluginFieldsView Fields="{Binding Fields}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Classes="type3"
+                                Command="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).BtRefreshClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="Check" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).StrApply}"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="type2"
+                                Command="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).BtClearClicked}">
+                            <StackPanel Orientation="Horizontal">
+                                <material:MaterialIcon Kind="FilterRemove" Width="20" Height="20" Margin="0 0 5 0"/>
+                                <TextBlock Text="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).StrClear}"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="plugins:PluginMetricsState">
+            <StackPanel Margin="0 0 0 10">
+                <TextBlock Classes="sectionCaption" Text="{Binding Title}" IsVisible="{Binding HasTitle}"/>
+                <ItemsControl ItemsSource="{Binding Tiles}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="plugins:PluginMetricTile">
+                            <Border Classes="card" MinWidth="110">
+                                <StackPanel>
+                                    <TextBlock Classes="metric_label" Text="{Binding Label}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <material:MaterialIcon Kind="{Binding Icon}" Width="18" Height="18" Margin="0 0 5 0"
+                                                               behaviors:StyleClassBinding.Class="{Binding IconClass}"
+                                                               IsVisible="{Binding HasIcon}"/>
+                                        <TextBlock Classes="metric_value" Text="{Binding Value}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="plugins:PluginDetailState">
+            <Border Classes="formCard">
+                <StackPanel>
+                    <TextBlock Classes="sectionCaption" Text="{Binding Title}" IsVisible="{Binding HasTitle}"/>
+                    <TextBlock Classes="hint" IsVisible="{Binding IsEmpty}"
+                               Text="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).StrNothingFound}"/>
+                    <ItemsControl ItemsSource="{Binding Lines}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="plugins:PluginDetailLine">
+                                <Grid ColumnDefinitions="*,2*" Margin="0 0 0 5">
+                                    <TextBlock Grid.Column="0" Classes="fieldLabel" Text="{Binding Label}" TextWrapping="Wrap"/>
+                                    <TextBlock Grid.Column="1" Classes="formData" Margin="10 0 0 0" Text="{Binding Cell.Text}"
+                                               IsVisible="{Binding !Cell.IsDecorated}"/>
+                                    <pluginViews:PluginCellView Grid.Column="1" Margin="10 0 0 0" DataContext="{Binding Cell}"
+                                                                IsVisible="{Binding $parent[Grid].((plugins:PluginDetailLine)DataContext).Cell.IsDecorated}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="plugins:PluginTableState">
+            <Grid RowDefinitions="Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0 0 0 5">
+                    <TextBlock Grid.Column="0" Classes="sectionCaption" Text="{Binding Title}" IsVisible="{Binding HasTitle}"
+                               VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Classes="type3" IsVisible="{Binding HasRowAction}" IsEnabled="{Binding IsOpenEnabled}"
+                            Command="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).BtOpenRowClicked}"
+                            CommandParameter="{Binding}">
+                        <StackPanel Orientation="Horizontal">
+                            <material:MaterialIcon Kind="Eye" Width="20" Height="20" Margin="0 0 5 0"/>
+                            <TextBlock Text="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).StrOpenRow}"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <pluginViews:PluginTableView Grid.Row="1"/>
+                <TextBlock Grid.Row="1" Classes="hint" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           IsVisible="{Binding IsEmpty}" IsHitTestVisible="False"
+                           Text="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).StrNothingFound}"/>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate DataType="plugins:PluginChartState">
+            <Grid RowDefinitions="Auto,*">
+                <TextBlock Grid.Row="0" Classes="sectionCaption" Text="{Binding Title}" IsVisible="{Binding HasTitle}"/>
+                <pluginViews:PluginChartView Grid.Row="1" IsVisible="{Binding !IsEmpty}"/>
+                <TextBlock Grid.Row="1" Classes="hint" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           IsVisible="{Binding IsEmpty}"
+                           Text="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).StrNothingFound}"/>
+            </Grid>
+        </DataTemplate>
+    </Window.DataTemplates>
+
+    <Panel>
+        <ExperimentalAcrylicBorder IsHitTestVisible="False">
+            <ExperimentalAcrylicBorder.Material>
+                <ExperimentalAcrylicMaterial BackgroundSource="Digger"
+                                             TintColor="Black" TintOpacity="1"
+                                             MaterialOpacity="0.65"/>
+            </ExperimentalAcrylicBorder.Material>
+        </ExperimentalAcrylicBorder>
+
+        <Grid Name="Body" RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="10">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0 0 0 10">
+                <TextBlock Grid.Column="0" Classes="header" Text="{Binding Title}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+                <Border Name="PluginBadge" Grid.Column="1" Classes="chip" Margin="10 0 0 0">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Puzzle"/>
+                        <TextBlock Text="{Binding StrPluginBadge}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+                <Button Grid.Column="2" Classes="type2" Margin="10 0 0 0" Command="{Binding BtRefreshClicked}"
+                        ToolTip.Tip="{Binding StrRefresh}" AutomationProperties.Name="{Binding StrRefresh}">
+                    <material:MaterialIcon Kind="Reload" Width="20" Height="20"/>
+                </Button>
+            </Grid>
+
+            <ItemsControl Name="Notices" Grid.Row="1" ItemsSource="{Binding State.Notices}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="plugins:PluginWindowNotice">
+                        <Grid ColumnDefinitions="Auto,*" Margin="0 0 0 5">
+                            <material:MaterialIcon Grid.Column="0" Kind="Alert" Classes="cautionIcon" Width="16" Height="16"
+                                                   Margin="0 0 5 0" IsVisible="{Binding IsProblem}"/>
+                            <TextBlock Grid.Column="1" Classes="notice" Text="{Binding Text}"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <ScrollViewer Name="Head" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding State.Head}"/>
+            </ScrollViewer>
+
+            <Panel Name="Panes" Grid.Row="3" MaxHeight="{Binding Sizing.PaneMaxHeight}" IsVisible="{Binding HasPanes}">
+                <ContentControl Content="{Binding OnlyPane}" IsVisible="{Binding !HasPaneTabs}"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                <TabControl ItemsSource="{Binding State.Panes}" IsVisible="{Binding HasPaneTabs}">
+                    <TabControl.ItemTemplate>
+                        <DataTemplate DataType="plugins:PluginComponentState">
+                            <Panel>
+                                <TextBlock Text="{Binding Title}" IsVisible="{Binding HasTitle}"/>
+                                <TextBlock IsVisible="{Binding IsUntitledTable}"
+                                           Text="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).StrTable}"/>
+                                <TextBlock IsVisible="{Binding IsUntitledChart}"
+                                           Text="{Binding $parent[Window].((vm:PluginWindowViewModel)DataContext).StrChart}"/>
+                            </Panel>
+                        </DataTemplate>
+                    </TabControl.ItemTemplate>
+                </TabControl>
+            </Panel>
+
+            <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0 10 0 0">
+                <Button Name="BtnClose" Classes="dialog2">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Close" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrClose}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <progRing:ProgressRing Classes="busy" Width="100" Height="100" ZIndex="1000"
+                               IsActive="{Binding State.IsLoading}" IsVisible="{Binding State.IsLoading}"/>
+    </Panel>
+</views:AuxiliaryWindowBase>

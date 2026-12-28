@@ -77,10 +77,9 @@ public class AgentToolsNeverEscalateTest
 
         Assert.NotEmpty(api.Requests); // the refusal came from the API path, not from the MCP layer
         Assert.True(answer.IsError, name + " returned data although the server refused it");
-        // Most REST services keep the status. The assessment reads swallow it — into null (AssessmentsRestService) or
-        // an exception without a status code (AssessmentEvidenceRestService) — so those four say no_answer instead.
-        var swallowsStatus = name is "list_assessments" or "list_assessment_runs" or "get_assessment_run_answers"
-            or "list_assessment_evidence";
+        // Most REST services keep the status. The assessment reads swallow it into null (AssessmentsRestService), so those
+        // three say no_answer instead. AssessmentEvidenceRestService keeps it since M108 (T661).
+        var swallowsStatus = name is "list_assessments" or "list_assessment_runs" or "get_assessment_run_answers";
         Assert.Equal(swallowsStatus ? AgentToolErrors.NoAnswer : AgentToolErrors.Refused, answer.Status);
         Assert.Null(answer.Data);
         Assert.Null(answer.Structured["data_trust"]);
@@ -122,6 +121,8 @@ public class AgentToolsNeverEscalateTest
         ["search_entities"] = _ => true,                                                           // RequireValidUser
         ["get_entity"] = _ => true,
         ["get_entity_relationships"] = _ => true,
+        // M108 (T660): GET /Entities/{id}/Documents (RequireValidUser); the tool keeps the module rule.
+        ["list_entity_documents"] = _ => true,
         // M99 (T632): the same GET /Entities (RequireValidUser); the tools keep the module rule.
         ["search_people"] = _ => true,
         ["get_person"] = _ => true,
@@ -202,6 +203,8 @@ public class AgentToolsNeverEscalateTest
         // RiskGovernanceController's RequireRiskmanagement on POST /Risks/{id}/RequestReview.
         ["get_risk_flags"] = u => u.UserRole == "Administrator" || Holds(u, "riskmanagement"),
         ["declare_risk_flag"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
+        // M108 (T663): DELETE …/Flags/{code} is RiskFlagsController.WithdrawPolicy (RequireMgmtReviewAccess).
+        ["retract_risk_flag"] = u => RiskRead(u) && AgentReadToolCatalog.ReviewPermissions.Any(p => Holds(u, p)) && !ThirdLine(u),
         ["request_risk_review"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement")) && !ThirdLine(u),
 
         // M78 (T501): IncidentResponsePlansController's class [PermissionAuthorize("incident-response-plans")] on every plan,
@@ -296,6 +299,15 @@ public class AgentToolsNeverEscalateTest
                                           && (u.UserRole == "Administrator" || Holds(u, "plan_mitigations")) && !ThirdLine(u),
         // M98 (T629): GET /Incidents, its plan links and attachments and DELETE /Incidents/{id}: class incident_management.
         ["delete_incident"] = u => (AdminClaim(u) || Holds(u, "incident_management")) && !ThirdLine(u),
+        // M108 (T662): GET, PUT and DELETE /Incidents/{id}/Timeline[/{entryId}]: class incident_management; that only the author
+        // writes is the service's rule, checked per entry (TestAnotherPersonsTimelineEntryIsRefused…).
+        ["update_incident_timeline_entry"] = u => (AdminClaim(u) || Holds(u, "incident_management")) && !ThirdLine(u),
+        ["delete_incident_timeline_entry"] = u => (AdminClaim(u) || Holds(u, "incident_management")) && !ThirdLine(u),
+        // M108 (T660): GET /Entities and /Entities/{id}/Documents (valid user), DELETE /Entities/{id}/Documents/{name}
+        // ([PermissionAuthorize(entities_manage)], ThirdLineReadOnlyRequirement).
+        ["delete_entity_document"] = u => (AdminClaim(u) || Holds(u, "entities_manage")) && !ThirdLine(u),
+        // M108 (T661): the run, question, answer and evidence reads and DELETE …/evidence/{name} (RequireAssessmentAccess).
+        ["delete_assessment_evidence"] = u => Holds(u, "assessments") && !ThirdLine(u),
         // M98 (T630): the plan, task, execution and attachment reads (class irp), GET /Risks (RequireRiskmanagement) and
         // DELETE /IncidentResponsePlans/{id} (class irp + [PermissionAuthorize(irp-delete)]).
         ["delete_response_plan"] = u => (u.UserRole == "Administrator" || Holds(u, "riskmanagement"))
@@ -373,6 +385,15 @@ public class AgentToolsNeverEscalateTest
         ["update_legal_requirement"] = ManageDataCatalogue, ["delete_legal_requirement"] = ManageDataCatalogue,
         ["create_dpia"] = ManageDataCatalogue, ["update_dpia"] = ManageDataCatalogue, ["link_dpia"] = ManageDataCatalogue,
         ["unlink_dpia"] = ManageDataCatalogue, ["retire_dpia"] = ManageDataCatalogue,
+        // M106 (T655, T656): GET /AiModels, /AiModels/{id} and /AiModels/{id}/Readings (RequireAiGovernanceRead, which
+        // ai_governance_manage grants), GET /Entities/{id} (valid user); POST /AiModels, PUT /{id}, POST /{id}/Retire, PUT /{id}/Data,
+        // POST /{id}/Readings and …/Readings/{readingId}/Void ([PermissionAuthorize(ai_governance_manage)]). A call that names a
+        // vendor also reads GET /ThirdParties/{id}, which this permission alone does not open: the server refuses that call
+        // (TestAVendorThisUserMayNotReadIsRefusedByTheServer).
+        ["create_ai_model"] = ManageAiModels, ["update_ai_model"] = ManageAiModels, ["set_ai_model_data"] = ManageAiModels,
+        ["retire_ai_model"] = ManageAiModels, ["record_ai_model_reading"] = ManageAiModels, ["void_ai_model_reading"] = ManageAiModels,
+        // PUT and DELETE /AiModels/{id}/Risks/{riskId} and GET /Risks (RequireRiskmanagement, AiModelsController.RiskPolicy).
+        ["link_ai_model_risk"] = u => RiskRead(u) && !ThirdLine(u), ["unlink_ai_model_risk"] = u => RiskRead(u) && !ThirdLine(u),
         // M102 (T659): GET /RiskArchive/Risks/{id} and the risk reads (RequireRiskmanagement); POST /RiskArchive/Risks/{id} and
         // …/Reopen (RequireCloseRisk), as close_risk.
         ["archive_risk"] = u => RiskRead(u) && (AdminClaim(u) || Holds(u, "close_risks")) && !ThirdLine(u),
@@ -391,6 +412,9 @@ public class AgentToolsNeverEscalateTest
     private static bool ManageDataCatalogue(AuthenticatedUserInfo u) =>
         (AdminClaim(u) || Holds(u, "data_catalogue_manage")) && !ThirdLine(u);
 
+    private static bool ManageAiModels(AuthenticatedUserInfo u) =>
+        (AdminClaim(u) || Holds(u, "ai_governance_manage")) && !ThirdLine(u);
+
     private static bool RiskRead(AuthenticatedUserInfo u) => u.UserRole == "Administrator" || Holds(u, "riskmanagement");
 
     /// <summary>The three register read policies: the Admin claim, the Administrator role, riskmanagement or the manager.</summary>
@@ -402,7 +426,7 @@ public class AgentToolsNeverEscalateTest
     /// <summary>The entity read tools keep the GUI's stricter module rule; every other tool mirrors the server exactly.</summary>
     private static readonly string[] StricterThanTheServer =
     {
-        "search_entities", "get_entity", "get_entity_relationships",
+        "search_entities", "get_entity", "get_entity_relationships", "list_entity_documents",
         // T354: the lists create_risk takes ids from keep the risk module's rule; the endpoints need a valid user only.
         "list_risk_categories_and_sources",
         // M72: likewise the review lists (the people list also refuses the third line, which sets no owner or manager);
@@ -416,7 +440,9 @@ public class AgentToolsNeverEscalateTest
         "unlink_risk_from_entity",
         // M99 (T632, T634): the people reads keep the module rule; delete_person also asks for the incident and plan reads
         // that establish its refusals, which DELETE /Entities/{id} does not need.
-        "search_people", "get_person", "delete_person"
+        "search_people", "get_person", "delete_person",
+        // M106 (T656): the link tools also ask for ai_governance_manage, the inventory's permission, which the routes do not.
+        "link_ai_model_risk", "unlink_ai_model_risk"
     };
 
     /// <summary>Users that probe every policy shape: no permission, each role variant, each single permission, all.</summary>
@@ -868,6 +894,13 @@ public class AgentToolsNeverEscalateTest
         { "delete_risk", "riskmanagement" }, { "delete_risk", "delete_risk" }, { "delete_risk", "third-line" },
         { "cancel_mitigation_task", "riskmanagement" }, { "cancel_mitigation_task", "plan_mitigations" },
         { "cancel_mitigation_task", "third-line" },
+        // M108 (T660–T663): each piece of every sub-record rule. retract_risk_flag takes ANY review permission, so lacking one
+        // of them alone is not a refusal (TestRetractRiskFlagNeedsAReviewPermission covers lacking all of them).
+        { "delete_entity_document", "entities_manage" }, { "delete_entity_document", "third-line" },
+        { "delete_assessment_evidence", "assessments" }, { "delete_assessment_evidence", "third-line" },
+        { "update_incident_timeline_entry", "incident_management" }, { "update_incident_timeline_entry", "third-line" },
+        { "delete_incident_timeline_entry", "incident_management" }, { "delete_incident_timeline_entry", "third-line" },
+        { "retract_risk_flag", "riskmanagement" }, { "retract_risk_flag", "third-line" },
         // M98 (T629–T631): each piece of the three deletion rules.
         { "delete_incident", "incident_management" }, { "delete_incident", "third-line" },
         { "delete_response_plan", "riskmanagement" }, { "delete_response_plan", "incident-response-plans" },
@@ -920,6 +953,16 @@ public class AgentToolsNeverEscalateTest
         { "link_dpia", "data_catalogue_manage" }, { "link_dpia", "third-line" },
         { "unlink_dpia", "data_catalogue_manage" }, { "unlink_dpia", "third-line" },
         { "retire_dpia", "data_catalogue_manage" }, { "retire_dpia", "third-line" },
+        // M106 (T655, T656): each piece of the inventory's write rule, and of the link tools' stricter one.
+        { "create_ai_model", "ai_governance_manage" }, { "create_ai_model", "third-line" },
+        { "update_ai_model", "ai_governance_manage" }, { "update_ai_model", "third-line" },
+        { "set_ai_model_data", "ai_governance_manage" }, { "set_ai_model_data", "third-line" },
+        { "retire_ai_model", "ai_governance_manage" }, { "retire_ai_model", "third-line" },
+        { "record_ai_model_reading", "ai_governance_manage" }, { "record_ai_model_reading", "third-line" },
+        { "void_ai_model_reading", "ai_governance_manage" }, { "void_ai_model_reading", "third-line" },
+        { "link_ai_model_risk", "riskmanagement" }, { "link_ai_model_risk", "ai_governance_manage" }, { "link_ai_model_risk", "third-line" },
+        { "unlink_ai_model_risk", "riskmanagement" }, { "unlink_ai_model_risk", "ai_governance_manage" },
+        { "unlink_ai_model_risk", "third-line" },
         { "archive_risk", "riskmanagement" }, { "archive_risk", "close_risks" }, { "archive_risk", "third-line" },
         { "reopen_risk_archive", "riskmanagement" }, { "reopen_risk_archive", "close_risks" }, { "reopen_risk_archive", "third-line" }
     };

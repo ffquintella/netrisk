@@ -420,6 +420,40 @@ public class PluginsRestServiceTest : BaseServiceTest, IDisposable
         ]
     };
 
+    /// <summary>T619: the plugins <c>plugins_require_manifest</c> refuses, or would.</summary>
+    [Fact]
+    public async Task ThePluginsWithoutAManifestAreListed()
+    {
+        _backend.OnGet("/Plugins/without-manifest", new PluginsWithoutManifestView
+        {
+            RequireManifest = true,
+            Plugins = [new PluginWithoutManifestView { Name = "ExampleVaultPlugin", PackageName = "Vault", IsLoaded = true }]
+        });
+
+        var view = await _service.GetPluginsWithoutManifestAsync();
+
+        Assert.True(view.RequireManifest);
+        Assert.True(Assert.Single(view.Plugins).IsLoaded);
+        Assert.Equal("GET /Plugins/without-manifest", _backend.LastRequest.ToString());
+    }
+
+    [Fact]
+    public async Task AnOlderServerWithoutTheListIsAnError()
+    {
+        _backend.OnStatus(Method.Get, "/Plugins/without-manifest", HttpStatusCode.NotFound);
+
+        await Assert.ThrowsAsync<RestException>(() => _service.GetPluginsWithoutManifestAsync());
+    }
+
+    [Fact]
+    public async Task AnExpiredSessionOnThePluginsWithoutAManifestDiscardsTheToken()
+    {
+        _backend.OnStatus(Method.Get, "/Plugins/without-manifest", HttpStatusCode.Unauthorized);
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetPluginsWithoutManifestAsync());
+        _authentication.Received(1).DiscardAuthenticationToken();
+    }
+
     [Fact]
     public async Task PendingApprovalsAreListed()
     {
@@ -457,11 +491,52 @@ public class PluginsRestServiceTest : BaseServiceTest, IDisposable
         Assert.Equal(20, sent.Decisions[1].Parameters!.MaxRows);
     }
 
+    /// <summary>T620: the challenge is asked for with the decision itself, and the answer travels with the decision.</summary>
+    [Fact]
+    public async Task ADecisionsChallengeIsAskedForAndItsAnswerIsSentWithIt()
+    {
+        _backend.OnPost("/PluginApprovals/7/decision/proof", new PluginApprovalProofChallenge
+        {
+            Required = true, ProofId = "proof-1", OptionsJson = "{\"challenge\":\"AAAA\"}", ExpiresInSeconds = 300
+        });
+        _backend.OnPost("/PluginApprovals/7/decision", new PluginApprovalResult { InstallationId = 7, Message = "Approved." });
+        var decision = ApproveAll();
+
+        var asked = await _service.BeginApprovalProofAsync(7, decision);
+
+        Assert.Null(asked.Error);
+        Assert.Equal((true, "proof-1", "{\"challenge\":\"AAAA\"}", 300), (asked.Challenge!.Required, asked.Challenge.ProofId,
+            asked.Challenge.OptionsJson, asked.Challenge.ExpiresInSeconds));
+        Assert.Equal("POST /PluginApprovals/7/decision/proof", _backend.LastRequest.ToString());
+        Assert.Contains("ABCDEF0123", _backend.LastRequest.Body);
+
+        decision.Proof = new PluginApprovalProof { Id = "proof-1", Assertion = "{\"id\":\"AQ\"}" };
+        await _service.DecideApprovalAsync(7, decision);
+        var sent = System.Text.Json.JsonSerializer.Deserialize<PluginApprovalDecision>(_backend.LastRequest.Body,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal(("proof-1", "{\"id\":\"AQ\"}"), (sent.Proof!.Id, sent.Proof.Assertion));
+    }
+
+    /// <summary>T620: an administrator with no key learns it from the challenge, before any key is asked for.</summary>
+    [Fact]
+    public async Task ARefusedChallengeCarriesTheServersReason()
+    {
+        _backend.OnPost("/PluginApprovals/7/decision/proof",
+            new PluginApprovalError { Code = "security_key_required", Message = "Register a security key first." },
+            HttpStatusCode.Forbidden);
+
+        var asked = await _service.BeginApprovalProofAsync(7, ApproveAll());
+
+        Assert.Null(asked.Challenge);
+        Assert.Equal(("security_key_required", "Register a security key first."), (asked.Error!.Code, asked.Error.Message));
+    }
+
     /// <summary>A refusal comes back with the server's code and sentence, not "Request failed with status code 409".</summary>
     [Theory]
     [InlineData(HttpStatusCode.Conflict, "manifest_digest_mismatch")]
     [InlineData(HttpStatusCode.UnprocessableEntity, "widens")]
     [InlineData(HttpStatusCode.NotFound, "not_found")]
+    [InlineData(HttpStatusCode.Forbidden, "security_key_proof_refused")]
     public async Task ARefusedDecisionCarriesTheServersReason(HttpStatusCode status, string code)
     {
         var backend = new StubRestBackend { ThrowsOnErrorResponses = true };
@@ -560,5 +635,106 @@ public class PluginsRestServiceTest : BaseServiceTest, IDisposable
         await Assert.ThrowsAsync<RestComunicationException>(() => _service.DecideApprovalAsync(7, ApproveAll()));
 
         _authentication.Received().DiscardAuthenticationToken();
+    }
+
+    // ---------------- S79 D4 (T617, T618): plugin windows ----------------
+
+    [Fact]
+    public async Task TheUiCatalogueIsAskedForInTheAppsLanguage()
+    {
+        _backend.OnGet("/PluginExtensions/ui", new PluginUiCatalogView
+        {
+            Items = [new PluginUiNavItemView { PluginKey = "example.board", ItemId = "board", WindowId = "board", Label = "Painel" }],
+            Windows = [new PluginUiWindowView { PluginKey = "example.board", WindowId = "board", ReadsIncidents = true }]
+        });
+
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        PluginUiCatalogView catalog;
+        try
+        {
+            catalog = await _service.GetUiCatalogAsync();
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+
+        Assert.Equal("Painel", Assert.Single(catalog.Items).Label);
+        Assert.True(Assert.Single(catalog.Windows).ReadsIncidents);
+        Assert.Equal("GET /PluginExtensions/ui", _backend.LastRequest.ToString());
+        Assert.Equal("pt-BR", _backend.LastRequest.Headers["Accept-Language"]);
+    }
+
+    [Fact]
+    public async Task AnExpiredSessionOnTheUiCatalogueDiscardsTheToken()
+    {
+        _backend.OnStatus(Method.Get, "/PluginExtensions/ui", HttpStatusCode.Unauthorized);
+
+        await Assert.ThrowsAsync<RestComunicationException>(() => _service.GetUiCatalogAsync());
+        _authentication.Received(1).DiscardAuthenticationToken();
+    }
+
+    private const string QueryPath = "/PluginExtensions/example.board/windows/board/sources/top/query";
+
+    [Fact]
+    public async Task APluginQuerySendsItsValuesInTheBodyAndNotInTheAddress()
+    {
+        _backend.OnPost(QueryPath, new PluginQueryResultView
+        {
+            Rows = [new PluginRowView { Values = { ["host"] = new PluginValueView { Text = "app.example.com" } }, ActionValue = "7" }]
+        });
+
+        var response = await _service.QueryPluginAsync("example.board", "board", "top", new PluginQueryInput
+        {
+            Parameters = { ["hostId"] = "7" }, Filters = { ["min_severity"] = "high" }
+        });
+
+        var row = Assert.Single(response.Result!.Rows!);
+        Assert.Equal("app.example.com", row.Values["host"].Text);
+        Assert.Equal("7", row.ActionValue);
+        Assert.Null(response.Error);
+        Assert.Equal("POST " + QueryPath, _backend.LastRequest.ToString());
+        var sent = System.Text.Json.JsonSerializer.Deserialize<PluginQueryInput>(_backend.LastRequest.Body,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal("7", sent.Parameters["hostId"]);
+        Assert.Equal("high", sent.Filters["min_severity"]);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, PluginQueryError.NotOffered)]
+    [InlineData(HttpStatusCode.NotFound, PluginQueryError.UnknownSource)]
+    [InlineData(HttpStatusCode.UnprocessableEntity, PluginQueryError.InvalidInput)]
+    [InlineData(HttpStatusCode.TooManyRequests, PluginQueryError.RateLimited)]
+    public async Task ARefusedPluginQueryCarriesTheServersCode(HttpStatusCode status, string code)
+    {
+        _backend.OnPost(QueryPath, new PluginQueryError { Code = code, Message = "No." }, status);
+
+        var response = await _service.QueryPluginAsync("example.board", "board", "top", new PluginQueryInput());
+
+        Assert.Null(response.Result);
+        Assert.Equal(code, response.Error!.Code);
+        Assert.Single(_backend.Requests); // a refused query is not retried: each try is counted and audited
+    }
+
+    [Fact]
+    public async Task AnExpiredSessionOnAPluginQueryDiscardsTheToken()
+    {
+        _backend.OnStatus(Method.Post, QueryPath, HttpStatusCode.Unauthorized);
+
+        await Assert.ThrowsAsync<RestComunicationException>(() =>
+            _service.QueryPluginAsync("example.board", "board", "top", new PluginQueryInput()));
+        _authentication.Received().DiscardAuthenticationToken();
+    }
+
+    [Fact]
+    public async Task APluginQueryOfAClosedWindowIsCancelled()
+    {
+        _backend.OnPost(QueryPath, new PluginQueryResultView());
+        using var closed = new System.Threading.CancellationTokenSource();
+        await closed.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            _service.QueryPluginAsync("example.board", "board", "top", new PluginQueryInput(), closed.Token));
     }
 }
