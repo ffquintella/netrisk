@@ -196,6 +196,7 @@ public static class ServicesBootstrapper
         services.AddTransient<IDashboardLayoutsService, ServerServices.DashboardLayouts.DashboardLayoutsService>();
         // M82, T530 (S70) — the hosts showing one vulnerability.
         services.AddTransient<IFindingAffectedHostsService, FindingAffectedHostsService>();
+        services.AddTransient<INetworkTopologyService, ServerServices.Topology.NetworkTopologyService>();
         services.AddTransient<IIncidentResponsePlansService, IncidentResponsePlansService>();
         services.AddTransient<IIncidentsService, IncidentsService>();
         services.AddTransient<IIrpAutomationService, IrpAutomationService>();

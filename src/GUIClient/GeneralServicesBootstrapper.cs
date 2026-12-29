@@ -266,6 +266,9 @@ public class GeneralServicesBootstrapper
         services.AddSingleton<IHostsService>(sp => new HostsRestService(
             sp.GetRequiredService<IRestService>()));
 
+        services.AddTransient<INetworkTopologyService>(sp => new NetworkTopologyRestService(
+            sp.GetRequiredService<IRestService>()));
+
         services.AddTransient<ITechnologiesService>(sp => new TechnologiesRestService(
             sp.GetRequiredService<IRestService>()));
 

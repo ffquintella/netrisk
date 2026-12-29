@@ -205,6 +205,7 @@ public partial class NRDbContext
         // M58, T291 (S39 CMDB-INET / CMDB-REL) — a host's internet exposure (columns on a filtered table) and the
         // applications it runs, read through the host like its vendor identities below.
         ConfigureCmdbContext(modelBuilder);
+        ConfigureNetworkTopology(modelBuilder);
 
         // T7 (connector spec S6 §2; D3, D11) — the generic connector connections and their secret fields are global
         // configuration, like the Tenable connections they replace: no filter.
@@ -420,6 +421,13 @@ public partial class NRDbContext
         // Everything it declares follows it; answers follow their assessment, components their SBOM. The concentration is
         // computed unscoped once the reader's third parties are known (S51 D8), so it never depends on who asks.
         modelBuilder.Entity<ThirdParty>().HasQueryFilter(e =>
+            ScopeIsUnrestricted || e.EntityId == null || ScopeEntityIds.Contains(e.EntityId.Value));
+
+        // S83 (M112): a declared location or subnet with no entity is the organization's and every reader sees it, like a
+        // third party with none; writing one is refused to a scoped caller by the write guard (IEntityScoped).
+        modelBuilder.Entity<NetworkLocation>().HasQueryFilter(e =>
+            ScopeIsUnrestricted || e.EntityId == null || ScopeEntityIds.Contains(e.EntityId.Value));
+        modelBuilder.Entity<NetworkSegment>().HasQueryFilter(e =>
             ScopeIsUnrestricted || e.EntityId == null || ScopeEntityIds.Contains(e.EntityId.Value));
 
         modelBuilder.Entity<ThirdPartyLink>().HasQueryFilter(e =>

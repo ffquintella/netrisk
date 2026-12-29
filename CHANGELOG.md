@@ -12,6 +12,11 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Add network locations and subnets (entity-scoped, nestable, CIDR in canonical form) with the topology API that reads the host graph and edits the definitions, and the client service for it (T710, T711, T712, S83).
+- Add the layered layout and the risk colour mapping with legend that the network topology map will draw (T714, S83).
+
 ## [2.105.0] - 2026-12-29
 
 ### Added
