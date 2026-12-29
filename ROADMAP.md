@@ -290,14 +290,18 @@ the previously logged 162 (a doubled log count). 102 were fixed and 4 waived wit
 - [x] T709 Pilot the vocabulary on the risk list and its summary header, check `./build.sh LintUi` stays at zero, and fold the accepted rules into `docs/ui-standard.md` (S83)
   - note: delivered 2026-12-29; the pilot is the risk register (summary card, row edge, filter notice) and the rules are in docs/ui-standard.md sections 3.3 and 6.4–6.6; `./build.sh LintUi` is at zero; not seen running, UI tests not run (S54 §3)
 
-### [M114] Findings screen adopts the visual language
+### [M114] Findings, Hosts and Incidents adopt the visual language
 > outcome: The Findings (vulnerabilities) screen opens with a summary card of open findings and those High or above, marks each row's severity at its left edge, shows identifiers in the monospace face, and honours the shell's severity filter, so it reads like the risk register.
-> version: 2.108.0
+> version: 2.109.0
 > spec: S83
 > depends-on: M111
 
 - [x] T720 Apply the S83 visual language to the Findings screen: summary card with `KpiTile`s taken from the server's totals, a severity edge and mono id on the first cell of each row, and the shell severity filter applied as a Sieve term with the "filtered by severity" notice and reset (S83)
   - note: delivered 2026-12-29; the counts are two one-row page reads (open, and open with impact 4 or 3), so they describe the whole register whatever the page or chips show; the filter uses `impact==4|3` because that field takes equality only; the rules are `SeverityScale.FromFindingSeverity` and `SeverityFilterState.CombineEquals` (`FindingSeverityTest`); not seen running, UI tests not run (S54 §3)
+- [x] T721 Apply the S83 visual language to the Hosts screen: summary card with `KpiTile`s taken from the server's totals, a criticality edge and mono address on each row, and the shell severity filter applied as a Sieve term on `criticality` with the notice and reset (S83)
+  - note: delivered 2026-12-29; severity `s` maps to criticality `s+1`, so High-and-above is `criticality==5|4` (`CriticalityTermMapsSeverityToTheFiveStepScale`); the counts are two one-row page reads and are refreshed at most every 30 seconds; not seen running, UI tests not run (S54 §3)
+- [x] T722 Apply the S83 visual language to the Incidents screen: compact summary card (total, High-and-above), a severity edge on each listed incident, and the shell severity filter applied to the list with the notice and reset (S83)
+  - note: delivered 2026-12-29; incidents are loaded whole, so the counts and the filter are computed on the register in memory (`IncidentSeverityTest`), an incident with no assessed severity is "none" and is hidden once the filter is active; the editor, delete and agent refresh now update the register as well as a filtered list; not seen running, UI tests not run (S54 §3)
 
 ### [M112] Network topology map
 > outcome: A user sees a map of their hosts grouped by subnet and named location, each host coloured by its risk, built from host addresses and the routes a scanner reported, and can declare subnets and name networks and locations to refine it; the map is exportable and respects entity scope.

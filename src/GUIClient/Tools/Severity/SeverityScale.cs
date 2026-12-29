@@ -29,6 +29,9 @@ public static class SeverityScale
             ? Clamp(v)
             : Min;
 
+    /// <summary>An incident's severity (<c>Low</c>=1..<c>Critical</c>=4) is already on the scale; "not assessed" (null) is none.</summary>
+    public static int FromIncidentSeverity(int? stored) => stored is null ? Min : Clamp(stored.Value);
+
     /// <summary>Clamps any stored value onto the severity scale.</summary>
     public static int Clamp(int severity) => Math.Clamp(severity, Min, Max);
 

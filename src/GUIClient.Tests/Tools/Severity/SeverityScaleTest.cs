@@ -79,6 +79,18 @@ public class SeverityScaleTest
     public void A_risk_with_no_scoring_is_none() => Assert.Equal(0, SeverityScale.FromRiskScorePair(null));
 }
 
+public class IncidentSeverityTest
+{
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData(1, 1)]
+    [InlineData(3, 3)]
+    [InlineData(4, 4)]
+    [InlineData(9, 4)]
+    public void AnIncidentSeverityIsAlreadyOnTheScaleAndUnassessedIsNone(int? stored, int expected) =>
+        Assert.Equal(expected, GUIClient.Tools.Severity.SeverityScale.FromIncidentSeverity(stored));
+}
+
 public class FindingSeverityTest
 {
     [Theory]
@@ -100,6 +112,25 @@ public class FindingSeverityTest
     [InlineData(4, "impact==4")]
     public void TheEqualsTermListsEverySeverityFromTheMinimum(int minimum, string? expected) =>
         Assert.Equal(expected, new GUIClient.Tools.Severity.SeverityFilterState { Minimum = minimum }.ToSieveEqualsTerm("impact"));
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(2, "criticality==5|4|3")]
+    [InlineData(3, "criticality==5|4")]
+    [InlineData(4, "criticality==5")]
+    public void CriticalityTermMapsSeverityToTheFiveStepScale(int minimum, string? expected)
+    {
+        Assert.Equal(expected, new GUIClient.Tools.Severity.SeverityFilterState { Minimum = minimum }.ToSieveCriticalityTerm("criticality"));
+    }
+
+    [Fact]
+    public void CombineCriticalityJoinsWithAndAndLeavesAnOffFilterAlone()
+    {
+        var on = new GUIClient.Tools.Severity.SeverityFilterState { Minimum = 3 };
+        Assert.Equal("name@=x,criticality==5|4", on.CombineCriticality("name@=x", "criticality"));
+        Assert.Equal("criticality==5|4", on.CombineCriticality("", "criticality"));
+        Assert.Equal("name@=x", new GUIClient.Tools.Severity.SeverityFilterState().CombineCriticality("name@=x", "criticality"));
+    }
 
     [Fact]
     public void CombineEqualsJoinsWithAndAndLeavesAnOffFilterAlone()

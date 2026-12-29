@@ -12281,4 +12281,12 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="VulnerabilitiesHeadline" xml:space="preserve"><value>{0} de {1} falhas abertas são Altas ou acima</value></data>
   <data name="VulnerabilitiesKpiOpen" xml:space="preserve"><value>Falhas abertas</value></data>
   <data name="VulnerabilitiesKpiHighAbove" xml:space="preserve"><value>Alta e acima</value></data>
+  <data name="HostsEyebrow" xml:space="preserve"><value>COMPUTADORES</value></data>
+  <data name="HostsHeadline" xml:space="preserve"><value>{0} de {1} computadores têm criticidade Alta ou acima</value></data>
+  <data name="HostsKpiTotal" xml:space="preserve"><value>Computadores</value></data>
+  <data name="HostsKpiHighAbove" xml:space="preserve"><value>Alta e acima</value></data>
+  <data name="IncidentsEyebrow" xml:space="preserve"><value>INCIDENTES</value></data>
+  <data name="IncidentsHeadline" xml:space="preserve"><value>{0} de {1} incidentes têm severidade Alta ou acima</value></data>
+  <data name="IncidentsKpiTotal" xml:space="preserve"><value>Incidentes</value></data>
+  <data name="IncidentsKpiHighAbove" xml:space="preserve"><value>Alta e acima</value></data>
 </root>

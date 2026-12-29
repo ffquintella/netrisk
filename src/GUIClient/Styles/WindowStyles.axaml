@@ -413,6 +413,14 @@
     </Style>
 
     <!-- S83 (M111): a card whose state is also written as text or an icon takes the matching tint. -->
+    <!-- S83: a summary card that should cost little height (Findings, Hosts): tighter padding, smaller KPI numbers. -->
+    <Style Selector="Border.card.compact">
+        <Setter Property="Padding" Value="10 6"/>
+    </Style>
+    <Style Selector="Border.card.compact KpiTile /template/ TextBlock.kpiValue">
+        <Setter Property="FontSize" Value="20"/>
+    </Style>
+
     <Style Selector="Border.card.tint-critical">
         <Setter Property="Background" Value="{DynamicResource NrTintCritical}"/>
     </Style>

@@ -12,6 +12,13 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.109.0] - 2026-12-29
+
+### Added
+
+- Add a summary card with the total and High-and-above host counts, a criticality edge and monospace address on each row, and the shell's severity filter (with its notice and reset) to the Hosts screen (T721, S83).
+- Add a compact summary card, a severity edge on each incident and the shell's severity filter (with its notice and reset) to the Incidents screen (T722, S83).
+
 ## [2.108.0] - 2026-12-29
 
 ### Added

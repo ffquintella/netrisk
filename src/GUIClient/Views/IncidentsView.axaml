@@ -29,6 +29,7 @@
         <converters:IntStatusToStringConverter x:Key="IntStatusToStringConverter"/>
         <converters:TimeSpanToHoursStringConverter x:Key="TimeSpanToHoursStringConverter"/>
         <converters:TypeToIconConverter x:Key="TypeToIconConverter"/>
+        <converters:IncidentSeverityClassConverter x:Key="IncidentSeverityClassConverter"/>
     </UserControl.Resources>
     
     <Grid RowDefinitions="Auto,*">
@@ -43,7 +44,30 @@
         <Grid Grid.Row="1" ColumnDefinitions="*,3,4*">
             <!-- Left side -->
             <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto,Auto">
-                <TextBlock Grid.Row="0" Text="{Binding StrNames}" Classes="header2"/>
+                <StackPanel Grid.Row="0">
+                    <TextBlock Text="{Binding StrNames}" Classes="header2"/>
+                    <!-- S83: what the register says now. The tint only reinforces the sentence. -->
+                    <Border Classes="card compact" Classes.tint-warning="{Binding HasHighAboveIncidents}" Margin="4 4 4 0">
+                        <StackPanel>
+                            <TextBlock Classes="cardEyebrow" Text="{Binding StrIncidentsEyebrow}"/>
+                            <TextBlock Classes="cardHeadline" Text="{Binding Headline}" TextWrapping="Wrap"/>
+                            <StackPanel Orientation="Horizontal" Spacing="20">
+                                <KpiTile Caption="{Binding StrKpiTotal}" Value="{Binding AllIncidentsCount}"/>
+                                <KpiTile Caption="{Binding StrKpiHighAbove}" Value="{Binding HighAboveIncidentsCount}"
+                                         SeverityClass="{Binding HighAboveSeverityClass}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <!-- S83: the shell's severity filter narrows this list, so the list says so and how to undo it. -->
+                    <Border Classes="card" Margin="4 4 4 0" IsVisible="{Binding SeverityFilterActive}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="notice" Text="{Binding StrSeverityFilterActive}"/>
+                            <TextBlock Classes="mono" Text="{Binding SeverityShownOf}"/>
+                            <Button Classes="link" Content="{Binding StrSeverityFilterReset}"
+                                    Command="{Binding BtResetSeverityFilterClicked}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
                 
                 <ListBox Grid.Row="1"
                          SelectionMode="Single"
@@ -56,7 +80,13 @@
                     </ListBox.ItemsPanel>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" MaxWidth="400" />
+                            <!-- S83: the 3px edge carries the incident's severity; none assessed keeps the neutral edge. -->
+                            <Border Classes="sevRow">
+                                <behaviors:StyleClassBinding.Class>
+                                    <Binding Path="Severity" Converter="{StaticResource IncidentSeverityClassConverter}"/>
+                                </behaviors:StyleClassBinding.Class>
+                                <TextBlock Classes="mono" Text="{Binding Name}" TextWrapping="Wrap" MaxWidth="400" />
+                            </Border>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

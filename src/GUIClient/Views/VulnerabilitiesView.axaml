@@ -68,16 +68,18 @@
         <StackPanel Grid.Row="0">
             <TextBlock Text="{Binding StrVulnerabilities}" Classes="header" />
             <!-- S83: what the register says now, from the server's totals. The tint only reinforces the sentence and the count. -->
-            <Border Classes="card" Classes.tint-warning="{Binding HasHighAbove}" Margin="0 4 0 4">
-                <StackPanel>
-                    <TextBlock Classes="cardEyebrow" Text="{Binding StrVulnerabilitiesEyebrow}"/>
-                    <TextBlock Classes="cardHeadline" Text="{Binding Headline}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="28">
+            <Border Classes="card compact" Classes.tint-warning="{Binding HasHighAbove}" Margin="0 4 0 4">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Classes="cardEyebrow" Text="{Binding StrVulnerabilitiesEyebrow}"/>
+                        <TextBlock Classes="cardHeadline" Text="{Binding Headline}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="28">
                         <KpiTile Caption="{Binding StrKpiOpen}" Value="{Binding OpenCount}"/>
                         <KpiTile Caption="{Binding StrKpiHighAbove}" Value="{Binding HighAboveCount}"
                                  SeverityClass="{Binding HighAboveSeverityClass}"/>
                     </StackPanel>
-                </StackPanel>
+                </Grid>
             </Border>
             <!-- S83: the shell's severity filter narrows this list, so the list says so and how to undo it. -->
             <Border Classes="card" Margin="0 0 0 4" IsVisible="{Binding SeverityFilterActive}">

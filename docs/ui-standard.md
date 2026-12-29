@@ -740,7 +740,7 @@ and never carries meaning alone (§2.6).
   `behaviors:StyleClassBinding.Class`. The pill still states the severity in words. A `TreeDataGrid` row has no edge
   of its own, so its first cell (the id, in the mono face) is a `Border.sevRow` and the Impact column keeps the
   words; a plain `DataGrid` keeps the pill in a cell. A grid whose list is loaded in pages applies the shell filter as
-  a Sieve term (`SeverityFilterState.CombineEquals`), never by dropping rows from the page it has.
+  a Sieve term (`SeverityFilterState.CombineEquals`, or `CombineCriticality` for a host's 1..5 criticality), never by dropping rows from the page it has.
 - **KpiTile.** A headline number is a `KpiTile` (`AvaloniaExtraControls`), not two loose `TextBlock`s. `Value`,
   `Caption` and `Delta` are strings the view-model has already formatted and localised; `SeverityClass` (`s0`..`s4`)
   colours the value.

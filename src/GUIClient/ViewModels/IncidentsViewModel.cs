@@ -1,6 +1,7 @@
 ﻿using GUIClient.ViewModels.Dialogs.Results;
 using GUIClient.ViewModels.Dialogs.Parameters;
 using GUIClient.ViewModels.Dialogs;
+using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -31,6 +32,11 @@ public class IncidentsViewModel: ViewModelBase, ISelectableModule
 {
     #region LANGUAGE
     public string StrIncidents { get; } = Localizer["Incidents"] ;
+    public string StrIncidentsEyebrow { get; } = Localizer["IncidentsEyebrow"];
+    public string StrKpiTotal { get; } = Localizer["IncidentsKpiTotal"];
+    public string StrKpiHighAbove { get; } = Localizer["IncidentsKpiHighAbove"];
+    public string StrSeverityFilterActive { get; } = Localizer["SeverityFilterActive"];
+    public string StrSeverityFilterReset { get; } = Localizer["SeverityFilterReset"];
     public string StrIncidentList { get; } = Localizer["IncidentList"];
     public string StrNames { get; } = Localizer["Names"];
     public string StrEventDetails { get; } = Localizer["EventDetails"];
@@ -87,8 +93,65 @@ public class IncidentsViewModel: ViewModelBase, ISelectableModule
     public ObservableCollection<Incident> Incidents
     {
         get => _incidents;
-        set => this.RaiseAndSetIfChanged(ref _incidents, value);
+        set
+        {
+            _incidents.CollectionChanged -= OnIncidentsChanged;
+            this.RaiseAndSetIfChanged(ref _incidents, value);
+            _incidents.CollectionChanged += OnIncidentsChanged;
+            RaiseSeveritySummary();
+        }
     }
+
+    private void OnIncidentsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => RaiseSeveritySummary();
+
+    #region S83 SUMMARY AND SEVERITY FILTER
+
+    private readonly GUIClient.Tools.Severity.SeverityFilterState _severityFilter = GetService<GUIClient.Tools.Severity.SeverityFilterState>();
+
+    private static int SeverityOf(Incident i) => GUIClient.Tools.Severity.SeverityScale.FromIncidentSeverity((int?)i.Severity);
+
+    /// <summary>The whole register, whatever the search or the shell filter narrows the list to.</summary>
+    public int AllIncidentsCount => Incidents.Count;
+
+    public int HighAboveIncidentsCount => Incidents.Count(i => SeverityOf(i) >= 3);
+
+    public string Headline => string.Format(Localizer["IncidentsHeadline"], HighAboveIncidentsCount, AllIncidentsCount);
+
+    public bool HasHighAboveIncidents => HighAboveIncidentsCount > 0;
+
+    public string HighAboveSeverityClass => GUIClient.Tools.Severity.SeverityScale.SeverityClass(HighAboveIncidentsCount > 0 ? 3 : 0);
+
+    public bool SeverityFilterActive => _severityFilter.IsActive;
+
+    public string SeverityShownOf => string.Format(Localizer["SeverityFilterShownOf"], ListedIncidents?.Count ?? 0, Incidents.Count);
+
+    public ReactiveCommand<RxVoid, RxVoid> BtResetSeverityFilterClicked { get; private set; } = null!;
+
+    private void RaiseSeveritySummary()
+    {
+        foreach (var n in new[] { nameof(AllIncidentsCount), nameof(HighAboveIncidentsCount), nameof(Headline), nameof(HasHighAboveIncidents),
+                     nameof(HighAboveSeverityClass), nameof(SeverityFilterActive), nameof(SeverityShownOf) })
+            this.RaisePropertyChanged(n);
+    }
+
+    /// <summary>Rebuilds the listed incidents from the full register: the search text and the shell's severity filter, both.</summary>
+    private void ApplyListFilters()
+    {
+        var text = SearchText;
+        if (text == string.Empty && !_severityFilter.IsActive)
+        {
+            ListedIncidents = Incidents;
+        }
+        else
+        {
+            ListedIncidents = new ObservableCollection<Incident>(Incidents.Where(i =>
+                (text == string.Empty || i.Name.Contains(text, StringComparison.OrdinalIgnoreCase)) &&
+                _severityFilter.Matches(SeverityOf(i))));
+        }
+        RaiseSeveritySummary();
+    }
+
+    #endregion
     
     
     private Incident? _selectedIncident;
@@ -163,18 +226,7 @@ public class IncidentsViewModel: ViewModelBase, ISelectableModule
         set
         {
             this.RaiseAndSetIfChanged(ref _searchText, value);
-            if (ListedIncidents != null)
-            {
-                if (SearchText != string.Empty)
-                {
-                    var filteredIncidents = Incidents.Where(i => i.Name.ToLower().Contains(SearchText.ToLower()));
-                    ListedIncidents = new ObservableCollection<Incident>(filteredIncidents);
-                }else
-                {
-                    ListedIncidents = Incidents;
-                }
-
-            }
+            if (ListedIncidents != null) ApplyListFilters();
         }
     }
     
@@ -245,7 +297,13 @@ public class IncidentsViewModel: ViewModelBase, ISelectableModule
         AgentWatch = new GUIClient.ViewModels.Agents.AgentItemWatcher(GUIClient.Agents.AgentItemKinds.Incident,
             () => SelectedIncident?.Id, RefreshIncidentAfterAgentChangeAsync);
         _exportService = GetService<IExportClientService>();
-        
+        _incidents.CollectionChanged += OnIncidentsChanged;
+        BtResetSeverityFilterClicked = ReactiveCommand.Create(() => { _severityFilter.Minimum = 0; });
+        _severityFilter.Changed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_dataLoaded) ApplyListFilters();
+        });
+
         _firstLoad = LoadDataAsync();
         
         BtAddIncidentClicked = ReactiveCommand.CreateFromTask<Window>(AddIncidentAsync);
@@ -339,7 +397,7 @@ public class IncidentsViewModel: ViewModelBase, ISelectableModule
         if (!_dataLoaded)
         {
             Incidents = new ObservableCollection<Incident>((await IncidentsService.GetAllAsync()).OrderByDescending(irp => irp.Name).ToList());
-            ListedIncidents = Incidents;
+            ApplyListFilters();
         }
 
         _dataLoaded = true;
@@ -401,18 +459,20 @@ public class IncidentsViewModel: ViewModelBase, ISelectableModule
         if (result.WasCreated)
         {
             Log.Debug("New incident created {Incident}", result.Incident.Name);
-            ListedIncidents.Insert(0, result.Incident);
+            Incidents.Insert(0, result.Incident);
+            ApplyListFilters();
             SelectedIncident = result.Incident;
             return;
         }
 
         Log.Debug("Incident updated {Incident}", result.Incident.Name);
 
-        var listed = ListedIncidents.FirstOrDefault(i => i.Id == result.Incident.Id);
-        if (listed == null) return;
+        // The register is the source of truth; the list may be a filtered copy of it.
+        var registered = Incidents.FirstOrDefault(i => i.Id == result.Incident.Id);
+        if (registered == null) return;
 
-        var idx = ListedIncidents.IndexOf(listed);
-        ListedIncidents[idx] = result.Incident;
+        Incidents[Incidents.IndexOf(registered)] = result.Incident;
+        ApplyListFilters();
         SelectedIncident = result.Incident;
     }
 
@@ -437,7 +497,9 @@ public class IncidentsViewModel: ViewModelBase, ISelectableModule
         
         await IncidentsService.DeleteAsync(SelectedIncident.Id);
         
-        ListedIncidents!.Remove(SelectedIncident);
+        Incidents.Remove(SelectedIncident);
+        ListedIncidents?.Remove(SelectedIncident);
+        RaiseSeveritySummary();
         
         SelectedIncident = null;
         Attachments.Clear();

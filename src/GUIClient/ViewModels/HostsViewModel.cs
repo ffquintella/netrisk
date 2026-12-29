@@ -198,6 +198,12 @@ public class HostsViewModel : ViewModelBase, ISelectableModule
         AgentWatch = new GUIClient.ViewModels.Agents.AgentItemWatcher(GUIClient.Agents.AgentItemKinds.Host,
             () => SelectedHost?.Id, RefreshHostAfterAgentChangeAsync);
         ExportCommand = ReactiveCommand.CreateFromTask(ExportAsync);
+        BtResetSeverityFilterClicked = ReactiveCommand.Create(() => { _severityFilter.Minimum = 0; });
+        _severityFilter.Changed += (_, _) =>
+        {
+            RaiseSeveritySummary();
+            if (_initialized) ReloadFirstPage();
+        };
         OpenVulnerabilityDetailsCommand = ReactiveCommand.CreateFromTask<HostVulnerabilityRow?>(OpenVulnerabilityDetailsAsync);
 
         StatusOptions =
@@ -726,12 +732,75 @@ public class HostsViewModel : ViewModelBase, ISelectableModule
     }
 
     /// <summary>The filter the list is loaded with, from the search box and the four facets.</summary>
-    public string CurrentFilter() => HostsFilterComposer.Compose(
+    public string CurrentFilter() => _severityFilter.CombineCriticality(HostsFilterComposer.Compose(
         SearchText,
         _selectedStatusOption.Number,
         _selectedTeamOption.Number,
         _selectedCriticalityOption.Number,
-        _selectedEnvironmentOption.Text);
+        _selectedEnvironmentOption.Text), nameof(Host.Criticality)) ?? string.Empty;
+
+    #region S83 SUMMARY AND SEVERITY FILTER
+
+    private readonly GUIClient.Tools.Severity.SeverityFilterState _severityFilter =
+        GetService<GUIClient.Tools.Severity.SeverityFilterState>();
+
+    public string StrHostsEyebrow { get; } = Localizer["HostsEyebrow"];
+    public string StrKpiTotal { get; } = Localizer["HostsKpiTotal"];
+    public string StrKpiHighAbove { get; } = Localizer["HostsKpiHighAbove"];
+    public string StrSeverityFilterActive { get; } = Localizer["SeverityFilterActive"];
+    public string StrSeverityFilterReset { get; } = Localizer["SeverityFilterReset"];
+
+    private DateTimeOffset _summaryLoadedAt = DateTimeOffset.MinValue;
+    private int _allHostsCount;
+    private int _highAboveHostsCount;
+
+    public int AllHostsCount { get => _allHostsCount; private set => this.RaiseAndSetIfChanged(ref _allHostsCount, value); }
+
+    public int HighAboveHostsCount { get => _highAboveHostsCount; private set => this.RaiseAndSetIfChanged(ref _highAboveHostsCount, value); }
+
+    public string Headline => string.Format(Localizer["HostsHeadline"], HighAboveHostsCount, AllHostsCount);
+
+    public bool HasHighAboveHosts => HighAboveHostsCount > 0;
+
+    public string HighAboveSeverityClass => GUIClient.Tools.Severity.SeverityScale.SeverityClass(HighAboveHostsCount > 0 ? 3 : 0);
+
+    public bool SeverityFilterActive => _severityFilter.IsActive;
+
+    public string SeverityShownOf => string.Format(Localizer["SeverityFilterShownOf"], HostsList.Count, _totalHosts);
+
+    public ReactiveCommand<RxVoid, RxVoid> BtResetSeverityFilterClicked { get; private set; } = null!;
+
+    /// <summary>
+    /// The two headline counts from the server, whatever the search, the facets or the shell filter say: they describe the
+    /// inventory, not the current view. Each is a one-row page read for its total; a failure leaves the last numbers.
+    /// </summary>
+    private async Task RefreshSummaryAsync()
+    {
+        try
+        {
+            var all = await HostsService.GetFilteredAsync(1, 1, string.Empty, null);
+            var high = await HostsService.GetFilteredAsync(1, 1, "criticality==5|4", null);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                AllHostsCount = all.Item2;
+                HighAboveHostsCount = high.Item2;
+            });
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("The hosts summary could not be read: {Message}", ex.Message);
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(RaiseSeveritySummary);
+    }
+
+    private void RaiseSeveritySummary()
+    {
+        foreach (var n in new[] { nameof(Headline), nameof(HasHighAboveHosts), nameof(HighAboveSeverityClass), nameof(SeverityFilterActive), nameof(SeverityShownOf) })
+            this.RaisePropertyChanged(n);
+    }
+
+    #endregion
 
     /// <param name="resetPage">Load page 1 (a filter changed).</param>
     /// <param name="targetPage">
@@ -760,6 +829,12 @@ public class HostsViewModel : ViewModelBase, ISelectableModule
                 HostsList = new ObservableCollection<Host>(items);
                 _totalHosts = total;
                 UpdatePaging();
+                RaiseSeveritySummary();
+                if (DateTimeOffset.UtcNow - _summaryLoadedAt > TimeSpan.FromSeconds(30))
+                {
+                    _summaryLoadedAt = DateTimeOffset.UtcNow;
+                    _ = RefreshSummaryAsync();
+                }
 
                 SelectedHost = keepId is { } id ? HostsList.FirstOrDefault(h => h.Id == id) : null;
             });

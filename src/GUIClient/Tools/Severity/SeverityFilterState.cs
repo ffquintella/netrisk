@@ -76,6 +76,27 @@ public sealed class SeverityFilterState
         return $"{field}=={values}";
     }
 
+    /// <summary>
+    /// The Sieve term for a host's <c>criticality</c> (1..5, equality only): severity <c>s</c> is criticality <c>s + 1</c>, so
+    /// "High and above" (3) is <c>criticality==5|4</c>. A host with no criticality is severity none and never matches an
+    /// active filter. <c>null</c> when the filter is off.
+    /// </summary>
+    public string? ToSieveCriticalityTerm(string field)
+    {
+        if (string.IsNullOrWhiteSpace(field)) throw new ArgumentException("A field name is required.", nameof(field));
+        if (!IsActive) return null;
+        var values = string.Join('|', Enumerable.Range(_minimum + 1, SeverityScale.Max - _minimum + 1).Reverse());
+        return $"{field}=={values}";
+    }
+
+    /// <summary>Joins <see cref="ToSieveCriticalityTerm"/> onto a Sieve filter string with the comma Sieve reads as AND.</summary>
+    public string? CombineCriticality(string? existing, string field)
+    {
+        var term = ToSieveCriticalityTerm(field);
+        if (term is null) return existing;
+        return string.IsNullOrWhiteSpace(existing) ? term : existing + "," + term;
+    }
+
     /// <summary>Joins <see cref="ToSieveEqualsTerm"/> onto a Sieve filter string with the comma Sieve reads as AND.</summary>
     public string? CombineEquals(string? existing, string field)
     {

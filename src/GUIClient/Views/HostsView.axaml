@@ -54,7 +54,30 @@
 
         <!-- ===== LEFT: search, facets, list, paging, toolbar ========================== -->
         <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
-            <TextBlock Grid.Row="0" Text="{Binding StrHosts}" Classes="header"/>
+            <StackPanel Grid.Row="0">
+                <TextBlock Text="{Binding StrHosts}" Classes="header"/>
+                <!-- S83: what the inventory says now, from the server's totals. The tint only reinforces the sentence. -->
+                <Border Classes="card compact" Classes.tint-warning="{Binding HasHighAboveHosts}" Margin="4 4 4 0">
+                    <StackPanel>
+                        <TextBlock Classes="cardEyebrow" Text="{Binding StrHostsEyebrow}"/>
+                        <TextBlock Classes="cardHeadline" Text="{Binding Headline}" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Spacing="20">
+                            <KpiTile Caption="{Binding StrKpiTotal}" Value="{Binding AllHostsCount}"/>
+                            <KpiTile Caption="{Binding StrKpiHighAbove}" Value="{Binding HighAboveHostsCount}"
+                                     SeverityClass="{Binding HighAboveSeverityClass}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <!-- S83: the shell's severity filter narrows this list, so the list says so and how to undo it. -->
+                <Border Classes="card" Margin="4 4 4 0" IsVisible="{Binding SeverityFilterActive}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="notice" Text="{Binding StrSeverityFilterActive}"/>
+                        <TextBlock Classes="mono" Text="{Binding SeverityShownOf}"/>
+                        <Button Classes="link" Content="{Binding StrSeverityFilterReset}"
+                                Command="{Binding BtResetSeverityFilterClicked}"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
 
             <TextBox Grid.Row="1" Margin="4 6 4 2"
                      Text="{Binding SearchText}"
@@ -120,6 +143,13 @@
                 </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="entities:Host">
+                        <!-- S83: the 3px edge carries the host's criticality; the pill beside it still states it in words. -->
+                        <Border Classes="sevRow"
+                                Classes.c1="{Binding Criticality, Converter={StaticResource CriticalityToClassConverter}, ConverterParameter=c1}"
+                                Classes.c2="{Binding Criticality, Converter={StaticResource CriticalityToClassConverter}, ConverterParameter=c2}"
+                                Classes.c3="{Binding Criticality, Converter={StaticResource CriticalityToClassConverter}, ConverterParameter=c3}"
+                                Classes.c4="{Binding Criticality, Converter={StaticResource CriticalityToClassConverter}, ConverterParameter=c4}"
+                                Classes.c5="{Binding Criticality, Converter={StaticResource CriticalityToClassConverter}, ConverterParameter=c5}">
                         <Grid ColumnDefinitions="Auto,*">
                             <Border Grid.Column="0" Classes="criticality" Margin="0 0 8 0"
                                     Classes.c1="{Binding Criticality, Converter={StaticResource CriticalityToClassConverter}, ConverterParameter=c1}"
@@ -133,9 +163,10 @@
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding HostName}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Classes="listSubtitle" Text="{Binding Ip}"/>
+                                <TextBlock Classes="listSubtitle mono" Text="{Binding Ip}"/>
                             </StackPanel>
                         </Grid>
+                        </Border>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>

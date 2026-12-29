@@ -12218,4 +12218,12 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="VulnerabilitiesHeadline" xml:space="preserve"><value>{0} of {1} open findings are High or above</value></data>
   <data name="VulnerabilitiesKpiOpen" xml:space="preserve"><value>Open findings</value></data>
   <data name="VulnerabilitiesKpiHighAbove" xml:space="preserve"><value>High and above</value></data>
+  <data name="HostsEyebrow" xml:space="preserve"><value>HOSTS</value></data>
+  <data name="HostsHeadline" xml:space="preserve"><value>{0} of {1} hosts are High criticality or above</value></data>
+  <data name="HostsKpiTotal" xml:space="preserve"><value>Hosts</value></data>
+  <data name="HostsKpiHighAbove" xml:space="preserve"><value>High and above</value></data>
+  <data name="IncidentsEyebrow" xml:space="preserve"><value>INCIDENTS</value></data>
+  <data name="IncidentsHeadline" xml:space="preserve"><value>{0} of {1} incidents are High severity or above</value></data>
+  <data name="IncidentsKpiTotal" xml:space="preserve"><value>Incidents</value></data>
+  <data name="IncidentsKpiHighAbove" xml:space="preserve"><value>High and above</value></data>
 </root>
