@@ -24,6 +24,11 @@ public class GeneralServicesBootstrapper
         services.AddSingleton<GUIClient.Tools.ServerConnection.IConnectionDiagnostics>(_ =>
             new GUIClient.Tools.ServerConnection.ConnectionDiagnostics());
 
+        // S83: the shell's one severity filter; only the shell writes it, screens that opt in read it.
+        services.AddSingleton(sp => new GUIClient.Tools.Severity.SeverityFilterState(
+            new GUIClient.Tools.Severity.ConfigurationSeverityFilterStore(
+                sp.GetRequiredService<IMutableConfigurationService>())));
+
         services.AddSingleton<IRegistrationService>(sp => new RegistrationService(
             sp.GetRequiredService<ILoggerFactory>(),
             sp.GetRequiredService<IMutableConfigurationService>(),

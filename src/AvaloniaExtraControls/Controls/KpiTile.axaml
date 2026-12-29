@@ -1,0 +1,29 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:AvaloniaExtraControls.Controls">
+    <Design.PreviewWith>
+        <Border Padding="30">
+            <controls:KpiTile Caption="OPEN RISKS" Value="42" Delta="+3 this week"/>
+        </Border>
+    </Design.PreviewWith>
+
+    <!-- No colours here: the classes below (metric_label, kpiValue, kpiDelta) are the app's, so the token layer
+         owns the palette, as it does for Badge and GroupBox. -->
+    <Style Selector="controls|KpiTile">
+        <Setter Property="Template">
+            <ControlTemplate>
+                <StackPanel>
+                    <TextBlock Classes="metric_label" Text="{TemplateBinding Caption}"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Name="PART_Value" Classes="kpiValue" Text="{TemplateBinding Value}"/>
+                        <TextBlock Name="PART_Delta" Classes="kpiDelta" Text="{TemplateBinding Delta}"
+                                   IsVisible="{TemplateBinding Delta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    </StackPanel>
+                    <ContentPresenter Name="PART_ContentPresenter"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                </StackPanel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+</Styles>

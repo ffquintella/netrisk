@@ -12208,4 +12208,16 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="AgentDeleteTimelineEntrySideEffectsMSG" xml:space="preserve"><value>This deletion is physical and cannot be undone: NetRisk keeps no copy to restore. The incident and its other timeline entries stay as they are. NetRisk records who deleted the entry and when, without its text.</value></data>
   <data name="AgentAckDeleteTimelineEntryPermanentMSG" xml:space="preserve"><value>I understand this deletion is permanent and NetRisk cannot restore the timeline entry.</value></data>
   <data name="AgentRetractRiskFlagSideEffectsMSG" xml:space="preserve"><value>The reason above, your name and the date take the place of the declaration's note on the risk. A flag NetRisk derives by itself stays set until its basis clears, and this retraction re-checks the flags derived for this risk, as the nightly pass does. No condition that stops the risk being accepted, renewed, closed or deleted is withdrawn.</value></data>
+  <data name="SeverityFilterAll" xml:space="preserve"><value>All</value></data>
+  <data name="SeverityFilterMedium" xml:space="preserve"><value>Medium+</value></data>
+  <data name="SeverityFilterHigh" xml:space="preserve"><value>High+</value></data>
+  <data name="SeverityFilterCritical" xml:space="preserve"><value>Critical</value></data>
+  <data name="SeverityFilterTooltip" xml:space="preserve"><value>Show only items at this severity or above, on every screen that supports it</value></data>
+  <data name="SeverityFilterActive" xml:space="preserve"><value>Filtered by severity</value></data>
+  <data name="SeverityFilterReset" xml:space="preserve"><value>Show all</value></data>
+  <data name="SeverityFilterShownOf" xml:space="preserve"><value>{0} shown of {1}</value></data>
+  <data name="RiskRegisterEyebrow" xml:space="preserve"><value>RISK REGISTER</value></data>
+  <data name="RiskRegisterHeadline" xml:space="preserve"><value>{0} of {1} risks are High or above</value></data>
+  <data name="RiskRegisterKpiOpen" xml:space="preserve"><value>Open risks</value></data>
+  <data name="RiskRegisterKpiHighAbove" xml:space="preserve"><value>High and above</value></data>
 </root>

@@ -1,6 +1,6 @@
 # Proposal — card header, severity edge, KPI tile, monospace identifiers and a network topology map
 
-**Status:** proposal (not yet part of [ui-standard.md](ui-standard.md); nothing here is enforced).
+**Status:** M111 is built and its rules are folded into [ui-standard.md](ui-standard.md) §3.3 and §6.4–§6.6; M112 (§5) is still a proposal.
 Tracked as milestones M111 (§1–§4, §6, tasks T703–T709) and M112 (§5, tasks T710–T718) in the roadmap, spec S83.
 **Origin:** a review of an external commercial security-operations dashboard template, used only as a
 reference for visual language. No code or asset from it is reused, and its licence forbids that.
@@ -40,8 +40,10 @@ in NetRisk already, so this is consolidation more than invention:
   state that is also written as text or an icon (§2.6 still forbids colour alone).
 
 **New tokens** in `Tokens.axaml`: `NrTintCritical`, `NrTintWarning`, `NrTintSuccess`, each a
-`LinearGradientBrush` built from `NrStatusError` / `NrStatusWarning` / `NrStatusSuccess`, never from
-a literal hex.
+`LinearGradientBrush`. *As built:* the start colour is an opaque, dark, desaturated literal in the hue of the
+matching status token, and the end colour is the card surface (Semi background 2). It is a literal, and a recorded
+exception in `Tokens.axaml`, because an alpha stop composites over whatever is behind the card, so a tinted card and a
+plain one would no longer end on the same colour.
 
 ## 2. Severity edge on list rows
 

@@ -8,9 +8,9 @@
     plain `dotnet run` reports the real version.
   -->
   <PropertyGroup>
-    <Version>2.104.0</Version>
-    <AssemblyVersion>2.104.0</AssemblyVersion>
-    <FileVersion>2.104.0</FileVersion>
+    <Version>2.105.0</Version>
+    <AssemblyVersion>2.105.0</AssemblyVersion>
+    <FileVersion>2.105.0</FileVersion>
   </PropertyGroup>
   <PropertyGroup>
     <!--

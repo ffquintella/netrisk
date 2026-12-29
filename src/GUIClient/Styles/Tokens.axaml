@@ -227,6 +227,36 @@
     <!-- Selected cell, drawn at 0.4 alpha. The brand purple, same value as NrAccentPrimary. -->
     <Color x:Key="SystemAccentColor">#FF51496B</Color>
 
+    <!-- ===== Monospace face and card tints (S83, M111) ======================================= -->
+
+    <!--
+        The one fixed-width face. JetBrains Mono (SIL OFL 1.1) is bundled under Assets/Fonts so an
+        identifier reads the same on Windows, macOS and Linux; the system stack follows it as the
+        fallback. Every monospace class in WindowStyles names this resource, so the face changes here.
+    -->
+    <FontFamily x:Key="NrMonoFont">avares://GUIClient/Assets/Fonts#JetBrains Mono, Menlo, Consolas, DejaVu Sans Mono, monospace</FontFamily>
+
+    <!--
+        Exception 4: a card tint is a dark, desaturated start colour that fades into the card surface
+        (Semi background 2, the same step as NrSurfacePanel2), so the tinted and the plain card end on
+        the same colour. They are opaque on purpose: an alpha stop would composite over whatever is
+        behind the card and the two kinds of card would no longer match. The hues follow
+        NrStatusError, NrStatusWarning and NrStatusSuccess, and a tint only ever reinforces a state
+        that is also written as text or an icon (docs/ui-standard.md section 2.6).
+    -->
+    <LinearGradientBrush x:Key="NrTintCritical" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#3A1F22" Offset="0" />
+        <GradientStop Color="{DynamicResource SemiBackground2Color}" Offset="0.7" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="NrTintWarning" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#3A2C17" Offset="0" />
+        <GradientStop Color="{DynamicResource SemiBackground2Color}" Offset="0.7" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="NrTintSuccess" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#16332A" Offset="0" />
+        <GradientStop Color="{DynamicResource SemiBackground2Color}" Offset="0.7" />
+    </LinearGradientBrush>
+
     <!-- ===== Gantt ramp ====================================================================== -->
 
     <!-- Exception 3: these four sit side by side in one chart, so they are picked against each

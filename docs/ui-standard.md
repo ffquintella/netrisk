@@ -209,6 +209,18 @@ Typography is class-driven via `TextBlock.Classes=""`. Do not set `FontSize`, `F
 | `statusBar` | Status bar caption | Dark text | Over `Grid.statusBar` |
 | `riskHeader` | Inline label over a light/colored swatch | Dark text (`#090909`) | Risk summary rows (e.g. vulnerability→risk link) |
 | `warning` / `warning2` | Warning message | Red background variants | Blocking/notice banners |
+| `cardEyebrow` | Names a data card | 11pt, medium, letter-spaced, `NrTextTertiary` | First line of a `Border.card` (§6.4) |
+| `cardHeadline` | What a data card says now | 16pt, semi-bold, wraps | Second line of a `Border.card` (§6.4) |
+| `kpiValue` / `kpiDelta` | A headline number and its change | 32pt semi-bold / 11pt secondary | Inside a `KpiTile` (§6.5) |
+| `mono` | An identifier read character by character | Bundled monospace face | ids, CVE/CWE, addresses, hashes, log timestamps (§3.3) |
+
+### 3.3 Monospace identifiers
+
+`TextBlock.mono` / `SelectableTextBlock.mono` set the face to the `NrMonoFont` resource in `Tokens.axaml`:
+JetBrains Mono (SIL OFL 1.1), bundled under `src/GUIClient/Assets/Fonts` with its licence text, with the system
+monospace stack as fallback. Use it for ids and references, CVE/CWE numbers, IP addresses and CIDR ranges, hostnames
+in tables, hashes, fingerprints and log timestamps. Never for names, titles, descriptions or whole mixed columns:
+a monospace face is noise unless it contrasts with prose. Do not paste a font stack into a style; name the resource.
 
 ### 3.2 Localization
 
@@ -708,6 +720,37 @@ Three rules that are not obvious and have each caused a real defect:
 - **Overlay scrim:** use `Grid#OverlayGridCtrl` for modal-blocking effects (already styled).
 - **Warnings:** `TextBlock.warning` (soft) or `TextBlock.warning2` (strong).
 - **Tooltips:** wrap icon/badge in a `Border` with `Classes="tooltip"` (1 s show delay) and set `ToolTip.Tip="{Binding Str...}"`.
+
+### 6.4 Data cards: eyebrow, headline, tint
+
+A `Border.card` that shows read-only data opens with `TextBlock.cardEyebrow` (what the block is) and
+`TextBlock.cardHeadline` (what it says now, as a sentence). The eyebrow is stored upper-case in the three `.resx`
+files — Avalonia has no text transform and `ToUpper()` fails in some locales. `formCard` collects input and keeps
+`sectionCaption`; the two vocabularies do not mix.
+
+A card whose state is **also written as text or an icon** may take `tint-critical`, `tint-warning` or
+`tint-success`. The tint is `NrTint*` (a dark, desaturated start colour fading into the card surface); it reinforces
+and never carries meaning alone (§2.6).
+
+### 6.5 Severity edge and KPI tile
+
+- **Row edge.** A list row wraps its content in `Border.sevRow` plus a severity class: `s0`..`s4` for a finding or a
+  risk, `c1`..`c5` for a host's criticality (the pairing the pills use). The class comes from
+  `GUIClient.Tools.Severity.SeverityScale` — no view or view-model does that arithmetic — through
+  `behaviors:StyleClassBinding.Class`. The pill still states the severity in words. Not for DataGrid rows, which keep
+  the pill in a cell.
+- **KpiTile.** A headline number is a `KpiTile` (`AvaloniaExtraControls`), not two loose `TextBlock`s. `Value`,
+  `Caption` and `Delta` are strings the view-model has already formatted and localised; `SeverityClass` (`s0`..`s4`)
+  colours the value.
+
+### 6.6 The shell's severity filter
+
+One segmented control in the `NavigationBar` (All, Medium+, High+, Critical) writes `SeverityFilterState`; a screen
+**opts in** by reading it. It is a view preference, not an authorization rule: it narrows what a screen shows and never
+widens what an entity scope returns. An opted-in screen must say when it is filtering ("N shown of M", with a reset),
+keep its own totals from silently changing meaning, and judge a host by `SeverityScale.FromCriticality` and a risk by
+its score through `SeverityScale.FromRiskScorePair`. First screen to opt in: the risk register
+(`RiskViewModel`, `RiskView.axaml`).
 
 ---
 

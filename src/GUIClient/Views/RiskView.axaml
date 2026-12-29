@@ -41,13 +41,39 @@
         <convertes:ActionTooltipConverter x:Key="ActionTooltipConverter"/>
         <convertes:Track9FlagSummaryConverter x:Key="Track9FlagSummaryConverter"/>
         <convertes:RiskScoreSummaryConverter x:Key="RiskScoreSummaryConverter"/>
+        <convertes:RiskSeverityClassConverter x:Key="RiskSeverityClassConverter"/>
         
     </UserControl.Resources>
     
     <Grid ColumnDefinitions="Auto, 1, *" >
         <!-- LEFT SIDE AREA -->
         <Grid Grid.Column="0" RowDefinitions="Auto, Auto, *, Auto, Auto" ColumnDefinitions="*">
-            <TextBlock Grid.Row="0" Classes="header2" Text="{Binding StrRisk, Mode=OneTime}" HorizontalAlignment="Stretch"/>
+            <StackPanel Grid.Row="0">
+                <TextBlock Classes="header2" Text="{Binding StrRisk, Mode=OneTime}" HorizontalAlignment="Stretch"/>
+                <!-- S83: what the register says now. The tint only reinforces the sentence and the count beside it. -->
+                <Border Classes="card" Classes.tint-warning="{Binding HasHighAndAboveRisks}" Margin="0 4 5 4">
+                    <StackPanel>
+                        <TextBlock Classes="cardEyebrow" Text="{Binding StrRiskRegisterEyebrow}"/>
+                        <TextBlock Classes="cardHeadline" Text="{Binding RiskRegisterHeadline}" MaxWidth="360"/>
+                        <StackPanel Orientation="Horizontal" Spacing="28">
+                            <KpiTile Caption="{Binding StrRiskRegisterKpiOpen}" Value="{Binding OpenRiskCount}"/>
+                            <KpiTile Caption="{Binding StrRiskRegisterKpiHighAbove}" Value="{Binding HighAndAboveRiskCount}"
+                                     SeverityClass="{Binding HighAndAboveSeverityClass}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <!-- S83: the shell's severity filter narrows this list, so the list says so and how to undo it. -->
+                <Border Classes="card" Margin="0 0 5 4" IsVisible="{Binding SeverityFilterActive}">
+                    <Grid ColumnDefinitions="*, Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Classes="notice" Text="{Binding StrSeverityFilterActive}"/>
+                            <TextBlock Classes="mono" Text="{Binding SeverityShownOf}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="link" Content="{Binding StrSeverityFilterReset}"
+                                Command="{Binding BtResetSeverityFilterClicked}"/>
+                    </Grid>
+                </Border>
+            </StackPanel>
             <!-- Filter Control Bar -->
             <Grid Grid.Row="1" ColumnDefinitions=" *, Auto, Auto, Auto,Auto" Margin="0 0 5 0">
                 <TextBlock Grid.Column="0" Text="{Binding StrStatusFilter, Mode=OneTime}" Margin="5 5"/>
@@ -89,6 +115,14 @@
                 </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
+                        <!-- S83: the 3px edge carries the row's severity; the score line below still states it in words. -->
+                        <Border Classes="sevRow">
+                            <behaviors:StyleClassBinding.Class>
+                                <MultiBinding Converter="{StaticResource RiskSeverityClassConverter}">
+                                    <Binding Path="Id"/>
+                                    <Binding Path="$parent[ListBox].((dvm:RiskViewModel)DataContext).ScoreSummaries"/>
+                                </MultiBinding>
+                            </behaviors:StyleClassBinding.Class>
                         <StackPanel Orientation="Vertical">
                             <TextBlock Text="{Binding Subject}" TextWrapping="Wrap" MaxWidth="400" />
                             <TextBlock Classes="header_detail" FontSize="11" MaxWidth="400" TextWrapping="Wrap">
@@ -116,6 +150,7 @@
                                 </TextBlock.Text>
                             </TextBlock>
                         </StackPanel>
+                        </Border>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>

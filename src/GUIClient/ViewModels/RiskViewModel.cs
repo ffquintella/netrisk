@@ -1,3 +1,4 @@
+using GUIClient.Tools.Severity;
 using GUIClient.ViewModels.Dialogs.Results;
 using GUIClient.ViewModels.Dialogs.Parameters;
 using GUIClient.ViewModels.Dialogs;
@@ -683,7 +684,7 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
     public IReadOnlyDictionary<int, RiskScorePair> ScoreSummaries
     {
         get => _scoreSummaries;
-        private set => this.RaiseAndSetIfChanged(ref _scoreSummaries, value);
+        private set { this.RaiseAndSetIfChanged(ref _scoreSummaries, value); RefreshSeverityView(); }
     }
 
     private ObservableCollection<Risk>? _allRisks;
@@ -696,6 +697,7 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
             if (value == null) return;
             Risks = value;
             this.RaiseAndSetIfChanged(ref _allRisks, value);
+            RefreshSeverityView();
         }
     }
 
@@ -1157,6 +1159,7 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
         StrClosed = Localizer["Closed"].ToString().ToUpper();
         StrReopen = Localizer["Reopen"];
         StrGovernance = Localizer["Governance"];
+        InitializeSeverityView();
         Track9FlagOptions.Add(new Track9FlagFilterOption(null, Localizer["Track9AllFlags"]));
         foreach (var flag in Model.RiskFlags.RiskFlagCatalogue.Flags)
             Track9FlagOptions.Add(new Track9FlagFilterOption(flag.Code,
@@ -1381,6 +1384,12 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
         if (Track9FlagFilter?.Code is { } selectedFlag)
             Risks = new ObservableCollection<Risk>(Risks!.Where(r =>
                 GUIClient.Tools.Track9.Track9RegisterFlags.Matches(r.Id, selectedFlag, _track9FlagRows)));
+
+        // S83: the shell's severity filter, last so it narrows whatever the screen's own filters let through.
+        if (_severityFilter.IsActive)
+            Risks = new ObservableCollection<Risk>(Risks!.Where(r =>
+                _severityFilter.Matches(RiskRegisterSeverity.Of(r.Id, ScoreSummaries))));
+        RaiseSeverityViewChanged();
     }
 
     private void CleanFilters()
@@ -2005,6 +2014,77 @@ public class RiskViewModel: ViewModelBase, ISelectableModule
         }
     }
     
+    #region SEVERITY VIEW (S83)
+
+    private readonly SeverityFilterState _severityFilter = GetService<SeverityFilterState>();
+
+    private static readonly string ClosedStatusName = RiskHelper.GetRiskStatusName(RiskStatus.Closed);
+
+    public string StrRiskRegisterEyebrow { get; } = Localizer["RiskRegisterEyebrow"];
+    public string StrRiskRegisterKpiOpen { get; } = Localizer["RiskRegisterKpiOpen"];
+    public string StrRiskRegisterKpiHighAbove { get; } = Localizer["RiskRegisterKpiHighAbove"];
+    public string StrSeverityFilterActive { get; } = Localizer["SeverityFilterActive"];
+    public string StrSeverityFilterReset { get; } = Localizer["SeverityFilterReset"];
+
+    /// <summary>The headline of the summary card: what the register says now, as a sentence.</summary>
+    public string RiskRegisterHeadline => string.Format(Localizer["RiskRegisterHeadline"], HighAndAboveRiskCount, OpenRiskCount);
+
+    /// <summary>Open risks in the register, before the shell's severity filter (the filter narrows the list, not the count).</summary>
+    public int OpenRiskCount => _allRisks?.Count(r => r.Status != ClosedStatusName) ?? 0;
+
+    /// <summary>Open risks whose score puts them in High or above.</summary>
+    public int HighAndAboveRiskCount => _allRisks is null
+        ? 0
+        : RiskRegisterSeverity.CountAtLeast(
+            _allRisks.Where(r => r.Status != ClosedStatusName).Select(r => r.Id), ScoreSummaries, 3);
+
+    /// <summary>True when any open risk is High or above, which tints the summary card.</summary>
+    public bool HasHighAndAboveRisks => HighAndAboveRiskCount > 0;
+
+    /// <summary>The style class of the "High and above" tile: it is the colour of the worst band it counts.</summary>
+    public string HighAndAboveSeverityClass => SeverityScale.SeverityClass(HighAndAboveRiskCount > 0 ? 3 : 0);
+
+    /// <summary>True while the shell's filter hides part of the list, so the list says why it is short.</summary>
+    public bool SeverityFilterActive => _severityFilter.IsActive;
+
+    /// <summary>"12 shown of 40": a header total never silently changes meaning.</summary>
+    public string SeverityShownOf => string.Format(Localizer["SeverityFilterShownOf"], Risks.Count, _allRisks?.Count ?? 0);
+
+    public void ResetSeverityFilter() => _severityFilter.Minimum = 0;
+
+    private void InitializeSeverityView()
+    {
+        BtResetSeverityFilterClicked = ReactiveCommand.Create(ResetSeverityFilter);
+        _severityFilter.Changed += (_, _) =>
+        {
+            // The list narrows or widens; the cards above it do not, so only the list is rebuilt.
+            if (_allRisks != null) ApplyFilter();
+            else RaiseSeverityViewChanged();
+        };
+    }
+
+    public ReactiveCommand<RxVoid, RxVoid> BtResetSeverityFilterClicked { get; private set; } = null!;
+
+    /// <summary>Called when the data a card reads changes: the register itself or the scores behind it.</summary>
+    private void RefreshSeverityView()
+    {
+        if (_allRisks != null && _severityFilter.IsActive) ApplyFilter();
+        else RaiseSeverityViewChanged();
+    }
+
+    private void RaiseSeverityViewChanged()
+    {
+        this.RaisePropertyChanged(nameof(OpenRiskCount));
+        this.RaisePropertyChanged(nameof(HighAndAboveRiskCount));
+        this.RaisePropertyChanged(nameof(HasHighAndAboveRisks));
+        this.RaisePropertyChanged(nameof(HighAndAboveSeverityClass));
+        this.RaisePropertyChanged(nameof(RiskRegisterHeadline));
+        this.RaisePropertyChanged(nameof(SeverityFilterActive));
+        this.RaisePropertyChanged(nameof(SeverityShownOf));
+    }
+
+    #endregion
+
     private async Task LoadRisksAsync(bool includeClosed = false)
     {
         AllRisks = new ObservableCollection<Risk>(await RisksService.GetAllRisksAsync(includeClosed));

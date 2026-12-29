@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:dvm="clr-namespace:GUIClient.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="320" d:DesignHeight="32"
+             x:DataType="dvm:SeverityFilterBarViewModel" x:Class="GUIClient.Views.SeverityFilterBar">
+    <Design.DataContext>
+        <dvm:SeverityFilterBarViewModel/>
+    </Design.DataContext>
+
+    <!-- S83: the shell's severity filter. A ListBox, not four Buttons, so exactly one segment is selected and the
+         arrow keys move it; each segment keeps its text, so colour is never the only signal. -->
+    <ListBox Classes="severitySegments" ItemsSource="{Binding Segments}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+             ToolTip.Tip="{Binding StrTooltip}" VerticalAlignment="Center">
+        <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal"/>
+            </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="dvm:SeveritySegment">
+                <TextBlock Text="{Binding Label}"/>
+            </DataTemplate>
+        </ListBox.ItemTemplate>
+    </ListBox>
+</UserControl>

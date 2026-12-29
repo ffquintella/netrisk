@@ -12,6 +12,17 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.105.0] - 2026-12-29
+
+### Added
+
+- Add a severity filter to the desktop shell (All, Medium+, High+, Critical), remembered between sessions, which the risk register honours and reports as "N shown of M" with a one-click reset (T707, T708, S83)
+- Add a summary card with headline numbers to the risk register, a severity edge on each risk row, and a bundled monospace face for identifiers (T703, T704, T705, T706, T709, S83)
+
+### Changed
+
+- Read the monospace face of the agent fingerprint, the token secret and the configuration diff from one resource instead of three copies of a font stack (T703, S83)
+
 ## [2.104.0] - 2026-12-28
 
 ### Added

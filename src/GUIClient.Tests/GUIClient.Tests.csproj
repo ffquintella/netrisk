@@ -64,6 +64,8 @@
     <Compile Include="..\GUIClient\Navigation\ISelectableModule.cs" LinkBase="Navigation" />
     <Compile Include="..\GUIClient\Navigation\ModuleLeaveGuards.cs" LinkBase="Navigation" />
     <Compile Include="..\GUIClient\Tools\Navigation\*.cs" LinkBase="Tools/Navigation" />
+    <!-- S83: the severity scale and the shell filter state, free of Avalonia. -->
+    <Compile Include="..\GUIClient\Tools\Severity\*.cs" LinkBase="Tools/Severity" />
     <!-- T453 (S61 §9.1): the main dashboard's pure half — the layout model and computed placement, the panel catalogue,
          the flow packing, the permission-derived default layout and the editor operations. No Avalonia in any of them;
          the DashboardGrid panel and the views that apply them are not compiled here. -->

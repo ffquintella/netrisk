@@ -258,7 +258,7 @@
          agent shows, so it is set apart in a fixed-width face where 0/O and 1/l cannot be mistaken. -->
     <Style Selector="TextBlock.agentFingerprint">
         <Setter Property="Foreground" Value="{DynamicResource NrTextPrimary}"/>
-        <Setter Property="FontFamily" Value="Menlo, Consolas, DejaVu Sans Mono, monospace"/>
+        <Setter Property="FontFamily" Value="{DynamicResource NrMonoFont}"/>
         <Setter Property="FontSize" Value="22"/>
         <Setter Property="FontWeight" Value="Bold"/>
         <Setter Property="Margin" Value="0 2 0 8"/>
@@ -268,7 +268,7 @@
          so a long token reads character by character and can be selected by keyboard. -->
     <Style Selector="SelectableTextBlock.tokenSecret">
         <Setter Property="Foreground" Value="{DynamicResource NrTextPrimary}"/>
-        <Setter Property="FontFamily" Value="Menlo, Consolas, DejaVu Sans Mono, monospace"/>
+        <Setter Property="FontFamily" Value="{DynamicResource NrMonoFont}"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
         <Setter Property="Margin" Value="0 4 0 4"/>
     </Style>
@@ -384,6 +384,94 @@
         <Setter Property="CornerRadius" Value="4"/>
         <Setter Property="Padding" Value="12"/>
         <Setter Property="Margin" Value="4"/>
+    </Style>
+
+    <!-- S83 (M111): identifiers a user compares, copies or reads character by character — ids, CVE and CWE
+         numbers, addresses, hashes, timestamps in logs. Not for prose or whole mixed columns. -->
+    <Style Selector="TextBlock.mono">
+        <Setter Property="FontFamily" Value="{DynamicResource NrMonoFont}"/>
+    </Style>
+    <Style Selector="SelectableTextBlock.mono">
+        <Setter Property="FontFamily" Value="{DynamicResource NrMonoFont}"/>
+    </Style>
+
+    <!-- S83 (M111): what a data card is (eyebrow) and what it says now (headline). The eyebrow text is stored
+         upper-case in the resources: Avalonia has no text-transform and ToUpper() breaks in some locales. -->
+    <Style Selector="TextBlock.cardEyebrow">
+        <Setter Property="Foreground" Value="{DynamicResource NrTextTertiary}"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="LetterSpacing" Value="1"/>
+        <Setter Property="Margin" Value="0 0 0 2"/>
+    </Style>
+    <Style Selector="TextBlock.cardHeadline">
+        <Setter Property="Foreground" Value="{DynamicResource NrTextPrimary}"/>
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0 0 0 8"/>
+    </Style>
+
+    <!-- S83 (M111): a card whose state is also written as text or an icon takes the matching tint. -->
+    <Style Selector="Border.card.tint-critical">
+        <Setter Property="Background" Value="{DynamicResource NrTintCritical}"/>
+    </Style>
+    <Style Selector="Border.card.tint-warning">
+        <Setter Property="Background" Value="{DynamicResource NrTintWarning}"/>
+    </Style>
+    <Style Selector="Border.card.tint-success">
+        <Setter Property="Background" Value="{DynamicResource NrTintSuccess}"/>
+    </Style>
+
+    <!-- S83 (M111): the headline number of a KpiTile. Larger than metric_value, which stays for plugin tiles. -->
+    <Style Selector="TextBlock.kpiValue">
+        <Setter Property="FontSize" Value="32"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource NrTextPrimary}"/>
+    </Style>
+    <!-- S83 (M111): a KpiTile's value takes the severity colour of its `s0`..`s4` class (s0, none, keeps plain text). -->
+    <Style Selector="KpiTile.s1 /template/ TextBlock.kpiValue">
+        <Setter Property="Foreground" Value="{DynamicResource NrCriticality2}"/>
+    </Style>
+    <Style Selector="KpiTile.s2 /template/ TextBlock.kpiValue">
+        <Setter Property="Foreground" Value="{DynamicResource NrCriticality3}"/>
+    </Style>
+    <Style Selector="KpiTile.s3 /template/ TextBlock.kpiValue">
+        <Setter Property="Foreground" Value="{DynamicResource NrCriticality4}"/>
+    </Style>
+    <Style Selector="KpiTile.s4 /template/ TextBlock.kpiValue">
+        <Setter Property="Foreground" Value="{DynamicResource NrCriticality5}"/>
+    </Style>
+
+    <!-- S83 (M111): a list row marked by a 3px left edge in the colour of its pill. The pill still carries the label,
+         so the colour is never the only signal (docs/ui-standard.md section 2.6). `s0`..`s4` are a finding's severity,
+         `c1`..`c5` a host's criticality (the same pairing the pills use), `unset` has neither. Not for DataGrid rows. -->
+    <Style Selector="Border.sevRow">
+        <Setter Property="BorderThickness" Value="3 0 0 0"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NrCriticalityUnset}"/>
+        <Setter Property="Padding" Value="8 4"/>
+    </Style>
+    <Style Selector="Border.sevRow.c1">
+        <Setter Property="BorderBrush" Value="{DynamicResource NrCriticality1}"/>
+    </Style>
+    <Style Selector="Border.sevRow.c2, Border.sevRow.s1">
+        <Setter Property="BorderBrush" Value="{DynamicResource NrCriticality2}"/>
+    </Style>
+    <Style Selector="Border.sevRow.c3, Border.sevRow.s2">
+        <Setter Property="BorderBrush" Value="{DynamicResource NrCriticality3}"/>
+    </Style>
+    <Style Selector="Border.sevRow.c4, Border.sevRow.s3">
+        <Setter Property="BorderBrush" Value="{DynamicResource NrCriticality4}"/>
+    </Style>
+    <Style Selector="Border.sevRow.c5, Border.sevRow.s4">
+        <Setter Property="BorderBrush" Value="{DynamicResource NrCriticality5}"/>
+    </Style>
+
+    <Style Selector="TextBlock.kpiDelta">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Foreground" Value="{DynamicResource NrTextSecondary}"/>
+        <Setter Property="VerticalAlignment" Value="Bottom"/>
+        <Setter Property="Margin" Value="8 0 0 6"/>
     </Style>
 
     <!-- Caption above a metric. -->
@@ -1384,6 +1472,25 @@
     </Style>
 
     <!-- Content list — ListBox used as the main content list in a view -->
+    <!-- S83 (M111): the shell's severity filter — a short row of segments, one selected. -->
+    <Style Selector="ListBox.severitySegments">
+        <Setter Property="Background" Value="{DynamicResource NrSurfacePanel1}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NrBorderSubtle}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Padding" Value="2"/>
+    </Style>
+    <Style Selector="ListBox.severitySegments ListBoxItem">
+        <Setter Property="Padding" Value="10 3"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="CornerRadius" Value="3"/>
+        <Setter Property="Foreground" Value="{DynamicResource NrTextSecondary}"/>
+    </Style>
+    <Style Selector="ListBox.severitySegments ListBoxItem:selected /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NrAccentPrimary}"/>
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource NrTextOnAccent}"/>
+    </Style>
+
     <Style Selector="ListBox.content-list">
         <Setter Property="MinHeight" Value="100"/>
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -1415,7 +1522,7 @@
     <!-- M65 (S55): the diff of a client configuration file and the bridge command, in a fixed-width face so the columns of
          the JSON line up and the user reads exactly what will be written. Kept above agentChanged, which must stay last. -->
     <Style Selector="TextBox.agentDiff">
-        <Setter Property="FontFamily" Value="Menlo, Consolas, DejaVu Sans Mono, monospace"/>
+        <Setter Property="FontFamily" Value="{DynamicResource NrMonoFont}"/>
         <Setter Property="FontSize" Value="12"/>
     </Style>
 

@@ -271,16 +271,24 @@ the previously logged 162 (a doubled log count). 102 were fixed and 4 waived wit
 
 ### [M111] Desktop visual language: cards, severity edge, KPI tile, monospace face and shell severity filter
 > outcome: Desktop screens share one visual vocabulary for data cards (eyebrow, headline, state tint), severity-marked list rows, headline numbers and identifiers in a bundled monospace face, and a single severity filter in the shell applies to every screen that opts in; piloted on the risk list and promoted into the UI standard.
+> version: 2.105.0
 > spec: S83
 > depends-on: M1
 
-- [ ] T703 Add the `NrTintCritical`/`NrTintWarning`/`NrTintSuccess` tokens and the `NrMonoFont` resource, bundle the monospace face (regular and bold, with its licence text and a third-party notice entry) as an Avalonia resource, add `TextBlock.mono`/`SelectableTextBlock.mono`, and point `agentFingerprint`, `tokenSecret` and `agentDiff` at the resource (S83)
-- [ ] T704 Add `cardEyebrow`, `cardHeadline` and the `tint-critical`/`tint-warning`/`tint-success` card classes with their strings in all three `.resx` files (S83)
-- [ ] T705 Add `Border.sevRow` with the `s0..s4` and `c1..c5` suffixes and the Avalonia-free class that maps a severity or criticality to its style class, with tests (S83)
-- [ ] T706 Add the `KpiTile` control in `AvaloniaExtraControls` with the `kpiValue` style, optional delta, severity and sparkline slot, and the Avalonia-free logic compiled into `GUIClient.Tests` (S83)
-- [ ] T707 Add `SeverityFilterState` in `SharedServices` with the shared `c1..c5` to `s0..s4` mapping, per-user persistence through the user-preferences store and the default of all severities, with tests (S83)
-- [ ] T708 Add the severity segmented control to the shell, the "filter active" chip with reset and the per-screen opt-in, applying the filter as a Sieve term on each opted-in screen's query and keeping a "shown of" counter, with a test that it never changes an entity scope (S83)
-- [ ] T709 Pilot the vocabulary on the risk list and its summary header, check `./build.sh LintUi` stays at zero, and fold the accepted rules into `docs/ui-standard.md` (S83)
+- [x] T703 Add the `NrTintCritical`/`NrTintWarning`/`NrTintSuccess` tokens and the `NrMonoFont` resource, bundle the monospace face (regular and bold, with its licence text and a third-party notice entry) as an Avalonia resource, add `TextBlock.mono`/`SelectableTextBlock.mono`, and point `agentFingerprint`, `tokenSecret` and `agentDiff` at the resource (S83)
+  - note: delivered 2026-12-29; JetBrains Mono Regular and Bold are bundled from a copy already on this machine together with the licence text taken from that copy, so confirm both against the upstream release before shipping; the card tints are opaque literals in `Tokens.axaml` (recorded as exception 4) rather than aliases, see S83 section 1; not seen running in the desktop, UI tests not run (S54 §3)
+- [x] T704 Add `cardEyebrow`, `cardHeadline` and the `tint-critical`/`tint-warning`/`tint-success` card classes with their strings in all three `.resx` files (S83)
+  - note: delivered 2026-12-29; classes and `tint-*` only, the eyebrow and headline strings belong to each screen that uses them (first use: the risk register)
+- [x] T705 Add `Border.sevRow` with the `s0..s4` and `c1..c5` suffixes and the Avalonia-free class that maps a severity or criticality to its style class, with tests (S83)
+  - note: delivered 2026-12-29; the mapping class is `SeverityScale`, which also maps a register score to a severity through `RiskBand` (`SeverityScaleTest`)
+- [x] T706 Add the `KpiTile` control in `AvaloniaExtraControls` with the `kpiValue` style, optional delta, severity and sparkline slot, and the Avalonia-free logic compiled into `GUIClient.Tests` (S83)
+  - note: delivered 2026-12-29; the control takes `SeverityClass` as a string so its only logic, the mapping, stays in the tested `SeverityScale`; not seen running, UI tests not run (S54 §3)
+- [x] T707 Add `SeverityFilterState` in `SharedServices` with the shared `c1..c5` to `s0..s4` mapping, per-user persistence through the user-preferences store and the default of all severities, with tests (S83)
+  - note: delivered 2026-12-29; the state is in `GUIClient/Tools/Severity`, not `SharedServices` as the task said, because `SharedServices` is shared with the server and the filter is a client preference; stored in the client configuration under `severityFilterMinimum`
+- [x] T708 Add the severity segmented control to the shell, the "filter active" chip with reset and the per-screen opt-in, applying the filter as a Sieve term on each opted-in screen's query and keeping a "shown of" counter, with a test that it never changes an entity scope (S83)
+  - note: delivered 2026-12-29; the control is in the `NavigationBar`; the risk register filters client-side after its own filters because that screen loads its whole list and has no server-side filter to add a term to, so the Sieve term (`SeverityFilterState.ToSieveTerm`) is ready for screens that do; the 'filter active' notice is built into the risk register, not yet a shared component; not seen running, UI tests not run (S54 §3)
+- [x] T709 Pilot the vocabulary on the risk list and its summary header, check `./build.sh LintUi` stays at zero, and fold the accepted rules into `docs/ui-standard.md` (S83)
+  - note: delivered 2026-12-29; the pilot is the risk register (summary card, row edge, filter notice) and the rules are in docs/ui-standard.md sections 3.3 and 6.4–6.6; `./build.sh LintUi` is at zero; not seen running, UI tests not run (S54 §3)
 
 ### [M112] Network topology map
 > outcome: A user sees a map of their hosts grouped by subnet and named location, each host coloured by its risk, built from host addresses and the routes a scanner reported, and can declare subnets and name networks and locations to refine it; the map is exportable and respects entity scope.

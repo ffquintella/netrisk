@@ -35,7 +35,7 @@
                 </Badge>
             </Border>
         </StackPanel>
-        <Rectangle Grid.Column="1" />
+        <views:SeverityFilterBar Grid.Column="1" HorizontalAlignment="Center"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
             <Border ToolTip.Tip="{Binding StrTrack9Workspace}" Classes="tooltip">
                 <Button Classes="nav-base nav-icon" IsEnabled="{Binding CanOpenTrack9}"

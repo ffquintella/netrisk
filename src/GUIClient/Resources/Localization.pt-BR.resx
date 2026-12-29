@@ -12215,4 +12215,16 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="AgentDeleteTimelineEntrySideEffectsMSG" xml:space="preserve"><value>Esta exclusão é física e não pode ser desfeita: o NetRisk não guarda cópia para restaurar. O incidente e as outras entradas da sua linha do tempo permanecem como estão. O NetRisk registra quem excluiu a entrada e quando, sem o texto dela.</value></data>
   <data name="AgentAckDeleteTimelineEntryPermanentMSG" xml:space="preserve"><value>Entendo que esta exclusão é permanente e que o NetRisk não consegue restaurar a entrada da linha do tempo.</value></data>
   <data name="AgentRetractRiskFlagSideEffectsMSG" xml:space="preserve"><value>A justificativa acima, o seu nome e a data tomam o lugar da nota da declaração no risco. Um sinalizador que o próprio NetRisk deriva continua ativo até que sua base deixe de existir, e esta retirada reavalia os sinalizadores derivados para este risco, como faz a rotina noturna. Nenhuma condição que impeça o risco de ser aceito, renovado, encerrado ou excluído é retirada.</value></data>
+  <data name="SeverityFilterAll" xml:space="preserve"><value>Todas</value></data>
+  <data name="SeverityFilterMedium" xml:space="preserve"><value>Média+</value></data>
+  <data name="SeverityFilterHigh" xml:space="preserve"><value>Alta+</value></data>
+  <data name="SeverityFilterCritical" xml:space="preserve"><value>Crítica</value></data>
+  <data name="SeverityFilterTooltip" xml:space="preserve"><value>Mostrar apenas itens com esta severidade ou acima, em todas as telas que oferecem esse filtro</value></data>
+  <data name="SeverityFilterActive" xml:space="preserve"><value>Filtrado por severidade</value></data>
+  <data name="SeverityFilterReset" xml:space="preserve"><value>Mostrar todos</value></data>
+  <data name="SeverityFilterShownOf" xml:space="preserve"><value>{0} exibidos de {1}</value></data>
+  <data name="RiskRegisterEyebrow" xml:space="preserve"><value>REGISTRO DE RISCOS</value></data>
+  <data name="RiskRegisterHeadline" xml:space="preserve"><value>{0} de {1} riscos são Altos ou acima</value></data>
+  <data name="RiskRegisterKpiOpen" xml:space="preserve"><value>Riscos abertos</value></data>
+  <data name="RiskRegisterKpiHighAbove" xml:space="preserve"><value>Alto e acima</value></data>
 </root>
