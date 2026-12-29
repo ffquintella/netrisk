@@ -26,7 +26,7 @@
 
   <ItemGroup>
     <PackageReference Include="Glob" Version="1.1.9" />
-    <PackageReference Include="InnoSetup.ScriptBuilder" Version="6.3.0" />
+    <PackageReference Include="InnoSetup.ScriptBuilder" Version="7.1.0" />
     <!-- Explicit package references to fix security vulnerabilities (CVE-2025-55247) -->
     <!-- MSBuild packages: from 18.10 on the line targets .NET 11 (net11.0 + net472 only), which is why
          this project moved to net11.0 together with them (S56). Keep the three on one version.
