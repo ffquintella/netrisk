@@ -27,7 +27,7 @@ internal sealed class ScopedRecordCatalogue(DbContext context)
         typeof(ScanImport), typeof(SlaConfiguration), typeof(RiskAppetite), typeof(EntityRiskReviewer),
         typeof(RiskReviewCampaign), typeof(NrFile), typeof(RiskIndexSnapshot), typeof(RiskIndexObjectDay),
         typeof(RiskIndexObjectAttribution), typeof(RiskIndexClassDay), typeof(RiskIndexBridge), typeof(VendorScore),
-        typeof(VendorAsset)
+        typeof(VendorAsset), typeof(NetworkLocation), typeof(NetworkSegment)
     ];
 
     /// <summary>
@@ -95,6 +95,7 @@ internal sealed class ScopedRecordCatalogue(DbContext context)
         [typeof(RiskCommitteeMeeting)] = [("CommitteeId", typeof(RiskCommittee))],
         [typeof(RiskCommitteeMinutes)] = [("MeetingId", typeof(RiskCommitteeMeeting))],
         [typeof(RiskCommitteeResolution)] = [("MeetingId", typeof(RiskCommitteeMeeting)), ("RiskId", typeof(Risk))],
+        [typeof(NetworkSegmentLink)] = [("FromSegmentId", typeof(NetworkSegment)), ("ToSegmentId", typeof(NetworkSegment))],
         [typeof(ThirdPartyLink)] = [("ThirdPartyId", typeof(ThirdParty))],
         [typeof(ThirdPartySubprocessor)] = [("ThirdPartyId", typeof(ThirdParty))],
         [typeof(ThirdPartyDataLocation)] = [("ThirdPartyId", typeof(ThirdParty))],

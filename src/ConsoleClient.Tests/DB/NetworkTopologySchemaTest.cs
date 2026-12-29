@@ -62,4 +62,43 @@ public class NetworkTopologySchemaTest
         Assert.DoesNotMatch(new Regex(@"\b(CREATE|ALTER|DROP|RENAME|TRUNCATE)\b", Opts), sql);
         Assert.Matches(new Regex(@"'20261229204440_NetworkTopology'.*?ON\s+DUPLICATE\s+KEY\s+UPDATE", Opts), sql);
     }
+
+    private static string V144(string kind) => Regex.Replace(
+        File.ReadAllText(Path.Combine(RepoLayout.DbDirectory.FullName, kind, "144.sql")), @"--[^\n]*", " ");
+
+    /// <summary>T716 — db_version 144: the route hops a scan reports. One new table, guarded, nothing altered.</summary>
+    [Fact]
+    public void TestVersion144CreatesRouteHopsGuardedAndBumpsInsideTheTransaction()
+    {
+        var structure = V144("Structure");
+        Assert.Matches(new Regex(@"CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+`host_route_hops`", Opts), structure);
+        Assert.Matches(new Regex(@"CREATE\s+UNIQUE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+`uq_host_route_hops_host_id_source_hop_index`", Opts), structure);
+        Assert.Matches(new Regex(@"fk_host_route_hops_host_id`[^,]*ON\s+DELETE\s+CASCADE", Opts), structure);
+        Assert.DoesNotMatch(new Regex(@"\bchar\(|START\s+TRANSACTION|COMMIT|\bDROP\b|\bUPDATE\b|DELETE\s+FROM|\bALTER\b", Opts), structure);
+
+        var data = V144("Data").Trim();
+        Assert.StartsWith("START TRANSACTION;", data);
+        Assert.Matches(new Regex(@"'144'\s+where\s+name\s*=\s*'db_version'\s*;\s*COMMIT\s*;$", Opts), data);
+        Assert.DoesNotMatch(new Regex(@"\b(CREATE|ALTER|DROP|RENAME|TRUNCATE)\b", Opts), data);
+        Assert.Matches(new Regex(@"'20261229205549_HostRouteHops'.*?ON\s+DUPLICATE\s+KEY\s+UPDATE", Opts), data);
+    }
+
+    /// <summary>T718 — db_version 145: links drawn by hand between two subnets. One new table, guarded, nothing altered.</summary>
+    [Fact]
+    public void TestVersion145CreatesSegmentLinksGuardedAndBumpsInsideTheTransaction()
+    {
+        string Read(string kind) => Regex.Replace(
+            File.ReadAllText(Path.Combine(RepoLayout.DbDirectory.FullName, kind, "145.sql")), @"--[^\n]*", " ");
+
+        var structure = Read("Structure");
+        Assert.Matches(new Regex(@"CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+`network_segment_links`", Opts), structure);
+        Assert.Matches(new Regex(@"CREATE\s+UNIQUE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+`uq_network_segment_links_from_segment_id_to_segment_id`", Opts), structure);
+        Assert.DoesNotMatch(new Regex(@"\bchar\(|START\s+TRANSACTION|COMMIT|\bDROP\b|\bUPDATE\b|DELETE\s+FROM|\bALTER\b", Opts), structure);
+
+        var data = Read("Data").Trim();
+        Assert.StartsWith("START TRANSACTION;", data);
+        Assert.Matches(new Regex(@"'145'\s+where\s+name\s*=\s*'db_version'\s*;\s*COMMIT\s*;$", Opts), data);
+        Assert.DoesNotMatch(new Regex(@"\b(CREATE|ALTER|DROP|RENAME|TRUNCATE)\b", Opts), data);
+        Assert.Matches(new Regex(@"'20261229210326_NetworkSegmentLinks'.*?ON\s+DUPLICATE\s+KEY\s+UPDATE", Opts), data);
+    }
 }

@@ -217,6 +217,15 @@ So the map needs a small data model and one importer extension before it has any
 | 2 | Traceroute parsing into `host_route_hops` and the inferred-router edges. | Step 1 |
 | 3 | Hand-drawn links, exports, and the per-segment tiles. | Step 2 |
 
+### 5.8 As delivered (2.106.0)
+
+All three steps shipped. Where the build differs from the plan above:
+
+- The map and its editor are one dialog opened from the Hosts toolbar, not a new shell module, so there is no new navigation entry or permission: reading is `hosts`, writing reuses `hosts_create` and `hosts_delete`.
+- Only the Nessus traceroute plugin and findings titled "Traceroute" are read; other scanners' routes are not.
+- Hand-drawn links are undirected and kept once per pair of subnets.
+- Not verified: the drawing, pan, zoom and keyboard handling were never seen running (UI tests are on demand only).
+
 ## 6. Global severity filter in the shell
 
 **Decided: part of this proposal.** One severity filter, shown once in the application shell, applies

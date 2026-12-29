@@ -47,7 +47,20 @@ public class NetworkTopologyService(ILogger logger, IDalService dalService)
             .ConvertAll(s => new TopologySegmentInput(s.Id, s.Name, s.Cidr, s.LocationId, s.Kind, s.ParentId));
         var locations = (await db.NetworkLocations.AsNoTracking().ToListAsync(ct)).ConvertAll(ToDto);
 
-        return TopologyGraphBuilder.Build(inputs, segments, locations);
+        // Only the routes of hosts in the caller's scope: the inner Hosts query carries the scope filter.
+        var hops = await db.HostRouteHops.AsNoTracking()
+            .Where(r => db.Hosts.Any(h => h.Id == r.HostId))
+            .OrderBy(r => r.HostId).ThenBy(r => r.Source).ThenBy(r => r.HopIndex)
+            .Select(r => new { r.HostId, r.Source, r.HopIp })
+            .ToListAsync(ct);
+        var routes = hops.GroupBy(r => (r.HostId, r.Source))
+            .Select(g => new TopologyRouteInput(g.Key.HostId, g.Key.Source, g.Select(r => r.HopIp).ToList()))
+            .ToList();
+
+        var links = (await db.NetworkSegmentLinks.AsNoTracking().ToListAsync(ct))
+            .ConvertAll(l => new TopologyLinkInput(l.FromSegmentId, l.ToSegmentId));
+
+        return TopologyGraphBuilder.Build(inputs, segments, locations, routes, links);
     }
 
     public async Task<List<NetworkLocationDto>> GetLocationsAsync(CancellationToken ct = default)
@@ -191,10 +204,55 @@ public class NetworkTopologyService(ILogger logger, IDalService dalService)
         if (await db.NetworkSegments.AnyAsync(s => s.ParentId == id, ct))
             throw new InvalidParameterException("id", "Another subnet is declared inside this one; move or delete it first.");
 
+        // The links go with the subnet; removed here too so a store that does not cascade leaves none behind.
+        db.NetworkSegmentLinks.RemoveRange(await db.NetworkSegmentLinks.Where(l => l.FromSegmentId == id || l.ToSegmentId == id).ToListAsync(ct));
+
         // No host is deleted: a host is placed by its address, so it falls back to the enclosing subnet or an automatic group.
         db.NetworkSegments.Remove(row);
         await db.SaveChangesAsync(ct);
         Logger.Information("Deleted network segment {Segment}", id);
+    }
+
+    public async Task<List<NetworkLinkDto>> GetLinksAsync(CancellationToken ct = default)
+    {
+        await using var db = DalService.GetContext();
+        return (await db.NetworkSegmentLinks.AsNoTracking().OrderBy(l => l.Id).ToListAsync(ct))
+            .ConvertAll(l => new NetworkLinkDto { Id = l.Id, FromSegmentId = l.FromSegmentId, ToSegmentId = l.ToSegmentId });
+    }
+
+    public async Task<NetworkLinkDto> CreateLinkAsync(NetworkLinkRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.FromSegmentId == request.ToSegmentId)
+            throw new InvalidParameterException("toSegmentId", "A subnet cannot be linked to itself.");
+
+        await using var db = DalService.GetContext();
+        // Read through the caller's scope: a subnet outside it is "unknown", whether or not it exists.
+        var found = await db.NetworkSegments.AsNoTracking()
+            .Where(s => s.Id == request.FromSegmentId || s.Id == request.ToSegmentId).Select(s => s.Id).ToListAsync(ct);
+        if (!found.Contains(request.FromSegmentId)) throw new InvalidParameterException("fromSegmentId", "Unknown subnet.");
+        if (!found.Contains(request.ToSegmentId)) throw new InvalidParameterException("toSegmentId", "Unknown subnet.");
+
+        // One row per pair, whichever way round it was entered.
+        var (a, b) = request.FromSegmentId < request.ToSegmentId
+            ? (request.FromSegmentId, request.ToSegmentId) : (request.ToSegmentId, request.FromSegmentId);
+        if (await db.NetworkSegmentLinks.AnyAsync(l => (l.FromSegmentId == a && l.ToSegmentId == b) || (l.FromSegmentId == b && l.ToSegmentId == a), ct))
+            throw new DataAlreadyExistsException("netrisk", "network_segment_links", $"{a}-{b}", "These subnets are already linked.");
+
+        var row = new NetworkSegmentLink { FromSegmentId = a, ToSegmentId = b, CreatedAt = DateTime.UtcNow };
+        db.NetworkSegmentLinks.Add(row);
+        await db.SaveChangesAsync(ct);
+        Logger.Information("Linked network segments {From} and {To}", a, b);
+        return new NetworkLinkDto { Id = row.Id, FromSegmentId = a, ToSegmentId = b };
+    }
+
+    public async Task DeleteLinkAsync(int id, CancellationToken ct = default)
+    {
+        await using var db = DalService.GetContext();
+        var row = await db.NetworkSegmentLinks.FirstOrDefaultAsync(l => l.Id == id, ct)
+                  ?? throw new DataNotFoundException(nameof(NetworkSegmentLink), id.ToString());
+        db.NetworkSegmentLinks.Remove(row);
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<int> CountHostsInAsync(string cidr, CancellationToken ct = default)

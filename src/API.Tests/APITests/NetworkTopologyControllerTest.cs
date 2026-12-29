@@ -65,7 +65,7 @@ public class NetworkTopologyControllerTest : BaseControllerTest
         Assert.Empty(type.GetCustomAttributes<AllowAnonymousAttribute>(true));
 
         var actions = Actions();
-        Assert.Equal(10, actions.Length);
+        Assert.Equal(13, actions.Length);
         foreach (var action in actions)
         {
             Assert.Empty(action.GetCustomAttributes<AllowAnonymousAttribute>());
@@ -84,6 +84,9 @@ public class NetworkTopologyControllerTest : BaseControllerTest
     [InlineData(nameof(NetworkTopologyController.UpdateSegment), "PUT", "hosts_create")]
     [InlineData(nameof(NetworkTopologyController.DeleteLocation), "DELETE", "hosts_delete")]
     [InlineData(nameof(NetworkTopologyController.DeleteSegment), "DELETE", "hosts_delete")]
+    [InlineData(nameof(NetworkTopologyController.GetLinks), "GET", "hosts")]
+    [InlineData(nameof(NetworkTopologyController.CreateLink), "POST", "hosts_create")]
+    [InlineData(nameof(NetworkTopologyController.DeleteLink), "DELETE", "hosts_delete")]
     public void TestReadingNeedsHostsAndChangingNeedsTheHostWritePermissions(string name, string verb, string permission)
     {
         var action = Actions().Single(m => m.Name == name);
@@ -156,5 +159,25 @@ public class NetworkTopologyControllerTest : BaseControllerTest
         _service.GetGraphAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("boom"));
 
         Assert.Equal(StatusCodes.Status500InternalServerError, Status(await Controller().GetGraph()));
+    }
+
+    [Fact]
+    public async Task TestCreatingALinkIsA201AndADuplicateIsA409()
+    {
+        _service.CreateLinkAsync(Arg.Any<NetworkLinkRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new NetworkLinkDto { Id = 4, FromSegmentId = 1, ToSegmentId = 2 });
+        var created = Assert.IsType<CreatedResult>(await Controller().CreateLink(new NetworkLinkRequest { FromSegmentId = 1, ToSegmentId = 2 }));
+        Assert.Equal("NetworkTopology/Links/4", created.Location);
+
+        _service.CreateLinkAsync(Arg.Any<NetworkLinkRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new DataAlreadyExistsException("netrisk", "network_segment_links", "1-2", "linked"));
+        Assert.Equal(StatusCodes.Status409Conflict, Status(await Controller().CreateLink(new NetworkLinkRequest())));
+    }
+
+    [Fact]
+    public async Task TestDeletingAMissingLinkIsA404()
+    {
+        _service.DeleteLinkAsync(9, Arg.Any<CancellationToken>()).ThrowsAsync(new DataNotFoundException("NetworkSegmentLink", "9"));
+        Assert.IsType<NotFoundResult>(await Controller().DeleteLink(9));
     }
 }

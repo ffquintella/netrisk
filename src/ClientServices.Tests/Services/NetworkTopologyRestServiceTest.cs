@@ -91,6 +91,16 @@ public class NetworkTopologyRestServiceTest : BaseServiceTest
     }
 
     [Fact]
+    public async Task TestLinksAreListedCreatedAndDeleted()
+    {
+        _backend.OnContent(Method.Get, "/NetworkTopology/Links", "[{\"id\":1,\"fromSegmentId\":2,\"toSegmentId\":3}]", "application/json");
+        Assert.Equal(3, Assert.Single(await _service.GetLinksAsync()).ToSegmentId);
+
+        _backend.OnStatus(Method.Delete, "/NetworkTopology/Links/1", HttpStatusCode.NoContent);
+        await _service.DeleteLinkAsync(1);
+    }
+
+    [Fact]
     public async Task TestAServerFailureIsACommunicationError()
     {
         _backend.OnStatus(Method.Get, "/NetworkTopology/Graph", HttpStatusCode.InternalServerError);

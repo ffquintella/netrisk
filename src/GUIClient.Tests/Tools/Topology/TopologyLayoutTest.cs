@@ -169,3 +169,95 @@ public class TopologyAppearanceTest
         Assert.True(TopologyAppearance.Visible(new TopologyHostNode { Severity = 3 }, f));
     }
 }
+
+public class TopologyRouterAppearanceTest
+{
+    [Fact]
+    public void AnInferredRouterIsGreyNotRiskColouredAndAlwaysShown()
+    {
+        var router = new TopologyHostNode { InferredRouter = true, Severity = 4 };
+        Assert.Equal("router", TopologyAppearance.HostClass(router));
+        Assert.True(TopologyAppearance.Visible(router, new SeverityFilterState { Minimum = 4 }));
+    }
+}
+
+public class TopologyHitTestTest
+{
+    private static TopologyLayoutResult Layout()
+    {
+        var g = new TopologyGraph
+        {
+            Containers = [new TopologyContainer { Key = "seg:1", Name = "A" }, new TopologyContainer { Key = "seg:2", Name = "B", ParentKey = "seg:1" }],
+            Hosts = [new TopologyHostNode { HostId = 1, ContainerKey = "seg:1" }, new TopologyHostNode { HostId = 2, ContainerKey = "seg:2" }],
+        };
+        return TopologyLayout.Layout(g);
+    }
+
+    [Fact]
+    public void AClickOnADiscFindsItsHost()
+    {
+        var l = Layout();
+        var h = l.Hosts[0];
+        Assert.Equal(h.Host.HostId, TopologyHitTest.HostAt(l, h.Center.X + 1, h.Center.Y)!.Host.HostId);
+        Assert.Null(TopologyHitTest.HostAt(l, -50, -50));
+    }
+
+    [Fact]
+    public void AClickOnATitleFindsTheInnermostBox()
+    {
+        var l = Layout();
+        var inner = l.Containers.Single(c => c.Container.Key == "seg:2");
+        Assert.Equal("seg:2", TopologyHitTest.TitleAt(l, inner.Rect.X + 5, inner.Rect.Y + 5)!.Container.Key);
+        Assert.Null(TopologyHitTest.TitleAt(l, inner.Rect.X + 5, inner.Rect.Bottom - 1));
+    }
+}
+
+public class TopologyPresentationTest
+{
+    private static TopologyGraph G() => new()
+    {
+        Containers =
+        [
+            new TopologyContainer { Key = "seg:1", Name = "A" },
+            new TopologyContainer { Key = "seg:2", Name = "B", ParentKey = "seg:1" },
+            new TopologyContainer { Key = "seg:3", Name = "C" },
+        ],
+        Hosts =
+        [
+            new TopologyHostNode { HostId = 1, ContainerKey = "seg:1", Severity = 1, OpenFindings = 1 },
+            new TopologyHostNode { HostId = 2, ContainerKey = "seg:2", Severity = 4, OpenFindings = 5 },
+            new TopologyHostNode { HostId = 3, ContainerKey = "seg:3", Severity = 3, OpenFindings = 2 },
+            new TopologyHostNode { HostId = -1, ContainerKey = "seg:3", InferredRouter = true },
+        ],
+    };
+
+    [Fact]
+    public void TheFilterDropsHostsBelowTheMinimumButKeepsRouters()
+    {
+        var v = TopologyPresentation.Visible(G(), new SeverityFilterState { Minimum = 3 }, new System.Collections.Generic.HashSet<string>());
+        Assert.Equal(new[] { -1, 2, 3 }, v.Hosts.Select(h => h.HostId).OrderBy(i => i));
+    }
+
+    [Fact]
+    public void CollapsingABoxHidesItsHostsAndThoseOfNestedBoxes()
+    {
+        var v = TopologyPresentation.Visible(G(), new SeverityFilterState(), new System.Collections.Generic.HashSet<string> { "seg:1" });
+        Assert.Equal(new[] { -1, 3 }, v.Hosts.Select(h => h.HostId).OrderBy(i => i));
+    }
+
+    [Fact]
+    public void TheInputGraphIsNotChanged()
+    {
+        var g = G();
+        TopologyPresentation.Visible(g, new SeverityFilterState { Minimum = 4 }, new System.Collections.Generic.HashSet<string> { "seg:3" });
+        Assert.Equal(4, g.Hosts.Count);
+    }
+
+    [Fact]
+    public void ASummaryCountsNestedHostsAndIgnoresRouters()
+    {
+        Assert.Equal(new TopologyBoxSummary(2, 6, 4), TopologyPresentation.Summarize(G(), "seg:1"));
+        Assert.Equal(new TopologyBoxSummary(1, 2, 3), TopologyPresentation.Summarize(G(), "seg:3"));
+        Assert.Equal(new TopologyBoxSummary(0, 0, 0), TopologyPresentation.Summarize(G(), "nope"));
+    }
+}

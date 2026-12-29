@@ -1,0 +1,196 @@
+<dialogs:DialogWindowBase x:TypeArguments="results:DialogResultBase"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:material="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        xmlns:dialogs="clr-namespace:GUIClient.ViewModels.Dialogs"
+        xmlns:results="clr-namespace:GUIClient.ViewModels.Dialogs.Results"
+        xmlns:controls="clr-namespace:GUIClient.Controls"
+        xmlns:views="clr-namespace:GUIClient.Views"
+        xmlns:progRing="clr-namespace:AvaloniaProgressRing;assembly=AvaloniaProgressRing"
+        mc:Ignorable="d" d:DesignWidth="1180" d:DesignHeight="760"
+        x:DataType="dialogs:TopologyMapDialogViewModel"
+        x:Class="GUIClient.Views.Dialogs.TopologyMapDialog"
+        Title="{Binding StrTitle}"
+        Width="1180" Height="760" MinWidth="860" MinHeight="520" CanResize="True"
+        WindowStartupLocation="CenterOwner">
+
+    <!-- M112 (S83): the network topology map and the definitions behind it. Colours come from the theme's criticality
+         brushes through style classes; the canvas draws with the same brushes. -->
+    <Panel>
+        <Grid RowDefinitions="Auto,*,Auto" Margin="10">
+            <TextBlock Grid.Row="0" Classes="header" Text="{Binding StrTitle}"/>
+
+            <TabControl Grid.Row="1" Margin="0 8 0 0">
+                <TabItem Header="{Binding StrTabMap}">
+                    <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="*,280">
+                        <!-- Toolbar: filter, zoom, exports. -->
+                        <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" Margin="0 4 0 6">
+                            <views:SeverityFilterBar VerticalAlignment="Center"/>
+                            <Button Classes="type2" Command="{Binding BtReloadClicked}" ToolTip.Tip="{Binding StrReload}">
+                                <material:MaterialIcon Kind="Reload"/>
+                            </Button>
+                            <Button Classes="type2" Command="{Binding BtZoomOutClicked}" ToolTip.Tip="{Binding StrZoomOut}">
+                                <material:MaterialIcon Kind="MagnifyMinusOutline"/>
+                            </Button>
+                            <Button Classes="type2" Command="{Binding BtZoomInClicked}" ToolTip.Tip="{Binding StrZoomIn}">
+                                <material:MaterialIcon Kind="MagnifyPlusOutline"/>
+                            </Button>
+                            <Button Classes="type2" Command="{Binding BtZoomResetClicked}" ToolTip.Tip="{Binding StrZoomReset}">
+                                <material:MaterialIcon Kind="FitToScreenOutline"/>
+                            </Button>
+                            <Button Name="BtExportPng" Classes="type2">
+                                <TextBlock Text="{Binding StrExportPng}"/>
+                            </Button>
+                            <Button Name="BtExportSvg" Classes="type2">
+                                <TextBlock Text="{Binding StrExportSvg}"/>
+                            </Button>
+                            <Button Name="BtExportCsv" Classes="type2">
+                                <TextBlock Text="{Binding StrExportCsv}"/>
+                            </Button>
+                        </StackPanel>
+
+                        <!-- Legend. Colour is never the only signal: each swatch carries its words. -->
+                        <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0 0 0 6">
+                            <Border Classes="severity s0" Margin="0 0 6 0"><TextBlock Text="{Binding StrLegendS0}"/></Border>
+                            <Border Classes="severity s1" Margin="0 0 6 0"><TextBlock Text="{Binding StrLegendS1}"/></Border>
+                            <Border Classes="severity s2" Margin="0 0 6 0"><TextBlock Text="{Binding StrLegendS2}"/></Border>
+                            <Border Classes="severity s3" Margin="0 0 6 0"><TextBlock Text="{Binding StrLegendS3}"/></Border>
+                            <Border Classes="severity s4" Margin="0 0 6 0"><TextBlock Text="{Binding StrLegendS4}"/></Border>
+                            <Border Classes="chip"><TextBlock Text="{Binding StrLegendRouter}"/></Border>
+                            <Border Classes="chip"><TextBlock Text="{Binding StrLegendInternet}"/></Border>
+                        </WrapPanel>
+
+                        <Border Grid.Row="2" Grid.Column="0" Classes="card" Padding="0">
+                            <Panel>
+                                <controls:TopologyCanvas Name="Canvas" Layout="{Binding Layout}"
+                                                         SelectedHostId="{Binding SelectedHostId, Mode=TwoWay}"
+                                                         Zoom="{Binding Zoom, Mode=TwoWay}" TabIndex="1"/>
+                                <TextBlock Classes="hint" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           IsVisible="{Binding IsEmpty}" Text="{Binding StrEmpty}"/>
+                            </Panel>
+                        </Border>
+
+                        <!-- The selected host and its subnet's summary. -->
+                        <StackPanel Grid.Row="2" Grid.Column="1" Margin="10 0 0 0" Spacing="10">
+                            <Border Classes="card" Padding="10">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding StrNothingSelected}"
+                                               IsVisible="{Binding !HasSelectedHost}"/>
+                                    <TextBlock TextWrapping="Wrap" Text="{Binding SelectedHostText}" IsVisible="{Binding HasSelectedHost}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="card" Padding="10" IsVisible="{Binding HasSegmentPanel}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Classes="header3" Text="{Binding StrSegmentPanel}"/>
+                                    <TextBlock Text="{Binding SegmentPanelTitle}" TextWrapping="Wrap"/>
+                                    <UniformGrid Columns="3">
+                                        <KpiTile Caption="{Binding StrSegmentHosts}" Value="{Binding SegmentHosts}"/>
+                                        <KpiTile Caption="{Binding StrSegmentOpen}" Value="{Binding SegmentOpen}"/>
+                                        <KpiTile Caption="{Binding StrSegmentWorst}" Value="{Binding SegmentWorstText}"
+                                                 SeverityClass="{Binding SegmentWorstClass}"/>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0 6 0 0" Spacing="2">
+                            <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding StrRoutesNotCollected}"
+                                       IsVisible="{Binding RoutesNotCollected}"/>
+                            <TextBlock Classes="hint" Text="{Binding StrHint}"/>
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="{Binding StrTabDefinitions}">
+                    <ScrollViewer>
+                        <Grid ColumnDefinitions="*,*" Margin="0 8 0 0">
+                            <!-- Locations -->
+                            <StackPanel Grid.Column="0" Spacing="6" Margin="0 0 10 0">
+                                <TextBlock Classes="header2" Text="{Binding StrLocations}"/>
+                                <ListBox ItemsSource="{Binding Locations}" SelectedItem="{Binding SelectedLocationRow}" MaxHeight="150">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock Classes="form_label" Text="{Binding StrName}"/>
+                                <TextBox Text="{Binding LocationName}" MaxLength="128" TabIndex="10"/>
+                                <TextBlock Classes="form_label" Text="{Binding StrDescription}"/>
+                                <TextBox Text="{Binding LocationDescription}" MaxLength="512" TabIndex="11"/>
+                                <TextBlock Classes="form_label" Text="{Binding StrParent}"/>
+                                <ComboBox ItemsSource="{Binding LocationParentChoices}" SelectedItem="{Binding LocationParent}" MinWidth="220" TabIndex="12"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Classes="type2" Command="{Binding BtNewLocationClicked}"><TextBlock Text="{Binding StrNew}"/></Button>
+                                    <Button Classes="dialog1" Command="{Binding BtSaveLocationClicked}"><TextBlock Text="{Binding StrSave}"/></Button>
+                                    <Button Classes="type3" Command="{Binding BtDeleteLocationClicked}"><TextBlock Text="{Binding StrDelete}"/></Button>
+                                </StackPanel>
+
+                                <TextBlock Classes="header2" Margin="0 12 0 0" Text="{Binding StrAutomaticGroups}"/>
+                                <ListBox ItemsSource="{Binding AutomaticGroups}" SelectedItem="{Binding SelectedGroup}" MaxHeight="130">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate><TextBlock Classes="mono" Text="{Binding Cidr}"/></DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <Button Classes="type2" Command="{Binding BtCreateFromGroupClicked}"><TextBlock Text="{Binding StrCreateFromGroup}"/></Button>
+                            </StackPanel>
+
+                            <!-- Subnets -->
+                            <StackPanel Grid.Column="1" Spacing="6">
+                                <TextBlock Classes="header2" Text="{Binding StrSegments}"/>
+                                <ListBox ItemsSource="{Binding Segments}" SelectedItem="{Binding SelectedSegmentRow}" MaxHeight="150">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="{Binding Name}"/>
+                                                <TextBlock Classes="mono hint" Text="{Binding Cidr}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock Classes="form_label" Text="{Binding StrName}"/>
+                                <TextBox Text="{Binding SegmentName}" MaxLength="128" TabIndex="20"/>
+                                <TextBlock Classes="form_label" Text="{Binding StrCidr}"/>
+                                <TextBox Text="{Binding SegmentCidr}" MaxLength="64" TabIndex="21"/>
+                                <TextBlock Classes="hint" Text="{Binding MatchText}"/>
+                                <TextBlock Classes="form_label" Text="{Binding StrLocation}"/>
+                                <ComboBox ItemsSource="{Binding LocationChoices}" SelectedItem="{Binding SegmentLocation}" MinWidth="220" TabIndex="22"/>
+                                <TextBlock Classes="form_label" Text="{Binding StrKind}"/>
+                                <ComboBox ItemsSource="{Binding KindChoices}" SelectedItem="{Binding SegmentKind}" MinWidth="220" TabIndex="23"/>
+                                <TextBlock Classes="form_label" Text="{Binding StrParent}"/>
+                                <ComboBox ItemsSource="{Binding SegmentChoices}" SelectedItem="{Binding SegmentParent}" MinWidth="220" TabIndex="24"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Classes="type2" Command="{Binding BtNewSegmentClicked}"><TextBlock Text="{Binding StrNew}"/></Button>
+                                    <Button Classes="dialog1" Command="{Binding BtSaveSegmentClicked}"><TextBlock Text="{Binding StrSave}"/></Button>
+                                    <Button Classes="type3" Command="{Binding BtDeleteSegmentClicked}"><TextBlock Text="{Binding StrDelete}"/></Button>
+                                </StackPanel>
+
+                                <TextBlock Classes="header2" Margin="0 12 0 0" Text="{Binding StrLinks}"/>
+                                <TextBlock Classes="hint" Text="{Binding StrLinkManual}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ComboBox ItemsSource="{Binding LinkChoices}" SelectedItem="{Binding LinkFrom}" MinWidth="170"
+                                              PlaceholderText="{Binding StrLinkFrom}" TabIndex="30"/>
+                                    <ComboBox ItemsSource="{Binding LinkChoices}" SelectedItem="{Binding LinkTo}" MinWidth="170"
+                                              PlaceholderText="{Binding StrLinkTo}" TabIndex="31"/>
+                                    <Button Classes="type2" Command="{Binding BtAddLinkClicked}"><TextBlock Text="{Binding StrLinkAdd}"/></Button>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0 10 0 0">
+                <Button Classes="dialog2" Command="{Binding BtCloseClicked}" IsCancel="True">
+                    <StackPanel Orientation="Horizontal">
+                        <material:MaterialIcon Kind="Close" Width="20" Height="20" Margin="0 0 5 0"/>
+                        <TextBlock Text="{Binding StrClose}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <progRing:ProgressRing Classes="busy" Width="100" Height="100" ZIndex="1000"
+                               IsActive="{Binding IsBusy}" IsVisible="{Binding IsBusy}"/>
+    </Panel>
+</dialogs:DialogWindowBase>

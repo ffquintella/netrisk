@@ -430,6 +430,9 @@ public partial class NRDbContext
         modelBuilder.Entity<NetworkSegment>().HasQueryFilter(e =>
             ScopeIsUnrestricted || e.EntityId == null || ScopeEntityIds.Contains(e.EntityId.Value));
 
+        modelBuilder.Entity<NetworkSegmentLink>().HasQueryFilter(e =>
+            ScopeIsUnrestricted || (NetworkSegments.Any(s => s.Id == e.FromSegmentId) && NetworkSegments.Any(s => s.Id == e.ToSegmentId)));
+
         modelBuilder.Entity<ThirdPartyLink>().HasQueryFilter(e =>
             ScopeIsUnrestricted || ThirdParties.Any(t => t.Id == e.ThirdPartyId));
 

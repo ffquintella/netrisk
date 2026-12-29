@@ -55,6 +55,7 @@ public class HostsViewModel : ViewModelBase, ISelectableModule
     public string StrReload { get; } = Localizer["Reload"];
     public string StrDelete { get; } = Localizer["Delete"];
     public string StrExport { get; } = Localizer["Export"];
+    public string StrTopology { get; } = Localizer["TopologyMap"];
     public string StrPrevious { get; } = Localizer["Previous"];
     public string StrNext { get; } = Localizer["Next"];
     public string StrSelectHost { get; } = Localizer["HostsSelectHostMSG"];
@@ -826,6 +827,13 @@ public class HostsViewModel : ViewModelBase, ISelectableModule
             await LoadHostsAsync(resetPage: false);
         }
         catch (Exception ex) { Logger.Error("BtReloadHostsClicked failed: {Message}", ex.Message); }
+    }
+
+    /// <summary>Opens the network topology map (M112, S83): read-only for the host list, so nothing here needs reloading.</summary>
+    public async void BtTopologyClicked()
+    {
+        try { await DialogService.ShowDialogAsync(nameof(TopologyMapDialogViewModel)); }
+        catch (Exception ex) { Logger.Error("BtTopologyClicked failed: {Message}", ex.Message); }
     }
 
     public async void BtAddHostClicked()

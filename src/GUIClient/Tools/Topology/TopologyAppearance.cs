@@ -18,7 +18,20 @@ public static class TopologyAppearance
 {
     public const string RouterClass = "router";
 
-    public static string HostClass(TopologyHostNode host) => SeverityScale.SeverityClass(host.Severity);
+    /// <summary>
+    /// The theme brush a style class resolves to, the same ones the pills and row edges use: <c>s0</c> is the neutral
+    /// "unset" brush, <c>s1</c>..<c>s4</c> are <c>NrCriticality2</c>..<c>NrCriticality5</c>, a router is the neutral brush.
+    /// </summary>
+    public static string BrushKey(string styleClass) => styleClass switch
+    {
+        "s1" => "NrCriticality2",
+        "s2" => "NrCriticality3",
+        "s3" => "NrCriticality4",
+        "s4" => "NrCriticality5",
+        _ => "NrCriticalityUnset"
+    };
+
+    public static string HostClass(TopologyHostNode host) => host.InferredRouter ? RouterClass : SeverityScale.SeverityClass(host.Severity);
 
     public static string ContainerClass(TopologyContainer container) => SeverityScale.SeverityClass(container.WorstSeverity);
 
@@ -31,5 +44,5 @@ public static class TopologyAppearance
     /// Whether a host passes the shell's severity filter. A host with no finding (s0) is shown only when the filter
     /// lets s0 through, which keeps "High and above" from burying the map in clean hosts.
     /// </summary>
-    public static bool Visible(TopologyHostNode host, SeverityFilterState filter) => filter.Matches(host.Severity);
+    public static bool Visible(TopologyHostNode host, SeverityFilterState filter) => host.InferredRouter || filter.Matches(host.Severity);
 }

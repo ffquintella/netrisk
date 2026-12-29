@@ -12,10 +12,18 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.106.0] - 2026-12-29
+
 ### Added
 
-- Add network locations and subnets (entity-scoped, nestable, CIDR in canonical form) with the topology API that reads the host graph and edits the definitions, and the client service for it (T710, T711, T712, S83).
-- Add the layered layout and the risk colour mapping with legend that the network topology map will draw (T714, S83).
+- Add a network topology map, opened from the Hosts toolbar, that places each host in the most specific declared subnet (or an automatic /24 or /64 group), colours it by its worst open finding, sizes it by its open findings, rings those exposed to the internet, and lets the user pan, zoom, collapse boxes and filter by severity (T710, T711, T712, T715, S83).
+- Add locations and subnets the user declares and names (entity-scoped, nestable, CIDR in canonical form), a Definitions tab with a live "N hosts matched" and creation from an automatic group, and the topology API behind them (T710, T711, T712, T713, S83).
+- Keep the route a scanner's traceroute reported for each host (Nessus plugin 10287 and findings titled Traceroute), replaced per host and tool on every import, and draw it as lines between hosts, with unseen routers shown in grey and never coloured by risk (T716, T717, S83).
+- Add hand-drawn links between subnets, a per-subnet summary of hosts, open findings and worst severity, and export of the current map as PNG, SVG or a CSV of host, subnet, location and severity (T718, S83).
+
+### Changed
+
+- Draw the map's colours from the same criticality brushes as the pills and row edges, so the map and the registers cannot disagree about what critical looks like (T714, S83).
 
 ## [2.105.0] - 2026-12-29
 

@@ -292,22 +292,28 @@ the previously logged 162 (a doubled log count). 102 were fixed and 4 waived wit
 
 ### [M112] Network topology map
 > outcome: A user sees a map of their hosts grouped by subnet and named location, each host coloured by its risk, built from host addresses and the routes a scanner reported, and can declare subnets and name networks and locations to refine it; the map is exportable and respects entity scope.
+> version: 2.106.0
 > spec: S83
 > depends-on: M111
 
 - [x] T710 Add `network_locations` and `network_segments` (entity-scoped, nestable, CIDR validated in canonical form) with the EF migration and the numbered Structure/Data SQL, guarded and retry-safe (S83)
-  - note: overlap is refused as 'duplicate network per entity' because CIDR blocks are nested or disjoint; verified by the schema test only, not against MariaDB (DAL.IntegrationTests needs Docker and was not run)
+  - note: overlap is refused as 'duplicate network per entity' because CIDR blocks are nested or disjoint; `DAL.IntegrationTests.SchemaUpgradeRetryTests` applied every Structure script, 143 to 145 included, twice to a MariaDB 10.11 container and passed; Structure 144 and 145 add `host_route_hops` (T716) and `network_segment_links` (T718)
 - [x] T711 Add the segment containment service (most specific CIDR wins, IPv4 and IPv6, nesting, overlap refusal) and the automatic /24 and /64 grouping for hosts in no declared segment, with tests (S83)
   - note: no separate overlap check beyond duplicates and parent containment, for the reason in T710
 - [x] T712 Add the topology API: the graph read endpoint and create, read, update and delete for locations and segments, each action under `[PermissionAuthorize]`, entity-scoped, covered by the controller authorization inventory test (S83)
   - note: read needs `hosts`, writes reuse `hosts_create`/`hosts_delete` (no new permission seed); the client REST service is included
-- [ ] T713 Add the definitions editor view for locations and segments with live "N hosts matched", create-from-automatic-group and the refusals of T711 shown to the user (S83)
+- [x] T713 Add the definitions editor view for locations and segments with live "N hosts matched", create-from-automatic-group and the refusals of T711 shown to the user (S83)
+  - note: the editor is the Definitions tab of the topology dialog, opened from the Hosts toolbar (not a shell module: no new navigation entry or permission); the server's refusals are shown as toasts; not exercised on screen
 - [x] T714 Add the Avalonia-free layered layout and the host and container colour mapping with the legend, with deterministic-layout tests (S83)
   - note: layout and colours are pure code in `GUIClient/Tools/Topology`; colour is a style class (`s0`..`s4`), resolved by the canvas against the shared brushes
-- [ ] T715 Add `TopologyCanvas` and `TopologyMapView`: flat map by segment coloured by host severity, size by open findings, internet-facing ring, pan, zoom, collapse, keyboard access, reduced motion and the severity filter (S83)
-- [ ] T716 Add `host_route_hops` with its migration and numbered SQL, and parse scanner traceroute results into it in the importers, idempotent per host and source, skipping unreadable output with a log line (S83)
-- [ ] T717 Build graph edges from route hops, merging hop addresses into known hosts, drawing the rest as inferred routers never coloured by risk, and showing the "routes not collected" notice when there are none (S83)
-- [ ] T718 Add hand-drawn links between segments, PNG and SVG export of the current view, the CSV of host, segment, location and severity, and the per-segment `KpiTile` panel (S83)
+- [x] T715 Add `TopologyCanvas` and `TopologyMapView`: flat map by segment coloured by host severity, size by open findings, internet-facing ring, pan, zoom, collapse, keyboard access, reduced motion and the severity filter (S83)
+  - note: delivered as a dialog (`TopologyMapDialog`) rather than a shell module, with the same `TopologyCanvas`; the layout, colour, hit-test, filter and collapse rules are tested, the drawing itself and pan/zoom/keyboard are not (UI tests not run, S54 section 3, and the screen was never seen running); there is no animation, so reduced motion needs no special case; the box summary uses the existing `KpiTile`
+- [x] T716 Add `host_route_hops` with its migration and numbered SQL, and parse scanner traceroute results into it in the importers, idempotent per host and source, skipping unreadable output with a log line (S83)
+  - note: only Nessus plugin 10287 and findings titled 'Traceroute' are read, from the finding's evidence or description; routes are replaced per host and tool, unreadable output keeps the old route and logs a line; the parser caps a route at 64 hops
+- [x] T717 Build graph edges from route hops, merging hop addresses into known hosts, drawing the rest as inferred routers never coloured by risk, and showing the "routes not collected" notice when there are none (S83)
+  - note: inferred routers get made-up negative ids and are grey, drawn but never counted as hosts; with no stored route the dialog says routes are not collected
+- [x] T718 Add hand-drawn links between segments, PNG and SVG export of the current view, the CSV of host, segment, location and severity, and the per-segment `KpiTile` panel (S83)
+  - note: links are undirected, one row per pair (`network_segment_links`, Structure/Data 145); PNG comes from the canvas without pan or zoom, SVG uses the theme's colours, CSV is one row per real host with formula characters defused
 
 ## Track 2 — GRC Core & Reporting Engine
 

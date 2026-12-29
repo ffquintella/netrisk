@@ -16,7 +16,7 @@ partial class NRDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229204440_NetworkTopology";
+    public override string LastMigrationId => "20261229210326_NetworkSegmentLinks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3603,6 +3603,53 @@ partial class NRDbContextModelSnapshot : ModelSnapshot
                 MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
             });
 
+        modelBuilder.Entity("DAL.Entities.HostRouteHop", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int(11)")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime")
+                    .HasColumnName("created_at");
+
+                b.Property<int>("HopIndex")
+                    .HasColumnType("int(11)")
+                    .HasColumnName("hop_index");
+
+                b.Property<string>("HopIp")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("hop_ip");
+
+                b.Property<int>("HostId")
+                    .HasColumnType("int(11)")
+                    .HasColumnName("host_id");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("source");
+
+                b.HasKey("Id")
+                    .HasName("PRIMARY");
+
+                b.HasIndex(new[] { "HopIp" }, "idx_host_route_hops_hop_ip");
+
+                b.HasIndex(new[] { "HostId", "Source", "HopIndex" }, "uq_host_route_hops_host_id_source_hop_index")
+                    .IsUnique();
+
+                b.ToTable("host_route_hops");
+
+                MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+            });
+
         modelBuilder.Entity("DAL.Entities.HostsService", b =>
             {
                 var id = b.Property<int>("Id")
@@ -6927,6 +6974,41 @@ partial class NRDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("network_segments");
+
+                MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
+                MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
+            });
+
+        modelBuilder.Entity("DAL.Entities.NetworkSegmentLink", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int(11)")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime")
+                    .HasColumnName("created_at");
+
+                b.Property<int>("FromSegmentId")
+                    .HasColumnType("int(11)")
+                    .HasColumnName("from_segment_id");
+
+                b.Property<int>("ToSegmentId")
+                    .HasColumnType("int(11)")
+                    .HasColumnName("to_segment_id");
+
+                b.HasKey("Id")
+                    .HasName("PRIMARY");
+
+                b.HasIndex(new[] { "ToSegmentId" }, "idx_network_segment_links_to_segment_id");
+
+                b.HasIndex(new[] { "FromSegmentId", "ToSegmentId" }, "uq_network_segment_links_from_segment_id_to_segment_id")
+                    .IsUnique();
+
+                b.ToTable("network_segment_links");
 
                 MySqlEntityTypeBuilderExtensions.HasCharSet(b, "utf8mb4");
                 MySqlEntityTypeBuilderExtensions.UseCollation(b, "utf8mb4_unicode_ci");
@@ -16002,6 +16084,18 @@ partial class NRDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Host");
             });
 
+        modelBuilder.Entity("DAL.Entities.HostRouteHop", b =>
+            {
+                b.HasOne("DAL.Entities.Host", "Host")
+                    .WithMany()
+                    .HasForeignKey("HostId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_host_route_hops_host_id");
+
+                b.Navigation("Host");
+            });
+
         modelBuilder.Entity("DAL.Entities.HostsService", b =>
             {
                 b.HasOne("DAL.Entities.Host", "Host")
@@ -16911,6 +17005,27 @@ partial class NRDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Location");
 
                 b.Navigation("Parent");
+            });
+
+        modelBuilder.Entity("DAL.Entities.NetworkSegmentLink", b =>
+            {
+                b.HasOne("DAL.Entities.NetworkSegment", "FromSegment")
+                    .WithMany()
+                    .HasForeignKey("FromSegmentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_network_segment_links_from_segment_id");
+
+                b.HasOne("DAL.Entities.NetworkSegment", "ToSegment")
+                    .WithMany()
+                    .HasForeignKey("ToSegmentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_network_segment_links_to_segment_id");
+
+                b.Navigation("FromSegment");
+
+                b.Navigation("ToSegment");
             });
 
         modelBuilder.Entity("DAL.Entities.NotificationChannel", b =>

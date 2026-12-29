@@ -25,6 +25,12 @@ public interface INetworkTopologyService
 
     Task DeleteSegmentAsync(int id);
 
+    Task<List<NetworkLinkDto>> GetLinksAsync();
+
+    Task<NetworkLinkDto> CreateLinkAsync(NetworkLinkRequest request);
+
+    Task DeleteLinkAsync(int id);
+
     /// <summary>How many hosts in the user's scope a CIDR would hold; a text that is not a network address is refused.</summary>
     Task<int> CountHostsInAsync(string cidr);
 }

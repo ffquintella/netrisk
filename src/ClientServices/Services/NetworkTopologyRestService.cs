@@ -47,6 +47,15 @@ public class NetworkTopologyRestService(IRestService restService) : RestServiceB
     public Task DeleteSegmentAsync(int id) =>
         WriteAsync<object>(Method.Delete, $"{Root}/Segments/{id}", null, "Error deleting the network segment");
 
+    public Task<List<NetworkLinkDto>> GetLinksAsync() =>
+        ReadAsync<List<NetworkLinkDto>>($"{Root}/Links", "Error listing the network links");
+
+    public Task<NetworkLinkDto> CreateLinkAsync(NetworkLinkRequest request) =>
+        WriteAsync<NetworkLinkDto>(Method.Post, $"{Root}/Links", request, "Error linking the network segments");
+
+    public Task DeleteLinkAsync(int id) =>
+        WriteAsync<object>(Method.Delete, $"{Root}/Links/{id}", null, "Error deleting the network link");
+
     public async Task<int> CountHostsInAsync(string cidr)
     {
         ArgumentNullException.ThrowIfNull(cidr);

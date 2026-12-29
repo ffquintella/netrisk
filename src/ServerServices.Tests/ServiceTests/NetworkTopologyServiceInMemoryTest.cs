@@ -126,6 +126,58 @@ public class NetworkTopologyServiceInMemoryTest : InMemoryServiceTestBase
         Assert.Equal(seg.Id, Assert.Single(await _svc.GetSegmentsAsync()).Id);
     }
 
+    // ---- links (T718) ----------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task TestALinkIsStoredOncePerPairWhicheverWayItIsEntered()
+    {
+        var a = await _svc.CreateSegmentAsync(Segment("A", "10.0.0.0/24"));
+        var b = await _svc.CreateSegmentAsync(Segment("B", "10.0.1.0/24"));
+
+        var link = await _svc.CreateLinkAsync(new NetworkLinkRequest { FromSegmentId = b.Id, ToSegmentId = a.Id });
+        Assert.Equal((a.Id, b.Id), (link.FromSegmentId, link.ToSegmentId));
+
+        await Assert.ThrowsAsync<DataAlreadyExistsException>(() =>
+            _svc.CreateLinkAsync(new NetworkLinkRequest { FromSegmentId = a.Id, ToSegmentId = b.Id }));
+        Assert.Single(await _svc.GetLinksAsync());
+    }
+
+    [Fact]
+    public async Task TestALinkNeedsTwoDifferentKnownSubnets()
+    {
+        var a = await _svc.CreateSegmentAsync(Segment("A", "10.0.0.0/24"));
+
+        await Assert.ThrowsAsync<InvalidParameterException>(() => _svc.CreateLinkAsync(new NetworkLinkRequest { FromSegmentId = a.Id, ToSegmentId = a.Id }));
+        await Assert.ThrowsAsync<InvalidParameterException>(() => _svc.CreateLinkAsync(new NetworkLinkRequest { FromSegmentId = a.Id, ToSegmentId = 999 }));
+    }
+
+    [Fact]
+    public async Task TestALinkAppearsInTheGraphAsAManualEdgeAndCanBeDeleted()
+    {
+        var a = await _svc.CreateSegmentAsync(Segment("A", "10.0.0.0/24"));
+        var b = await _svc.CreateSegmentAsync(Segment("B", "10.0.1.0/24"));
+        var link = await _svc.CreateLinkAsync(new NetworkLinkRequest { FromSegmentId = a.Id, ToSegmentId = b.Id });
+
+        var edge = Assert.Single((await _svc.GetGraphAsync()).Edges, e => e.Kind == "manual");
+        Assert.Equal(($"seg:{a.Id}", $"seg:{b.Id}"), (edge.From, edge.To));
+
+        await _svc.DeleteLinkAsync(link.Id);
+        Assert.Empty(await _svc.GetLinksAsync());
+        await Assert.ThrowsAsync<DataNotFoundException>(() => _svc.DeleteLinkAsync(link.Id));
+    }
+
+    [Fact]
+    public async Task TestDeletingASubnetRemovesItsLinks()
+    {
+        var a = await _svc.CreateSegmentAsync(Segment("A", "10.0.0.0/24"));
+        var b = await _svc.CreateSegmentAsync(Segment("B", "10.0.1.0/24"));
+        await _svc.CreateLinkAsync(new NetworkLinkRequest { FromSegmentId = a.Id, ToSegmentId = b.Id });
+
+        await _svc.DeleteSegmentAsync(a.Id);
+
+        Assert.Empty(await _svc.GetLinksAsync());
+    }
+
     // ---- segments --------------------------------------------------------------------------------------------------
 
     [Fact]

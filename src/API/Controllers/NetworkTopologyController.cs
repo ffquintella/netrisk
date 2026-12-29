@@ -73,6 +73,38 @@ public class NetworkTopologyController(
 
     [PermissionAuthorize("hosts")]
     [HttpGet]
+    [Route("Links")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<NetworkLinkDto>))]
+    public Task<IActionResult> GetLinks(CancellationToken ct = default) =>
+        RunAsync("listed network links", async () => Ok(await topology.GetLinksAsync(ct)));
+
+    [PermissionAuthorize("hosts_create")]
+    [HttpPost]
+    [Route("Links")]
+    [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(NetworkLinkDto))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> CreateLink([FromBody] NetworkLinkRequest request, CancellationToken ct = default) =>
+        RunAsync("linked two network segments", async () =>
+        {
+            var created = await topology.CreateLinkAsync(request, ct);
+            return Created($"NetworkTopology/Links/{created.Id}", created);
+        });
+
+    [PermissionAuthorize("hosts_delete")]
+    [HttpDelete]
+    [Route("Links/{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> DeleteLink(int id, CancellationToken ct = default) =>
+        RunAsync("deleted a network link", async () =>
+        {
+            await topology.DeleteLinkAsync(id, ct);
+            return NoContent();
+        });
+
+    [PermissionAuthorize("hosts")]
+    [HttpGet]
     [Route("Segments")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<NetworkSegmentDto>))]
     public Task<IActionResult> GetSegments(CancellationToken ct = default) =>

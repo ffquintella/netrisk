@@ -21,6 +21,21 @@ public class NetworkLocationRequest
     public int? EntityId { get; set; }
 }
 
+/// <summary>A link between two declared subnets, drawn by hand.</summary>
+public class NetworkLinkDto
+{
+    public int Id { get; set; }
+    public int FromSegmentId { get; set; }
+    public int ToSegmentId { get; set; }
+}
+
+/// <summary>What a client sends to draw a link between two subnets.</summary>
+public class NetworkLinkRequest
+{
+    public int FromSegmentId { get; set; }
+    public int ToSegmentId { get; set; }
+}
+
 /// <summary>A subnet the user declared. <see cref="Kind"/> is the <c>NetworkSegmentKind</c> number.</summary>
 public class NetworkSegmentDto
 {
@@ -55,6 +70,12 @@ public class TopologyHostNode
     public int OpenFindings { get; set; }
     public int? Criticality { get; set; }
     public bool InternetFacing { get; set; }
+
+    /// <summary>
+    /// True for a router that only appears as a hop of a route: no host record, no findings, never coloured by risk.
+    /// Its <see cref="HostId"/> is a negative number made up for the map and means nothing elsewhere.
+    /// </summary>
+    public bool InferredRouter { get; set; }
 }
 
 /// <summary>

@@ -38,6 +38,15 @@ public interface INetworkTopologyService
     /// <exception cref="Model.Exceptions.InvalidParameterException">Another subnet is declared inside it.</exception>
     Task DeleteSegmentAsync(int id, CancellationToken ct = default);
 
+    Task<List<NetworkLinkDto>> GetLinksAsync(CancellationToken ct = default);
+
+    /// <exception cref="Model.Exceptions.InvalidParameterException">The same subnet at both ends, or a subnet that does not exist in the caller's scope.</exception>
+    /// <exception cref="Model.Exceptions.DataAlreadyExistsException">The two subnets are already linked, in either direction.</exception>
+    Task<NetworkLinkDto> CreateLinkAsync(NetworkLinkRequest request, CancellationToken ct = default);
+
+    /// <exception cref="Model.Exceptions.DataNotFoundException">No such link in the caller's scope.</exception>
+    Task DeleteLinkAsync(int id, CancellationToken ct = default);
+
     /// <summary>
     /// How many hosts a CIDR would hold in the caller's scope, for the editor's "N hosts matched". The text may be loose;
     /// a text that is not a network address is an <see cref="Model.Exceptions.InvalidParameterException"/>.

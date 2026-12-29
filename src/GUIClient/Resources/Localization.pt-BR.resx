@@ -12227,4 +12227,52 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="RiskRegisterHeadline" xml:space="preserve"><value>{0} de {1} riscos são Altos ou acima</value></data>
   <data name="RiskRegisterKpiOpen" xml:space="preserve"><value>Riscos abertos</value></data>
   <data name="RiskRegisterKpiHighAbove" xml:space="preserve"><value>Alto e acima</value></data>
+  <data name="TopologyMap" xml:space="preserve"><value>Mapa de topologia de rede</value></data>
+  <data name="TopologyTabMap" xml:space="preserve"><value>Mapa</value></data>
+  <data name="TopologyTabDefinitions" xml:space="preserve"><value>Definições</value></data>
+  <data name="TopologyLegendS0" xml:space="preserve"><value>Nenhuma falha aberta</value></data>
+  <data name="TopologyLegendS1" xml:space="preserve"><value>Baixa</value></data>
+  <data name="TopologyLegendS2" xml:space="preserve"><value>Média</value></data>
+  <data name="TopologyLegendS3" xml:space="preserve"><value>Alta</value></data>
+  <data name="TopologyLegendS4" xml:space="preserve"><value>Crítica</value></data>
+  <data name="TopologyLegendRouter" xml:space="preserve"><value>Roteador inferido</value></data>
+  <data name="TopologyLegendInternet" xml:space="preserve"><value>Exposto à internet (anel)</value></data>
+  <data name="TopologyRoutesNotCollected" xml:space="preserve"><value>Nenhuma rota foi coletada ainda. Importe uma varredura com traceroute para ver como as redes se conectam.</value></data>
+  <data name="TopologyEmpty" xml:space="preserve"><value>Não há hosts para mostrar.</value></data>
+  <data name="TopologyCollapseHint" xml:space="preserve"><value>Clique no título de uma caixa para recolher ou expandir. Setas movem, + e - ampliam, 0 restaura.</value></data>
+  <data name="TopologyZoomIn" xml:space="preserve"><value>Ampliar</value></data>
+  <data name="TopologyZoomOut" xml:space="preserve"><value>Reduzir</value></data>
+  <data name="TopologyZoomReset" xml:space="preserve"><value>Restaurar visão</value></data>
+  <data name="TopologyExportPng" xml:space="preserve"><value>Exportar PNG</value></data>
+  <data name="TopologyExportSvg" xml:space="preserve"><value>Exportar SVG</value></data>
+  <data name="TopologyExportCsv" xml:space="preserve"><value>Exportar CSV</value></data>
+  <data name="TopologyOpenFindings" xml:space="preserve"><value>falhas abertas</value></data>
+  <data name="TopologyInternetFacing" xml:space="preserve"><value>Exposto à internet</value></data>
+  <data name="TopologyNothingSelected" xml:space="preserve"><value>Selecione um host no mapa para vê-lo aqui.</value></data>
+  <data name="TopologyLocations" xml:space="preserve"><value>Localidades</value></data>
+  <data name="TopologySegments" xml:space="preserve"><value>Sub-redes</value></data>
+  <data name="TopologyName" xml:space="preserve"><value>Nome</value></data>
+  <data name="TopologyCidr" xml:space="preserve"><value>Rede (CIDR)</value></data>
+  <data name="TopologyLocation" xml:space="preserve"><value>Localidade</value></data>
+  <data name="TopologyKind" xml:space="preserve"><value>Tipo</value></data>
+  <data name="TopologyParent" xml:space="preserve"><value>Contida em</value></data>
+  <data name="TopologyNew" xml:space="preserve"><value>Novo</value></data>
+  <data name="TopologyNone" xml:space="preserve"><value>(nenhuma)</value></data>
+  <data name="TopologyHostsMatched" xml:space="preserve"><value>hosts encontrados</value></data>
+  <data name="TopologyKindLan" xml:space="preserve"><value>LAN</value></data>
+  <data name="TopologyKindDmz" xml:space="preserve"><value>DMZ</value></data>
+  <data name="TopologyKindCloud" xml:space="preserve"><value>Nuvem</value></data>
+  <data name="TopologyKindOt" xml:space="preserve"><value>OT</value></data>
+  <data name="TopologyKindOther" xml:space="preserve"><value>Outro</value></data>
+  <data name="TopologyCreateFromGroup" xml:space="preserve"><value>Criar a partir do grupo automático</value></data>
+  <data name="TopologyAutomaticGroups" xml:space="preserve"><value>Grupos automáticos</value></data>
+  <data name="TopologyLinks" xml:space="preserve"><value>Ligações</value></data>
+  <data name="TopologyLinkFrom" xml:space="preserve"><value>De</value></data>
+  <data name="TopologyLinkTo" xml:space="preserve"><value>Para</value></data>
+  <data name="TopologyLinkAdd" xml:space="preserve"><value>Adicionar ligação</value></data>
+  <data name="TopologyLinkManual" xml:space="preserve"><value>Desenhada à mão</value></data>
+  <data name="TopologySegmentPanel" xml:space="preserve"><value>Resumo da sub-rede</value></data>
+  <data name="TopologySegmentHosts" xml:space="preserve"><value>Hosts</value></data>
+  <data name="TopologySegmentOpen" xml:space="preserve"><value>Falhas abertas</value></data>
+  <data name="TopologySegmentWorst" xml:space="preserve"><value>Pior severidade</value></data>
 </root>

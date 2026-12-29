@@ -1,3 +1,4 @@
+using ServerServices.Topology;
 using System.Globalization;
 using System.Text.Json;
 using Contracts.Importers;
@@ -305,6 +306,9 @@ public class FindingIngestionService(
                     ? null
                     : await ResolveServiceIdAsync(assetDb, hostId.Value, finding, serviceIds, ct);
 
+                if (hostId != null && TracerouteParser.IsTracerouteFinding(finding.RuleId, finding.Title))
+                    await RecordRouteAsync(assetDb, hostId.Value, finding, importId, ct);
+
                 resolved.Add((finding, hostId, serviceId, keys.ComputeKey(new DedupContext
                 {
                     Finding = finding,
@@ -512,6 +516,26 @@ public class FindingIngestionService(
         await db.SaveChangesAsync();
 
         return import;
+    }
+
+    /// <summary>A traceroute finding carries the host's route; keep it, and never let a bad one fail the import (T716).</summary>
+    private async Task RecordRouteAsync(NRDbContext db, int hostId, NormalizedFinding finding, int importId, CancellationToken ct)
+    {
+        var hops = TracerouteParser.Parse(finding.Evidence ?? finding.Description);
+        if (hops.Count == 0)
+        {
+            Logger.Information("Import {ImportId}: traceroute for host {HostId} has no readable hop, skipped.", importId, hostId);
+            return;
+        }
+
+        try
+        {
+            await RouteHopRecorder.ReplaceAsync(db, hostId, finding.Tool ?? "unknown", hops, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.Warning(ex, "Import {ImportId}: could not store the route of host {HostId}.", importId, hostId);
+        }
     }
 
     /// <summary>
