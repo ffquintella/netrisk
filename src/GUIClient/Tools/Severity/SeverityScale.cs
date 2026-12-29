@@ -23,6 +23,12 @@ public static class SeverityScale
         return Math.Min(criticality.Value, Max + 1) - 1;
     }
 
+    /// <summary>The severity of a finding stored as its digit string (<c>"0"</c>..<c>"4"</c>); anything else is "none".</summary>
+    public static int FromFindingSeverity(string? stored) =>
+        int.TryParse(stored, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v)
+            ? Clamp(v)
+            : Min;
+
     /// <summary>Clamps any stored value onto the severity scale.</summary>
     public static int Clamp(int severity) => Math.Clamp(severity, Min, Max);
 

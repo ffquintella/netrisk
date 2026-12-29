@@ -123,7 +123,11 @@ public partial class VulnerabilitiesView : UserControl
 
         var source = new FlatTreeDataGridSource<Vulnerability>(_viewModel.Vulnerabilities);
 
-        source.Columns.Add(new TextColumn<Vulnerability, int>("ID", x => x.Id));
+        if (this.TryFindResource("VulnIdCellTemplate", out var idResource) && idResource is IDataTemplate idTemplate)
+            source.Columns.Add(new TemplateColumn<Vulnerability>("ID", idTemplate,
+                options: new TemplateColumnOptions<Vulnerability> { CompareAscending = (a, b) => (a?.Id ?? 0).CompareTo(b?.Id ?? 0), CompareDescending = (a, b) => (b?.Id ?? 0).CompareTo(a?.Id ?? 0) }));
+        else
+            source.Columns.Add(new TextColumn<Vulnerability, int>("ID", x => x.Id));
 
         if (statusTemplate is not null)
             source.Columns.Add(new TemplateColumn<Vulnerability>(_viewModel.StrStatus, statusTemplate));

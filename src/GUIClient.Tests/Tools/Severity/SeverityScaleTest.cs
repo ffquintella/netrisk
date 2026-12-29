@@ -78,3 +78,35 @@ public class SeverityScaleTest
     [Fact]
     public void A_risk_with_no_scoring_is_none() => Assert.Equal(0, SeverityScale.FromRiskScorePair(null));
 }
+
+public class FindingSeverityTest
+{
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("3", 3)]
+    [InlineData("4", 4)]
+    [InlineData("9", 4)]
+    [InlineData("-1", 0)]
+    [InlineData("High", 0)]
+    [InlineData(null, 0)]
+    [InlineData("", 0)]
+    public void ADigitStringIsReadAndAnythingElseIsNone(string? stored, int expected) =>
+        Assert.Equal(expected, GUIClient.Tools.Severity.SeverityScale.FromFindingSeverity(stored));
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(1, "impact==4|3|2|1")]
+    [InlineData(3, "impact==4|3")]
+    [InlineData(4, "impact==4")]
+    public void TheEqualsTermListsEverySeverityFromTheMinimum(int minimum, string? expected) =>
+        Assert.Equal(expected, new GUIClient.Tools.Severity.SeverityFilterState { Minimum = minimum }.ToSieveEqualsTerm("impact"));
+
+    [Fact]
+    public void CombineEqualsJoinsWithAndAndLeavesAnOffFilterAlone()
+    {
+        var on = new GUIClient.Tools.Severity.SeverityFilterState { Minimum = 3 };
+        Assert.Equal("host==5,impact==4|3", on.CombineEquals("host==5", "impact"));
+        Assert.Equal("impact==4|3", on.CombineEquals("", "impact"));
+        Assert.Equal("host==5", new GUIClient.Tools.Severity.SeverityFilterState().CombineEquals("host==5", "impact"));
+    }
+}

@@ -35,6 +35,18 @@
         <converters:VulnerabilityHasCommentConverter x:Key="VulnerabilityHasCommentConverter"/>
         <converters:VulnerabilityCommentColorConverter x:Key="VulnerabilityCommentColorConverter"/>
         <converters:ActionTooltipConverter x:Key="ActionTooltipConverter"/>
+        <converters:FindingSeverityClassConverter x:Key="FindingSeverityClassConverter"/>
+
+        <!-- S83: the id in the mono face, with the 3px severity edge on the row's first cell (a TreeDataGrid row has no
+             edge of its own). The Impact column still states the severity in words. -->
+        <DataTemplate x:Key="VulnIdCellTemplate" x:DataType="entities:Vulnerability">
+            <Border Classes="sevRow" Padding="6 0">
+                <behaviors:StyleClassBinding.Class>
+                    <Binding Path="Severity" Converter="{StaticResource FindingSeverityClassConverter}"/>
+                </behaviors:StyleClassBinding.Class>
+                <TextBlock Classes="mono" Text="{Binding Id}" VerticalAlignment="Center"/>
+            </Border>
+        </DataTemplate>
 
         <!-- Status cell template reused by the TreeDataGrid status column (built in code-behind). -->
         <DataTemplate x:Key="VulnStatusCellTemplate" x:DataType="entities:Vulnerability">
@@ -53,7 +65,32 @@
     </UserControl.Resources>
     
     <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-        <TextBlock Grid.Row="0" Text="{Binding StrVulnerabilities}" Classes="header" />
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="{Binding StrVulnerabilities}" Classes="header" />
+            <!-- S83: what the register says now, from the server's totals. The tint only reinforces the sentence and the count. -->
+            <Border Classes="card" Classes.tint-warning="{Binding HasHighAbove}" Margin="0 4 0 4">
+                <StackPanel>
+                    <TextBlock Classes="cardEyebrow" Text="{Binding StrVulnerabilitiesEyebrow}"/>
+                    <TextBlock Classes="cardHeadline" Text="{Binding Headline}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="28">
+                        <KpiTile Caption="{Binding StrKpiOpen}" Value="{Binding OpenCount}"/>
+                        <KpiTile Caption="{Binding StrKpiHighAbove}" Value="{Binding HighAboveCount}"
+                                 SeverityClass="{Binding HighAboveSeverityClass}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <!-- S83: the shell's severity filter narrows this list, so the list says so and how to undo it. -->
+            <Border Classes="card" Margin="0 0 0 4" IsVisible="{Binding SeverityFilterActive}">
+                <Grid ColumnDefinitions="*, Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Classes="notice" Text="{Binding StrSeverityFilterActive}"/>
+                        <TextBlock Classes="mono" Text="{Binding SeverityShownOf}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="link" Content="{Binding StrSeverityFilterReset}"
+                            Command="{Binding BtResetSeverityFilterClicked}"/>
+                </Grid>
+            </Border>
+        </StackPanel>
         <!-- Nav buttons -->
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,*,Auto" Margin="0 3 ">
             <!-- Left Buttons -->

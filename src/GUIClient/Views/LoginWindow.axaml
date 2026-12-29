@@ -49,9 +49,9 @@
                 <Rectangle  Height="30" DockPanel.Dock="Bottom"/>
                 <Rectangle  Width="30" DockPanel.Dock="Right"/>
                 
-                <StackPanel>
-                    <TextBlock Text="{Binding StrLogin}" Margin="10" />
-                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="5">
+                <Grid RowDefinitions="Auto,*,Auto,Auto">
+                    <TextBlock Grid.Row="0" Text="{Binding StrLogin}" Margin="10" />
+                    <Grid Grid.Row="1" VerticalAlignment="Center" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="5">
                         <TextBlock Grid.Row="0" Grid.Column="0" Classes="form_label" Text="{Binding StrUsername}" Margin="10" VerticalAlignment="Center"/>
                         <TextBox Grid.Row="0" Grid.Column="1" TabIndex="1" IsEnabled="{Binding IsAccepted, Mode=TwoWay}" Text="{Binding Username}" Margin="10" MinWidth="250" />
                         <TextBlock Grid.Row="1" Grid.Column="0" Classes="form_label" Text="{Binding StrPassword}" Margin="10" VerticalAlignment="Center" IsVisible="{Binding IsPasswordMode}" />
@@ -68,7 +68,7 @@
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                     </Grid>
-                    <Panel Margin="10 10 10 0">
+                    <Panel Grid.Row="2" Margin="10 10 10 0">
                     <!-- Never disabled: it is most needed when nothing else here works (T700). -->
                     <Button Name="BtDiagnostics" Classes="dialog2 dialogIcon"
                             ToolTip.Tip="{Binding StrConnectionDiagnostics}"
@@ -123,8 +123,8 @@
                         </Button>
                     </StackPanel>
                     </Panel>
-                    <ProgressBar Name="Progress" Margin="10" IsVisible="{Binding ProgressBarVisibility,  Mode=TwoWay}" Maximum="{Binding ProgressBarMaxValue}" Value="{Binding ProgressBarValue}"/>
-                </StackPanel>
+                    <ProgressBar Grid.Row="3" Name="Progress" Margin="10" IsVisible="{Binding ProgressBarVisibility,  Mode=TwoWay}" Maximum="{Binding ProgressBarMaxValue}" Value="{Binding ProgressBarValue}"/>
+                </Grid>
             </DockPanel>
         </Panel>
         

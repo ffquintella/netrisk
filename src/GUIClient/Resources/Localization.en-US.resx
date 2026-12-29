@@ -12214,4 +12214,8 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="TopologySegmentHosts" xml:space="preserve"><value>Hosts</value></data>
   <data name="TopologySegmentOpen" xml:space="preserve"><value>Open findings</value></data>
   <data name="TopologySegmentWorst" xml:space="preserve"><value>Worst severity</value></data>
+  <data name="VulnerabilitiesEyebrow" xml:space="preserve"><value>FINDINGS</value></data>
+  <data name="VulnerabilitiesHeadline" xml:space="preserve"><value>{0} of {1} open findings are High or above</value></data>
+  <data name="VulnerabilitiesKpiOpen" xml:space="preserve"><value>Open findings</value></data>
+  <data name="VulnerabilitiesKpiHighAbove" xml:space="preserve"><value>High and above</value></data>
 </root>

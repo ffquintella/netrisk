@@ -12,11 +12,13 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
-## [2.107.1] - 2026-12-29
+## [2.108.0] - 2026-12-29
 
 ### Added
 
 - Add a summary card with the open and High-and-above finding counts, a severity edge and monospace id on each row, and the shell's severity filter (with its notice and reset) to the Findings screen (T720, S83).
+
+## [2.107.1] - 2026-12-29
 
 ### Changed
 

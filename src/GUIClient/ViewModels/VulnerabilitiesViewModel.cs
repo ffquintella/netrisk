@@ -238,7 +238,70 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
     }
     
     /// <summary>What the list, its pages and the export are loaded with: the helper's chips and search, as Sieve.</summary>
-    private string FilterText => FilterHelper.EffectiveFilter;
+    private string FilterText => _severityFilter.CombineEquals(FilterHelper.EffectiveFilter, FindingFilterFields.Impact) ?? string.Empty;
+
+    #region S83 SUMMARY AND SEVERITY FILTER
+
+    private readonly GUIClient.Tools.Severity.SeverityFilterState _severityFilter =
+        GetService<GUIClient.Tools.Severity.SeverityFilterState>();
+
+    public string StrVulnerabilitiesEyebrow { get; } = Localizer["VulnerabilitiesEyebrow"];
+    public string StrKpiOpen { get; } = Localizer["VulnerabilitiesKpiOpen"];
+    public string StrKpiHighAbove { get; } = Localizer["VulnerabilitiesKpiHighAbove"];
+    public string StrSeverityFilterActive { get; } = Localizer["SeverityFilterActive"];
+    public string StrSeverityFilterReset { get; } = Localizer["SeverityFilterReset"];
+
+    private int _openCount;
+    private int _highAboveCount;
+
+    public int OpenCount { get => _openCount; private set => this.RaiseAndSetIfChanged(ref _openCount, value); }
+
+    public int HighAboveCount { get => _highAboveCount; private set => this.RaiseAndSetIfChanged(ref _highAboveCount, value); }
+
+    public string Headline => string.Format(Localizer["VulnerabilitiesHeadline"], HighAboveCount, OpenCount);
+
+    public bool HasHighAbove => HighAboveCount > 0;
+
+    /// <summary>The tile takes the High colour while any open finding is High or above, and stays plain at zero.</summary>
+    public string HighAboveSeverityClass => GUIClient.Tools.Severity.SeverityScale.SeverityClass(HighAboveCount > 0 ? 3 : 0);
+
+    public bool SeverityFilterActive => _severityFilter.IsActive;
+
+    public string SeverityShownOf => string.Format(Localizer["SeverityFilterShownOf"], Vulnerabilities.Count, _totalRows);
+
+    public ReactiveCommand<RxVoid, RxVoid> BtResetSeverityFilterClicked { get; private set; } = null!;
+
+    private const string OpenLifecycle = "lifecycle==Active|Verified";
+
+    /// <summary>
+    /// The two headline counts, taken from the server whatever the page, the chips or the shell filter say: they describe the
+    /// register, not the current view. Each is a one-row page read for its total; a failure leaves the last numbers.
+    /// </summary>
+    private async Task RefreshSummaryAsync()
+    {
+        try
+        {
+            var open = await VulnerabilitiesService.GetFilteredAsync(1, 1, OpenLifecycle);
+            var high = await VulnerabilitiesService.GetFilteredAsync(1, 1, $"{OpenLifecycle},{FindingFilterFields.Impact}==4|3");
+            OpenCount = open.Item2;
+            HighAboveCount = high.Item2;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning("The findings summary could not be read: {Message}", ex.Message);
+        }
+
+        foreach (var n in new[] { nameof(Headline), nameof(HasHighAbove), nameof(HighAboveSeverityClass), nameof(SeverityFilterActive), nameof(SeverityShownOf) })
+            this.RaisePropertyChanged(n);
+    }
+
+    private void OnSeverityFilterChanged()
+    {
+        Page = 1;
+        _ = Dispatcher.UIThread.InvokeAsync(LoadDataAsync);
+    }
+
+    #endregion
 
     /// <summary>The exploitation-signals block of the detail pane (Stage 9.4, T302, S45 §7.2).</summary>
     public ExploitationSignalsPanelViewModel SignalsPanel { get; } = new();
@@ -552,6 +615,8 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
         BtAffectedHostsClicked = ReactiveCommand.CreateFromTask(ExecuteShowAffectedHostsAsync);
 
         BtChatClicked = ReactiveCommand.Create(ExecuteOpenChat);
+        BtResetSeverityFilterClicked = ReactiveCommand.Create(() => { _severityFilter.Minimum = 0; });
+        _severityFilter.Changed += (_, _) => OnSeverityFilterChanged();
         
         BtPageDownClicked = ReactiveCommand.Create(ExecutePageDown);
         BtFilterShowClicked = ReactiveCommand.Create(() =>
@@ -854,6 +919,7 @@ public class VulnerabilitiesViewModel: ViewModelBase, ISelectableModule
 
             RowCount = _totalRows;
             ReportMatchCount();
+            _ = RefreshSummaryAsync();
         }
         catch (BadFilterException ex)
         {

@@ -12277,4 +12277,8 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="TopologySegmentHosts" xml:space="preserve"><value>Hosts</value></data>
   <data name="TopologySegmentOpen" xml:space="preserve"><value>Falhas abertas</value></data>
   <data name="TopologySegmentWorst" xml:space="preserve"><value>Pior severidade</value></data>
+  <data name="VulnerabilitiesEyebrow" xml:space="preserve"><value>FALHAS</value></data>
+  <data name="VulnerabilitiesHeadline" xml:space="preserve"><value>{0} de {1} falhas abertas são Altas ou acima</value></data>
+  <data name="VulnerabilitiesKpiOpen" xml:space="preserve"><value>Falhas abertas</value></data>
+  <data name="VulnerabilitiesKpiHighAbove" xml:space="preserve"><value>Alta e acima</value></data>
 </root>

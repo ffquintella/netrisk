@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 
 namespace GUIClient.Tools.Severity;
@@ -61,6 +62,26 @@ public sealed class SeverityFilterState
     {
         if (string.IsNullOrWhiteSpace(field)) throw new ArgumentException("A field name is required.", nameof(field));
         return IsActive ? $"{field}>={_minimum}" : null;
+    }
+
+    /// <summary>
+    /// The Sieve term for a field the server filters by equality on the severity digit (<c>impact==3|4</c>; Sieve's OR is
+    /// inside the value), or <c>null</c> when the filter is off. The findings list's <c>impact</c> takes only equality.
+    /// </summary>
+    public string? ToSieveEqualsTerm(string field)
+    {
+        if (string.IsNullOrWhiteSpace(field)) throw new ArgumentException("A field name is required.", nameof(field));
+        if (!IsActive) return null;
+        var values = string.Join('|', Enumerable.Range(_minimum, SeverityScale.Max - _minimum + 1).Reverse());
+        return $"{field}=={values}";
+    }
+
+    /// <summary>Joins <see cref="ToSieveEqualsTerm"/> onto a Sieve filter string with the comma Sieve reads as AND.</summary>
+    public string? CombineEquals(string? existing, string field)
+    {
+        var term = ToSieveEqualsTerm(field);
+        if (term is null) return existing;
+        return string.IsNullOrWhiteSpace(existing) ? term : existing + "," + term;
     }
 
     /// <summary>Joins the filter onto a Sieve filter string with the comma Sieve reads as AND.</summary>
