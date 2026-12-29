@@ -81,12 +81,12 @@ public sealed class SystemicBatchService(ISystemicEntitiesService entities, ISys
                 case SystemicBatchOp.PutEntity:
                 {
                     var (detail, created) = await entities.UpsertByExternalAsync(caller.ActorUserId, item.Provider,
-                        item.ExternalId, item.IfMatch, item.IfNoneMatch, item.Body);
+                        item.ExternalId, item.IfMatch, item.IfNoneMatch, item.Body, caller.MayMove);
                     return Done(index, created ? 201 : 200, detail.Summary.Id, detail.Etag, detail);
                 }
                 case SystemicBatchOp.PatchEntity:
                 {
-                    var detail = await entities.UpdateAsync(caller.ActorUserId, item.Id, item.IfMatch, item.Body);
+                    var detail = await entities.UpdateAsync(caller.ActorUserId, item.Id, item.IfMatch, item.Body, caller.MayMove);
                     return Done(index, 200, detail.Summary.Id, detail.Etag, detail);
                 }
                 case SystemicBatchOp.PutHost:

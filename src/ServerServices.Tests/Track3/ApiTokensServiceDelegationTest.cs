@@ -517,4 +517,51 @@ public class ApiTokensServiceDelegationTest : InMemoryServiceTestBase
 
         Assert.Equal(45, Row(issued.Id).LastUsedIp!.Length);
     }
+
+    // ---- T719 (S82 D10): entities:move ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// [R] <c>entities:move</c> only widens what <c>entities:write</c> does, so a person's request naming it without
+    /// <c>entities:write</c> is refused (400 <c>scope_needs_scope</c>, naming the missing scope) on each issuing path,
+    /// before the delegation is looked at; nothing is issued.
+    /// </summary>
+    [Fact]
+    public async Task TestTheMoveScopeIsNotIssuedWithoutTheWriteScope()
+    {
+        var refusals = new[]
+        {
+            await Assert.ThrowsAsync<ApiTokenIssuanceRefusedException>(() => _tokens.IssueOwnAsync(Issuer, "mover", "entities:move")),
+            await Assert.ThrowsAsync<ApiTokenIssuanceRefusedException>(() =>
+                _tokens.IssueRequestedAsync(Issuer, null, "mover", "entities:read,entities:move"))
+        };
+
+        Assert.All(refusals, ex => AssertRefused(ex, 400, "scope_needs_scope"));
+        Assert.All(refusals, ex => Assert.Contains(ApiTokenScopes.EntitiesWrite, ex.Message));
+        Assert.Equal(0, TokenCount());
+    }
+
+    /// <summary>
+    /// [R] With <c>entities:write</c> the move scope is issued, needs no permission beyond the write scope's (<c>asset</c>,
+    /// <c>entities_manage</c>), and a rotation carries it to the new token.
+    /// </summary>
+    [Fact]
+    public async Task TestTheMoveScopeIsIssuedWithTheWriteScopeAndKeptByRotation()
+    {
+        Seed(db =>
+        {
+            var asset = Permission(9, "asset");
+            var manage = Permission(10, EntityPermissions.Manage);
+            db.Permissions.AddRange(asset, manage);
+            var issuer = db.Users.Include(u => u.Permissions).Single(u => u.Value == Issuer);
+            issuer.Permissions.Add(asset);
+            issuer.Permissions.Add(manage);
+        });
+
+        var issued = await _tokens.IssueOwnAsync(Issuer, "cmdb-mover", "entities:read,entities:write,entities:move");
+        var rotated = await _tokens.RotateAsync(issued.Id, Issuer, Issuer);
+
+        Assert.Equal(["entities:read", "entities:write", "entities:move"], issued.Scopes);
+        Assert.Contains("entities:move", rotated.Scopes);
+        Assert.Equal(["asset", EntityPermissions.Manage], Row(issued.Id).Permissions.Select(p => p.Permission.Key).Order().ToArray());
+    }
 }

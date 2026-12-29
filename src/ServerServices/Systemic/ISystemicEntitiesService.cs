@@ -35,16 +35,22 @@ public interface ISystemicEntitiesService
 
     Task<SystemicEntityDetail> CreateAsync(int actorUserId, JsonElement body);
 
-    Task<SystemicEntityDetail> UpdateAsync(int actorUserId, int id, string? ifMatch, JsonElement body);
+    /// <summary>
+    /// S77 D6 row 6: changes the writable fields of an entity in the caller's scope, <paramref name="ifMatch"/> required.
+    /// T719 (S82 D10): a <c>parentId</c> other than the stored one moves the entity only when <paramref name="mayMove"/> — a
+    /// token holding <c>entities:move</c>, or a person — and the scope, type and cycle rules allow it; the default refuses.
+    /// </summary>
+    Task<SystemicEntityDetail> UpdateAsync(int actorUserId, int id, string? ifMatch, JsonElement body, bool mayMove = false);
 
     /// <summary>
     /// S82 D1.5: creates the entity <paramref name="provider"/>/<paramref name="externalId"/> names with the <c>POST</c> body
     /// when none has that identity, or updates it with the <c>PATCH</c> rules (<paramref name="ifMatch"/> required) when one
     /// in the caller's scope has it. One outside the scope is 404; <paramref name="ifNoneMatch"/> <c>*</c> makes it
-    /// create-only.
+    /// create-only. A <c>parentId</c> other than the stored one moves the entity under the <see cref="UpdateAsync"/> rules
+    /// (T719), <paramref name="mayMove"/> included.
     /// </summary>
     Task<SystemicUpsertResult> UpsertByExternalAsync(int actorUserId, string? provider, string? externalId,
-        string? ifMatch, string? ifNoneMatch, JsonElement body);
+        string? ifMatch, string? ifNoneMatch, JsonElement body, bool mayMove = false);
 
     /// <summary>
     /// S82 D4 (T686, T687): adds the ids the body names to the entity's <paramref name="kind"/> links — what is missing is

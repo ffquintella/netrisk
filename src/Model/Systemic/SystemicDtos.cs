@@ -66,10 +66,14 @@ public sealed record SystemicLinkItem(
 /// <summary>
 /// An entity type as the systemic API sees it: what a read exposes, what a token may write, and whether it may create one.
 /// <see cref="WritablePropertyDetails"/> (T684, S82 D3) describes each of <see cref="WritableProperties"/>, in the same order.
+/// <see cref="Movable"/> (T719, S82 D10): whether a token with <c>entities:move</c> may change the parent of an entity of this
+/// type — the configuration's <c>tokenCreatable</c>. An API older than 2.106.0 sends no such field, which is how a client
+/// detects the feature before trying it.
 /// </summary>
 public sealed record SystemicEntityType(
     string Name, bool IsRoot, IReadOnlyList<string> AllowedChildren, IReadOnlyList<string> ExposedProperties,
-    IReadOnlyList<string> WritableProperties, bool Creatable, IReadOnlyList<SystemicWritableProperty> WritablePropertyDetails);
+    IReadOnlyList<string> WritableProperties, bool Creatable, IReadOnlyList<SystemicWritableProperty> WritablePropertyDetails,
+    bool Movable = false);
 
 /// <summary>
 /// A property a token may write (T684): its key, its value <see cref="Type"/> — <c>text</c> (a JSON string of at most

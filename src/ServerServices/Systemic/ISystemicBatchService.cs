@@ -28,10 +28,12 @@ public enum SystemicBatchOp
 
 /// <summary>
 /// Who runs a batch, as the controller established it: the actor the entity writes record, the operations the caller's
-/// scopes and permissions cover (an item naming another is 403 <c>scope_missing</c>, alone), and whether a host's detail
-/// may carry finding counts, as the single host routes decide it.
+/// scopes and permissions cover (an item naming another is 403 <c>scope_missing</c>, alone), whether a host's detail
+/// may carry finding counts, as the single host routes decide it, and whether an entity item may change a parent (T719:
+/// <c>entities:move</c>, as the single entity routes decide it; an item that would is 403 <c>insufficient_scope</c> alone).
 /// </summary>
-public sealed record SystemicBatchCaller(int ActorUserId, IReadOnlySet<SystemicBatchOp> Permitted, bool IncludeFindings);
+public sealed record SystemicBatchCaller(int ActorUserId, IReadOnlySet<SystemicBatchOp> Permitted, bool IncludeFindings,
+    bool MayMove = false);
 
 /// <summary>
 /// T691 (S82 D7): runs a batch of up to <see cref="SystemicBatchService.MaxItems"/> items, one after the other in array

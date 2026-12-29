@@ -603,7 +603,7 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
                     throw new EntityWriteRefusedException(EntityWriteErrors.EntityOutsideScope,
                         $"Parent entity {parent} is outside your entity scope.");
 
-                if (stored is not null && IsSelfOrAncestorOf(db, stored.Id, parent))
+                if (stored is not null && EntityPlacementRules.ClosesCycle(db, stored.Id, parent))
                     throw new EntityWriteRefusedException(EntityWriteErrors.ParentCycle,
                         $"Entity {parent} is entity {stored.Id} itself or one of its descendants; it cannot be its parent.", 400);
             }
@@ -644,25 +644,6 @@ public partial class EntitiesService: ServiceBase, IEntitiesService
         // The declared value is caller input and the controller logs the message: only the server's version is named.
         throw new EntityWriteRefusedException(EntityWriteErrors.ConfigurationChanged,
             $"The entity configuration is now version {current}. Reload it and the entity, then save again.", 409);
-    }
-
-    /// <summary>
-    /// Whether <paramref name="entityId"/> is <paramref name="candidateParent"/> or one of its ancestors — that is,
-    /// whether making <paramref name="candidateParent"/> its parent would close a cycle. Walks up from the candidate
-    /// with a visited set, so an existing cycle above it also answers yes (refused) instead of looping.
-    /// </summary>
-    private static bool IsSelfOrAncestorOf(AuditableContext db, int entityId, int candidateParent)
-    {
-        var seen = new HashSet<int>();
-        int? current = candidateParent;
-
-        while (current is { } id)
-        {
-            if (id == entityId || !seen.Add(id)) return true;
-            current = db.Entities.AsNoTracking().Where(e => e.Id == id).Select(e => e.Parent).FirstOrDefault();
-        }
-
-        return false;
     }
 
     public Entity DeleteEntity(int id)

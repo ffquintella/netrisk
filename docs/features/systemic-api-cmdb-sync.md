@@ -3,6 +3,8 @@
 - Status: delivered, pending the ESI and DPO gates — approved 2026-12-22; T681, T682 and T683 shipped in 2.95.0 and
   2.96.0, T684 to T694 and T596 delivered for 2.98.0. Nothing here is approved by the security team or the DPO (see
   *Gates*); the change document is [S82](../security/changes/S82-sincronizacao-cmdb-api-sistemica-documento-de-mudanca.md). Spec S82, milestone M110
+  (amended by **D10, T719**, milestone M113, for 2.106.0: a token moves an entity; change document
+  [T719](../security/changes/T719-mover-entidade-api-sistemica-documento-de-mudanca.md), gates pending)
   (Track 4). Extends S77 ([systemic-api-entities-hosts.md](systemic-api-entities-hosts.md)); everything S77 decides
   (scopes, confinement, ETag, 404/403 rules, strict bodies, no deletion) stays as written.
 - Scope: `Model` (systemic DTOs, scope catalogue), `DAL` (entity external identity, numbered SQL 140; tag key and creation time, 141),
@@ -422,6 +424,77 @@ like any invalid token, and logs one Warning per token per hour. The address che
 with the CMDB host's egress address. N10 is delivered by T586: the synchronisation token is issued with
 `rateLimitPerMinute` raised (a `configuration` holder sets it; the batch keeps the initial load to ~15 batch calls).
 
+## D10 — Moving an entity (T719)
+
+**Problem.** A collector computed the wrong parent for entities it created (an IT service under one unit that belongs
+under another) and could not correct it: `PATCH` refused `parentId`, a `PUT …/by-external` naming another parent was 400,
+and re-creating in the right place was 409 `already_exists`, while a token never deletes. S77 listed "the entity parent"
+among the fields a token never changes; this decision amends that line.
+
+**Decision.**
+
+- **A separate scope, `entities:move`** (permissions `asset`, `entities_manage`), declared by no write action — only by
+  Whoami — and checked in code by the same `RequireApiScopeAttribute.Admits` rule (`SystemicEntitiesController.MayMove`).
+  It widens `entities:write` and is issued only with it: issuance answers 400 `scope_needs_scope` otherwise
+  (`ApiTokenScopeCatalog.MissingCompanions`), the desktop issue form says so before sending, rotation keeps it. A person
+  is not scope-checked, as on every systemic route. *Rejected:* reusing `entities:write`, because a move changes who sees
+  the entity and its subtree, so every token already issued with `entities:write` would have gained it silently.
+- **Routes.** `PATCH /Systemic/v1/Entities/{id}` accepts `parentId` (integer ≥ 1, or JSON `null` for the root); the
+  update branch of `PUT …/by-external` moves instead of refusing; a batch item follows its single route, with the caller's
+  `MayMove` carried into `SystemicBatchCaller`. `type` stays immutable (`PATCH`: 400 `unknown_field`, as before; `PUT`
+  with another type: 400 `invalid_field`).
+- **Order of checks** (`SystemicEntitiesService.PlanMoveAsync`), all before anything is written, after `If-Match` and the
+  entity's own scope (404): new parent in scope (403, before it is compared or looked up — the create's rule; the root only
+  for a global caller); the parent the caller sees → no-op (same ETag, no
+  row, no audit line, with or without `entities:move`); `entities:move` (403 `insufficient_scope`); old parent in scope
+  (403; leaving the root needs a global caller); a `tokenCreatable` type (400 `type_not_movable`, reported as `movable`
+  by `Types`); parent exists (400 `parent_not_found`); `allowedChildren` of the parent's type, or `isRoot` for the root
+  (400 `type_not_allowed_here`); no cycle (400 `parent_cycle`). Both rules live in
+  `ServerServices/Services/EntityPlacementRules`; only the cycle rule (`ClosesCycle`) is shared with the person's flow
+  (`EntitiesService.AuthorizeEntityWrite`), which calls it with its own behaviour and order unchanged. That flow does not
+  check `allowedChildren` on the server — only the Entities screen and the agent tools do — an older gap tracked as T518.
+- **An explicit `"parentId": null`** is compared with the parent the caller sees, not the stored one: the read answers
+  `parentId: null` both for a root entity and for one whose parent is outside the scope, so for both `null` is a no-op.
+  Otherwise a scoped token could tell a hidden parent (403) from the root (200), and the daily `PUT` of a bound token's
+  own unit would be refused. Only where the caller sees the parent does `null` ask for the root (a global caller sees
+  every parent).
+- **Concurrency.** The ETag and the cycle are checked, then written, with no concurrency token and no row lock: two
+  simultaneous writes with one ETag can both pass, and two crossing moves (A under B, B under A) can both pass the cycle
+  check and store a cycle. Every systemic `PATCH` and the person's flow already had this race (S77); the move inherits it.
+  Not fixed here: a concurrency column on `entities` changes every writer, a re-checking transaction does not serialise
+  under REPEATABLE READ without `SELECT … FOR UPDATE` on the row and the ancestor chain (and a MariaDB concurrency test),
+  and a lock around token moves alone leaves the person's flow out. The tests prove the sequential case only; the guide
+  tells integrators to send related moves one after another.
+- **`isRoot` means "may stand at the root"**, not "never has a parent": `itService` is `isRoot` and usually sits under a
+  unit, and moves both ways (a global caller).
+- **The property that mirrors the parent.** The person's flow does not update `derivedFromParent` properties on a move
+  (the desktop edit and the agent's `MoveEntity` send the old value back, so it goes stale — a defect of that flow, left
+  alone here). A token can never write that property, so a token move writes the new parent's id into it in the same
+  write, as `FillRequired` does on create, keeping the previous value as the old value. *Rejected:* parity with the stale
+  value, which would leave a token-created unit naming an organization it no longer belongs to with no way for the token
+  to fix it.
+- **Descendants.** A move takes the subtree along: descendants keep their parent, so no descendant row is written, their
+  ETags do not change, and their derived properties — which mirror their direct parent — stay right. The person's flow
+  does the same.
+- **Response and trail.** 200 with the detail and the new ETag (header and body; `parentId` is in the ETag), `updatedAt`
+  moved by the store, one `Entity` audit row with `Parent` (and any derived property) before and after, actor
+  `<login> via api token <keyId>`. A move and other fields in one body land together or not at all.
+- **Detection.** `GET /Systemic/v1/Entities/Types` answers `movable` per type (absent before 2.106.0, so its absence
+  means "no move"); Whoami lists `entities:move` in `scopes`.
+
+**Tests.** `SystemicEntityTokenMoveTest` (23: success with audit and `ownerPending`, `PUT` move, no-op, 428/412, no move
+scope, new and old parent outside the scope, entity outside the scope, missing parent, types the parent refuses, cycle,
+root, `null` for a hidden parent, type not movable, subtree and derived property, organization change, move with rename, `type` immutability and
+`parentId` validation, person caller, `Types`), `SystemicBatchTest.TestAMovingItemNeedsTheMoveScopeAsItsSingleRouteDoes`,
+`ApiTokenScopeConfinementTest.TestTheMoveScopeAloneReachesNoWriteRoute`, `SystemicExternalIdentityTest.TestAPutUpdateAcceptsTheCreateFieldsOnlyWhenTheyMatch`
+(its "another parent" case is now `type_not_allowed_here`, a deliberate contract change), `ApiTokenScopeCatalogTest`,
+`ApiTokensServiceDelegationTest`, `ApiTokenIssueFormTest.TestTheMoveScopeNeedsTheWriteScope`, and on MariaDB
+`SystemicEntityMoveMariaDbTests` (`updatedAt`, stored ETag, audit row, derived property).
+
+**Gates.** ESI (the scope and the two-parent rule; the proposed security level), DPO (a `person` is token-creatable since
+T702, so it is movable, which changes who sees the name), DCI and CSI — all pending, in the
+[T719 change document](../security/changes/T719-mover-entidade-api-sistemica-documento-de-mudanca.md).
+
 ## Database version 140 (described, not written)
 
 Two-step ritual of the repository (EF migration, then numbered files; renumber if another change takes 140 first).
@@ -476,7 +549,8 @@ tools delegating to the shared rules; `Packaging.Tests` untouched. UI tests are 
   open.
 
 All of them are listed, unsigned, in the change document
-([S82](../security/changes/S82-sincronizacao-cmdb-api-sistemica-documento-de-mudanca.md)).
+([S82](../security/changes/S82-sincronizacao-cmdb-api-sistemica-documento-de-mudanca.md)). D10's gates (ESI, DPO, DCI, CSI)
+are listed, unsigned, in the [T719 change document](../security/changes/T719-mover-entidade-api-sistemica-documento-de-mudanca.md).
 
 ## Open questions (each with a recommendation)
 

@@ -8,6 +8,7 @@ using DAL.Context;
 using DAL.Entities;
 using Microsoft.EntityFrameworkCore;
 using Model.Entities;
+using Model.Findings;
 using Model.Systemic;
 using ServerServices.Interfaces;
 using ServerServices.Services;
@@ -25,7 +26,9 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
 {
     private static readonly string[] IdentityFields = [SystemicExternalIdentity.ProviderField, SystemicExternalIdentity.IdField];
 
-    private static readonly string[] PlacementFields = ["type", "parentId"];
+    private const string ParentField = "parentId";
+
+    private static readonly string[] PlacementFields = ["type", ParentField];
 
     /// <summary>The body fields that are not entity properties: placement, identity, and the tags (T689).</summary>
     private static readonly IReadOnlySet<string> NotProperties =
@@ -42,8 +45,9 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
     private static string[] CreateFields(EntitiesConfiguration configuration) =>
         [.. PlacementFields, .. WritableKeys(configuration), .. IdentityFields, SystemicTags.Field];
 
+    // T719 (S82 D10): parentId moves the entity (entities:move); the type is never a PATCH field.
     private static string[] UpdateFields(EntitiesConfiguration configuration) =>
-        [.. WritableKeys(configuration), .. IdentityFields, SystemicTags.Field];
+        [.. WritableKeys(configuration), .. IdentityFields, SystemicTags.Field, ParentField];
 
     /// <summary>How a value of one kind is read from a body, and whether a stored value already holds it.</summary>
     private sealed record ValueKind(Func<SystemicBody, TokenWritableProperty, EntityType, string> Read,
@@ -180,7 +184,9 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
                 guarded ? [] : keys.Where(k => EntityPropertyPolicy.Screen(k, null) is null).ToList(),
                 writable.Select(p => p.Key).ToList(),
                 d.Value.TokenCreatable,
-                writable.Select(p => new SystemicWritableProperty(p.Key, p.Kind, p.MaxLength, p.SingleLine)).ToList());
+                writable.Select(p => new SystemicWritableProperty(p.Key, p.Kind, p.MaxLength, p.SingleLine)).ToList(),
+                // T719: a token moves exactly the types it creates (PlanMoveAsync).
+                Movable: d.Value.TokenCreatable);
         }).ToList();
     }
 
@@ -204,7 +210,7 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
         SystemicBody fields, string? externalProvider, string? externalId)
     {
         var typeName = fields.Text("type", 100, required: true)!;
-        var parentId = fields.Int("parentId", 1, int.MaxValue);
+        var parentId = fields.Int(ParentField, 1, int.MaxValue);
 
         if (!configuration.Definitions.TryGetValue(typeName, out var definition))
             throw SystemicRequestException.InvalidField("type", "names no entity type (see /Systemic/v1/Entities/Types)");
@@ -222,18 +228,12 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
         await using var db = dal.GetContext();
         if (parentId is { } pid)
         {
-            var parent = await db.Entities.AsNoTracking().FirstOrDefaultAsync(e => e.Id == pid)
-                         ?? throw new SystemicRequestException(400, "parent_not_found",
-                             "The parent entity does not exist. Nothing was written.");
-            var allowed = configuration.Definitions.TryGetValue(parent.DefinitionName, out var parentDefinition)
-                          && (parentDefinition.AllowedChildren ?? []).Contains(typeName, StringComparer.Ordinal);
-            if (!allowed)
-                throw new SystemicRequestException(400, "type_not_allowed_here",
-                    $"An entity of type '{typeName}' cannot be placed under a '{parent.DefinitionName}'. Nothing was written.");
+            var parentType = await ParentTypeAsync(db, pid);
+            if (!EntityPlacementRules.AllowedUnder(configuration, typeName, parentType))
+                throw NotAllowedUnder(typeName, parentType);
         }
         else if (!definition.IsRoot)
-            throw new SystemicRequestException(400, "type_not_allowed_here",
-                $"An entity of type '{typeName}' needs a parent. Nothing was written.");
+            throw NeedsParent(typeName);
 
         FillRequired(values, typeName, definition, parentId);
 
@@ -295,7 +295,8 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
         }
     }
 
-    public async Task<SystemicEntityDetail> UpdateAsync(int actorUserId, int id, string? ifMatch, JsonElement body)
+    public async Task<SystemicEntityDetail> UpdateAsync(int actorUserId, int id, string? ifMatch, JsonElement body,
+        bool mayMove = false)
     {
         var configuration = await entities.GetEntitiesConfigurationAsync();
         var fields = SystemicBody.Parse(body, UpdateFields(configuration));
@@ -311,11 +312,12 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
         var binding = Binding(entity, identity);
         if (binding is { } pair && await IdentityHolderAsync(db, pair.Provider, pair.Id) is { } holder)
             throw AlreadyExists(holder, scope);
-        return await ApplyAsync(db, configuration, entity, tags, fields, binding, actorUserId, scope);
+        var move = await PlanMoveAsync(db, configuration, fields, entity, scope, mayMove);
+        return await ApplyAsync(db, configuration, entity, tags, fields, binding, actorUserId, scope, move);
     }
 
     public async Task<SystemicUpsertResult> UpsertByExternalAsync(int actorUserId, string? provider, string? externalId,
-        string? ifMatch, string? ifNoneMatch, JsonElement body)
+        string? ifMatch, string? ifNoneMatch, JsonElement body, bool mayMove = false)
     {
         // Everything the request alone decides, before any lookup (D1.7): the path, the headers, the body's shape.
         var (externalProvider, id) = SystemicExternalIdentity.FromPath(provider, externalId);
@@ -363,9 +365,10 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
         var tags = await TagsOfAsync(db, holder);
         SystemicEtag.RequireOnFound(ifMatch, Project(entity, scope, tags).Etag, "entity");
 
-        RefuseMoveOrRetype(fields, entity, scope);
+        RefuseRetype(fields, entity);
+        var move = await PlanMoveAsync(db, configuration, fields, entity, scope, mayMove);
         return new SystemicUpsertResult(
-            await ApplyAsync(db, configuration, entity, tags, fields, null, actorUserId, scope), false);
+            await ApplyAsync(db, configuration, entity, tags, fields, null, actorUserId, scope, move), false);
     }
 
     /// <summary>
@@ -389,16 +392,15 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
     /// <summary>
     /// The <c>PATCH</c> rules on a loaded, visible entity whose tag was checked: binds <paramref name="binding"/>
     /// when given (its holders checked), sets only writable properties, replaces the tags when the body names them (T689;
-    /// <paramref name="tags"/> is the set read for the check), and writes nothing — no row, no audit, the same tag — when
+    /// <paramref name="tags"/> is the set read for the check), moves it under <paramref name="move"/>'s parent when given
+    /// (T719, already checked by <see cref="PlanMoveAsync"/>), and writes nothing — no row, no audit, the same tag — when
     /// nothing changes, which is what makes a repeated upsert idempotent (D1.5).
     /// </summary>
     private async Task<SystemicEntityDetail> ApplyAsync(AuditableContext db, EntitiesConfiguration configuration, Entity entity,
         IReadOnlyList<string> tags, SystemicBody fields, (string Provider, string Id)? binding, int actorUserId,
-        EntityScope scope)
+        EntityScope scope, Move? move = null)
     {
-        var definition = configuration.Definitions.GetValueOrDefault(entity.DefinitionName)
-                         ?? throw new SystemicRequestException(409, "type_not_configured",
-                             "This entity's type is no longer in the entity configuration. Nothing was written.");
+        var definition = configuration.Definitions.GetValueOrDefault(entity.DefinitionName) ?? throw TypeNotConfigured();
         var values = WritableValues(fields, entity.DefinitionName, definition);
 
         foreach (var (key, value) in values)
@@ -438,6 +440,12 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
         {
             entity.ExternalProvider = bound.Provider;
             entity.ExternalId = bound.Id;
+            changed = true;
+        }
+
+        if (move is { } placement)
+        {
+            Reparent(entity, definition, placement.To);
             changed = true;
         }
 
@@ -484,19 +492,131 @@ public sealed partial class SystemicEntitiesService(IDalService dal, IEntitiesSe
     }
 
     /// <summary>
-    /// An upsert's update takes the <c>POST</c> body the caller sends every time, so <c>type</c> and <c>parentId</c> are
-    /// accepted when they say what is stored, and never as a change. A parent outside the scope is 403 before it is
-    /// compared, so the comparison cannot confirm a hidden parent.
+    /// An upsert's update takes the <c>POST</c> body the caller sends every time, so <c>type</c> is accepted when it says
+    /// what is stored and never as a change. <c>parentId</c> is the move's (T719, <see cref="PlanMoveAsync"/>).
     /// </summary>
-    private static void RefuseMoveOrRetype(SystemicBody fields, Entity entity, EntityScope scope)
+    private static void RefuseRetype(SystemicBody fields, Entity entity)
     {
         if (fields.Text("type", 100) is { } type && !string.Equals(type, entity.DefinitionName, StringComparison.Ordinal))
             throw SystemicRequestException.InvalidField("type", "cannot be changed through this API");
-        if (fields.Int("parentId", 1, int.MaxValue) is not { } parentId) return;
-        if (!scope.Allows(parentId)) throw SystemicRequestException.OutsideScope();
-        if (parentId != entity.Parent)
-            throw SystemicRequestException.InvalidField("parentId", "cannot be changed through this API; a user moves an entity");
     }
+
+    /// <summary>A change of parent the rules allow (T719): the new parent's id, or null for the root.</summary>
+    private sealed record Move(int? To);
+
+    /// <summary>
+    /// T719 (S82 D10): the move a body's <c>parentId</c> asks of a loaded, visible entity whose tag was checked, or null when
+    /// it asks none — the field absent (a body without it never moves anything), or naming the parent already stored. A
+    /// present JSON <c>null</c> asks for the root. The checks, in this order and all before anything is written:
+    /// <list type="number">
+    /// <item>The new parent inside the scope (403 <c>entity_outside_scope</c>), before it is compared with the stored one or
+    /// looked up, so neither the stored parent nor an id's existence can be probed — the create's rule (S77 D6, T282). The
+    /// root belongs to no subtree: only a global caller names it, except where null is the parent the caller already sees
+    /// (an entity at the root, or one whose parent is outside the scope): a no-op, so neither case can be told apart.</item>
+    /// <item>The stored parent: nothing to move. This is what keeps a daily upsert with the same body a no-op, with or
+    /// without <c>entities:move</c>.</item>
+    /// <item><paramref name="mayMove"/>: a token holding <c>entities:move</c>, or a person (403 <c>insufficient_scope</c>).</item>
+    /// <item>The old parent inside the scope too (403): a move never takes an entity out of a subtree the caller does not
+    /// hold, which would empty another token's scope; leaving the root needs a global caller, as reaching it does.</item>
+    /// <item>A type a token creates (<c>tokenCreatable</c>), the same list <c>Types</c> reports as <c>movable</c> (400
+    /// <c>type_not_movable</c>).</item>
+    /// <item>The new parent exists (400 <c>parent_not_found</c>; reachable only by a global caller, for whom every id is in
+    /// scope).</item>
+    /// <item>The type may stand there: the new parent's type lists it in <c>allowedChildren</c>, or, for the root, the type
+    /// is <c>isRoot</c> — the create's check (400 <c>type_not_allowed_here</c>).</item>
+    /// <item>No cycle: the new parent is neither the entity nor one of its descendants (400 <c>parent_cycle</c>), read from
+    /// the store by <see cref="EntityPlacementRules.ClosesCycle"/>, the person's flow's own rule.</item>
+    /// <item>A property that mirrors the parent held twice is 400 <c>multi_valued</c>, as a written property would be.</item>
+    /// </list>
+    /// </summary>
+    private async Task<Move?> PlanMoveAsync(AuditableContext db, EntitiesConfiguration configuration, SystemicBody fields,
+        Entity entity, EntityScope scope, bool mayMove)
+    {
+        if (!fields.Has(ParentField)) return null;
+        var to = fields.Int(ParentField, 1, int.MaxValue);
+        // null is the parent the caller sees for an entity at the root and for one whose parent is outside the scope (the
+        // read answers parentId: null for both), so for both it is a no-op. Comparing with the stored parent instead would
+        // answer 200 for the root and 403 for a hidden parent, telling them apart, and would refuse the repeated body of a
+        // bound token's own unit. A global caller sees every parent, so for it null still means the root.
+        if (to is null && (entity.Parent is null || !scope.Allows(entity.Parent))) return null;
+        if (!scope.Allows(to)) throw SystemicRequestException.OutsideScope();
+        if (to == entity.Parent) return null;
+
+        if (!mayMove)
+            throw new SystemicRequestException(403, "insufficient_scope",
+                $"Changing an entity's parent needs the {ApiTokenScopes.EntitiesMove} scope as well as " +
+                $"{ApiTokenScopes.EntitiesWrite}. Nothing was written.");
+        if (!scope.Allows(entity.Parent)) throw SystemicRequestException.OutsideScope();
+
+        var definition = configuration.Definitions.GetValueOrDefault(entity.DefinitionName) ?? throw TypeNotConfigured();
+        if (!definition.TokenCreatable)
+            throw new SystemicRequestException(400, "type_not_movable",
+                $"An entity of type '{entity.DefinitionName}' is not moved through this API; a user moves it. Nothing was written.");
+
+        if (to is { } parentId)
+        {
+            var parentType = await ParentTypeAsync(db, parentId);
+            if (!EntityPlacementRules.AllowedUnder(configuration, entity.DefinitionName, parentType))
+                throw NotAllowedUnder(entity.DefinitionName, parentType);
+            if (EntityPlacementRules.ClosesCycle(db, entity.Id, parentId))
+                throw new SystemicRequestException(400, "parent_cycle",
+                    "The new parent is this entity or one of its descendants, which would close a cycle. Nothing was written.");
+        }
+        else if (!definition.IsRoot)
+            throw NeedsParent(entity.DefinitionName);
+
+        foreach (var key in DerivedKeys(definition))
+            if (entity.EntitiesProperties.Count(p => p.Type == key) > 1)
+                throw new SystemicRequestException(400, "multi_valued",
+                    $"The field '{key}' holds several values on this entity; a user resolves it. Nothing was written.");
+
+        return new Move(to);
+    }
+
+    /// <summary>
+    /// T719: sets the new parent and, in every <c>derivedFromParent</c> property, the new parent's id — what a token create
+    /// stores there (<see cref="FillRequired"/>), so the property keeps mirroring the parent a token cannot name; the previous
+    /// value is kept as the old value. The root leaves it empty (a root type's derived property is nullable; the loader
+    /// refuses a required one). Descendants keep their parent, so theirs — which mirror that direct parent — stay right.
+    /// </summary>
+    private static void Reparent(Entity entity, EntityDefinition definition, int? to)
+    {
+        entity.Parent = to;
+        var mirrored = to?.ToString(CultureInfo.InvariantCulture) ?? "";
+        foreach (var key in DerivedKeys(definition))
+        {
+            var row = entity.EntitiesProperties.SingleOrDefault(p => p.Type == key);
+            if (row is null)
+            {
+                if (to is null) continue;
+                entity.EntitiesProperties.Add(new EntitiesProperty
+                    { Entity = entity.Id, Type = key, Value = mirrored, OldValue = "", Name = $"{key}-{entity.Id}" });
+            }
+            else if (!string.Equals(row.Value, mirrored, StringComparison.Ordinal))
+            {
+                row.OldValue = row.Value;
+                row.Value = mirrored;
+            }
+        }
+    }
+
+    private static IEnumerable<string> DerivedKeys(EntityDefinition definition) =>
+        definition.Properties.Where(p => p.Value.DerivedFromParent).Select(p => p.Key).Order(StringComparer.Ordinal);
+
+    /// <summary>The type of the parent <paramref name="parentId"/> names, or 400 <c>parent_not_found</c>.</summary>
+    private static async Task<string> ParentTypeAsync(AuditableContext db, int parentId) =>
+        await db.Entities.AsNoTracking().Where(e => e.Id == parentId).Select(e => e.DefinitionName).FirstOrDefaultAsync()
+        ?? throw new SystemicRequestException(400, "parent_not_found", "The parent entity does not exist. Nothing was written.");
+
+    private static SystemicRequestException NotAllowedUnder(string typeName, string parentType) =>
+        new(400, "type_not_allowed_here",
+            $"An entity of type '{typeName}' cannot be placed under a '{parentType}'. Nothing was written.");
+
+    private static SystemicRequestException NeedsParent(string typeName) =>
+        new(400, "type_not_allowed_here", $"An entity of type '{typeName}' needs a parent. Nothing was written.");
+
+    private static SystemicRequestException TypeNotConfigured() =>
+        new(409, "type_not_configured", "This entity's type is no longer in the entity configuration. Nothing was written.");
 
     /// <summary>The id of the entity holding the pair, in or out of the scope (the map has no query filter), or null.</summary>
     private static Task<int?> IdentityHolderAsync(AuditableContext db, string provider, string externalId) =>

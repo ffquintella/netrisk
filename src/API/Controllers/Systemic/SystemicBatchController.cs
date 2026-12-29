@@ -36,7 +36,7 @@ public sealed class SystemicBatchController(ISystemicBatchService batch, IAuthor
                     "The body must be sent as application/json. Nothing was written.");
             var envelope = await ReadEnvelopeAsync();
             var caller = new SystemicBatchCaller(ActorUserId(), await PermittedAsync(),
-                SystemicHostsController.MayReadFindings(User));
+                SystemicHostsController.MayReadFindings(User), SystemicEntitiesController.MayMove(User));
             return Ok(await batch.RunAsync(envelope, caller, HttpContext.RequestAborted));
         });
 

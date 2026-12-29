@@ -11,7 +11,9 @@ namespace API.Controllers.Systemic;
 /// <summary>
 /// T588 (S77 D6 rows 1-6): entities for other systems. Reads need <c>asset</c> and <c>entities:read</c>; writes also
 /// <c>entities_manage</c> and <c>entities:write</c>. Everything is scoped to the caller's effective entity scope, which
-/// the service reads; an id outside it answers exactly as a missing one.
+/// the service reads; an id outside it answers exactly as a missing one. T719 (S82 D10): a write that changes a parent
+/// also needs <c>entities:move</c> from a token (<see cref="MayMove"/>); no action declares it, so it never admits a token
+/// to a route on its own.
 /// </summary>
 [Route("Systemic/v1/Entities")]
 [PermissionAuthorize("asset")]
@@ -62,7 +64,7 @@ public sealed class SystemicEntitiesController(ISystemicEntitiesService entities
     public Task<IActionResult> Update(int id, [FromBody] JsonElement body) =>
         Answer(async () =>
         {
-            var detail = await entities.UpdateAsync(ActorUserId(), id, IfMatch(), body);
+            var detail = await entities.UpdateAsync(ActorUserId(), id, IfMatch(), body, MayMove(User));
             return WithEtag(detail, detail.Etag);
         });
 
@@ -78,7 +80,7 @@ public sealed class SystemicEntitiesController(ISystemicEntitiesService entities
         Answer(async () =>
         {
             var (detail, created) = await entities.UpsertByExternalAsync(ActorUserId(), provider, externalId, IfMatch(),
-                IfNoneMatch(), body);
+                IfNoneMatch(), body, MayMove(User));
             if (!created) return WithEtag(detail, detail.Etag);
             Response.Headers.Location = $"/Systemic/v1/Entities/{detail.Summary.Id}";
             return WithEtag(detail, detail.Etag, StatusCodes.Status201Created);
@@ -115,6 +117,15 @@ public sealed class SystemicEntitiesController(ISystemicEntitiesService entities
     public Task<IActionResult> RemoveApplications(int id,
         [FromQuery(Name = "applicationId")] string[]? applicationIds = null) =>
         Links(() => entities.RemoveLinksAsync(ActorUserId(), id, SystemicLinkKind.Applications, IfMatch(), applicationIds));
+
+    /// <summary>
+    /// T719 (S82 D10): whether this caller may change an entity's parent — a token only when it holds <c>entities:move</c>,
+    /// a person always (its permissions govern it, as on the Entities screen). The scope filter's own rule
+    /// (<see cref="RequireApiScopeAttribute.Admits"/>), so the single routes and the batch decide it alike.
+    /// </summary>
+    public static bool MayMove(System.Security.Claims.ClaimsPrincipal user) => MoveScope.Admits(user);
+
+    private static readonly RequireApiScopeAttribute MoveScope = new(ApiTokenScopes.EntitiesMove);
 
     private Task<IActionResult> Links(Func<Task<SystemicEntityDetail>> change) =>
         Answer(async () =>

@@ -40,6 +40,7 @@ public class ApiTokenScopeCatalogTest
     [InlineData(ApiTokenScopes.EntitiesRead, "asset")]
     [InlineData(ApiTokenScopes.EntitiesWrite, "asset", EntityPermissions.Manage)]
     [InlineData(ApiTokenScopes.EntitiesLinks, "asset", EntityPermissions.Manage)]
+    [InlineData("entities:move", "asset", EntityPermissions.Manage)]
     [InlineData(ApiTokenScopes.HostsRead, "hosts")]
     [InlineData(ApiTokenScopes.HostsWrite, "hosts", "hosts_create")]
     [InlineData(ApiTokenScopes.VulnerabilitiesRead, "vulnerabilities")]
@@ -88,6 +89,27 @@ public class ApiTokenScopeCatalogTest
         Assert.Equal(["hosts", "hosts_create", GlobalScopePermission.PermissionKey, "asset"],
             ApiTokenScopeCatalog.UsableBy(scopes));
         Assert.Empty(ApiTokenScopeCatalog.RequiredFor(["no:such"]));
+    }
+
+    /// <summary>
+    /// [R] T719 (S82 D10): <c>entities:move</c> is offered at issuance, declared by an action (Whoami), and needs
+    /// <c>entities:write</c> beside it — the only scope that needs another — and the parser keeps it.
+    /// </summary>
+    [Fact]
+    public void TestTheMoveScopeIsOfferedAndNeedsTheWriteScope()
+    {
+        var move = ApiTokenScopeCatalog.Find("entities:move");
+
+        Assert.NotNull(move);
+        Assert.True(move!.OfferedAtIssuance);
+        Assert.False(move.DeclaredByNoAction);
+        Assert.Equal([ApiTokenScopes.EntitiesWrite], move.NeededScopes);
+        Assert.All(ApiTokenScopeCatalog.Entries.Where(e => e.Name != "entities:move"), e => Assert.Empty(e.NeededScopes));
+        Assert.Equal([("entities:move", ApiTokenScopes.EntitiesWrite)],
+            ApiTokenScopeCatalog.MissingCompanions(["entities:read", "entities:move"]));
+        Assert.Empty(ApiTokenScopeCatalog.MissingCompanions(["entities:move", "ENTITIES:WRITE"]));
+        Assert.Empty(ApiTokenScopeCatalog.MissingCompanions([ApiTokenScopes.EntitiesWrite]));
+        Assert.Equal(["entities:write", "entities:move"], ApiTokenScopes.Parse("entities:write, Entities:Move"));
     }
 
     /// <summary>The parser is unchanged: it keeps the new names and still drops an unknown one.</summary>

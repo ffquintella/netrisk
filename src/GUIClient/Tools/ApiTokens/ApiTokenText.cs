@@ -81,6 +81,7 @@ public static class ApiTokenText
     public const string GlobalScope = "ApiTokenGlobalScope";
     public const string NeededByScope = "ApiTokenNeededByScopeMSG";
     public const string ScopeUnavailable = "ApiTokenScopeUnavailableMSG";
+    public const string ScopeNeedsScope = "ApiTokenScopeNeedsScopeMSG";
     public const string PreviewTitle = "ApiTokenPreviewTitle";
     public const string PreviewNothingElse = "ApiTokenPreviewNothingElseMSG";
     public const string PreviewBound = "ApiTokenPreviewBoundMSG";
