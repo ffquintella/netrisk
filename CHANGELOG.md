@@ -12,6 +12,8 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.107.0] - 2026-12-29
+
 ### Added
 
 - Let an API token holding the new `entities:move` scope beside `entities:write` move an entity to another parent inside its scope through `PATCH /Systemic/v1/Entities/{id}`, the by-external `PUT` and the batch, audited and reported as `movable` by `GET /Systemic/v1/Entities/Types` (T719, S82).

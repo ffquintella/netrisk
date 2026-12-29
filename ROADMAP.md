@@ -793,7 +793,7 @@ Detailed specifications: [docs/roadmap/TRACK_4_INTEGRATIONS.md](docs/roadmap/TRA
 
 ### [M113] A systemic token moves an entity
 > outcome: A register's token holding `entities:move` corrects the parent of an entity it keeps, through `PATCH` or its daily `PUT` with `If-Match`, inside its scope, under the create's type rules and the person's cycle rule, and audited.
-> version: 2.106.0
+> version: 2.107.0
 > spec: S82
 > depends-on: M110
 
