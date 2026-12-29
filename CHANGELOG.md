@@ -12,6 +12,11 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.111.0] - 2026-12-29
+### Added
+
+- Add the warning or critical tint and the mono value to the headline card of the cyber risk overview, and a criticality edge to each row of its object list (T723, S83).
+
 ## [2.110.0] - 2026-12-29
 
 ### Added
