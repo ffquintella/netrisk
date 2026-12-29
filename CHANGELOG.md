@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.107.1] - 2026-12-29
+
+### Added
+
+- Add a summary card with the open and High-and-above finding counts, a severity edge and monospace id on each row, and the shell's severity filter (with its notice and reset) to the Findings screen (T720, S83).
+
 ### Changed
 
 - Nest the topology map's automatic groups by address (IPv4 /24 in /16 in /8, IPv6 /64 in /48 in /32), flow nested boxes in wrapped rows, size every box to its whole title and show a subnet's name once when it equals its network (S83).
