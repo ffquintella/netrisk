@@ -27,6 +27,7 @@ secret the way your platform stores secrets. It is shown once and cannot be show
 | `entities:read` | `GET /Systemic/v1/Entities…` | `asset` |
 | `entities:write` | `POST`, `PATCH`, `PUT /Systemic/v1/Entities…` | `asset` and `entities_manage` |
 | `entities:links` | `POST`, `DELETE /Systemic/v1/Entities/{id}/Responsible` and `…/Applications` (§3.5), and nothing else | `asset` and `entities_manage` |
+| `entities:move` | with `entities:write`, a `parentId` other than the stored one on `PATCH` or `PUT` (§3.10); alone it reaches no write route, and it is issued only together with `entities:write` | `asset` and `entities_manage` |
 | `hosts:read` | `GET /Systemic/v1/Hosts…` | `hosts` |
 | `hosts:write` | `POST`, `PATCH`, `PUT /Systemic/v1/Hosts…`, `POST …/Services` | `hosts` and `hosts_create` |
 | `vulnerabilities:read` | adds the open-finding counts to a host's detail | `vulnerabilities` |
@@ -45,6 +46,8 @@ entities, or the one entity it is bound to and that entity's descendants.
   "expiresAt": "2027-03-22T09:00:00", "rateLimitPerMinute": 120, "allowedNetworks": ["198.51.100.7/32"] }
 ```
 
+A token that may move entities (§3.10) has `entities:move` in `scopes`.
+
 `dormantPermissions` lists the permissions the token was given and its owner no longer holds. The
 token loses them while they are dormant and gets them back when the owner does.
 
@@ -62,7 +65,7 @@ operator procedure is in [API tokens §9](api-tokens.md#9-allowed-client-network
 | `GET /Systemic/v1/Entities` | `type`, `parentId`, `q` (the shown name contains), `status`, `updatedSince`, `externalProvider` with `externalId` (both, exact), `tag` (up to 5, all must be carried, §3.7) | `id` (default), `name` (the shown name), `updatedAt` |
 | `GET /Systemic/v1/Entities/{id}` | | |
 | `GET /Systemic/v1/Entities/{id}/Children` | | |
-| `GET /Systemic/v1/Entities/Types` | what each type exposes, accepts as a write (with each property's type and limit, §3.4) and whether it can be created | |
+| `GET /Systemic/v1/Entities/Types` | what each type exposes, accepts as a write (with each property's type and limit, §3.4), whether it can be created (`creatable`) and whether a token can move it (`movable`, §3.10) | |
 | `GET /Systemic/v1/Hosts` | `q`, `ip`, `fqdn`, `entityId`, `includeDescendants`, `status`, `source`, `verifiedSince`, `externalProvider` with `externalId` (both, exact) | `id` (default), `hostName`, `lastVerificationDate` |
 | `GET /Systemic/v1/Hosts/{id}` | | |
 
@@ -132,8 +135,8 @@ service, whose header carries the host's new ETag), so a chain of writes needs n
 | Write | Body fields | Notes |
 |---|---|---|
 | `POST /Systemic/v1/Entities` | `type`, `parentId`, the type's writable properties (§3.4: `name`, `description`, `objective`, `technology`, and an application's `environment`, `active`, `url`, `repository`, `version`, `origin`, `cloud` and `usesAI`), `tags` (§3.7), `externalProvider` with `externalId` | Only the types `Types` marks `creatable` (today `application`, `applicationModule`, `organizationData`, `organizationUnit`, `subOrganizationUnit`, `itService`, `person`, `organization`, `securityClassificationLevel`), under a parent whose type allows them (§3.3); each property within the type and limit `Types` reports. 201 with the detail |
-| `PATCH /Systemic/v1/Entities/{id}` | the type's writable properties (§3.4), `tags` (§3.7) | `If-Match` required. `externalProvider`/`externalId` bind a pair once, to an entity that has none (§3.1); afterwards only the same pair (a no-op) is accepted, any other is 400 `identity_immutable` |
-| `PUT /Systemic/v1/Entities/by-external/{provider}/{id}` | the `POST` fields | The upsert of §3.1 |
+| `PATCH /Systemic/v1/Entities/{id}` | the type's writable properties (§3.4), `tags` (§3.7), `parentId` (§3.10) | `If-Match` required. `externalProvider`/`externalId` bind a pair once, to an entity that has none (§3.1); afterwards only the same pair (a no-op) is accepted, any other is 400 `identity_immutable`. Another `parentId` moves the entity and needs `entities:move` (§3.10); `type` is not a field here (400 `unknown_field`) |
+| `PUT /Systemic/v1/Entities/by-external/{provider}/{id}` | the `POST` fields | The upsert of §3.1; on an update another `parentId` moves the entity, as `PATCH` does (§3.10) |
 | `POST /Systemic/v1/Hosts` | `hostName` (required), `ip`, `fqdn`, `os`, `macAddress`, `comment`, `status`, `environment` and `owner` (§3.8), `entityId`, `entityIds` (§3.6), `externalProvider` with `externalId` | `source` is set to `systemic-api`; the MAC is normalised to `00-00-5E-00-53-01` form; without `entityId` the host is filed under the token's only entity when it has exactly one. A host in your scope with the same MAC, FQDN, host name (when one host has it) or IP is 409 `host_exists` (§3.2). 201 with the detail |
 | `PATCH /Systemic/v1/Hosts/{id}` | the same fields | `If-Match` required. Clearing `entityId` needs global scope. `externalProvider`/`externalId` bind a pair once, to a host that has none (§3.2); afterwards only the same pair (a no-op) is accepted, any other is 400 `identity_immutable` |
 | `PUT /Systemic/v1/Hosts/by-external/{provider}/{id}` | the `POST` fields | The upsert of §3.2 |
@@ -164,8 +167,9 @@ case) are refused as 400 `provider_reserved`.
 | any, with `If-None-Match: *` | create-only: a held pair is **409** `already_exists` with its `id` |
 
 On an update, `type` and `parentId` may stay in the body when they say what is stored, so the same
-body can be sent on every run; another type or parent is 400 (a person moves an entity), and a parent
-outside your scope is 403. An `If-Match` on a pair no entity holds is 412, and an `If-None-Match`
+body can be sent on every run and writes nothing. Another type is 400 `invalid_field`: a type never
+changes. Another `parentId` moves the entity, under the rules of §3.10 (a token without `entities:move`
+is 403 `insufficient_scope`), and a parent outside your scope is 403. An `If-Match` on a pair no entity holds is 412, and an `If-None-Match`
 other than `*` is 400. A daily run is therefore: `PUT` without `If-Match`; on 201 keep the `ETag`; on
 428 repeat with the `etag` it answered. The path segments are validated before anything is looked up
 (400 `invalid_parameter`). An id holding `/` is sent with the `/` as is: a percent-encoded `%2F` is
@@ -503,6 +507,60 @@ curl -s -X POST "$NETRISK_URL/Systemic/v1/Batch" \
   when one item fails unexpectedly; the other items still run. Each write is audited as the token,
   as on the single route.
 - **Rate limit.** A batch counts as one request; the 200-item cap is what bounds it.
+- **Moves.** A `put-entity` or `patch-entity` item that changes `parentId` needs `entities:move` too,
+  as its single route does (§3.10); without it that item is 403 `insufficient_scope` and the others run.
+
+### 3.10 Moving an entity to another parent
+
+From NetRisk 2.106.0 a token with **both** `entities:write` and `entities:move` corrects where an
+entity sits: `PATCH /Systemic/v1/Entities/{id}` with `{ "parentId": <id> }`, or the daily `PUT` of
+§3.1 naming another parent. Check for the feature before relying on it: `GET /Systemic/v1/Entities/Types`
+answers `"movable": true` on each type a token may move (an older API sends no `movable` field), and
+Whoami lists `entities:move` in `scopes` when your token holds it.
+
+```bash
+curl -s -X PATCH "$NETRISK_URL/Systemic/v1/Entities/41" \
+  -H "Authorization: Bearer $NETRISK_TOKEN" -H "If-Match: $ETAG" \
+  -H "Content-Type: application/json" -d '{ "parentId": 3 }'
+```
+
+| Rule | Answer |
+|---|---|
+| `If-Match` missing or `*`; stale | 428 `precondition_required`; 412 `precondition_failed` with the current `etag` |
+| The token holds `entities:write` but not `entities:move` | 403 `insufficient_scope`, nothing written (the message names the scope) |
+| The entity is outside your scope | 404, as a read |
+| The new parent is outside your scope — checked before whether it exists, so a hidden entity is never confirmed | 403 `entity_outside_scope` |
+| The current parent is outside your scope (the entity sits under a subtree you do not hold) | 403 `entity_outside_scope` |
+| `"parentId": null` (to the root), or leaving the root | Only a token with global scope, and only for a type marked `isRoot`; otherwise 403 `entity_outside_scope` or 400 `type_not_allowed_here`. `null` is compared with the parent you see: for an entity at the root, and for one whose parent is outside your scope (both read `parentId: null`, §2), sending it back is a no-op, so your bound unit's daily `PUT` writes nothing. Only for an entity whose parent you see does `null` ask for the root |
+| The new parent does not exist (a global token) | 400 `parent_not_found` |
+| The new parent's type does not list the entity's type in `allowedChildren` (the create's rule, §3.3) | 400 `type_not_allowed_here` |
+| The new parent is the entity itself or one of its descendants | 400 `parent_cycle` |
+| The entity's type is not one a token creates (`movable: false`) | 400 `type_not_movable` |
+| `parentId` not a whole number from 1, or not a number | 400 `invalid_field` |
+| The stored parent | A no-op: 200, the same ETag, nothing written, no audit line |
+
+A move answers 200 with the detail and the new ETag (header and `etag`); `parentId` is part of the
+ETag. It moves `updatedAt`, so `updatedSince` finds the entity, and it is audited as the token, with
+the parent before and after. A move and other field changes in one body land together or not at all.
+
+- **The subtree goes along.** Moving a unit moves everything under it: the descendants keep their own
+  parent, so they are not rewritten and their ETags do not change.
+- **The property that mirrors the parent follows.** For a type whose definition has one
+  (`mainOrganization` of a unit and of a classification level, `parentOrganizationUnit` of a sub-unit,
+  §3.3), the move writes the new parent's id into it, as the create filled it. It mirrors the direct
+  parent only, so the descendants' own values stay right. A token still never sends that property.
+- **An IT service without its technical owner** (`ownerPending: true`) moves like any other; the owner
+  stays for a person to assign.
+- **Visibility changes with the parent.** A token bound under the old parent stops seeing the entity
+  and its subtree, and one bound under the new parent starts to. That is why the move needs its own
+  scope and both parents inside yours.
+- **An `organization` is `movable: true` but goes under no parent.** It is a type a token creates, so
+  `Types` marks it movable, yet no type lists `organization` in `allowedChildren`: a move under any
+  parent is 400 `type_not_allowed_here`, and it already stands at the root.
+- **Send related moves one after another.** Two writes at the same moment are not serialised (§8): two
+  `PATCH`es with the same ETag can both pass, and two moves crossing each other (A under B, B under A)
+  can both pass the cycle check. Wait for each move's answer before sending one that involves the same
+  entities.
 
 ## 4. A daily synchronisation, step by step
 
@@ -581,13 +639,14 @@ Every refusal the systemic API makes itself is `{ "error": "<code>", "message": 
 |---|---|---|
 | 400 | `invalid_parameter` | A query parameter is malformed, over 100 characters, or an unknown `sort` |
 | 400 | `invalid_body`, `invalid_field`, `unknown_field` | The body is not an object, names a field twice or changes nothing; a field is malformed or over its limit; a field the route does not take |
-| 400 | `type_not_creatable`, `parent_not_found`, `type_not_allowed_here` | Entity create rules: the type is not `creatable`, the parent does not exist, or the parent's type does not allow this type (or it is not a root type) — `Types` says which apply (§3.3) |
+| 400 | `type_not_creatable`, `parent_not_found`, `type_not_allowed_here` | Entity create and move rules: the type is not `creatable`, the parent does not exist, or the parent's type does not allow this type (or it is not a root type) — `Types` says which apply (§3.3, §3.10) |
+| 400 | `type_not_movable`, `parent_cycle` | A move of a type a token does not create (`movable: false`); a move under the entity itself or one of its descendants — §3.10 |
 | 400 | `provider_reserved`, `identity_immutable` | The provider is one NetRisk's importers write; an identity is bound once, to a host or entity that has none, and does not change afterwards |
 | 400 | `multi_valued`, `value_withheld` | The field holds several values, or its current value is withheld; a person resolves it in the desktop |
 | 400 | `links_not_supported`, `wrong_type` | The entity's type has no such link; an id names no person (or no application) — §3.5, §3.6 |
 | 400 | `batch_too_large`, `unknown_op` | A batch of more than 200 items; an item whose `op` is not one of the four — §3.9, nothing runs |
 | 403 | `entity_outside_scope` | A create, move or link (a host's `entityIds` included) to an entity outside the token's scope, decided before the entity's existence is read |
-| 403 | `insufficient_scope` | The token lacks the route's scope; the body lists `required` and `granted` |
+| 403 | `insufficient_scope` | The token lacks the route's scope; the body lists `required` and `granted`. A move by a token without `entities:move` gives the same code with only the `message` naming the scope (§3.10) |
 | 403 | `scope_missing` | A batch item the token may not run; that item only — §3.9 |
 | 404 | `not_found` | Missing, or outside the scope: the same answer |
 | 408 | `not_processed` | A batch item not started within 60 seconds; nothing was written for it — §3.9 |
@@ -668,8 +727,9 @@ general write path, and these are deliberate:
   back as id and name, nothing else.
 - **No risk-bearing fields.** Criticality, internet exposure and security classification are written
   by people in NetRisk, never by a token (400 `unknown_field`).
-- **No moves or retyping.** `type` and `parentId` are set at creation; a different value later is 400.
-  A person moves an entity.
+- **No retyping, and moves only inside your scope.** `type` is set at creation; a different value
+  later is 400. `parentId` changes only for a token that also holds `entities:move`, with both parents
+  in its scope and the create's placement rules (§3.10).
 - **No take-over.** A host that matches yours is answered 409 `host_exists`, never adopted; a pair a
   NetRisk importer writes (`JiraAssets`, scanners, other reserved providers) is never yours; a field an
   import owns is not overwritten (409 `field_owned_by_import`).

@@ -12019,6 +12019,8 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="ApiTokenScopeEntitiesReadDesc" xml:space="preserve"><value>Listar, pesquisar e ler entidades e sua hierarquia.</value></data>
   <data name="ApiTokenScopeEntitiesWriteDesc" xml:space="preserve"><value>Criar entidades e alterar seus campos descritivos.</value></data>
   <data name="ApiTokenScopeEntitiesLinksDesc" xml:space="preserve"><value>Adicionar e remover os responsáveis por uma entidade e as aplicações vinculadas a ela.</value></data>
+  <data name="ApiTokenScopeEntitiesMoveDesc" xml:space="preserve"><value>Mover uma entidade, com tudo o que está abaixo dela, para outro pai dentro do escopo do token. Exige entities:write.</value></data>
+  <data name="ApiTokenScopeNeedsScopeMSG" xml:space="preserve"><value>O escopo {0} só é emitido junto com {1}. Escolha também {1} ou remova {0}.</value></data>
   <data name="ApiTokenScopeHostsReadDesc" xml:space="preserve"><value>Listar, pesquisar e ler hosts e seus serviços.</value></data>
   <data name="ApiTokenScopeHostsWriteDesc" xml:space="preserve"><value>Criar hosts, alterar seus campos descritivos e adicionar serviços.</value></data>
   <data name="ApiTokenScopeVulnerabilitiesReadDesc" xml:space="preserve"><value>Ler achados, inclusive os resultados de uma importação.</value></data>

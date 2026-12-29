@@ -345,6 +345,8 @@ public class ApiTokenScopeConfinementTest
                 "entities-reader-token" => DelegatedToken(ApiTokenScopes.EntitiesRead),
                 "entities-writer-token" => DelegatedToken(ApiTokenScopes.EntitiesRead, ApiTokenScopes.EntitiesWrite),
                 "entities-linker-token" => DelegatedToken(ApiTokenScopes.EntitiesLinks),
+                // T719: the wire name, so the row also pins what an integrator asks for.
+                "entities-mover-token" => DelegatedToken("entities:move"),
                 "hosts-writer-token" => DelegatedToken(ApiTokenScopes.HostsRead, ApiTokenScopes.HostsWrite),
                 "synchroniser-token" => DelegatedToken(ApiTokenScopes.EntitiesWrite, ApiTokenScopes.HostsWrite),
                 "observed-legacy-token" => LegacyToken(ApiTokenAuthenticationHandler.ConfinementObserved,
@@ -564,5 +566,25 @@ public class ApiTokenScopeConfinementTest
         var (pipeline, services) = Pipeline();
 
         Assert.Equal(expected, await Send(pipeline, services, "POST", "/Systemic/v1/Batch", principal));
+    }
+
+    /// <summary>
+    /// T719 (S82 D10): <c>entities:move</c> is declared by no write action — it only widens what <c>PATCH</c> and the
+    /// by-external <c>PUT</c> do for a token that already reaches them with <c>entities:write</c>. A token holding it alone
+    /// is refused at the middleware on every entity and host route and the batch, and reaches Whoami only.
+    /// </summary>
+    [Theory]
+    [InlineData("PATCH", "/Systemic/v1/Entities/2", StatusCodes.Status403Forbidden)]
+    [InlineData("PUT", "/Systemic/v1/Entities/by-external/ExampleCmdb/app-0001", StatusCodes.Status403Forbidden)]
+    [InlineData("POST", "/Systemic/v1/Entities", StatusCodes.Status403Forbidden)]
+    [InlineData("GET", "/Systemic/v1/Entities/2", StatusCodes.Status403Forbidden)]
+    [InlineData("POST", "/Systemic/v1/Batch", StatusCodes.Status403Forbidden)]
+    [InlineData("GET", "/Systemic/v1/Hosts", StatusCodes.Status403Forbidden)]
+    [InlineData("GET", "/Systemic/v1/Whoami", 0)]
+    public async Task TestTheMoveScopeAloneReachesNoWriteRoute(string method, string url, int expected)
+    {
+        var (pipeline, services) = Pipeline();
+
+        Assert.Equal(expected, await Send(pipeline, services, method, url, "entities-mover-token"));
     }
 }

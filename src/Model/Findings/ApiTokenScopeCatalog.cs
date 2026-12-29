@@ -10,6 +10,8 @@ namespace Model.Findings;
 /// One scope as the catalogue describes it (T587, S77 D2): its description, the permission keys a token holding it must
 /// be delegated (<see cref="Required"/>) and the ones it may also be (<see cref="Optional"/>). <see cref="OfferedAtIssuance"/>
 /// is false for the system-provisioned plugin-sync scope and for <c>risks:read</c>, which no action declares (Q3).
+/// <paramref name="Needs"/> (T719): the scopes a token holding this one must also hold, because this one only widens
+/// what they do; empty for every scope but <c>entities:move</c>.
 /// </summary>
 public sealed record ApiTokenScopeDefinition(
     string Name,
@@ -18,10 +20,14 @@ public sealed record ApiTokenScopeDefinition(
     IReadOnlyList<string> Required,
     IReadOnlyList<string> Optional,
     bool OfferedAtIssuance,
-    bool DeclaredByNoAction)
+    bool DeclaredByNoAction,
+    IReadOnlyList<string>? Needs = null)
 {
     /// <summary>Every key a token holding this scope may be delegated: required and optional.</summary>
     public IEnumerable<string> Usable => Required.Concat(Optional);
+
+    /// <summary>The scopes that must be granted with this one (T719); never null.</summary>
+    public IReadOnlyList<string> NeededScopes => Needs ?? [];
 }
 
 /// <summary>
@@ -47,6 +53,10 @@ public static class ApiTokenScopeCatalog
         Offered(ApiTokenScopes.EntitiesLinks, "ApiTokenScopeEntitiesLinksDesc",
             "Add and remove the people responsible for an entity and the applications linked to it.", "asset",
             EntityPermissions.Manage),
+        // T719 (S82 D10): the move needs the keys of the write it widens, and the write scope itself.
+        Offered(ApiTokenScopes.EntitiesMove, "ApiTokenScopeEntitiesMoveDesc",
+            "Move an entity, with everything under it, to another parent inside the token's scope. Needs entities:write.",
+            "asset", EntityPermissions.Manage) with { Needs = [ApiTokenScopes.EntitiesWrite] },
         Offered(ApiTokenScopes.HostsRead, "ApiTokenScopeHostsReadDesc",
             "List, search and read hosts and their services.", "hosts"),
         Offered(ApiTokenScopes.HostsWrite, "ApiTokenScopeHostsWriteDesc",
@@ -73,6 +83,20 @@ public static class ApiTokenScopeCatalog
     public static IReadOnlyList<string> RequiredFor(IEnumerable<string> scopes) =>
         scopes.Select(Find).OfType<ApiTokenScopeDefinition>().SelectMany(e => e.Required)
             .Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>
+    /// T719: each scope in <paramref name="scopes"/> paired with a scope it needs that <paramref name="scopes"/> lacks — for
+    /// example <c>("entities:move", "entities:write")</c> — compared without regard to case; empty when nothing is missing.
+    /// Issuance refuses such a set (<c>scope_needs_scope</c>) and the issue dialog says so before it is sent.
+    /// </summary>
+    public static IReadOnlyList<(string Scope, string Needs)> MissingCompanions(IEnumerable<string> scopes)
+    {
+        var granted = scopes.ToList();
+        return granted.Select(Find).OfType<ApiTokenScopeDefinition>()
+            .SelectMany(e => e.NeededScopes.Where(n => !granted.Contains(n, StringComparer.OrdinalIgnoreCase))
+                .Select(n => (e.Name, n)))
+            .Distinct().ToList();
+    }
 
     /// <summary>The keys <paramref name="scopes"/> require or allow, each once.</summary>
     public static IReadOnlyList<string> UsableBy(IEnumerable<string> scopes) =>

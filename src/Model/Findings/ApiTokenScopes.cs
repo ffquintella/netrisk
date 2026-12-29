@@ -41,6 +41,14 @@ public static class ApiTokenScopes
     /// </summary>
     public const string EntitiesLinks = "entities:links";
 
+    /// <summary>
+    /// Change an entity's parent through <c>PATCH /Systemic/v1/Entities/{id}</c> and the by-external <c>PUT</c> (T719, S82
+    /// D10). It widens <see cref="EntitiesWrite"/> and is never enough alone: no write action declares it, so the token still
+    /// needs <c>entities:write</c> to reach those routes, and the move itself is refused without it (403
+    /// <c>insufficient_scope</c>). Separate because a move changes who sees the entity and its subtree.
+    /// </summary>
+    public const string EntitiesMove = "entities:move";
+
     /// <summary>List, search and read hosts and their services through <c>/Systemic/v1/Hosts</c>.</summary>
     public const string HostsRead = "hosts:read";
 
@@ -54,7 +62,7 @@ public static class ApiTokenScopes
     public static readonly string[] All =
     [
         VulnerabilitiesImport, VulnerabilitiesRead, VulnerabilitiesWrite, RisksRead, PluginsSync,
-        EntitiesRead, EntitiesWrite, EntitiesLinks, HostsRead, HostsWrite
+        EntitiesRead, EntitiesWrite, EntitiesLinks, EntitiesMove, HostsRead, HostsWrite
     ];
 
     /// <summary>

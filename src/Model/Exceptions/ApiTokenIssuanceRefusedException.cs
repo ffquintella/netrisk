@@ -51,6 +51,12 @@ public class ApiTokenIssuanceRefusedException : Exception
     public const string ScopeNotIssuableError = "scope_not_issuable";
 
     /// <summary>
+    /// A request names a scope without one it needs — <c>entities:move</c> without <c>entities:write</c>, whose writes it
+    /// only widens (T719, S82 D10): 400.
+    /// </summary>
+    public const string ScopeNeedsScopeError = "scope_needs_scope";
+
+    /// <summary>
     /// A request delegates <c>global_scope</c> to a token bound to an entity (S77 D3 rule 4): the binding is the token's
     /// whole reach, so the two contradict each other: 400.
     /// </summary>

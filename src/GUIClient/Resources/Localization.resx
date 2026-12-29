@@ -12012,6 +12012,8 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="ApiTokenScopeEntitiesReadDesc" xml:space="preserve"><value>List, search and read entities and their hierarchy.</value></data>
   <data name="ApiTokenScopeEntitiesWriteDesc" xml:space="preserve"><value>Create entities and change their descriptive fields.</value></data>
   <data name="ApiTokenScopeEntitiesLinksDesc" xml:space="preserve"><value>Add and remove the people responsible for an entity and the applications linked to it.</value></data>
+  <data name="ApiTokenScopeEntitiesMoveDesc" xml:space="preserve"><value>Move an entity, with everything under it, to another parent inside the token's scope. Needs entities:write.</value></data>
+  <data name="ApiTokenScopeNeedsScopeMSG" xml:space="preserve"><value>The scope {0} is issued only with {1}. Choose {1} too or remove {0}.</value></data>
   <data name="ApiTokenScopeHostsReadDesc" xml:space="preserve"><value>List, search and read hosts and their services.</value></data>
   <data name="ApiTokenScopeHostsWriteDesc" xml:space="preserve"><value>Create hosts, change their descriptive fields and add services.</value></data>
   <data name="ApiTokenScopeVulnerabilitiesReadDesc" xml:space="preserve"><value>Read findings, including an import's own results.</value></data>

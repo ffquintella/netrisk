@@ -193,6 +193,11 @@ public class ApiTokensService(ILogger logger, IDalService dalService, ApiTokenUs
                 $"The scope {notOffered} is not issued on request. Available: " +
                 string.Join(", ", ApiTokenScopeCatalog.Entries.Where(e => e.OfferedAtIssuance).Select(e => e.Name)) + ".");
 
+        // T719 (S82 D10): a scope that only widens another is never issued without it, on any path.
+        if (ApiTokenScopeCatalog.MissingCompanions(granted) is [var (scope, needs), ..])
+            throw new ApiTokenIssuanceRefusedException(ApiTokenIssuanceRefusedException.ScopeNeedsScopeError, 400,
+                $"The scope {scope} is issued only with {needs}, whose writes it widens. Add {needs} or remove {scope}.");
+
         if (expiresAt != null && expiresAt <= DateTime.UtcNow)
             throw new InvalidParameterException(nameof(expiresAt),
                 "An API token's expiry must be in the future.");

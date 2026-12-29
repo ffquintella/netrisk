@@ -102,7 +102,8 @@ Non-goals:
 - **Deletion** through the systemic API (entities, hosts, services). Deletion stays with people.
 - Risk-context properties (criticality, internet exposure, classification), the entity parent,
   status, links and person records through tokens. They move the risk index and personal data. (S82 and
-  T702 amend this: a token creates a person and edits its name.)
+  T702 amend this: a token creates a person and edits its name. S82 D10, T719, amends the parent: a token that
+  also holds `entities:move` moves an entity between two parents inside its scope.)
 - A systemic API for risks, incidents or assessments (`risks:read` is discussed only as a gap, Q3).
 - OAuth 2.0 client credentials, mTLS client certificates, or a token exchange. `nrk_` stays the
   credential.

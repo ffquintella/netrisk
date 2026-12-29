@@ -313,14 +313,14 @@ public sealed class ApiTokenIssueForm : ReactiveObject
                 string.Join(", ", selected.Where(s => s.Definition.Required.Contains(key)).Select(s => s.Name))),
             IsLocked: true)).ToList();
 
-        Problems = FindProblems(selected.Count);
+        Problems = FindProblems(selected);
         this.RaisePropertyChanged(nameof(ProblemsText));
         this.RaisePropertyChanged(nameof(HasProblems));
         IsValid = Problems.Count == 0;
         PreviewLines = Preview(selected);
     }
 
-    private List<string> FindProblems(int selectedScopes)
+    private List<string> FindProblems(IReadOnlyList<ApiTokenScopeChoice> selected)
     {
         var problems = new List<string>();
         var today = _today().Date;
@@ -329,7 +329,11 @@ public sealed class ApiTokenIssueForm : ReactiveObject
         else if (_name.Trim().Length > NameMaxLength)
             problems.Add(string.Format(CultureInfo.CurrentCulture, _localize(ApiTokenText.NameTooLong), NameMaxLength));
         if (Mode == ApiTokenListMode.All && _selectedOwner == null) problems.Add(_localize(ApiTokenText.OwnerRequired));
-        if (selectedScopes == 0) problems.Add(_localize(ApiTokenText.NeedsScope));
+        if (selected.Count == 0) problems.Add(_localize(ApiTokenText.NeedsScope));
+        // A scope that only widens another (entities:move over entities:write) is refused by the
+        // server without it; say so here rather than after the round trip (T719).
+        foreach (var (scope, needs) in ApiTokenScopeCatalog.MissingCompanions(selected.Select(s => s.Name)))
+            problems.Add(string.Format(CultureInfo.CurrentCulture, _localize(ApiTokenText.ScopeNeedsScope), scope, needs));
         if (_expiryDate is not { } expiry) problems.Add(_localize(ApiTokenText.ExpiryRequired));
         else if (expiry <= today) problems.Add(_localize(ApiTokenText.ExpiryInPast));
         else if (expiry > today.AddDays(MaxLifetimeDays)) problems.Add(ExpiryHint);

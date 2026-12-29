@@ -350,6 +350,33 @@ public class SystemicBatchTest : BaseControllerTest
         Assert.Equal(before.Hosts, Counts(store).Hosts);
     }
 
+    /// <summary>
+    /// T719 (S82 D10): an item that moves an entity needs <c>entities:move</c>, as its single route does. The synchroniser's
+    /// token (both write scopes) gets 403 <c>insufficient_scope</c> on each moving item and writes nothing; with the move
+    /// scope the same kinds of item move the entities, by a <c>put-entity</c> naming another parent and by a
+    /// <c>patch-entity</c>.
+    /// </summary>
+    [Fact]
+    public async Task TestAMovingItemNeedsTheMoveScopeAsItsSingleRouteDoes()
+    {
+        var store = Seed(nameof(TestAMovingItemNeedsTheMoveScopeAsItsSingleRouteDoes));
+        var portal = await EntityEtag(store, Portal);
+        var crm = await EntityEtag(store, Crm);
+        var before = Counts(store);
+        var putPortal = $$"""{"op":"put-entity","provider":"{{Provider}}","externalId":"app-0001","ifMatch":{{Quote(portal)}},"body":{"type":"application","parentId":{{Unit}},"name":"Portal"} }""";
+        var patchCrm = $$"""{"op":"patch-entity","id":{{Crm}},"ifMatch":{{Quote(crm)}},"body":{"parentId":{{Unit}}} }""";
+
+        var refused = await Results(store, Items(putPortal, patchCrm));
+        Assert.Equal([(403, "insufficient_scope"), (403, "insufficient_scope")], refused.Select(r => (r.Status, r.Error?.Error)));
+        Assert.Equal(before, Counts(store));
+
+        var moved = await Results(store, Items(putPortal, patchCrm),
+            Token([ApiTokenScopes.EntitiesWrite, ApiTokenScopes.HostsWrite, "entities:move"]));
+        Assert.Equal([200, 200], moved.Select(r => r.Status));
+        using var check = store.GetContext(bypassEntityScope: true);
+        Assert.Equal([(int?)Unit, Unit], check.Entities.Where(e => e.Id == Portal || e.Id == Crm).OrderBy(e => e.Id).Select(e => e.Parent).ToList());
+    }
+
     /// <summary>A person is held to the single routes' permissions the same way: no <c>hosts_create</c>, no host item.</summary>
     [Theory]
     [InlineData("hosts_create", 201, 403)]

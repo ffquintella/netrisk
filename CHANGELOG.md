@@ -12,6 +12,19 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Let an API token holding the new `entities:move` scope beside `entities:write` move an entity to another parent inside its scope through `PATCH /Systemic/v1/Entities/{id}`, the by-external `PUT` and the batch, audited and reported as `movable` by `GET /Systemic/v1/Entities/Types` (T719, S82).
+
+### Changed
+
+- Answer a by-external `PUT` naming another parent as a move under the placement rules instead of 400 `invalid_field`, and write the new parent into the property that mirrors it (T719, S82).
+- Read an explicit `"parentId": null` on an entity update as the root instead of ignoring it when the token sees the entity's parent, so a token without `entities:move` or global scope gets 403 where it got 200, and a global token with `entities:move` moves an `isRoot` type to the root; for an entity at the root or under a parent outside the scope it stays a no-op (T719, S82).
+
+### Security
+
+- Issue `entities:move` only together with `entities:write`, require the entity's old and new parents inside the token's scope, and refuse a move to or from the root without global scope (T719, S82).
+
 ## [2.106.0] - 2026-12-29
 
 ### Added

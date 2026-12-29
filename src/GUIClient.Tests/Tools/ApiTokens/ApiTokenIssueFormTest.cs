@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using ClientServices.Interfaces;
 using GUIClient.Tools.ApiTokens;
@@ -59,6 +60,28 @@ public class ApiTokenIssueFormTest
         Assert.Contains(English("TokenNeedsANameMSG"), form.Problems);
         Assert.Contains(English("TokenNeedsAScopeMSG"), form.Problems);
         Assert.Equal(Today.AddDays(90), form.ExpiryDate!.Value.Date);
+    }
+
+    /// <summary>
+    /// T719 (S82 D10): <c>entities:move</c> only widens <c>entities:write</c>, so choosing it alone keeps Issue disabled and
+    /// says which scope it needs; choosing <c>entities:write</c> too clears it. The server refuses the same request.
+    /// </summary>
+    [Fact]
+    public void TestTheMoveScopeNeedsTheWriteScope()
+    {
+        var form = Form(keys: ["asset", EntityPermissions.Manage]);
+        form.Name = "cmdb-mover";
+        var problem = string.Format(CultureInfo.CurrentCulture, English("ApiTokenScopeNeedsScopeMSG"), "entities:move",
+            ApiTokenScopes.EntitiesWrite);
+
+        Choose(form, "entities:move");
+        Assert.False(form.IsValid);
+        Assert.Contains(problem, form.Problems);
+        Assert.Equal(English("ApiTokenScopeEntitiesMoveDesc"), form.Scopes.Single(s => s.Name == "entities:move").Description);
+
+        Choose(form, ApiTokenScopes.EntitiesWrite);
+        Assert.DoesNotContain(problem, form.Problems);
+        Assert.True(form.IsValid);
     }
 
     /// <summary>A scope whose permission the owner lacks is shown disabled with the reason, not hidden (S77).</summary>

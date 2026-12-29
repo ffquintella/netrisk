@@ -549,7 +549,9 @@ public class SystemicExternalIdentityTest : BaseControllerTest
 
     /// <summary>
     /// The POST body a collector sends every day carries <c>type</c> and <c>parentId</c>: on an update they are accepted
-    /// when they match, never as a change, and a parent outside the scope is refused before it is compared.
+    /// when they match, the type never as a change, and a parent outside the scope is refused before it is compared.
+    /// Since T719 (S82 D10) another <c>parentId</c> is a move rather than a flat 400, so it meets the placement rules:
+    /// an application under an application is <c>type_not_allowed_here</c>, and nothing is written.
     /// </summary>
     [Fact]
     public async Task TestAPutUpdateAcceptsTheCreateFieldsOnlyWhenTheyMatch()
@@ -568,7 +570,7 @@ public class SystemicExternalIdentityTest : BaseControllerTest
             Body("""{"name":"Portal","externalId":"app-0002"}""")));
 
         Assert.Equal((400, "invalid_field"), (type.Status, type.Value.Error));
-        Assert.Equal((400, "invalid_field"), (moved.Status, moved.Value.Error));
+        Assert.Equal((400, "type_not_allowed_here"), (moved.Status, moved.Value.Error));
         Assert.Equal((403, "entity_outside_scope"), (foreign.Status, foreign.Value.Error));
         Assert.Equal((400, "invalid_field"), (mismatch.Status, mismatch.Value.Error));
         Assert.Equal(before, Counts(dal));
