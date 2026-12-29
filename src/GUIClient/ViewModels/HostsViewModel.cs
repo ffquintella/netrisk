@@ -907,7 +907,11 @@ public class HostsViewModel : ViewModelBase, ISelectableModule
     /// <summary>Opens the network topology map (M112, S83): read-only for the host list, so nothing here needs reloading.</summary>
     public async void BtTopologyClicked()
     {
-        try { await DialogService.ShowDialogAsync(nameof(TopologyMapDialogViewModel)); }
+        try
+        {
+            var result = await DialogService.ShowDialogAsync<TopologyMapDialogResult>(nameof(TopologyMapDialogViewModel));
+            if (result?.Target is { } target) GetService<INavigationService>().NavigateTo(target);
+        }
         catch (Exception ex) { Logger.Error("BtTopologyClicked failed: {Message}", ex.Message); }
     }
 

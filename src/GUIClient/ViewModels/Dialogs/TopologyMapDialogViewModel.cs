@@ -6,6 +6,8 @@ using System.Reactive.Linq;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using ClientServices.Interfaces;
+using GUIClient.Models;
+using GUIClient.Navigation;
 using GUIClient.Tools.Severity;
 using GUIClient.Tools.Topology;
 using GUIClient.ViewModels.Dialogs.Results;
@@ -30,7 +32,7 @@ public sealed record TopologyLegendRow(string StyleClass, string Label);
 /// tab where the user names locations and subnets. Every refusal the server words ("this network is already declared",
 /// "the parent does not contain it") is shown as it comes. The severity filter is the shell's (<see cref="SeverityFilterState"/>).
 /// </summary>
-public class TopologyMapDialogViewModel : DialogViewModelBase<DialogResultBase>
+public class TopologyMapDialogViewModel : DialogViewModelBase<TopologyMapDialogResult>
 {
     #region LANGUAGE
 
@@ -116,7 +118,8 @@ public class TopologyMapDialogViewModel : DialogViewModelBase<DialogResultBase>
         BtCreateFromGroupClicked = ReactiveCommand.Create(CreateFromGroup, this.WhenAnyValue(vm => vm.SelectedGroup).Select(g => g is not null));
         BtAddLinkClicked = ReactiveCommand.CreateFromTask(AddLinkAsync,
             this.WhenAnyValue(vm => vm.LinkFrom, vm => vm.LinkTo, (f, t) => f?.Value is not null && t?.Value is not null && f.Value != t.Value));
-        BtCloseClicked = ReactiveCommand.Create(() => Close(new DialogResultBase()));
+        BtCloseClicked = ReactiveCommand.Create(() => Close(new TopologyMapDialogResult()));
+        BtOpenHostClicked = ReactiveCommand.Create(OpenHost, this.WhenAnyValue(vm => vm.HasSelectedHost));
 
         // The shell's filter moves the map without another round trip.
         Observable.FromEventPattern<int>(h => _filter.Changed += h, h => _filter.Changed -= h)
@@ -147,6 +150,15 @@ public class TopologyMapDialogViewModel : DialogViewModelBase<DialogResultBase>
     public ReactiveCommand<RxVoid, RxVoid> BtCreateFromGroupClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtAddLinkClicked { get; }
     public ReactiveCommand<RxVoid, RxVoid> BtCloseClicked { get; }
+    public ReactiveCommand<RxVoid, RxVoid> BtOpenHostClicked { get; }
+
+    /// <summary>Closes the map asking the caller to open the selected host's details (its name in the side panel is the link).</summary>
+    private void OpenHost()
+    {
+        if (SelectedHost is not { InferredRouter: false } h) return;
+        Close(new TopologyMapDialogResult { Action = ResultActions.Ok, Target = new NavigationTarget(AvaliableViews.Devices, h.HostId) });
+    }
+    public string StrOpenHostTip { get; } = Localizer["TopologyOpenHostTip"];
 
     #endregion
 

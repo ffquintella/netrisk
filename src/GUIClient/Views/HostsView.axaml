@@ -203,7 +203,7 @@
                         ToolTip.Tip="{Binding StrEdit}">
                     <avalonia:MaterialIcon Kind="Edit"/>
                 </Button>
-                <Button Grid.Column="2" Name="BtTopology" Classes="toolbar" HorizontalAlignment="Right"
+                <Button Grid.Column="2" Name="BtTopology" Classes="subButton type2" HorizontalAlignment="Right"
                         Command="{Binding BtTopologyClicked}"
                         ToolTip.Tip="{Binding StrTopology}">
                     <avalonia:MaterialIcon Kind="Lan"/>

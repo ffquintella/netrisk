@@ -12188,6 +12188,7 @@ The override is recorded in the audit trail with your name and justification, an
   <data name="TopologyOpenFindings" xml:space="preserve"><value>open findings</value></data>
   <data name="TopologyInternetFacing" xml:space="preserve"><value>Internet-facing</value></data>
   <data name="TopologyNothingSelected" xml:space="preserve"><value>Select a host on the map to see it here.</value></data>
+  <data name="TopologyOpenHostTip" xml:space="preserve"><value>Open this host's details</value></data>
   <data name="TopologyLocations" xml:space="preserve"><value>Locations</value></data>
   <data name="TopologySegments" xml:space="preserve"><value>Subnets</value></data>
   <data name="TopologyName" xml:space="preserve"><value>Name</value></data>

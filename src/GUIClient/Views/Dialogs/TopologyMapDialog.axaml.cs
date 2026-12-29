@@ -21,7 +21,7 @@ namespace GUIClient.Views.Dialogs;
 /// view-model and writing the three exports to a file the user picks. What is exported is built by the view-model and
 /// <see cref="TopologyExport"/>; the colours of the SVG are read from the same theme brushes the canvas draws with.
 /// </summary>
-public partial class TopologyMapDialog : DialogWindowBase<DialogResultBase>
+public partial class TopologyMapDialog : DialogWindowBase<TopologyMapDialogResult>
 {
     public TopologyMapDialog()
     {

@@ -102,10 +102,16 @@
                 <DataGridTemplateColumn Header="{Binding StrColObject, Mode=OneTime}" Width="2*" MinWidth="180" SortMemberPath="label">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate x:DataType="vm:RiskObjectRowViewModel">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip.Tip="{Binding LabelHint}">
-                                <material:MaterialIcon Classes="riskGlyph" Kind="LockOutline" IsVisible="{Binding IsRedacted}"/>
-                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Label}"/>
-                            </StackPanel>
+                            <!-- S83: the 3px edge carries the object's criticality; the Criticality column still states it. -->
+                            <Border Classes="sevRow" Padding="6 0">
+                                <behaviors:StyleClassBinding.Class>
+                                    <Binding Path="CriticalityClass"/>
+                                </behaviors:StyleClassBinding.Class>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip.Tip="{Binding LabelHint}">
+                                    <material:MaterialIcon Classes="riskGlyph" Kind="LockOutline" IsVisible="{Binding IsRedacted}"/>
+                                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Label}"/>
+                                </StackPanel>
+                            </Border>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

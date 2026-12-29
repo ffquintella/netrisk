@@ -78,7 +78,10 @@
                                 <StackPanel Spacing="6">
                                     <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding StrNothingSelected}"
                                                IsVisible="{Binding !HasSelectedHost}"/>
-                                    <TextBlock TextWrapping="Wrap" Text="{Binding SelectedHostText}" IsVisible="{Binding HasSelectedHost}"/>
+                                    <Button Classes="link" HorizontalAlignment="Left" IsVisible="{Binding HasSelectedHost}"
+                                            Command="{Binding BtOpenHostClicked}" ToolTip.Tip="{Binding StrOpenHostTip}">
+                                        <TextBlock TextWrapping="Wrap" Text="{Binding SelectedHostText}"/>
+                                    </Button>
                                 </StackPanel>
                             </Border>
                             <Border Classes="card" Padding="10" IsVisible="{Binding HasSegmentPanel}">

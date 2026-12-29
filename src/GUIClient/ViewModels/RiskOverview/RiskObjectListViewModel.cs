@@ -31,6 +31,9 @@ public sealed class RiskObjectRowViewModel(RiskIndexObjectRowDto row, ObjectRowT
     public string Category => text.Category;
     public string R => text.R;
     public string Criticality => text.Criticality;
+
+    /// <summary>The style class (<c>c1</c>..<c>c5</c>) of the object's criticality, for the row's severity edge (S83).</summary>
+    public string CriticalityClass => GUIClient.Tools.Severity.SeverityScale.CriticalityClass(row.Criticality);
     public string State => text.State;
     public string Reading => text.Reading;
     public string Points => text.Points;

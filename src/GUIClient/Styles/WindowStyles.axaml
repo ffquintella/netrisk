@@ -1055,6 +1055,17 @@
         <Setter Property="Margin" Value="0 0 0 10"/>
     </Style>
 
+    <!-- S83: the card takes the same tint as Border.card when its band is High or Critical; the band pill still says it in words. -->
+    <Style Selector="Border.riskHeadline.tint-warning">
+        <Setter Property="Background" Value="{DynamicResource NrTintWarning}"/>
+    </Style>
+    <Style Selector="Border.riskHeadline.tint-critical">
+        <Setter Property="Background" Value="{DynamicResource NrTintCritical}"/>
+    </Style>
+    <Style Selector="Border.riskHeadline.compact.tint-warning, Border.riskHeadline.compact.tint-critical">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
     <Style Selector="TextBlock.riskHeadlineValue">
         <Setter Property="FontSize" Value="40"/>
         <Setter Property="FontWeight" Value="Bold"/>

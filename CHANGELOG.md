@@ -12,6 +12,12 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+## [2.110.0] - 2026-12-29
+
+### Added
+
+- Make the selected host's name in the network topology map a link that closes the map and opens that host's details (S83).
+
 ## [2.109.0] - 2026-12-29
 
 ### Added

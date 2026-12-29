@@ -47,6 +47,7 @@
         </progRing:ProgressRing>
 
         <Border Grid.Row="3" Classes="riskHeadline" Classes.compact="{Binding IsCompact}" VerticalAlignment="Stretch"
+                Classes.tint-warning="{Binding IsBandStep4}" Classes.tint-critical="{Binding IsBandStep5}"
                 IsVisible="{Binding HasContent}" AutomationProperties.Name="{Binding AccessibleName}">
             <Panel>
                 <StackPanel Spacing="6">
@@ -60,7 +61,7 @@
 
                     <!-- Point value (with or without interval): the integer, the scale and the band pill. -->
                     <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowsValue}">
-                        <TextBlock Classes="riskHeadlineValue" Text="{Binding ValueText}"/>
+                        <TextBlock Classes="riskHeadlineValue mono" Text="{Binding ValueText}"/>
                         <TextBlock Classes="riskHeadlineScale" Text="{Binding StrScale}"/>
                         <Border Classes="riskBand" IsVisible="{Binding ShowsBand}"
                                 Classes.b1="{Binding IsBandStep1}" Classes.b2="{Binding IsBandStep2}"

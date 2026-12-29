@@ -12251,6 +12251,7 @@ A exceção fica registrada na trilha de auditoria com seu nome e justificativa,
   <data name="TopologyOpenFindings" xml:space="preserve"><value>falhas abertas</value></data>
   <data name="TopologyInternetFacing" xml:space="preserve"><value>Exposto à internet</value></data>
   <data name="TopologyNothingSelected" xml:space="preserve"><value>Selecione um host no mapa para vê-lo aqui.</value></data>
+  <data name="TopologyOpenHostTip" xml:space="preserve"><value>Abrir os detalhes deste host</value></data>
   <data name="TopologyLocations" xml:space="preserve"><value>Localidades</value></data>
   <data name="TopologySegments" xml:space="preserve"><value>Sub-redes</value></data>
   <data name="TopologyName" xml:space="preserve"><value>Nome</value></data>
