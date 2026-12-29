@@ -10,7 +10,9 @@
 SHELL := /bin/bash
 
 # Repo root, regardless of where make was invoked from.
-ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+# Resolved by the shell, not abspath/dir: those split on whitespace and mangle a checkout
+# path that contains spaces (e.g. "/Volumes/Dados - Moveis/...").
+ROOT := $(shell cd "$$(dirname "$(lastword $(MAKEFILE_LIST))")" && pwd)
 
 # Environment passed to the desktop client (`--environment=$(ENV)`).
 ENV ?= dev
@@ -27,7 +29,7 @@ ifneq (,$(filter MINGW% MSYS% CYGWIN% Windows_NT,$(shell uname -s 2>/dev/null) $
 # bootstrapper's SDK extraction, so put System32 first for this call.
 NUKE   := env PATH="/c/WINDOWS/system32:$$PATH" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(shell cygpath -m "$(ROOT)" 2>/dev/null || echo "$(ROOT)")/build.ps1"
 else
-NUKE   := $(ROOT)/build.sh
+NUKE   := "$(ROOT)/build.sh"
 endif
 SLN    := $(ROOT)/src/netrisk.sln
 
@@ -68,27 +70,27 @@ help:
 # Hence the `cd` -- these targets must run from inside the project directory.
 ## gui: run the Avalonia desktop client (GUIClient)
 gui:
-	cd $(ROOT)/src/GUIClient && $(DOTNET) run -- --environment=$(ENV) $(ARGS)
+	cd "$(ROOT)/src/GUIClient" && $(DOTNET) run -- --environment=$(ENV) $(ARGS)
 
 ## gui-hml: run the desktop client against the homolog environment
 gui-hml:
-	cd $(ROOT)/src/GUIClient && $(DOTNET) run -- --environment=homolog $(ARGS)
+	cd "$(ROOT)/src/GUIClient" && $(DOTNET) run -- --environment=homolog $(ARGS)
 
 ## api: run the REST API
 api:
-	cd $(ROOT)/src/API && $(DOTNET) run $(ARGS)
+	cd "$(ROOT)/src/API" && $(DOTNET) run $(ARGS)
 
 ## website: run the public website
 website:
-	cd $(ROOT)/src/WebSite && $(DOTNET) run $(ARGS)
+	cd "$(ROOT)/src/WebSite" && $(DOTNET) run $(ARGS)
 
 ## jobs: run the Hangfire background jobs host
 jobs:
-	cd $(ROOT)/src/BackgroundJobs && $(DOTNET) run $(ARGS)
+	cd "$(ROOT)/src/BackgroundJobs" && $(DOTNET) run $(ARGS)
 
 ## console: run the console client (pass args via ARGS)
 console:
-	cd $(ROOT)/src/ConsoleClient && $(DOTNET) run -- $(ARGS)
+	cd "$(ROOT)/src/ConsoleClient" && $(DOTNET) run -- $(ARGS)
 
 ## build: plain compile of the whole solution
 build:
@@ -117,16 +119,16 @@ nuke-targets:
 
 ## db-update: apply EF migrations to the configured database
 db-update:
-	$(ROOT)/databaseUpdate.sh
+	"$(ROOT)/databaseUpdate.sh"
 
 ## migration-add: add an EF migration, e.g. make migration-add NAME=AddFoo
 migration-add:
 	@test -n "$(NAME)" || { echo "usage: make migration-add NAME=<MigrationName>"; exit 2; }
-	$(ROOT)/migrationAdd.sh $(NAME)
+	"$(ROOT)/migrationAdd.sh" $(NAME)
 
 ## migrations-list: list the EF migrations
 migrations-list:
-	$(ROOT)/migrationsList.sh
+	"$(ROOT)/migrationsList.sh"
 
 ## docker-release: build all Docker images (Release) and push every one
 docker-release:
@@ -158,7 +160,7 @@ docker-release:
 macos-pkg:
 	@test "$$(uname -s)" = Darwin || { echo "macos-pkg must run on macOS"; exit 2; }
 	$(NUKE) PackageMacA64GUI --configuration Release --skip-dmg $(ARGS)
-	@ls -1 $(ROOT)/output/publish/GUIClient-Mac-*.pkg 2>/dev/null \
+	@ls -1 "$(ROOT)"/output/publish/GUIClient-Mac-*.pkg 2>/dev/null \
 	  || { echo "no .pkg produced -- see the Nuke output above"; exit 1; }
 
 ## windows-installer: build the Windows GUI installer .msi (WiX v5) into output/publish
@@ -170,7 +172,7 @@ macos-pkg:
 # the .msi is unsigned. Off Windows the target skips with a warning.
 windows-installer:
 	$(NUKE) PackageWindowsMSI --configuration Release $(ARGS)
-	@ls -1 $(ROOT)/output/publish/GUIClient-Windows-x64-Releases/*.msi 2>/dev/null \
+	@ls -1 "$(ROOT)"/output/publish/GUIClient-Windows-x64-Releases/*.msi 2>/dev/null \
 	  || { echo "no .msi produced -- see the Nuke output above (WiX v5 missing, or not on Windows?)"; exit 1; }
 
 ## clean: Nuke clean (build outputs and artifacts)
