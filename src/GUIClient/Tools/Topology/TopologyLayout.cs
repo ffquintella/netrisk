@@ -53,6 +53,22 @@ public static class TopologyLayout
     public const double WrapWidth = 1100;
     public const int MaxColumns = 8;
 
+    /// <summary>The widest a box lays its nested boxes out before starting another row.</summary>
+    public const double NestedWrapWidth = 1000;
+
+    /// <summary>Width of one character of a box title, generous so a title is never cut (the canvas draws it at 11 px).</summary>
+    public const double TitleCharWidth = 7.2;
+
+    /// <summary>The title of a box: its name and network, once when they are the same text.</summary>
+    public static string TitleOf(TopologyContainer c)
+    {
+        if (string.IsNullOrEmpty(c.Cidr)) return c.Name;
+        if (string.IsNullOrWhiteSpace(c.Name) || string.Equals(c.Name.Trim(), c.Cidr, StringComparison.OrdinalIgnoreCase)) return c.Cidr;
+        return $"{c.Name} {c.Cidr}".Trim();
+    }
+
+    private static double TitleWidth(string text) => text.Length * TitleCharWidth + 2 * Pad;
+
     public static string HostKey(int hostId) => $"host:{hostId}";
 
     /// <summary>The radius of a host's disc: <see cref="MinRadius"/> for a clean host, growing with the square root of its open findings, capped.</summary>
@@ -117,6 +133,9 @@ public static class TopologyLayout
                 groupRight = Math.Max(groupRight, x - Gap);
             }
 
+            // The frame is at least as wide as its own name.
+            if (framed) groupRight = Math.Max(groupRight, Gap + TitleWidth(locationsById[group.Key!.Value].Name));
+
             var bottom = rowTop + rowHeight + (framed ? Pad : 0);
             if (framed)
                 placedLocations.Add(new PlacedLocation(locationsById[group.Key!.Value],
@@ -169,18 +188,16 @@ public static class TopologyLayout
         var hostCount = hostsIn.TryGetValue(c.Key, out var hs) ? hs.Count : 0;
         var columns = ColumnsFor(hostCount);
         var rows = hostCount == 0 ? 0 : (int)Math.Ceiling(hostCount / (double)columns);
-        var width = Math.Max(2 * Pad + columns * HostCell, 120);
+        var width = Math.Max(Math.Max(2 * Pad + columns * HostCell, 120), TitleWidth(TitleOf(c)));
         var height = HeaderHeight + 2 * Pad + rows * HostCell;
 
         if (children.TryGetValue(c.Key, out var kids))
         {
-            // Nested boxes stack under the hosts, each as wide as its own content.
-            foreach (var kid in kids)
-            {
-                var (kw, kh) = Measure(kid, children, hostsIn, sizes, path);
-                width = Math.Max(width, kw + 2 * Pad);
-                height += kh + Gap / 2;
-            }
+            // Nested boxes flow in rows under the hosts, wrapping so a box with many children grows down as well as across.
+            foreach (var kid in kids) Measure(kid, children, hostsIn, sizes, path);
+            var flow = Flow(kids, sizes);
+            width = Math.Max(width, flow.Width + 2 * Pad);
+            height += flow.Height + Gap / 2;
         }
 
         path.Remove(c.Key);
@@ -200,19 +217,38 @@ public static class TopologyLayout
 
         if (children.TryGetValue(c.Key, out var kids))
         {
-            var hostRows = 0;
-            // Hosts take the top of the box; children start under them.
-            var own = sizes[c.Key];
-            var kidsHeight = kids.Sum(k => sizes[k.Key].H + Gap / 2);
-            var childTop = y + own.H - kidsHeight;
-            foreach (var kid in kids)
-            {
-                Place(kid, x + Pad, childTop, depth + 1, sizes, children, placed, origins, path);
-                childTop += sizes[kid.Key].H + Gap / 2;
-            }
-            _ = hostRows;
+            // Hosts take the top of the box; the nested boxes flow in rows under them.
+            var flow = Flow(kids, sizes);
+            var childTop = y + h - flow.Height;
+            for (var i = 0; i < kids.Count; i++)
+                Place(kids[i], x + Pad + flow.Offsets[i].X, childTop + flow.Offsets[i].Y, depth + 1, sizes, children, placed, origins, path);
         }
 
         path.Remove(c.Key);
+    }
+
+    /// <summary>Rows of boxes, left to right, wrapping at <see cref="NestedWrapWidth"/>: where each goes and the space they take.</summary>
+    private static (List<(double X, double Y)> Offsets, double Width, double Height) Flow(List<TopologyContainer> kids,
+        Dictionary<string, (double W, double H)> sizes)
+    {
+        var offsets = new List<(double X, double Y)>(kids.Count);
+        double x = 0, y = 0, rowHeight = 0, width = 0;
+        foreach (var kid in kids)
+        {
+            var (w, h) = sizes.TryGetValue(kid.Key, out var s) ? s : (2 * Pad + HostCell, HeaderHeight + 2 * Pad);
+            if (x > 0 && x + w > NestedWrapWidth)
+            {
+                x = 0;
+                y += rowHeight + Gap / 2;
+                rowHeight = 0;
+            }
+
+            offsets.Add((x, y));
+            x += w + Gap / 2;
+            width = Math.Max(width, x - Gap / 2);
+            rowHeight = Math.Max(rowHeight, h);
+        }
+
+        return (offsets, width, kids.Count == 0 ? 0 : y + rowHeight);
     }
 }

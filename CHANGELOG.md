@@ -12,6 +12,14 @@ follow [SemVer](http://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Nest the topology map's automatic groups by address (IPv4 /24 in /16 in /8, IPv6 /64 in /48 in /32), flow nested boxes in wrapped rows, size every box to its whole title and show a subnet's name once when it equals its network (S83).
+
+### Fixed
+
+- Make the topology map draggable from empty space and let a collapsed box hide the boxes nested inside it, and stack the subnet summary tiles so a severity label is no longer cut (S83).
+
 ## [2.107.0] - 2026-12-29
 
 ### Added

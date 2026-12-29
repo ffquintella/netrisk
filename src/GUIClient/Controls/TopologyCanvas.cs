@@ -74,6 +74,10 @@ public class TopologyCanvas : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
+
+        // A control paints nothing it can be hit on by default, so a press on empty map never reached the drag. A transparent
+        // fill over the whole control makes every point of it a target.
+        context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
         using (context.PushTransform(Matrix.CreateScale(Zoom, Zoom) * Matrix.CreateTranslation(_panX, _panY)))
             Draw(context, includeBackground: false);
     }
@@ -101,8 +105,7 @@ public class TopologyCanvas : Control
             var rect = new Rect(c.Rect.X, c.Rect.Y, c.Rect.Width, c.Rect.Height);
             var edge = ClassBrush(TopologyAppearance.ContainerClass(c.Container));
             context.DrawRectangle(Brush("NrSurfacePanel2", Brushes.Transparent), new Pen(edge, 2), rect, 5, 5);
-            var title = string.IsNullOrEmpty(c.Container.Cidr) ? c.Container.Name : $"{c.Container.Name} {c.Container.Cidr}".Trim();
-            DrawText(context, title, new Point(rect.X + 8, rect.Y + 5), text, 11, bold: false, maxWidth: rect.Width - 12);
+            DrawText(context, TopologyLayout.TitleOf(c.Container), new Point(rect.X + 8, rect.Y + 5), text, 11, bold: c.Depth == 0 && c.Container.Automatic);
         }
 
         var edgePen = new Pen(muted, 1);

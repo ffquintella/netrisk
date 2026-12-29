@@ -85,7 +85,7 @@
                                 <StackPanel Spacing="8">
                                     <TextBlock Classes="header3" Text="{Binding StrSegmentPanel}"/>
                                     <TextBlock Text="{Binding SegmentPanelTitle}" TextWrapping="Wrap"/>
-                                    <UniformGrid Columns="3">
+                                    <UniformGrid Columns="1">
                                         <KpiTile Caption="{Binding StrSegmentHosts}" Value="{Binding SegmentHosts}"/>
                                         <KpiTile Caption="{Binding StrSegmentOpen}" Value="{Binding SegmentOpen}"/>
                                         <KpiTile Caption="{Binding StrSegmentWorst}" Value="{Binding SegmentWorstText}"

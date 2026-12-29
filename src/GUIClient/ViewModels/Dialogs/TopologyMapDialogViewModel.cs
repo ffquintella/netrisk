@@ -191,7 +191,7 @@ public class TopologyMapDialogViewModel : DialogViewModelBase<DialogResultBase>
     public bool HasSegmentPanel => SelectedHost is { } h && _graph.Containers.Any(c => c.Key == h.ContainerKey);
 
     public string SegmentPanelTitle => SelectedHost is { } h ? _graph.Containers.FirstOrDefault(c => c.Key == h.ContainerKey) is { } c
-        ? string.IsNullOrEmpty(c.Cidr) ? c.Name : $"{c.Name} {c.Cidr}".Trim() : string.Empty : string.Empty;
+        ? TopologyLayout.TitleOf(c) : string.Empty : string.Empty;
 
     public TopologyBoxSummary SegmentSummary => SelectedHost is { } h ? TopologyPresentation.Summarize(_graph, h.ContainerKey) : new(0, 0, 0);
     public string SegmentHosts => SegmentSummary.Hosts.ToString();

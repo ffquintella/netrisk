@@ -14,7 +14,7 @@ public static class TopologyPresentation
 {
     /// <summary>
     /// The graph the user sees: hosts below the severity filter are dropped (routers stay, they carry no risk), and so are the
-    /// hosts of a collapsed box. Edges whose end disappeared are dropped by the layout. The input is not changed.
+    /// hosts and the nested boxes of a collapsed box. Edges whose end disappeared are dropped by the layout. The input is not changed.
     /// </summary>
     public static TopologyGraph Visible(TopologyGraph graph, SeverityFilterState filter, ISet<string> collapsed)
     {
@@ -22,11 +22,13 @@ public static class TopologyPresentation
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentNullException.ThrowIfNull(collapsed);
 
+        // Automatic groups nest by address first, so collapsing a /16 hides the /24s inside it.
+        graph = TopologyHierarchy.Group(graph);
         var hidden = collapsed.Count == 0 ? collapsed : Descendants(graph, collapsed);
         return new TopologyGraph
         {
             Locations = graph.Locations,
-            Containers = graph.Containers,
+            Containers = collapsed.Count == 0 ? graph.Containers : graph.Containers.Where(c => collapsed.Contains(c.Key) || !hidden.Contains(c.Key)).ToList(),
             Edges = graph.Edges,
             RoutesCollected = graph.RoutesCollected,
             Hosts = graph.Hosts.Where(h => TopologyAppearance.Visible(h, filter) && !hidden.Contains(h.ContainerKey)).ToList(),
