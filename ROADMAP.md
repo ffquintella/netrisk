@@ -269,6 +269,34 @@ the previously logged 162 (a doubled log count). 102 were fixed and 4 waived wit
 - [x] T532 Filter the editor's risk picker by subject or id, show `#id · subject` in both lists, wrap long entries and align the form labels with their boxes
   - note: delivered 2026-12-15; the rule is `RiskPickerFilter` (`RiskPickerFilterTest`); UI tests not run (S54 §3)
 
+### [M111] Desktop visual language: cards, severity edge, KPI tile, monospace face and shell severity filter
+> outcome: Desktop screens share one visual vocabulary for data cards (eyebrow, headline, state tint), severity-marked list rows, headline numbers and identifiers in a bundled monospace face, and a single severity filter in the shell applies to every screen that opts in; piloted on the risk list and promoted into the UI standard.
+> spec: S83
+> depends-on: M1
+
+- [ ] T703 Add the `NrTintCritical`/`NrTintWarning`/`NrTintSuccess` tokens and the `NrMonoFont` resource, bundle the monospace face (regular and bold, with its licence text and a third-party notice entry) as an Avalonia resource, add `TextBlock.mono`/`SelectableTextBlock.mono`, and point `agentFingerprint`, `tokenSecret` and `agentDiff` at the resource (S83)
+- [ ] T704 Add `cardEyebrow`, `cardHeadline` and the `tint-critical`/`tint-warning`/`tint-success` card classes with their strings in all three `.resx` files (S83)
+- [ ] T705 Add `Border.sevRow` with the `s0..s4` and `c1..c5` suffixes and the Avalonia-free class that maps a severity or criticality to its style class, with tests (S83)
+- [ ] T706 Add the `KpiTile` control in `AvaloniaExtraControls` with the `kpiValue` style, optional delta, severity and sparkline slot, and the Avalonia-free logic compiled into `GUIClient.Tests` (S83)
+- [ ] T707 Add `SeverityFilterState` in `SharedServices` with the shared `c1..c5` to `s0..s4` mapping, per-user persistence through the user-preferences store and the default of all severities, with tests (S83)
+- [ ] T708 Add the severity segmented control to the shell, the "filter active" chip with reset and the per-screen opt-in, applying the filter as a Sieve term on each opted-in screen's query and keeping a "shown of" counter, with a test that it never changes an entity scope (S83)
+- [ ] T709 Pilot the vocabulary on the risk list and its summary header, check `./build.sh LintUi` stays at zero, and fold the accepted rules into `docs/ui-standard.md` (S83)
+
+### [M112] Network topology map
+> outcome: A user sees a map of their hosts grouped by subnet and named location, each host coloured by its risk, built from host addresses and the routes a scanner reported, and can declare subnets and name networks and locations to refine it; the map is exportable and respects entity scope.
+> spec: S83
+> depends-on: M111
+
+- [ ] T710 Add `network_locations` and `network_segments` (entity-scoped, nestable, CIDR validated in canonical form) with the EF migration and the numbered Structure/Data SQL, guarded and retry-safe (S83)
+- [ ] T711 Add the segment containment service (most specific CIDR wins, IPv4 and IPv6, nesting, overlap refusal) and the automatic /24 and /64 grouping for hosts in no declared segment, with tests (S83)
+- [ ] T712 Add the topology API: the graph read endpoint and create, read, update and delete for locations and segments, each action under `[PermissionAuthorize]`, entity-scoped, covered by the controller authorization inventory test (S83)
+- [ ] T713 Add the definitions editor view for locations and segments with live "N hosts matched", create-from-automatic-group and the refusals of T711 shown to the user (S83)
+- [ ] T714 Add the Avalonia-free layered layout and the host and container colour mapping with the legend, with deterministic-layout tests (S83)
+- [ ] T715 Add `TopologyCanvas` and `TopologyMapView`: flat map by segment coloured by host severity, size by open findings, internet-facing ring, pan, zoom, collapse, keyboard access, reduced motion and the severity filter (S83)
+- [ ] T716 Add `host_route_hops` with its migration and numbered SQL, and parse scanner traceroute results into it in the importers, idempotent per host and source, skipping unreadable output with a log line (S83)
+- [ ] T717 Build graph edges from route hops, merging hop addresses into known hosts, drawing the rest as inferred routers never coloured by risk, and showing the "routes not collected" notice when there are none (S83)
+- [ ] T718 Add hand-drawn links between segments, PNG and SVG export of the current view, the CSV of host, segment, location and severity, and the per-segment `KpiTile` panel (S83)
+
 ## Track 2 — GRC Core & Reporting Engine
 
 GRC core features, incident workflows, and data output templates. Detailed specifications:
@@ -2587,3 +2615,4 @@ mechanism. The decisions S79 takes:
 | S80 | Agent tools completing create, read, update and delete across every item kind: one deletion contract, a coverage matrix test, and the missing tools for risks, incidents, response plans, findings, people, assessments and risk-governance items | docs/features/agent-crud-completion-tools.md |
 | S81 | Entity classification skeleton for agent tools | docs/features/entities-skeleton-endpoint.md |
 | S82 | Systemic API for a CMDB synchronisation: external identity, token-writable properties, links, tags and batch (extends S77) | docs/features/systemic-api-cmdb-sync.md |
+| S83 | Proposal: card eyebrow, severity edge, KPI tile, monospace identifiers and a network topology map for the desktop GUI | docs/ui-card-severity-mono-proposal.md |
