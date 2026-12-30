@@ -74,6 +74,10 @@ public sealed class UiServices : IServiceProvider
         // S79 D4.4 (T617): the navigation bar and the router share the plugin catalogue; its server is a double.
         services.AddSingleton(_ => new GUIClient.Tools.Plugins.PluginUiCatalog(Double<IPluginsService>()));
 
+        // S83: the shell's one severity filter, which the shell bar and the Risks/Findings/Hosts/Incidents screens
+        // resolve. Built without a store, so a test never reads or writes the developer's saved configuration.
+        services.AddSingleton(_ => new GUIClient.Tools.Severity.SeverityFilterState());
+
         // Track 11 (S55): MainWindow hosts AgentStatusBar, whose view-model resolves AgentCoworkService. It is
         // built for real, over doubles and no tools: the server stays off, so nothing listens on a port.
         services.AddSingleton(_ => new GUIClient.Agents.AgentCoworkService(
@@ -150,6 +154,11 @@ public sealed class UiServices : IServiceProvider
         {
             var substitute = Substitute.For([type], []);
             EmptyServerDefaults.Apply(substitute, type);
+
+            // A single object keeps NSubstitute's null, which the navigation bar would read as a catalogue; a server
+            // with no plugin UI answers the empty one. A test that configures its own catalogue takes precedence.
+            if (substitute is IPluginsService plugins)
+                plugins.GetUiCatalogAsync().Returns(new Model.Plugins.PluginUiCatalogView());
             return substitute;
         });
     }
